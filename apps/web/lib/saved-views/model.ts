@@ -15,7 +15,7 @@ import {
 } from '@thrustq/shared';
 import { type FilterField, type IssueFilters, restrictFilters, sameFilters } from '../filters/model';
 
-/** A project's list has no project filter: every issue is in it. */
+/** A project's list has no project or team filter: every issue is in it. */
 export const PROJECT_FILTER_FIELDS: readonly FilterField[] = [
   'status',
   'priority',
@@ -26,6 +26,9 @@ export const PROJECT_FILTER_FIELDS: readonly FilterField[] = [
   'due_date',
   'created',
   'updated',
+  'milestone',
+  'parent',
+  'relation',
 ];
 /** A team's list spans projects, so the project filter belongs to it. */
 export const TEAM_FILTER_FIELDS: readonly FilterField[] = [
@@ -39,8 +42,11 @@ export const TEAM_FILTER_FIELDS: readonly FilterField[] = [
   'due_date',
   'created',
   'updated',
+  'milestone',
+  'parent',
+  'relation',
 ];
-/** The assignee is always the person, so My issues has no assignee filter. */
+/** The assignee is always the person, so My issues has no assignee filter. It spans teams, so it has a team filter. */
 export const MY_ISSUES_FILTER_FIELDS: readonly FilterField[] = [
   'status',
   'priority',
@@ -51,6 +57,10 @@ export const MY_ISSUES_FILTER_FIELDS: readonly FilterField[] = [
   'due_date',
   'created',
   'updated',
+  'team',
+  'milestone',
+  'parent',
+  'relation',
 ];
 /**
  * A cycle's page lists one cycle's issues, so a cycle filter would only narrow it to nothing or to everything: it has

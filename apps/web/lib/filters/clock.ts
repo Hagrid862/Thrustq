@@ -1,4 +1,13 @@
-import { type IssueFilterContext, issueFilterClock, isTimeZone, localDate } from '@thrustq/shared';
+import {
+  type FilterableIssue,
+  type IssueFilterContext,
+  type IssueFilterRelationValue,
+  type IssueRelationType,
+  issueFilterClock,
+  issueFilterConditions,
+  isTimeZone,
+  localDate,
+} from '@thrustq/shared';
 import { useSyncExternalStore } from 'react';
 import type { Query } from '../store';
 import type { IssueFilters } from './model';
@@ -26,6 +35,36 @@ export function browserTimeZone(): string {
   return browserZone;
 }
 
+const isOpen = (status: string | undefined) => status !== undefined && status !== 'done' && status !== 'canceled';
+
+/**
+ * Whether the issue has the relation (P15, #706), reading the links it has. The issue on the other end must be in the
+ * copy, which holds what the person can see, as for the "blocked" mark.
+ */
+function hasRelation(query: Query, issue: FilterableIssue, relation: IssueFilterRelationValue): boolean {
+  const { id } = issue;
+  if (id === undefined) return false;
+  const linked = (index: 'relationsByIssue' | 'relationsByRelated', type: IssueRelationType, openOnly = false) =>
+    query.ids(index, id).some((relationId) => {
+      const row = query.row('issue_relation', relationId);
+      if (row?.type !== type) return false;
+      const other = query.row('issue', index === 'relationsByIssue' ? row.related_issue_id : row.issue_id);
+      return other !== undefined && (!openOnly || isOpen(other.status));
+    });
+  switch (relation) {
+    case 'blocked':
+      return linked('relationsByRelated', 'blocks', true);
+    case 'blocking':
+      return isOpen(issue.status) && linked('relationsByIssue', 'blocks', true);
+    case 'related':
+      return linked('relationsByIssue', 'related') || linked('relationsByRelated', 'related');
+    case 'duplicate':
+      return linked('relationsByIssue', 'duplicate_of');
+    case 'has_sub_issues':
+      return query.ids('issuesByParent', id).length > 0;
+  }
+}
+
 /**
  * The context of a selector run. A cycle's dates are read from the copy through `query.row`, so the result is computed
  * again when a cycle changes, and only for a cycle an issue of the list is in (the predicate reads each once).
@@ -41,12 +80,14 @@ export function filterContext(
       const cycle = query.row('cycle', cycleId);
       return cycle ? { starts_on: cycle.starts_on, ends_on: cycle.ends_on } : undefined;
     },
+    teamOf: (projectId) => query.row('project', projectId)?.team_id,
+    hasRelation: (issue, relation) => hasRelation(query, issue, relation),
   };
 }
 
 /** Whether a condition reads the clock: the dates and the cycle's `current` and `upcoming`. */
 function readsTheClock(filters: IssueFilters): boolean {
-  return filters.conditions.some(
+  return issueFilterConditions(filters).some(
     (condition) =>
       condition.field === 'due_date' ||
       condition.field === 'created' ||

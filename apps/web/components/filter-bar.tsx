@@ -10,10 +10,13 @@ import {
   type FilterChipModel,
   filterChips,
   NO_ASSIGNEE_NAME,
+  RELATION_NAMES,
+  rangeName,
 } from '../lib/filters/chips';
 import { type FilterField, filtersKey, NO_ASSIGNEE } from '../lib/filters/model';
 import { useChipOverflow } from '../lib/filters/use-chip-overflow';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
+import { issueKey } from '../lib/issue/issue-key';
 import { personLabel, type Query, useQuery } from '../lib/store';
 import { contentId } from './app-shell';
 import { Button } from './button';
@@ -50,10 +53,21 @@ export function filterValueName(query: Query, field: FilterField, value: string)
       return cycle && cycleLabel(cycle);
     }
     case 'due_date':
-      return DUE_DATE_NAMES[value as keyof typeof DUE_DATE_NAMES];
+      return rangeName(value) ?? DUE_DATE_NAMES[value as keyof typeof DUE_DATE_NAMES];
     case 'created':
     case 'updated':
-      return AGE_NAMES[value as keyof typeof AGE_NAMES];
+      return rangeName(value) ?? AGE_NAMES[value as keyof typeof AGE_NAMES];
+    case 'team':
+      return query.row('team', value)?.name;
+    case 'milestone':
+      return query.row('milestone', value)?.name;
+    case 'parent': {
+      const parent = query.row('issue', value);
+      const project = parent && query.row('project', parent.project_id);
+      return parent && project ? `${issueKey(project.prefix, parent)} ${parent.title}` : undefined;
+    }
+    case 'relation':
+      return RELATION_NAMES[value as keyof typeof RELATION_NAMES];
   }
 }
 
@@ -128,6 +142,7 @@ export function FilterBar({ state, onOpenPanel, actions, keepWithoutChips = fals
   if (noChips && !(keepWithoutChips && actions)) return null;
 
   const remove = (field: FilterChipModel['field']) => {
+    const group = field.startsWith('group:') ? Number(field.slice('group:'.length)) : undefined;
     const index = chips.findIndex((chip) => chip.field === field);
     // A neighbour that is out of view can't take focus: the one before, then "+n".
     const next = index + 1 < shown ? chips[index + 1] : undefined;
@@ -137,7 +152,8 @@ export function FilterBar({ state, onOpenPanel, actions, keepWithoutChips = fals
       : hidden > 0 && chips.length > 1
         ? { field: null, overflow: true }
         : { field: null };
-    state.clearField(field);
+    if (group === undefined) state.clearField(field as FilterField);
+    else state.removeGroup(group);
   };
 
   return (

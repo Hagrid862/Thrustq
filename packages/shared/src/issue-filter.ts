@@ -240,8 +240,16 @@ const version3FilterSchema = z
     }
   });
 
-/** The filter as it is stored (`saved_view.filters`) and sent. `version` tells it from the MVP shape. */
-export const issueFilterSchema = z.discriminatedUnion('version', [version2FilterSchema, version3FilterSchema]);
+/**
+ * The filter as it is stored (`saved_view.filters`) and sent. `version` tells it from the MVP shape.
+ *
+ * Typed as `IssueFilter`, one type for both versions: the code reads them the same way. What each version may hold is
+ * checked here when a filter is parsed, and `normalizeIssueFilter` picks the version that can hold what it writes.
+ */
+export const issueFilterSchema = z.discriminatedUnion('version', [
+  version2FilterSchema,
+  version3FilterSchema,
+]) as unknown as z.ZodType<IssueFilter, IssueFilter>;
 
 /** The MVP shape of `saved_view.filters` (#198, #128): each key an array, `null` in `assignee_ids` for "Unassigned". */
 export const legacySavedViewFiltersSchema = z.strictObject({

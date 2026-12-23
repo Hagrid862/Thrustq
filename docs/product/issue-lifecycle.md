@@ -21,7 +21,7 @@ Anyone who can see an issue may delete, restore, archive, unarchive and duplicat
 - **Sub-issues stay.** They become issues of their own. Restoring the parent links them again, unless they were given another parent or moved in the meantime.
 - **The trash** lists the deleted issues of the projects a person can see, the last deleted first, with who deleted each and how long it has. It is not in the local copy: it is read from the server (`GET /api/workspaces/{workspaceId}/trash`), so it needs a connection. The route takes the session only, not an API token.
 - **Restore** (`issue.restore`, online) puts the issue back with everything under it, and under its parent when the parent can still have it.
-- **Purge.** An issue that has been in the trash for 30 days (`ISSUE_TRASH_DAYS`) is removed for good by the [hourly job](../guides/setup.md#the-lifecycle-job), with its comments, Activity, relations and notifications. Its ID is never given to another issue.
+- **Purge.** An issue that has been in the trash for 30 days (`ISSUE_TRASH_DAYS`) is removed for good by the [hourly job](../guides/setup.md#the-lifecycle-job), with its comments, Activity, relations and notifications. Its ID is never given to another issue. An issue of an archived project is not purged, because it can't be restored there either; once the project is unarchived, an issue whose 30 days are over goes with the next run. An issue the job can't remove is logged and holds back no other.
 
 ## Archive
 
@@ -35,10 +35,10 @@ Anyone who can see an issue may delete, restore, archive, unarchive and duplicat
 
 Both are off until an owner turns them on per team, under **Old issues** in team settings (`team.set_lifecycle_settings`, online). Each takes 1, 3, 6, 9 or 12 months.
 
-- **Auto-close** sets an open issue that nobody has touched for that long to **Canceled**.
+- **Auto-close** sets an open issue that nobody has touched for that long to **Canceled**. An issue with an open sub-issue or a linked pull request that is not merged or closed stays.
 - **Auto-archive** archives a Done or Canceled issue that nobody has touched for that long. An issue with an open sub-issue stays.
 
-"Touched" means a change of the issue or any entry in its Activity. The job runs hourly. Its Activity entries name the owner who last changed the settings (an entry always has a person) and read "canceled automatically" and "archived automatically". It sends no notifications.
+"Touched" means a change of the issue, any entry in its Activity, or a linked commit or pull request that is new or changed. Moving an issue to the next cycle writes an entry, so an issue carried from cycle to cycle is not closed. The job runs hourly. Its Activity entries name the owner who last changed the settings (an entry always has a person) and read "canceled automatically" and "archived automatically". It sends no notifications.
 
 ## Duplicate
 

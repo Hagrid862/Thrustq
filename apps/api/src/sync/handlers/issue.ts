@@ -634,7 +634,7 @@ export const issueMove: MutationHandler<'issue.move'> = async ({ issue_id, proje
   // A milestone belongs to one project: the issue leaves it in the same statement (`issue_milestone_fk`).
   await tx
     .update(issue)
-    .set({ projectId: target.id, number, parentId: null, milestoneId: null })
+    .set({ projectId: target.id, number, parentId: null, detachedParentId: null, milestoneId: null })
     .where(eq(issue.id, issue_id));
   // No milestone id in the entry: its readers see the new project, and need not see the old one's.
   if (current.milestoneId !== null) {

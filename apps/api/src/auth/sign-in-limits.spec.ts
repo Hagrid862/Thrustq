@@ -99,6 +99,8 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
       .select({ count: rateLimitCounter.count })
       .from(rateLimitCounter)
       .where(eq(rateLimitCounter.key, key));
+    // A burst is far shorter than a window: it can reach two at most.
+    expect(rows.length).toBeLessThanOrEqual(2);
     return rows.reduce((allowed, row) => allowed + Math.min(row.count, limit), 0);
   };
 

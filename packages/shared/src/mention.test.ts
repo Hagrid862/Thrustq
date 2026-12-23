@@ -107,13 +107,17 @@ describe('parseMentions', () => {
     expectAsFast(line(markers), line('1. '));
   });
 
+  it('reads a long run of dots in an address once', () => {
+    const line = (filler: string) => `${mention('Ana', ana)} www.a${filler.repeat(25_000)}x`;
+    expect(parseMentions(line('.'))).toEqual([ana]);
+    expectAsFast(line('.'), line('a'));
+  });
+
   it('stays fast when many backtick runs have no closer', () => {
     // Runs of distinct lengths, then as many short runs as fit.
     const lengths = Array.from({ length: 260 }, (_, at) => '`'.repeat(at + 3)).join('a');
     const text = `${lengths} ${'`a '.repeat(Math.floor((100_000 - lengths.length) / 3))}`.slice(0, 100_000);
-    const start = performance.now();
-    parseMentions(text);
-    expect(performance.now() - start).toBeLessThan(100);
+    expect(fastest(() => expect(parseMentions(`${text} ${mention('Ana', ana)}`)).toEqual([ana]))).toBeLessThan(250);
   });
 
   it('ignores a mention in an indented code block, not in a list or a paragraph', () => {
@@ -162,8 +166,9 @@ describe('parseMentions', () => {
   it('is fast on a long text with many backticks and brackets', () => {
     const started = performance.now();
     expect(parseMentions(`${'['.repeat(100_000)}${mention('Ana', ana)}`)).toEqual([ana]);
-    expect(parseMentions(`${'`'.repeat(1)}${'``'.repeat(40_000)}`)).toEqual([]);
-    expect(parseMentions(`${'[a\\'.repeat(30_000)}`)).toEqual([]);
+    // A mention in each: a text without one is not read at all.
+    expect(parseMentions(`${mention('Ana', ana)} ${'`'.repeat(80_001)}`)).toEqual([ana]);
+    expect(parseMentions(`${'[a\\'.repeat(30_000)} ${mention('Ana', ana)}`)).toEqual([ana]);
     expect(performance.now() - started).toBeLessThan(2000);
     const many = Array.from({ length: 2000 }, (_, n) =>
       mention('P', `0193f800-0000-7000-8000-${n.toString(16).padStart(12, '0')}`),

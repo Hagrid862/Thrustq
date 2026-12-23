@@ -97,19 +97,26 @@ export async function openWorkspaceSync(
   stopSharing = shareQueue(db, () => void engine.refreshQueue());
   // Sync stopped until a reload (#671), and the person is told to make one. An open form is kept right away, and again
   // as the page goes, which is also when a field hands its text over: until then `Esc` still throws an edit away. An
-  // upgrade asks for both itself, before its own reload.
+  // upgrade asks for both itself, before its own reload. A refused change (#678) stops sync too, and a reload is one of
+  // the things a person does then; once they discard it, sync goes on and nothing is kept any more.
   let keeping = false;
   const keepUnsaved = () => askForUnsavedText();
+  const stopKeeping = () => {
+    if (keeping) window.removeEventListener('pagehide', keepUnsaved);
+    keeping = false;
+  };
   const unwatchStop = engine.subscribeStatus(() => {
     const { stopped } = engine.getStatus();
-    if (keeping || !needsReload(stopped) || typeof window === 'undefined') return;
+    if (typeof window === 'undefined') return;
+    if (stopped === null) return stopKeeping();
+    if (keeping || !(needsReload(stopped) || stopped === 'refused')) return;
     keeping = true;
-    if (stopped === 'client_error') askToKeepForms();
+    if (stopped !== 'upgrade_required') askToKeepForms();
     window.addEventListener('pagehide', keepUnsaved);
   });
   const forgetUnsaved = () => {
     unwatchStop();
-    if (keeping) window.removeEventListener('pagehide', keepUnsaved);
+    stopKeeping();
   };
   try {
     await engine.load(onShown);

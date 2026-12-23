@@ -46,6 +46,7 @@ import {
 import { useConnectionGuard, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { needsReload } from '../lib/sync/status';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
+import { useRefusedChange } from '../lib/sync/use-refused-change';
 import { Avatar } from './avatar';
 import { useOpenIssueSearch } from './command-menu-provider';
 import { CountBadge } from './count-badge';
@@ -494,6 +495,7 @@ export function Sidebar({ workspace, className }: Props) {
   const pathname = usePathname();
   const teamsHeading = useId();
   const sync = useSyncStatus();
+  const refused = useRefusedChange();
   const identity = useSyncIdentity();
   const userId = identity?.userId ?? null;
   const newAssignments = useNewAssignmentCount(userId ?? '');
@@ -580,7 +582,7 @@ export function Sidebar({ workspace, className }: Props) {
 
       <div className="flex shrink-0 flex-col gap-2">
         {owner && <InviteButton />}
-        <SyncIndicator state={sync.state} stopped={needsReload(sync.stopped)} />
+        <SyncIndicator state={sync.state} stopped={needsReload(sync.stopped)} refused={refused} />
       </div>
     </nav>
   );

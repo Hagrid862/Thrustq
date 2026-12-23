@@ -53,6 +53,8 @@ describe.runIf(hasTestDatabase)('RateLimiter', () => {
     const results = await Promise.all(Array.from({ length: 20 }, () => limiter().hit(l, 'a')));
     // One row, unless the hour ended during the burst: then each window allows its own five.
     const { rows } = await countersOf(l.name);
+    expect(rows.length).toBeLessThanOrEqual(2);
+    for (const row of rows) expect(row.key).toBe(`${l.name}:a`);
     expect(rows.reduce((sum, row) => sum + row.count, 0)).toBe(20);
     expect(results.filter((result) => result.allowed)).toHaveLength(
       rows.reduce((allowed, row) => allowed + Math.min(row.count, 5), 0),

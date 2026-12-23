@@ -356,7 +356,7 @@ describe.runIf(hasTestDatabase)('API tokens on the API', () => {
           });
         }
       }
-      const rows = await database.db.select().from(apiToken).where(eq(apiToken.userId, userId));
+      const rows = await database.db.select().from(apiToken).where(eq(apiToken.userId, userId)).orderBy(apiToken.name);
       expect(rows.map((row) => [row.name, row.revokedAt, row.lastUsedAt])).toEqual([
         ['read token', null, null],
         ['read_write token', null, null],

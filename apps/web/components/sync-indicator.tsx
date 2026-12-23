@@ -3,8 +3,10 @@
 import { IconCloudOff, IconRefresh } from '@tabler/icons-react';
 import { cx } from '../lib/cx';
 import { RELOAD_TEXT } from '../lib/sync/connection-guard';
+import type { RefusedChange } from '../lib/sync/refused';
 import type { SyncStatusState } from '../lib/sync/status';
 import { Icon } from './icon';
+import { RefusedChangeLine } from './refused-change';
 
 export const OFFLINE_TEXT = 'Offline, changes will sync';
 export const SYNCING_TEXT = 'Syncing…';
@@ -14,6 +16,8 @@ type Props = {
   state: SyncStatusState;
   /** Sync stopped for good and only a reload starts it again (`needsReload`). */
   stopped?: boolean;
+  /** The change the server refuses (#678): its line takes the place of the others. */
+  refused?: RefusedChange | null;
   /**
    * Below 768 px the words leave the screen and stay for a screen reader: the 48 px phone header has room for the icon
    * only. The `title` carries the words for a long press or a pointer. A stopped sync is never drawn this way.
@@ -39,15 +43,20 @@ const row = cx(line, 'h-sidebar-item');
  * `stopped` is the one other case (#671): nothing syncs until the page is reloaded, so the line promises nothing and says
  * "Sync stopped. Reload the page.", offline too.
  *
+ * `refused` is a change the server refuses (#678): "Sync stopped. A change couldn’t be sent." with "Review change",
+ * until the person discards it (`RefusedChangeLine`).
+ *
  * Accessibility (accessibility.md, Sync status): this is the visual line, in the sidebar (which is `inert` when
  * collapsed and hidden below 1024 px) or in the header. It is not a live region: `SyncAnnouncer` in the shell says the offline line,
  * once, wherever the sidebar is. "Syncing…" is never announced on a poll.
  */
-export function SyncIndicator({ state, stopped = false, compact = false, className }: Props) {
-  const offline = !stopped && (state === 'offline' || state === 'error');
-  const syncing = !stopped && state === 'syncing';
+export function SyncIndicator({ state, stopped: halted = false, refused, compact = false, className }: Props) {
+  const stopped = halted && !refused;
+  const offline = !refused && !stopped && (state === 'offline' || state === 'error');
+  const syncing = !refused && !stopped && state === 'syncing';
   return (
     <div className={cx('flex flex-col', className)} data-sync-state={state}>
+      {refused && <RefusedChangeLine change={refused} />}
       {offline && (
         <p className={row} title={compact ? OFFLINE_TEXT : undefined}>
           <Icon as={IconCloudOff} className="shrink-0" />

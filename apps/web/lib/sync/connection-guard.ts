@@ -14,6 +14,9 @@ export const NEEDS_CONNECTION_TEXT = 'Needs a connection';
 /** Sync stopped and only a reload starts it again (`needsReload`): the words of the indicator and of what is disabled. */
 export const RELOAD_TEXT = 'Sync stopped. Reload the page.';
 
+/** Sync stopped for a change the server refuses (#678): the words of the indicator and of what is disabled. */
+export const REFUSED_TEXT = 'Sync stopped. A change couldn’t be sent.';
+
 export type ConnectionGuard = {
   /** Sync is running (the copy is loaded and nothing stopped it): edits can be queued, online or not. */
   canEdit: boolean;

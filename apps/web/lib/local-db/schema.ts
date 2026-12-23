@@ -77,6 +77,11 @@ export type QueueEntry = QueuedMutation & {
    * `getResultMark`.
    */
   applied_mark: number | null;
+  /**
+   * The server answered a push of this entry alone with a `400` about it (#678). Sync stops at it until the person
+   * discards it, or a later push of it gets a result. Not indexed: no schema version of its own.
+   */
+  refused?: true;
 };
 
 /**

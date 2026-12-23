@@ -106,7 +106,8 @@ test('a long text is formatted by the parser worker the shell kept, offline too'
   await firstRun(page, newAddress('ada'), 'Acme Rockets');
   await createIssue(page, 'Fix the login page');
   await page.goto('/acme-rockets/issue/ACM-1');
-  await page.getByText('Add a description…').click();
+  // The button, not the words alone: until the session is confirmed they are a line that a click does nothing with.
+  await page.getByRole('button', { name: 'Add a description…' }).click();
   // Too long for the page to parse for want of a worker (`lib/markdown/trees.ts`), so only the worker can format it.
   await page.getByRole('textbox', { name: 'Description' }).fill(`**marker** ${'word '.repeat(5_000)}`);
   // Leaving the field saves it.

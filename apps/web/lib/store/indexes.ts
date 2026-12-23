@@ -19,7 +19,7 @@ export function compareIssues(a: SyncRow<'issue'>, b: SyncRow<'issue'>): number 
 }
 
 /** Oldest first: comments and Activity under an issue. */
-function compareCreated(a: { created_at: string; id: string }, b: { created_at: string; id: string }): number {
+export function compareCreated(a: { created_at: string; id: string }, b: { created_at: string; id: string }): number {
   return compareText(a.created_at, b.created_at) || compareText(a.id, b.id);
 }
 
@@ -218,7 +218,13 @@ export class Indexes {
   }
 
   /** Moves one row from `before` to `after` (either may be absent) and adds the topics that changed to `touched`. */
-  update(entity: SyncEntity, id: string, before: AnyRow | undefined, after: AnyRow | undefined, touched: Set<string>) {
+  update(
+    entity: SyncEntity,
+    id: string,
+    before: AnyRow | undefined,
+    after: AnyRow | undefined,
+    touched: { add(topic: string): unknown },
+  ) {
     for (const index of this.byEntity.get(entity) ?? []) {
       const oldKey = before ? index.key(before) : null;
       const newKey = after ? index.key(after) : null;

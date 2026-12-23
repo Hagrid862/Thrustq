@@ -11,6 +11,7 @@ import {
   hasIssueNumber,
   highlightWords,
   type MatchRange,
+  MIN_TEXT_WORD,
   makeSearchEntry,
   matchRanges,
   type SearchEntry,
@@ -19,9 +20,11 @@ import {
   searchNeedle,
   textMatch as sharedTextMatch,
   snippetWithRanges,
+  type TextMatch,
   titleRank,
 } from '@thrustq/shared';
 import { canSeeProject, parseIssueKey, type Query, selectIssueByKey, selectWorkspaceRole } from '../store';
+import { compareCreated } from '../store/indexes';
 import { issueKey } from './issue-key';
 
 /** How many issues the menu lists: its list isn't virtualized (F11 shows no more than this, narrow the text). */
@@ -40,16 +43,57 @@ export type IssueHit = {
   titleRanges?: MatchRange[];
 };
 
-/** The folded body of a comment, made once per row (rows are replaced when a comment is edited, like issues). */
-const commentTexts = new WeakMap<SyncRow<'comment'>, string>();
+/**
+ * A comment's body with its folded form, folded when a search first reads it and kept with the row (rows are replaced
+ * when a comment is edited, like issues).
+ */
+class CommentText implements SearchText {
+  private made: string | undefined;
 
-function commentText(comment: SyncRow<'comment'>): string {
+  constructor(readonly text: string) {}
+
+  get folded(): string {
+    this.made ??= fold(this.text);
+    return this.made;
+  }
+}
+
+const commentTexts = new WeakMap<SyncRow<'comment'>, CommentText>();
+
+function commentText(comment: SyncRow<'comment'>): CommentText {
   let text = commentTexts.get(comment);
   if (text === undefined) {
-    text = fold(comment.body);
+    text = new CommentText(comment.body);
     commentTexts.set(comment, text);
   }
   return text;
+}
+
+/**
+ * Each issue's comment texts, newest first, made once per state of the comments (the store hands out the same array
+ * until one of them changes). A search asks for them issue by issue, so that must be one map lookup: asking the store
+ * for each issue's comments costs more than the search itself at tens of thousands of issues.
+ */
+const commentGroups = new WeakMap<readonly SyncRow<'comment'>[], ReadonlyMap<string, readonly CommentText[]>>();
+
+const NO_COMMENTS: readonly CommentText[] = [];
+
+function commentTextsByIssue(query: Query): ReadonlyMap<string, readonly CommentText[]> {
+  const comments = query.rows('comment');
+  let groups = commentGroups.get(comments);
+  if (!groups) {
+    const rows = new Map<string, SyncRow<'comment'>[]>();
+    for (const comment of comments) {
+      const group = rows.get(comment.issue_id);
+      if (group) group.push(comment);
+      else rows.set(comment.issue_id, [comment]);
+    }
+    groups = new Map(
+      [...rows].map(([issueId, group]) => [issueId, group.sort((a, b) => compareCreated(b, a)).map(commentText)]),
+    );
+    commentGroups.set(comments, groups);
+  }
+  return groups;
 }
 
 /**
@@ -67,18 +111,6 @@ function entryOf(issue: SyncRow<'issue'>, prefix: string): SearchEntry {
   }
   return entry;
 }
-
-/** The comments of an issue, newest first, with their text folded once per row. */
-function* commentsNewestFirst(query: Query, issueId: string): Generator<SearchText> {
-  const commentIds = query.ids('commentsByIssue', issueId);
-  for (let i = commentIds.length - 1; i >= 0; i--) {
-    const comment = query.peek('comment', commentIds[i] as string);
-    if (comment) yield { text: comment.body, folded: commentText(comment) };
-  }
-}
-
-const textMatch = (query: Query, issue: SyncRow<'issue'>, entry: SearchEntry, words: readonly string[]) =>
-  sharedTextMatch(issue.description, entry, words, commentsNewestFirst(query, issue.id));
 
 /**
  * The issues of the local copy that `text` finds, best first: by ID (`web-42`, `web-4`, `42`) and by words of the
@@ -109,7 +141,10 @@ export function searchIssues(
     return projects.get(projectId) ?? null;
   };
 
-  const found: { hit: IssueHit; rank: number; text?: NonNullable<ReturnType<typeof textMatch>> }[] = [];
+  // A word of one letter looks in no description or comment, so a text of such words reads no comment.
+  const comments = needle.words.some((word) => word.length >= MIN_TEXT_WORD) ? commentTextsByIssue(query) : null;
+
+  const found: { hit: IssueHit; rank: number; text?: TextMatch }[] = [];
   const number = (issue: SyncRow<'issue'>) => (hasIssueNumber(issue) ? String(issue.number) : null);
   for (const issue of query.rows('issue')) {
     const project = visible(issue.project_id);
@@ -120,7 +155,7 @@ export function searchIssues(
       found.push({ hit: { issue, project, key: issueKey(project.prefix, issue) }, rank });
       continue;
     }
-    const text = textMatch(query, issue, entry, needle.words);
+    const text = sharedTextMatch(issue.description, entry, needle.words, comments?.get(issue.id) ?? NO_COMMENTS);
     if (text) found.push({ hit: { issue, project, key: issueKey(project.prefix, issue) }, rank: text.rank, text });
   }
 

@@ -21,6 +21,7 @@ describe.runIf(config).each([
   ['every migration from 0031 on', 31],
   ['every migration from 0035 on', 35],
   ['every migration from 0037 on', 37],
+  ['every migration from 0038 on', 38],
 ])('%s, beside open writes', { timeout: 60_000 }, (_name, firstPending) => {
   const adminUrl = config?.adminUrl ?? '';
   const prefix = `thrustq_test_${randomBytes(6).toString('hex')}`;

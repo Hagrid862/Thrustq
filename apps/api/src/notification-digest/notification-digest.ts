@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import {
   defaultNotificationPreference,
+  isEmoji,
   issueStatusSchema,
   type NotificationType,
   notificationTypeSchema,
@@ -55,6 +56,7 @@ interface ClaimedRow extends Record<string, unknown> {
   data: Record<string, unknown>;
   title: string;
   issue_key: string;
+  comment_id: string | null;
   actor_name: string | null;
   recipient: string;
 }
@@ -64,6 +66,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   mentioned: 'Mentions',
   commented: 'Comments',
   status_changed: 'Status changes',
+  reacted: 'Reactions',
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -84,7 +87,12 @@ function describeChange(row: Pick<ClaimedRow, 'type' | 'data' | 'actor_name'>): 
     case 'mentioned':
       return `${actor} mentioned you`;
     case 'commented':
-      return `${actor} commented`;
+      return typeof row.data.parent_id === 'string' ? `${actor} replied` : `${actor} commented`;
+    case 'reacted':
+      // Only an emoji is written into an email: a `data` of another shape says no more than that there was one.
+      return typeof row.data.emoji === 'string' && isEmoji(row.data.emoji)
+        ? `${actor} reacted ${row.data.emoji}`
+        : `${actor} reacted`;
     case 'status_changed': {
       const to = issueStatusSchema.safeParse(row.data.to);
       return to.success ? `${actor} moved it to ${STATUS_LABELS[to.data]}` : `${actor} changed the status`;
@@ -242,7 +250,7 @@ export class NotificationDigest implements OnModuleInit {
       );
       const details = await tx.execute<ClaimedRow>(sql`
         select n.id, n.workspace_id, w.name as workspace_name, w.slug as workspace_slug, n.type, n.data,
-          i.title, p.prefix || '-' || i.number as issue_key, a.name as actor_name, r.email as recipient
+          i.title, p.prefix || '-' || i.number as issue_key, n.comment_id, a.name as actor_name, r.email as recipient
         from notification as n
         join issue as i on i.id = n.issue_id
         join project as p on p.id = i.project_id
@@ -281,12 +289,14 @@ export class NotificationDigest implements OnModuleInit {
         };
         groups.set(row.workspace_id, group);
       }
+      // The comment's permalink (#695): the issue page scrolls to it.
+      const anchor = row.comment_id ? `#comment-${row.comment_id}` : '';
       group.items.push({
         issueKey: row.issue_key,
         title: row.title,
         what: describeChange(row),
         link: new URL(
-          `/${encodeURIComponent(row.workspace_slug)}/issue/${encodeURIComponent(row.issue_key)}`,
+          `/${encodeURIComponent(row.workspace_slug)}/issue/${encodeURIComponent(row.issue_key)}${anchor}`,
           this.appUrl,
         ).href,
       });

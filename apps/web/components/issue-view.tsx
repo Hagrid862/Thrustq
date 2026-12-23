@@ -22,6 +22,7 @@ import { IssueRelations } from './issue-relations';
 import { IssueSubIssues } from './issue-sub-issues';
 import { IssueTitle } from './issue-title';
 import { IssueTrailNav } from './issue-trail-nav';
+import { DescriptionReactions } from './reactions';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -116,6 +117,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
           />
           <div className="lg:col-start-1">
             <IssueDescription issue={issue} />
+            <DescriptionReactions issueId={issue.id} />
           </div>
           <div className="flex flex-col gap-16 lg:col-start-1">
             <IssueSubIssues issue={issue} workspace={workspace} />

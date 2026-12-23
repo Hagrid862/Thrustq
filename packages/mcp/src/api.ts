@@ -29,7 +29,7 @@ export type Query = Record<string, string | number | undefined>;
 export type ApiClient = {
   get<T>(path: string, schema: z.ZodType<T>, query?: Query): Promise<T>;
   send<T>(
-    method: 'POST' | 'PATCH' | 'DELETE',
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     schema: z.ZodType<T>,
     options?: { body?: unknown; idempotencyKey?: string; query?: Query },

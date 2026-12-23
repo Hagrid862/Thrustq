@@ -30,8 +30,10 @@ import {
   useStore,
   useUser,
 } from '../lib/store';
-import { useSyncIdentity } from '../lib/sync/provider';
+import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useCannotEditText, useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
+import { REFUSED_FIELD_TEXT } from '../lib/sync/use-not-ready';
+import { useRefusedChange } from '../lib/sync/use-refused-change';
 import { toast } from '../lib/toast';
 import { useKeptForm } from '../lib/use-kept-form';
 import { mentionPeopleOf } from '../lib/use-mention-people';
@@ -49,6 +51,7 @@ import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { priorityItems } from './priority-picker';
 import { projectSections } from './project-picker';
+import { RefusedChangeLine } from './refused-change';
 import { StatusIcon, statusNames } from './status-icon';
 import { statusItems } from './status-picker';
 
@@ -84,6 +87,8 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const needsConnection = useNeedsConnectionText();
   const cannotEdit = useCannotEditText();
   const cannotEditId = useId();
+  const { stopped } = useSyncStatus();
+  const refused = useRefusedChange();
   const store = useStore();
   const identity = useSyncIdentity();
   const myId = identity?.userId;
@@ -500,11 +505,20 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
               </div>
             </div>
             {/* Why the form can't be sent. The shell announces a stop, so this is no live region. */}
-            {!canEdit && (
-              <p id={cannotEditId} className="text-small text-text-tertiary">
-                {cannotEdit}
-              </p>
-            )}
+            {!canEdit &&
+              (refused && stopped === 'refused' ? (
+                <RefusedChangeLine
+                  change={refused}
+                  text={REFUSED_FIELD_TEXT}
+                  textId={cannotEditId}
+                  className=""
+                  focusAfter={() => titleRef.current?.focus()}
+                />
+              ) : (
+                <p id={cannotEditId} className="text-small text-text-tertiary">
+                  {cannotEdit}
+                </p>
+              ))}
             {/* Always in the page, so a screen reader announces the notice as it appears. */}
             <p role="status" className="text-small text-text-tertiary empty:hidden">
               {problem === 'long' ? `Use ${ISSUE_TITLE_MAX_LENGTH} characters or fewer in the title.` : note}

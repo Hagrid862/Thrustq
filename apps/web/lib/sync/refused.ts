@@ -39,7 +39,9 @@ const LABEL_MUTATIONS = new Set(['issue.add_label', 'issue.remove_label']);
  * What discarding `mutationId` does to the queue, or `null` when it isn't waiting in it. A dependant is what the
  * dangling rule would drop for want of a row only the discarded changes create (an edit of an issue whose creation
  * was refused), or a use of a label they create. A new issue that only carried that label stays, without it. A later
- * description save of the same issue stays too, and is written against the version the discarded one was.
+ * description save of the same issue stays too, and is written against the version the discarded one was: one less for
+ * each save before it that will not make a version, the discarded one and any that now changes nothing (it puts back
+ * the text the discarded one was typed over).
  */
 export function planDiscard(queue: readonly QueueEntry[], mutationId: string): DiscardPlan | null {
   const at = queue.findIndex((entry) => entry.mutation_id === mutationId && entry.state === 'pending');
@@ -51,6 +53,10 @@ export function planDiscard(queue: readonly QueueEntry[], mutationId: string): D
   const dependents: QueueEntry[] = [];
   const rewritten: QueueEntry[] = [];
   let waiting = 0;
+  // The text the server has once the discarded save is gone, when known, and how many versions the later saves counted
+  // on that will not be made.
+  let serverText = typeof root.over === 'string' ? root.over : null;
+  let unmade = 1;
   for (const entry of queue.slice(at + 1)) {
     if (entry.state !== 'pending') continue;
     const { args, name } = entry;
@@ -74,7 +80,9 @@ export function planDiscard(queue: readonly QueueEntry[], mutationId: string): D
       typeof args.base_version === 'number' &&
       args.base_version > savedVersion
     ) {
-      rewritten.push({ ...entry, args: { ...args, base_version: args.base_version - 1 } });
+      rewritten.push({ ...entry, args: { ...args, base_version: args.base_version - unmade } });
+      if (args.description === serverText) unmade++;
+      else serverText = args.description as string;
     }
   }
   return { entry: root, dependents, waiting, rewritten };

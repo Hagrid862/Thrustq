@@ -783,6 +783,7 @@ export class SyncEngine {
       if (local) local.enqueuedAt = enqueuedAt;
     }
     this.status.update({ pending: this.status.inputsNow.pending + prepared.length });
+    if (this.refused) void this.refreshPending();
     this.schedulePush();
     return handles;
   }
@@ -1024,7 +1025,7 @@ export class SyncEngine {
   /** The refused change is gone: a sync that stopped for it starts again. */
   private resume(): void {
     if (this.closed || this.upgradeRequired) return;
-    if (this.stopped !== 'refused' && this.stopped !== 'client_error') return;
+    if (this.stopped !== 'refused') return;
     this.stopped = null;
     this.isolateThrough = null;
     this.pushFailing = false;

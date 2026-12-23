@@ -815,7 +815,7 @@ This one rule covers three cases:
 
 ### A refused change
 
-A push answered `400` sends nothing and stores nothing, and the same queue gets the same answer after a reload. When the answer is about the mutations, the client finds the one and lets the person decide (#678). This is client behaviour only: no message changes, so any client build works with any server build.
+A push answered `400` sends nothing and stores nothing, and the same queue gets the same answer after a reload. When the answer is about the mutations, the client finds the one and lets the person decide (#678). This is client behaviour only: no message changes, so it works with any server build ([Versioning](#versioning) says what a later change to the request must keep in mind).
 
 **Which answer counts.** The API's own error body with `bad_request` (the body was refused, and between two pushes only the mutations in it differ), or with `validation_failed` where every issue's `path` starts with `"mutations"` and an index. Nothing else is put on a mutation: not a `400` about the request's own fields, not a proxy's body, not any other status, not a missing answer. Those follow [Request errors](#request-errors).
 
@@ -825,13 +825,14 @@ A push answered `400` sends nothing and stores nothing, and the same queue gets 
 
 **Reload and tabs.** The mark is in the queue, so it shows again after a reload, and every tab stops and goes on together. A reloaded client sends the marked mutation once more, alone: a server that takes it now (after a fix) clears the mark, and sync goes on.
 
-**Discard** removes the marked mutation and what cannot be sent without it, after telling the person which: the entries the [dangling rule](#dangling-mutations) would drop for want of an ID only the removed ones create, and uses of a label they create. An `issue.create` that only carried such a label stays, without it. A later `issue.set_description` of the same issue stays, with its `base_version` lowered by one, since the save it was counted on is gone. Everything else in the queue is then pushed.
+**Discard** removes the marked mutation and what cannot be sent without it, after telling the person which: the entries the [dangling rule](#dangling-mutations) would drop for want of an ID only the removed ones create, and uses of a label they create. An `issue.create` that only carried such a label stays, without it. A later `issue.set_description` of the same issue stays, with its `base_version` lowered by one, since the save it was counted on is gone, and by one more for each save before it that changes nothing without the removed one (it puts back the text that one was typed over). Everything else in the queue is then pushed.
 
 ## Versioning
 
 - **Protocol version** in every request. The server supports the current version and the one before it (ADR 0002); this is version 1, so it supports only 1. A newer server answers older clients in the shape of their version.
 - **A new version is needed** for any change an older client would misread: a changed field, a changed meaning, a new required field, a new `type`, a new rejection code. Adding an optional response key is not one (clients ignore unknown keys).
 - **New synced entities and columns** come with a local schema version bump in the client. An old client ignores an unknown entity or key. The updated client re-downloads ([above](#the-local-database)), so it gets what it skipped.
+- **A push carries only what the server it may reach knows.** During a deploy a newer client can reach an older server, which answers a key it does not know with a `400`. Where that points into `mutations`, the client takes it for [a refused change](#a-refused-change) and offers to discard what the person did. So a new key of a mutation or its arguments, optional ones too, is sent only once every server that may answer accepts it.
 - **Mutation names are stable.** A changed meaning gets a new name, `_v2` appended: `issue.set_status` → `issue.set_status_v2`. The server keeps the old handler for one more protocol version, so queued mutations survive an app update. After that the old name answers `unknown_mutation`.
 
 ## Coverage of ADR 0002

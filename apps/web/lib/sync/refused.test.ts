@@ -169,6 +169,20 @@ describe('a change the server refuses', () => {
     await expect(create.settled).resolves.toEqual({ status: 'dropped' });
   });
 
+  it('counts what a bulk edit queues behind it as waiting', async () => {
+    const tab = await openTab();
+    const { create } = await queueWork(tab);
+    server.refuse.add(create.mutationId);
+    await tab.engine.push();
+    expect(tab.engine.getStatus().refused?.waiting).toBe(1);
+
+    await tab.engine.mutateMany([
+      { name: 'issue.set_priority', args: { issue_id: ISSUE, priority: 'high' } },
+      { name: 'issue.set_status', args: { issue_id: ISSUE, status: 'todo' } },
+    ]);
+    await until(() => tab.engine.getStatus().refused?.waiting === 3);
+  });
+
   it('discards nothing when more would go than the person was told', async () => {
     const tab = await openTab();
     const { create } = await queueWork(tab);
@@ -304,6 +318,15 @@ describe('planDiscard', () => {
     const plan = planDiscard(queue, queue[0]?.mutation_id ?? '');
     expect(plan?.rewritten.map((each) => each.args.base_version)).toEqual([3, 4]);
     expect(plan?.dependents).toEqual([]);
+  });
+
+  it('counts a later save that only puts the old text back as making no version', () => {
+    const save = (base_version: number, description: string, more: Partial<QueueEntry> = {}) =>
+      entry('issue.set_description', { issue_id: 'a', base_version, description }, more);
+    // Refused over "old"; then undone, then written again. The undo changes nothing on the server.
+    const queue = [save(3, 'refused', { over: 'old' }), save(4, 'old'), save(5, 'new'), save(6, 'newer')];
+    const plan = planDiscard(queue, queue[0]?.mutation_id ?? '');
+    expect(plan?.rewritten.map((each) => each.args.base_version)).toEqual([3, 3, 4]);
   });
 
   it('finds the refused change among what is still waiting', () => {

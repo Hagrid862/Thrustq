@@ -88,6 +88,9 @@ const id = () => uuid().primaryKey().default(sql`uuidv7()`);
 
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 
+/** The write time of the transaction as text, or null while it has inserted nothing with `writeTime`. */
+export const writeTimeSoFar = sql<string | null>`nullif(current_setting('thrustq.written_at', true), '')`;
+
 /**
  * The time of `created_at` for what a person reads in order: an issue's comments, its Activity and the notifications of
  * both. Not `now()`, the start of the transaction: the clock is read at the transaction's first insert of one of them,
@@ -96,7 +99,7 @@ const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow()
  * the writes were applied. Drizzle adds it to its own inserts; an `insert` written in SQL names it itself.
  */
 export const writeTime = sql`coalesce(
-  nullif(current_setting('thrustq.written_at', true), ''),
+  ${writeTimeSoFar},
   set_config('thrustq.written_at', clock_timestamp()::text, true))::timestamptz`;
 
 const writtenAt = () => createdAt().$defaultFn(() => writeTime);

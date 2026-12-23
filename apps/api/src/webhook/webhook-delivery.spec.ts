@@ -1902,6 +1902,24 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
         ['issue.moved', undefined],
       ]);
     });
+
+    it('sends the unassignment a move causes', async () => {
+      const w = await world();
+      const issueId = await newIssue(w);
+      await pushAs(w, w.owner, 'issue.set_assignee', { issue_id: issueId, assignee_id: w.member });
+      await hook(w);
+
+      // The member is not one of the private project's members.
+      await pushAs(w, w.owner, 'issue.move', { issue_id: issueId, project_id: w.secret.id });
+      await delivery.run();
+      await delivery.run();
+
+      const payloads = hits.map((_, index) => payloadOf(index));
+      expect(payloads.map((payload) => [payload.type, payload.data.changes?.[0].field])).toEqual([
+        ['issue.moved', undefined],
+        ['issue.updated', 'assignee'],
+      ]);
+    });
   });
 
   it('does not touch updated_at of a webhook when it moves its cursor, or counts a failed event', async () => {

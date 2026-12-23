@@ -15,6 +15,7 @@ import {
   notification,
   project,
   workspaceCounter,
+  writeTimeSoFar,
 } from '../database/schema.js';
 import {
   type ChangeTarget,
@@ -51,11 +52,6 @@ interface Entry {
   readonly entity: SyncEntity;
   readonly op: SyncChangeOp;
   readonly target: ChangeTarget;
-  /**
-   * This change records the writing of an Activity entry, so the change row takes the entry's `created_at`. That is how
-   * a reader of the log (the webhooks) tells it from a later change of the same entry, such as a move's.
-   */
-  readonly newActivity?: boolean;
 }
 
 const list = (ids: string | readonly string[]): readonly string[] => (typeof ids === 'string' ? [ids] : ids);
@@ -81,6 +77,8 @@ async function targetsOf(tx: Transaction, entity: SyncEntity, ids: readonly stri
 interface Reserved {
   readonly lastSeq: number;
   readonly count: number;
+  /** The transaction's `writeTimeSoFar`, read with the counter so that it costs no statement of its own. */
+  readonly writtenAt: string | null;
 }
 
 /**
@@ -105,6 +103,7 @@ async function reserve(tx: Transaction, entity: SyncEntity, ids: readonly string
       workspaceId: workspaceCounter.workspaceId,
       lastSeq: workspaceCounter.lastSeq,
       count: sql<number>`counted.rows`,
+      writtenAt: writeTimeSoFar,
     });
   return new Map(counters.map(({ workspaceId, ...reserved }) => [workspaceId, reserved]));
 }
@@ -115,9 +114,9 @@ async function advance(tx: Transaction, workspaceId: string, count: number): Pro
     .update(workspaceCounter)
     .set({ lastSeq: sql`${workspaceCounter.lastSeq} + ${count}` })
     .where(eq(workspaceCounter.workspaceId, workspaceId))
-    .returning({ lastSeq: workspaceCounter.lastSeq });
+    .returning({ lastSeq: workspaceCounter.lastSeq, writtenAt: writeTimeSoFar });
   if (!counter) throw new Error(`Change writer: workspace ${workspaceId} has no workspace_counter row`);
-  return { lastSeq: counter.lastSeq, count };
+  return { ...counter, count };
 }
 
 /**
@@ -134,17 +133,18 @@ async function write(tx: Transaction, entries: readonly Entry[], reserved?: Map<
   }
   for (const workspaceId of [...byWorkspace.keys()].sort()) {
     const group = byWorkspace.get(workspaceId) ?? [];
-    const { lastSeq, count } = reserved?.get(workspaceId) ?? (await advance(tx, workspaceId, group.length));
+    const { lastSeq, count, writtenAt } = reserved?.get(workspaceId) ?? (await advance(tx, workspaceId, group.length));
     // Never a gap or a number used twice, whatever the reservation counted.
     if (count !== group.length) {
       throw new Error(`Change writer: reserved ${count} numbers for ${group.length} changes of ${workspaceId}`);
     }
     const first = lastSeq - count + 1;
-    const rows = group.map(({ entity, op, target, newActivity }, index) => ({
-      ...(newActivity && {
-        createdAt: sql`(select ${activityEvent.createdAt} from ${activityEvent}
-          where ${activityEvent.id} = ${target.entityId})`,
-      }),
+    const rows = group.map(({ entity, op, target }, index) => ({
+      // An Activity entry is never edited, so a change row with the entry's time records its writing, which is how the
+      // webhooks tell it from a later change of the entry, such as a move's. So the rows of Activity take the
+      // transaction's write time: the entries it wrote have it, and an older one has another. Decided here from the
+      // entity alone, so no caller can leave it out. Without a write time, `now()` (the default) is right too.
+      ...(entity === 'activity_event' && writtenAt !== null && { createdAt: sql`${writtenAt}` }),
       workspaceId,
       seq: first + index,
       entity,
@@ -162,28 +162,17 @@ async function write(tx: Transaction, entries: readonly Entry[], reserved?: Map<
 const entries = (entity: SyncEntity, op: SyncChangeOp, targets: readonly ChangeTarget[]): Entry[] =>
   targets.map((target) => ({ entity, op, target }));
 
-/** `entries` of Activity: `written` are the ids of the entries this transaction wrote. */
-const activityEntries = (targets: readonly ChangeTarget[], written: ReadonlySet<string>): Entry[] =>
-  entries('activity_event', 'upsert', targets).map((entry) => ({
-    ...entry,
-    newActivity: written.has(entry.target.entityId),
-  }));
-
 /**
  * Records an `upsert` of each row, after the caller inserted or updated it. The scope is read from the current rows
  * (and their parents), so the call names only the rows. A `user` is written to every workspace the person is or was
- * a member of. Throws when a row doesn't exist. An `activity_event` is never edited, so its upsert is the writing of
- * the entry (`Entry.newActivity`).
+ * a member of. Throws when a row doesn't exist.
  */
 async function upsert<E extends SyncEntity>(tx: Transaction, entity: E, ids: string | readonly string[]) {
   const wanted = list(ids);
   if (wanted.length === 0) return;
   // A `user` has one change per workspace and no scope column, so nothing of it can be read too early.
   const reserved = entity === 'user' ? undefined : await reserve(tx, entity, wanted);
-  const targets = await targetsOf(tx, entity, wanted);
-  const changed =
-    entity === 'activity_event' ? activityEntries(targets, new Set(wanted)) : entries(entity, 'upsert', targets);
-  await write(tx, changed, reserved);
+  await write(tx, entries(entity, 'upsert', await targetsOf(tx, entity, wanted)), reserved);
 }
 
 /**
@@ -203,15 +192,10 @@ async function remove<E extends DeletableEntity>(
  * Records an issue move (data-model.md, "Sync scopes"), after the caller moved it: a `delete` of the issue under the
  * old project, then an `upsert` of the issue and of every row under it under the new one. A client that sees only the
  * old project drops the issue and its rows; one that sees both ends with the issue, because changes apply in `seq`
- * order. Old IDs (aliases in other projects) and the move's references carry `ref_project_id`. `newActivity` names the
- * entries the move itself wrote on the issue: their changes here are the only ones they get.
+ * order. Old IDs (aliases in other projects) and the move's references carry `ref_project_id`.
  */
-async function issueMoved(
-  tx: Transaction,
-  moved: { issueId: string; fromProjectId: string; newActivity?: readonly string[] },
-) {
+async function issueMoved(tx: Transaction, moved: { issueId: string; fromProjectId: string }) {
   const { issueId, fromProjectId } = moved;
-  const written = new Set(moved.newActivity);
   // Before anything is read: a relation's scope names the other issue's project, which a move of that issue changes.
   await tx
     .select({ workspaceId: workspaceCounter.workspaceId })
@@ -291,8 +275,7 @@ async function issueMoved(
     entries('issue', 'upsert', await targetsOf(tx, 'issue', [issueId])),
   ];
   for (const [entity, entityIds] of Object.entries(under) as [keyof typeof under, string[]][]) {
-    const targets = await targetsOf(tx, entity, entityIds);
-    groups.push(entity === 'activity_event' ? activityEntries(targets, written) : entries(entity, 'upsert', targets));
+    groups.push(entries(entity, 'upsert', await targetsOf(tx, entity, entityIds)));
   }
   // `flat`, not `push(...group)`: a spread of a very large group overflows the stack.
   await write(tx, groups.flat());

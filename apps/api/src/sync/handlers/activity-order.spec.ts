@@ -10,7 +10,7 @@ import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
 import type { Transaction } from '../../database/database.js';
-import { activityEvent, comment, issue, notification, project } from '../../database/schema.js';
+import { activityEvent, change, comment, issue, notification, project } from '../../database/schema.js';
 import { push, uuid7 } from '../../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import { createIssue, createProject } from '../../test/factories.js';
@@ -155,5 +155,11 @@ describe.runIf(hasTestDatabase)('order of the Activity of one issue', () => {
     );
 
     expect(await kindsOf(row.id)).toEqual(['issue_created', 'title_changed', 'assignee_changed']);
+    // The change that records the entry carries its time, which is how the webhooks know it is new.
+    const { rows } = await database.db.execute<{ same: boolean }>(sql`
+      select c.created_at = e.created_at as same
+      from ${change} as c join ${activityEvent} as e on e.id = c.entity_id
+      where e.issue_id = ${row.id} and e.kind = 'assignee_changed'`);
+    expect(rows).toEqual([{ same: true }]);
   });
 });

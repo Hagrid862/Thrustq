@@ -268,8 +268,8 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
    *
    * `seq` of a workspace has no gaps and commits in order (`change-writer.ts`), so reading `(cursor, last_seq]` misses
    * nothing and reads nothing twice. A change row counts as the creation of its Activity entry only when it was written
-   * in the same transaction (`change.created_at = activity_event.created_at`, which the change writer gives the change
-   * of a new entry): the move of an issue writes its old entries again for the clients that see its new project, and
+   * in the same transaction (`change.created_at = activity_event.created_at`, both the write time of that transaction,
+   * `writeTime` in `schema.ts`): the move of an issue writes its old entries again for the clients that see its new project, and
    * those must not be sent again as events.
    */
   private async fanOutStep(webhookId: string, within?: Transaction): Promise<{ queued: number; more: boolean }> {

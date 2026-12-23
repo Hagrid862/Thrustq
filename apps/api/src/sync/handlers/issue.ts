@@ -568,11 +568,9 @@ export const issueMove: MutationHandler<'issue.move'> = async ({ issue_id, proje
 
   await tx.update(issue).set({ projectId: target.id, number, parentId: null }).where(eq(issue.id, issue_id));
   await tx.insert(issueAlias).values({ issueId: issue_id, projectId: target.id, number });
-  // The entries the move writes on the issue itself, for the change writer.
-  const ownEvents: string[] = [];
   // Losing its parent is a change to the issue, so it has its Activity entry (ADR 0002 invariant), before `moved`.
   if (current.parentId !== null) {
-    ownEvents.push(await writeActivity(context, issue_id, 'parent_changed', { from: current.parentId, to: null }));
+    await writeActivity(context, issue_id, 'parent_changed', { from: current.parentId, to: null });
   }
   // A cycle belongs to one team: a move to a project of another team takes the issue out of it.
   if (current.cycleId !== null) {
@@ -580,12 +578,10 @@ export const issueMove: MutationHandler<'issue.move'> = async ({ issue_id, proje
     if (!from) throw new Error(`Project ${current.projectId} does not exist`);
     if (from.teamId !== target.teamId) {
       await tx.update(issue).set({ cycleId: null }).where(eq(issue.id, issue_id));
-      const cleared = { from: null, to: null, reason: 'moved' };
-      ownEvents.push(await writeActivity(context, issue_id, 'cycle_changed', cleared));
+      await writeActivity(context, issue_id, 'cycle_changed', { from: null, to: null, reason: 'moved' });
     }
   }
   const movedId = await writeActivity(context, issue_id, 'moved', {});
-  ownEvents.push(movedId);
   await tx.insert(activityEventRef).values([
     { activityEventId: movedId, side: 'from', projectId: current.projectId, number: current.number },
     { activityEventId: movedId, side: 'to', projectId: target.id, number },
@@ -593,7 +589,7 @@ export const issueMove: MutationHandler<'issue.move'> = async ({ issue_id, proje
   const lost = await unassignLostAccess(tx, actor.userId, eq(issue.id, issue_id));
 
   // The move writes the issue and every row under it (its new alias, Activity and refs included) for the new project.
-  await changes.issueMoved(tx, { issueId: issue_id, fromProjectId: current.projectId, newActivity: ownEvents });
+  await changes.issueMoved(tx, { issueId: issue_id, fromProjectId: current.projectId });
   if (lost.markers.length > 0) await changes.delete(tx, 'assignment_marker', lost.markers);
   if (children.length > 0) {
     await changes.upsert(

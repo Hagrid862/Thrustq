@@ -13,12 +13,12 @@ import {
 import { lockForInvitationRevocation, revokeInvitations } from '../../invitation/invitation-access.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
-import { lockVisibleTeam } from './checks.js';
-import { unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
+import { lockVisibleProject, lockVisibleTeam } from './checks.js';
+import { clearLostLeads, unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
 
-// `project.create`, `project.rename`, `project.set_access` and `project.archive` (data-model.md, "Named mutations": owners only, online).
-// No mutation changes a project's prefix (D15) or team (D12), deletes a project or brings an archived one back; `project.spec.ts` fails when the
-// contract gains one.
+// `project.create`, `project.rename`, `project.set_access`, `project.archive` and `project.unarchive` (data-model.md,
+// "Named mutations": owners only, online). No mutation changes a project's prefix (D15) or team (D12), or deletes a
+// project; `project.spec.ts` fails when the contract gains one.
 
 type InsertedProject = NewProject & { readonly id: string };
 
@@ -230,6 +230,8 @@ export const projectSetAccess: MutationHandler<'project.set_access'> = async (ar
   if (request.access === 'private') {
     await revokeInvitations(tx, actor.workspaceId, eq(invitation.projectId, args.project_id));
   }
+  // The project's change below carries a lead that is taken off.
+  await clearLostLeads(tx, eq(project.id, args.project_id));
   const lost = await unassignLostAccess(tx, actor.userId, eq(issue.projectId, args.project_id));
 
   await changes.upsert(tx, 'project', args.project_id);
@@ -275,6 +277,21 @@ export const projectArchive: MutationHandler<'project.archive'> = async (
   if (current.archivedAt) return {};
 
   await tx.update(project).set({ archivedAt: sql`now()` }).where(eq(project.id, project_id));
+  await changes.upsert(tx, 'project', project_id);
+  return {};
+};
+
+/**
+ * `project.unarchive`. The checks of `project.archive`: the project visible (step 3), the actor an owner (step 4). Its
+ * issues, comments, milestones and updates can be changed again. A project that is not archived is a no-op.
+ */
+export const projectUnarchive: MutationHandler<'project.unarchive'> = async ({ project_id }, context) => {
+  const { tx, actor } = context;
+  const current = await lockVisibleProject(context, project_id);
+  await context.permissions.assertOwner(tx, actor);
+  if (!current.archivedAt) return {};
+
+  await tx.update(project).set({ archivedAt: null }).where(eq(project.id, project_id));
   await changes.upsert(tx, 'project', project_id);
   return {};
 };

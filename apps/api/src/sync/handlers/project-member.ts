@@ -4,7 +4,7 @@ import { invitation, issue, project, projectMember } from '../../database/schema
 import { lockForInvitationRevocation, withdrawInvitations } from '../../invitation/invitation-access.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
-import { unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
+import { clearLostLeads, unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
 import { assertTeamMembers } from './project.js';
 
 // The members of a private project (data-model.md, "Named mutations": owners only, online). A public project has no
@@ -94,9 +94,11 @@ export const projectMemberRemove: MutationHandler<'project_member.remove'> = asy
   const removed = await deleteProjectMember(tx, project_id, user_id);
   if (removed.length === 0) return {};
   await withdrawInvitations(tx, actor.workspaceId, user_id, { scope: eq(invitation.projectId, project_id) });
+  const leadless = await clearLostLeads(tx, eq(project.id, project_id));
   const lost = await unassignLostAccess(tx, actor.userId, eq(issue.projectId, project_id));
 
   await changes.delete(tx, 'project_member', removed);
+  if (leadless.length > 0) await changes.upsert(tx, 'project', leadless);
   await writeLostAccessChanges(tx, lost);
   return {};
 };

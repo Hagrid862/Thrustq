@@ -108,7 +108,15 @@ export function optimisticGroupCollapseId(mutationId: string): string {
 }
 
 type IssueRow = SyncRow<'issue'>;
-type IssueField = 'title' | 'status' | 'priority' | 'assignee_id' | 'due_date' | 'parent_id' | 'cycle_id';
+type IssueField =
+  | 'title'
+  | 'status'
+  | 'priority'
+  | 'assignee_id'
+  | 'due_date'
+  | 'parent_id'
+  | 'cycle_id'
+  | 'milestone_id';
 
 /** Sets one field of an issue. Setting the value it has is a no-op, as on the server (spec, No-ops). */
 function setIssueField<F extends IssueField>(
@@ -270,6 +278,7 @@ export const optimisticMutators: OptimisticMutators = {
       parent_id: args.parent_id ?? null,
       due_date: args.due_date ?? null,
       cycle_id: args.cycle_id != null && canBeInCycle(view, args.project_id, args.cycle_id) ? args.cycle_id : null,
+      milestone_id: null,
       created_at: at,
       updated_at: at,
     });
@@ -306,6 +315,13 @@ export const optimisticMutators: OptimisticMutators = {
     if (!issue) return;
     if (args.cycle_id !== null && !canBeInCycle(view, issue.project_id, args.cycle_id)) return;
     setIssueField(view, args.issue_id, 'cycle_id', args.cycle_id, at);
+  },
+  // A milestone of another project is `not_found` on the server, so the view never shows one.
+  'issue.set_milestone': (view, args, { at }) => {
+    const issue = view.get('issue', args.issue_id);
+    if (!issue) return;
+    if (args.milestone_id !== null && view.get('milestone', args.milestone_id)?.project_id !== issue.project_id) return;
+    setIssueField(view, args.issue_id, 'milestone_id', args.milestone_id, at);
   },
   // A relation needs both issues in the view: one the person can't see is `not_found` on the server, and the dangling
   // rule drops the entry.

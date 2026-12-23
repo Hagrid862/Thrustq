@@ -1421,6 +1421,20 @@ describe('labels and statuses (#448)', () => {
     ).toBe(false);
   });
 
+  it('passes on a 409 for a label create that is not about the name', async () => {
+    const { client } = await start(
+      api('read_write', (request) =>
+        request.method === 'POST'
+          ? { status: 409, body: { code: 'conflict', message: 'This id is already in use', requestId: 'req-409' } }
+          : undefined,
+      ),
+    );
+    const result = await client.callTool({ name: 'create_label', arguments: { name: 'bug', color: 'red' } });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('This id is already in use');
+    expect(textOf(result)).not.toContain('exists already');
+  });
+
   it('turns the 409 for a taken name into a sentence that says what to do, and refuses a bad colour or name before any request', async () => {
     const { client, fake } = await start(
       api('read_write', (request) =>

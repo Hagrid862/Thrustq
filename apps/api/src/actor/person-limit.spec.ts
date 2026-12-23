@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { apiErrorSchema, createApiTokenResultSchema } from '@thrustq/shared';
-import { eq, like } from 'drizzle-orm';
+import { eq, like, max } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { configureApp } from '../app.js';
@@ -14,16 +14,15 @@ import { transaction } from '../database/database.js';
 import { rateLimitCounter } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createUser } from '../test/factories.js';
+import { carryCounts, setCounts } from '../test/rate-limit.js';
 import { ActorResolver, SessionActorResolver } from './actor-resolver.js';
 import { PERSON_REQUEST_LIMIT_NAME, PERSON_TOKEN_REQUEST_LIMIT_NAME } from './person-limiter.js';
 
 const APP = 'https://thrustq.example.test';
 
-/** The counters are fixed one-minute windows: start a test that counts to the limit early in one. */
-async function startOfWindow(): Promise<void> {
-  const left = 60_000 - (Date.now() % 60_000);
-  if (left < 15_000) await new Promise((resolve) => setTimeout(resolve, left + 100));
-}
+/** The two counters of `PersonLimiter`, both in windows of a minute. */
+const BROWSER = { name: PERSON_REQUEST_LIMIT_NAME, windowSeconds: 60 };
+const TOKENS = { name: PERSON_TOKEN_REQUEST_LIMIT_NAME, windowSeconds: 60 };
 
 describe.runIf(hasTestDatabase)('the per-person request limit', () => {
   const database = setupTestDatabase();
@@ -71,14 +70,13 @@ describe.runIf(hasTestDatabase)('the per-person request limit', () => {
   const me = (headers: Record<string, string>) => http().get('/api/auth/me').set(headers);
 
   it('answers 429 with Retry-After on the 601st request in a minute, and not for another person', async () => {
-    await startOfWindow();
     const ada = await personWithSession();
     const ben = await personWithSession();
-    // In bursts, to keep the test short; every one of them is a real request.
-    for (let sent = 0; sent < 600; sent += 50) {
-      const answers = await Promise.all(Array.from({ length: 50 }, () => me(ada.headers)));
-      expect(answers.map((answer) => answer.status)).toEqual(Array(50).fill(200));
-    }
+    await me(ada.headers).expect(200);
+    // As if 599 had been sent: the 600th passes, the next one does not.
+    await setCounts(database.db, BROWSER, 599);
+    await me(ada.headers).expect(200);
+    await carryCounts(database.db, BROWSER);
     const refused = await me(ada.headers);
     expect(refused.status).toBe(429);
     expect(Number(refused.headers['retry-after'])).toBeGreaterThanOrEqual(1);
@@ -94,7 +92,6 @@ describe.runIf(hasTestDatabase)('the per-person request limit', () => {
 
   it('counts the sync routes like any other, and the browser and API tokens each on their own counter', async () => {
     await restartApp(3);
-    await startOfWindow();
     const ada = await personWithSession();
     const tokenHeaders = async (name: string) => {
       const created = await http()
@@ -102,6 +99,7 @@ describe.runIf(hasTestDatabase)('the per-person request limit', () => {
         .set(ada.headers)
         .send({ name, scope: 'read', expiresInDays: 30 })
         .expect(201);
+      await carryCounts(database.db, BROWSER);
       return { Authorization: `Bearer ${createApiTokenResultSchema.parse(created.body).secret}` };
     };
     const first = await tokenHeaders('Agent');
@@ -112,6 +110,7 @@ describe.runIf(hasTestDatabase)('the per-person request limit', () => {
       .set(ada.headers)
       .send({ protocol_version: 1, workspace_id: '0193f100-0000-7000-8000-0000000000ff', cursor: null });
     expect(pull.status).not.toBe(429);
+    await carryCounts(database.db, BROWSER);
     const push = await http().post('/api/sync/push').set(ada.headers).send({
       protocol_version: 1,
       workspace_id: '0193f100-0000-7000-8000-0000000000ff',
@@ -121,17 +120,19 @@ describe.runIf(hasTestDatabase)('the per-person request limit', () => {
     expect(push.status).toBe(429);
     expect(push.headers['retry-after']).toBeDefined();
     // The tokens have their own count, one for all of them.
-    await me(first).expect(200);
-    await me(second).expect(200);
-    await me(first).expect(200);
+    for (const headers of [first, second, first]) {
+      await me(headers).expect(200);
+      await carryCounts(database.db, TOKENS);
+    }
     const byToken = await me(second);
     expect(byToken.status).toBe(429);
     expect(byToken.headers['retry-after']).toBeDefined();
     // Both counters are the person's, by user id. One hit per request, the refused ones included.
     const rows = await database.db
-      .select({ key: rateLimitCounter.key, count: rateLimitCounter.count })
+      .select({ key: rateLimitCounter.key, count: max(rateLimitCounter.count) })
       .from(rateLimitCounter)
       .where(like(rateLimitCounter.key, 'person_%'))
+      .groupBy(rateLimitCounter.key)
       .orderBy(rateLimitCounter.key);
     expect(rows).toEqual([
       { key: `${PERSON_REQUEST_LIMIT_NAME}:${ada.id}`, count: 4 },
@@ -141,7 +142,6 @@ describe.runIf(hasTestDatabase)('the per-person request limit', () => {
 
   it('lets the browser revoke a token that has used up its limit', async () => {
     await restartApp(3);
-    await startOfWindow();
     const ada = await personWithSession();
     const created = await http()
       .post('/api/tokens')
@@ -150,7 +150,10 @@ describe.runIf(hasTestDatabase)('the per-person request limit', () => {
       .expect(201);
     const { token, secret } = createApiTokenResultSchema.parse(created.body);
     const byToken = { Authorization: `Bearer ${secret}` };
-    for (let i = 0; i < 3; i++) await me(byToken).expect(200);
+    for (let i = 0; i < 3; i++) {
+      await me(byToken).expect(200);
+      await carryCounts(database.db, TOKENS);
+    }
     await me(byToken).expect(429);
 
     await http().delete(`/api/tokens/${token.id}`).set(ada.headers).expect(200);
@@ -159,7 +162,6 @@ describe.runIf(hasTestDatabase)('the per-person request limit', () => {
 
   it('counts a valid token that is refused for its scope', async () => {
     await restartApp(100);
-    await startOfWindow();
     const ada = await personWithSession();
     const created = await http()
       .post('/api/tokens')
@@ -193,8 +195,10 @@ describe.runIf(hasTestDatabase)('the per-person request limit', () => {
       .where(like(rateLimitCounter.key, `${PERSON_REQUEST_LIMIT_NAME}:%`));
     expect(rows).toEqual([]);
     const ada = await personWithSession();
-    await me(ada.headers).expect(200);
-    await me(ada.headers).expect(200);
+    for (let i = 0; i < 2; i++) {
+      await me(ada.headers).expect(200);
+      await carryCounts(database.db, BROWSER);
+    }
     await me(ada.headers).expect(429);
     // Deleting the counters gives the person their limit back.
     await database.db

@@ -27,7 +27,35 @@ export function isAnyUuid(operand: SQLWrapper, ids: Iterable<string>): SQL {
 
 /** Wraps a pool in Drizzle. Used by the `Database` provider and by the test harness. */
 export function createDb(pool: pg.Pool): Db {
-  return drizzle({ client: pool, schema, casing: 'snake_case' });
+  const wrap = (client: pg.Pool | pg.PoolClient): Db => drizzle({ client, schema, casing: 'snake_case' });
+  const db = wrap(pool);
+  const bound = new WeakMap<pg.PoolClient, Db>();
+  // Drizzle's own transaction on a pool sends `begin` before its `try`, so it keeps the connection when `begin` fails.
+  // Here the connection is taken and returned around the whole transaction: the pool drops one that can't be used.
+  db.transaction = async (work, config) => {
+    const client = await pool.connect();
+    try {
+      let own = bound.get(client);
+      if (!own) {
+        own = wrap(client);
+        bound.set(client, own);
+      }
+      return await own.transaction(work, config);
+    } finally {
+      client.release();
+    }
+  };
+  return db;
+}
+
+/**
+ * Keeps a lost connection from ending the process. A pool hears the errors of the connections it holds idle only; one
+ * that is checked out, such as a transaction between two statements, needs a listener of its own. The statement that
+ * meets the lost connection fails, and the pool drops the connection when it is returned.
+ */
+export function tolerateLostConnections(pool: pg.Pool): void {
+  pool.on('error', () => {});
+  pool.on('connect', (client) => client.on('error', () => {}));
 }
 
 /**
@@ -93,8 +121,7 @@ export class Database implements OnApplicationShutdown {
     // Configuration makes DATABASE_URL required in production.
     const url = config.DATABASE_URL;
     this.connections = url ? new pg.Pool({ connectionString: url, connectionTimeoutMillis: 5000 }) : null;
-    // An idle connection that drops must not crash the process.
-    this.connections?.on('error', () => {});
+    if (this.connections) tolerateLostConnections(this.connections);
     this.tracked = this.connections ? trackConnections(this.connections) : null;
     this.client = this.connections ? createDb(this.connections) : null;
   }

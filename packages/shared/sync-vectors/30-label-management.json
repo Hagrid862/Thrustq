@@ -831,7 +831,7 @@
             {
               "mutation_id": "0193a000-0000-7000-8000-000000000702",
               "status": "rejected",
-              "code": "invalid_label",
+              "code": "not_found",
               "message": "A group is not put on an issue"
             }
           ]
@@ -866,7 +866,7 @@
               "mutation_id": "0193a000-0000-7000-8000-000000000703",
               "status": "rejected",
               "code": "invalid_label",
-              "message": "Some issues already have a label of that group"
+              "message": "Some issues, hidden or deleted ones too, already have a label of that group"
             }
           ]
         }

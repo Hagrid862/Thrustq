@@ -95,7 +95,7 @@ describe.runIf(hasTestDatabase)('the labels of a workspace', () => {
     const issueId = await issueWith();
     expect(await run(member(), 'issue.add_label', { issue_id: issueId, label_id: group.id })).toMatchObject({
       status: 'rejected',
-      code: 'validation_failed',
+      code: 'not_found',
     });
     const id = uuid7();
     const created = await run(member(), 'issue.create', {

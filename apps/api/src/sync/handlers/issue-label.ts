@@ -29,7 +29,7 @@ async function lockIssueAndLabel(context: MutationContext, issueId: string, labe
  * (ADR 0002), so two people adding different labels to one issue keep both: they write different rows. A label the issue has is a no-op that
  * writes nothing. Writes `label_added` with the label.
  *
- * A group is never on an issue (`validation_failed`). An issue has one label of a group: another one of it comes off, with
+ * A group is never on an issue (`not_found`). An issue has one label of a group: another one of it comes off, with
  * its own `label_removed`.
  *
  * Lock order: the issue row, then the change writer's counter. The issue itself isn't written, so it isn't in the log.
@@ -37,8 +37,8 @@ async function lockIssueAndLabel(context: MutationContext, issueId: string, labe
 export const issueAddLabel: MutationHandler<'issue.add_label'> = async ({ issue_id, label_id }, context) => {
   const { tx } = context;
   const wanted = await lockIssueAndLabel(context, issue_id, label_id);
-  // Not `invalid_label`: a client from before groups offers one as a label, and would not know the code.
-  if (wanted.isGroup) throw new MutationRejection('validation_failed', 'A group is not put on an issue');
+  // As for a label that does not exist: a client from before groups offers one as a label, and knows no newer code.
+  if (wanted.isGroup) throw new MutationRejection('not_found', 'A group is not put on an issue');
 
   // The group's lock waits out a label that is being moved into it, so the read below sees it there.
   if (wanted.parentId) await lockLabel(context, wanted.parentId, 'share');

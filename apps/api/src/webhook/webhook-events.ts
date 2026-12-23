@@ -16,6 +16,8 @@ export function eventOfKind(kind: ActivityEventKind): WebhookEvent | null {
     case 'comment_created':
       return 'comment.created';
     case 'comment_edited':
+    case 'comment_resolved':
+    case 'comment_unresolved':
       return 'comment.updated';
     case 'comment_deleted':
       return 'comment.deleted';
@@ -36,6 +38,7 @@ export type ChangedField =
   | { field: 'description'; version: unknown }
   | { field: 'assignee'; from: unknown; to: unknown; reason: unknown }
   | { field: 'cycle'; from: unknown; to: unknown; reason: unknown }
+  | { field: 'milestone'; from: unknown; to: unknown; reason: unknown }
   | { field: 'labels'; added: unknown }
   | { field: 'labels'; removed: unknown };
 
@@ -66,6 +69,8 @@ export function changedFieldOf(kind: ActivityEventKind, data: Record<string, unk
       return { field: 'assignee', from: scalar(data.from), to: scalar(data.to), reason: scalar(data.reason) };
     case 'cycle_changed':
       return { field: 'cycle', from: scalar(data.from), to: scalar(data.to), reason: scalar(data.reason) };
+    case 'milestone_changed':
+      return { field: 'milestone', from: scalar(data.from), to: scalar(data.to), reason: scalar(data.reason) };
     case 'cycle_rollover':
       return { field: 'cycle', from: scalar(data.from), to: scalar(data.to), reason: 'rollover' };
     case 'label_added':

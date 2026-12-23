@@ -26,7 +26,7 @@ const row = (rowId: string, userId: string, type: string, in_app: boolean, email
 
 describe('selectPreferences', () => {
   it('lists every type, in the order of P7', () => {
-    expect(NOTIFICATION_TYPES).toEqual(['assigned', 'mentioned', 'commented', 'status_changed']);
+    expect(NOTIFICATION_TYPES).toEqual(['assigned', 'mentioned', 'commented', 'status_changed', 'reacted']);
     expect([...NOTIFICATION_TYPES].sort()).toEqual([...notificationTypeSchema.options].sort());
     expect(read(ANA).map((entry) => entry.type)).toEqual(NOTIFICATION_TYPES);
   });
@@ -37,6 +37,7 @@ describe('selectPreferences', () => {
       { type: 'mentioned', in_app: true, email: true },
       { type: 'commented', in_app: true, email: false },
       { type: 'status_changed', in_app: true, email: false },
+      { type: 'reacted', in_app: true, email: false },
     ]);
   });
 

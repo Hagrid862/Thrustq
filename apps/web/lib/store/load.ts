@@ -18,7 +18,13 @@ export async function readConfirmedRows(db: LocalDatabase): Promise<TableRows> {
  * The tables no list or board needs, read once those are on screen: most of the rows of a large workspace. What shows
  * them asks `Store.partial` first.
  */
-const LATER_TABLES: readonly SyncEntity[] = ['issue_alias', 'comment', 'activity_event', 'activity_event_ref'];
+const LATER_TABLES: readonly SyncEntity[] = [
+  'issue_alias',
+  'comment',
+  'reaction',
+  'activity_event',
+  'activity_event_ref',
+];
 const FIRST_TABLES = ENTITY_TABLES.filter((entity) => !LATER_TABLES.includes(entity));
 
 /** Rows of one read: small enough that taking it from the database and into the store stays a short task. */

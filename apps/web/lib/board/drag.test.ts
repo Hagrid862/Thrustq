@@ -1,36 +1,59 @@
 import type { SyncRow } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import { id, rows, WEB } from '../local-db/testing';
-import { type DragData, dropChange, dropTargetStatus, isDragData, landingIndex, statusToSet } from './drag';
+import {
+  canDragIn,
+  columnKeyOf,
+  columnToSet,
+  type DragData,
+  dropChange,
+  dropTarget,
+  isDragData,
+  landingIndex,
+  movePatch,
+} from './drag';
 
-const card: DragData = { issueId: 'i1', key: 'WEB-1', status: 'todo' };
+const todo = { grouping: 'status', value: 'todo', name: 'Todo' } as const;
+const done = { grouping: 'status', value: 'done', name: 'Done' } as const;
+const card: DragData = { issueId: 'i1', key: 'WEB-1', ...todo };
+
+describe('canDragIn', () => {
+  it('drags where a drop is one field of the issue', () => {
+    expect(['status', 'priority', 'assignee', 'cycle'].every((grouping) => canDragIn(grouping as 'status'))).toBe(true);
+    expect(canDragIn('label')).toBe(false);
+    expect(canDragIn('project')).toBe(false);
+  });
+});
 
 describe('isDragData', () => {
   it('accepts what a card carries and nothing else', () => {
     expect(isDragData(card)).toBe(true);
-    expect(isDragData({ ...card, status: 'nope' })).toBe(false);
-    expect(isDragData({ issueId: 'i1', status: 'todo' })).toBe(false);
+    expect(isDragData({ ...card, value: 'nope' })).toBe(false);
+    expect(isDragData({ issueId: 'i1', ...todo })).toBe(false);
     expect(isDragData(null)).toBe(false);
     expect(isDragData(undefined)).toBe(false);
   });
 });
 
-describe('dropTargetStatus', () => {
-  it('reads the status of a column and ignores other targets', () => {
-    expect(dropTargetStatus({ status: 'done' })).toBe('done');
-    expect(dropTargetStatus({ status: 'nope' })).toBeNull();
-    expect(dropTargetStatus(undefined)).toBeNull();
+describe('dropTarget', () => {
+  it('reads a column, "none" included, and ignores other targets', () => {
+    expect(dropTarget(done)).toEqual(done);
+    expect(dropTarget({ grouping: 'assignee', value: null, name: 'No assignee' })).not.toBeNull();
+    expect(dropTarget({ grouping: 'status', value: null, name: 'x' })).toBeNull();
+    expect(dropTarget({ grouping: 'label', value: 'l1', name: 'Bug' })).toBeNull();
+    expect(dropTarget(undefined)).toBeNull();
   });
 });
 
-describe('statusToSet', () => {
-  it('is the status of the column it was dropped on', () => {
-    expect(statusToSet(card, { status: 'in_review' })).toBe('in_review');
+describe('columnToSet', () => {
+  it('is the column it was dropped on', () => {
+    expect(columnToSet(card, done)).toEqual(done);
   });
 
   it('is nothing for the card’s own column or no column: a drop never reorders', () => {
-    expect(statusToSet(card, { status: 'todo' })).toBeNull();
-    expect(statusToSet(card, undefined)).toBeNull();
+    expect(columnToSet(card, todo)).toBeNull();
+    expect(columnToSet(card, undefined)).toBeNull();
+    expect(columnToSet(card, { grouping: 'priority', value: 'high', name: 'High' })).toBeNull();
   });
 });
 
@@ -38,20 +61,31 @@ describe('dropChange', () => {
   const end = (overrides: Partial<Parameters<typeof dropChange>[0]> = {}) => ({
     canceled: false,
     source: { data: card },
-    target: { data: { status: 'done' } },
+    target: { data: done },
     ...overrides,
   });
 
-  it('asks for the new status of the dragged issue', () => {
-    expect(dropChange(end())).toEqual({ issueId: 'i1', status: 'done' });
+  it('asks for the new column of the dragged issue', () => {
+    expect(dropChange(end())).toEqual({ issueId: 'i1', to: { grouping: 'status', value: 'done' } });
   });
 
   it('asks for nothing when canceled, outside the columns, on its own column or without a card', () => {
     expect(dropChange(end({ canceled: true }))).toBeNull();
     expect(dropChange(end({ target: null }))).toBeNull();
-    expect(dropChange(end({ target: { data: { status: 'todo' } } }))).toBeNull();
+    expect(dropChange(end({ target: { data: todo } }))).toBeNull();
     expect(dropChange(end({ source: null }))).toBeNull();
     expect(dropChange(end({ source: { data: { nope: true } } }))).toBeNull();
+  });
+});
+
+describe('movePatch and columnKeyOf', () => {
+  const issue: SyncRow<'issue'> = { ...rows.issue(id('21'), WEB, 1), priority: 'low', assignee_id: null };
+
+  it('name the field a column stands for', () => {
+    expect(movePatch({ grouping: 'priority', value: 'urgent' })).toEqual({ priority: 'urgent' });
+    expect(movePatch({ grouping: 'assignee', value: null })).toEqual({ assignee_id: null });
+    expect(columnKeyOf(issue, 'priority')).toBe('priority:low');
+    expect(columnKeyOf(issue, 'assignee')).toBe('assignee:none');
   });
 });
 

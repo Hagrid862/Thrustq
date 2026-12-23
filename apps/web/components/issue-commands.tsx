@@ -7,8 +7,10 @@ import {
   IconCircleDashed,
   IconCopy,
   IconFlag,
+  IconGitBranch,
   IconInbox,
   IconLink,
+  IconMarkdown,
   IconRefresh,
   IconSparkles,
   IconSquareRounded,
@@ -44,6 +46,7 @@ import { useIssueArchived } from '../lib/issue/use-archived';
 import { type IssueCopy, useIssueCopy } from '../lib/issue/use-issue-copy';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { subscriptionText, useIsSubscribed } from '../lib/notification/use-subscription';
+import { useShortcut } from '../lib/shortcuts/hooks';
 import {
   type MoveTargets,
   personLabel,
@@ -146,6 +149,7 @@ export function issueCommands({
       keywords: item.keywords,
       shortcut: item.shortcut,
       description: current(item) ? 'Current' : undefined,
+      checked: current(item),
       run: (menu: CommandRunContext) => {
         menu.close();
         if (!current(item)) pick(item);
@@ -298,6 +302,7 @@ export function issueCommands({
             group: 'labels' as const,
             leading: <span aria-hidden>{item.leading}</span>,
             description: onIssue.has(item.value) ? 'On this issue' : undefined,
+            checked: onIssue.has(item.value),
             run: (menu: CommandRunContext) => {
               menu.close();
               const names = labels
@@ -431,8 +436,9 @@ export function issueCommands({
 }
 
 /**
- * Copy issue ID, Copy link and Copy prompt (F18, #127): they only read the local copy, so unlike the edits they are
- * listed offline and while sync is stopped. Copy issue ID is left out until the server has numbered the issue.
+ * Copy issue ID, Copy link, Copy git branch name and Copy prompt (F18, #127; #693): they read the local copy, so unlike
+ * the edits they are listed offline and while sync is stopped. Copy issue ID and the branch name are left out until the
+ * server has numbered the issue.
  */
 export function copyCommands({ copy, displayId }: { copy: IssueCopy; displayId: string }): Command[] {
   const command = (id: string, title: string, icon: Command['icon'], action: () => void): Command => ({
@@ -451,6 +457,15 @@ export function copyCommands({ copy, displayId }: { copy: IssueCopy; displayId: 
   return [
     ...(copy.id === null ? [] : [command('copy-id', 'Copy issue ID', IconCopy, copy.copyId)]),
     command('copy-link', 'Copy link', IconLink, copy.copyLink),
+    ...(copy.id === null
+      ? []
+      : [
+          {
+            ...command('copy-branch', 'Copy git branch name', IconGitBranch, copy.copyBranch),
+            shortcut: 'issue.copy-branch' as const,
+          },
+        ]),
+    command('copy-markdown', 'Copy as Markdown', IconMarkdown, copy.copyMarkdown),
     command('copy-prompt', 'Copy prompt', IconSparkles, copy.copyPrompt),
   ];
 }
@@ -463,6 +478,18 @@ export function copyCommands({ copy, displayId }: { copy: IssueCopy; displayId: 
  * nothing. At most one is mounted at a time: a page has one issue in context.
  */
 export function IssueCommands({ issueId, workspace }: { issueId: string | null; workspace: string }) {
+  const { source, copy, dialog } = useIssueCommandSource(issueId, workspace);
+  useRegisterCommands(source);
+  // Bound here and not with the commands: a context menu reads those too, and the key is for the issue of the page.
+  useShortcut('issue.copy-branch', () => copy?.copyBranch(), { enabled: copy?.id != null });
+  return dialog;
+}
+
+/**
+ * The commands of one issue and the dialog one of them opens (Move to project), for the command menu (`IssueCommands`)
+ * and the context menu of a row or card (#694). Whoever calls it renders `dialog`.
+ */
+export function useIssueCommandSource(issueId: string | null, workspace: string) {
   const needsConnection = useNeedsConnectionText();
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
@@ -529,6 +556,5 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
     parentSteps,
   ]);
 
-  useRegisterCommands(source);
-  return moving.dialog;
+  return { source, copy, dialog: moving.dialog };
 }

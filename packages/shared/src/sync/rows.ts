@@ -2,6 +2,8 @@
 // Response schemas: unknown keys are dropped, so a newer server's extra columns don't break an older client.
 import { z } from 'zod';
 import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
+import { displayOptionsSchema } from '../display-options.js';
+import { gitLinkKindSchema, gitLinkRelationSchema, gitLinkStateSchema } from '../git.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
 import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter.js';
 import { issuePrioritySchema } from '../issue-priority.js';
@@ -9,6 +11,7 @@ import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
 import { notificationTypeSchema } from '../notification.js';
 import { projectAccessSchema, workspaceRoleSchema } from '../organization.js';
+import { projectHealthSchema, projectStatusSchema } from '../project.js';
 import { dateSchema, savedViewLayoutSchema, savedViewScopeSchema, timestampSchema, uuidSchema } from './types.js';
 
 /**
@@ -90,10 +93,42 @@ export const syncRowSchemas = {
     prefix: z.string(),
     access: projectAccessSchema,
     archived_at: timestampSchema.nullable(),
+    // The overview. A row without these keys, from a server before them, reads as a project nobody filled in.
+    /** Markdown. */
+    description: z.string().default(''),
+    /** A name of `projectIconSchema`; a name this build doesn't know draws the default icon. */
+    icon: z.string().nullable().default(null),
+    color: labelColorSchema.nullable().default(null),
+    status: projectStatusSchema.default('backlog'),
+    priority: issuePrioritySchema.default('none'),
+    lead_id: uuidSchema.nullable().default(null),
+    start_date: dateSchema.nullable().default(null),
+    target_date: dateSchema.nullable().default(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
   project_member: z.object({ id, project_id: uuidSchema, user_id: uuidSchema, created_at: timestampSchema }),
+  /** A step of a project. Its progress is its issues', which the client counts. */
+  milestone: z.object({
+    id,
+    workspace_id: uuidSchema,
+    project_id: uuidSchema,
+    name: z.string(),
+    target_date: dateSchema.nullable(),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  /** A status report on a project, with how it is going. The newest one is the project's health. */
+  project_update: z.object({
+    id,
+    workspace_id: uuidSchema,
+    project_id: uuidSchema,
+    author_id: uuidSchema,
+    health: projectHealthSchema,
+    body: z.string(),
+    edited_at: timestampSchema.nullable(),
+    created_at: timestampSchema,
+  }),
   issue: z.object({
     id,
     project_id: uuidSchema,
@@ -109,6 +144,8 @@ export const syncRowSchemas = {
     due_date: dateSchema.nullable(),
     /** The issue's cycle, in the team that owns its project (docs/product/cycles.md, P2). */
     cycle_id: uuidSchema.nullable(),
+    /** The issue's milestone, one of its project's. */
+    milestone_id: uuidSchema.nullable().default(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
@@ -139,6 +176,20 @@ export const syncRowSchemas = {
     author_id: uuidSchema,
     body: z.string(),
     edited_at: timestampSchema.nullable(),
+    created_at: timestampSchema,
+    // Threads (#695): a reply names the first comment of its thread, which may since be deleted. Only that first comment
+    // is resolved. A row without the keys, from a server before them, is a thread of its own and open.
+    parent_id: uuidSchema.nullable().default(null),
+    resolved_at: timestampSchema.nullable().default(null),
+    resolved_by: uuidSchema.nullable().default(null),
+  }),
+  /** One person's one emoji on a comment, or, with `comment_id` `null`, on the issue's description (#695). */
+  reaction: z.object({
+    id,
+    issue_id: uuidSchema,
+    comment_id: uuidSchema.nullable(),
+    user_id: uuidSchema,
+    emoji: z.string(),
     created_at: timestampSchema,
   }),
   activity_event: z.object({
@@ -179,6 +230,9 @@ export const syncRowSchemas = {
     // A response: a shape this build doesn't know reads as no filters rather than failing the pull.
     filters: z.union([issueFilterSchema, z.object(legacySavedViewFiltersSchema.shape)]),
     layout: savedViewLayoutSchema,
+    // Grouping, ordering and properties (#694); null is the default. A row without the key, from a server before it, or
+    // with a shape this build doesn't know, reads as the default too.
+    display: displayOptionsSchema.nullable().default(null).catch(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
@@ -229,6 +283,34 @@ export const syncRowSchemas = {
     user_id: uuidSchema,
     status: issueStatusSchema,
     collapsed: z.boolean(),
+  }),
+  // The GitHub integration (#693). Both are written by the server alone.
+  /**
+   * A pull request or commit linked to an issue, in the issue's project scope. `number` is a pull request's, `sha` a
+   * commit's; `branch` is the pull request's head branch or the branch the commit was pushed to.
+   */
+  issue_git_link: z.object({
+    id,
+    workspace_id: uuidSchema,
+    issue_id: uuidSchema,
+    kind: gitLinkKindSchema,
+    relation: gitLinkRelationSchema,
+    repository: z.string(),
+    number: z.int().positive().nullable(),
+    sha: z.string().nullable(),
+    title: z.string(),
+    url: z.string(),
+    state: gitLinkStateSchema,
+    author: z.string().nullable(),
+    branch: z.string().nullable(),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  /** The workspace's branch name format. No row means `DEFAULT_GIT_BRANCH_FORMAT`. */
+  git_settings: z.object({
+    id,
+    workspace_id: uuidSchema,
+    branch_format: z.string(),
   }),
 } as const;
 

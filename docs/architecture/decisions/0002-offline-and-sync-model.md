@@ -36,7 +36,7 @@ This confirms user-flows assumption A1 with two adjustments (marked **changed**)
 | --- | --- |
 | Create issue (UUID v7, shown as `WEB-?` until synced) | Move issue to another project (new ID assigned by the server, D4) |
 | Edit title, description, status, priority, assignee, labels | Invitations (send, revoke, accept) |
-| Add, edit, delete own comments | Create, rename teams and projects; access and member changes; roles |
+| Add, edit, delete own comments | Create, rename teams and projects; access and member changes; roles; project overview, milestones, project updates and unarchive |
 | Mark "new" markers as seen | **Changed:** create a new label (avoids two people creating the same label offline). Applying existing labels works offline. |
 | **Changed:** search and filters. The local copy holds everything you can see, so search works offline too. | Sign-in, and anything for a workspace you haven't loaded yet |
 

@@ -1,6 +1,8 @@
 'use client';
 
+import type { DisplayOptions } from '@thrustq/shared';
 import { type ReactNode, useMemo } from 'react';
+import { useDisplayOptions } from '../lib/display/use-display-options';
 import type { IssueFilters } from '../lib/filters/model';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
@@ -11,13 +13,14 @@ import { useProjectByPrefix, useProjectIssueCount, useRow, useScopeMatchCount, u
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useNoBoard } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
+import { DisplayButton } from './display-menu';
 import { EmptyState } from './empty-state';
 import { FilterBar } from './filter-bar';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { FirstRunEmptyState } from './first-run-empty-state';
 import { ListStateBody } from './list-state-body';
 import { ProjectBoard } from './project-board';
-import { ProjectActions, ProjectBreadcrumb, ProjectViews } from './project-header';
+import { ProjectActions, ProjectBreadcrumb, ProjectTabs, ProjectViews } from './project-header';
 import { ProjectIssueList } from './project-issue-list';
 import { SaveViewButton } from './save-view-button';
 import { ShellContent } from './shell-content';
@@ -37,6 +40,9 @@ type BodyProps = {
   filterBar?: ReactNode;
   /** The issues as the list (default) or the board. Only read when there are issues to show. */
   layout?: ProjectLayout;
+  /** The display options (#694), and where the board saves its hidden columns. */
+  options?: DisplayOptions;
+  onHiddenColumns?: (keys: string[]) => void;
 };
 
 /** The content card of a project's view: the list, or what stands in for it. `not-found` is the whole page, not here. */
@@ -48,12 +54,20 @@ export function ProjectBody({
   filters,
   filterBar,
   layout = 'list',
+  options,
+  onHiddenColumns,
 }: BodyProps) {
   const createIssue = useCreateIssue();
   const list = !projectId ? null : layout === 'board' ? (
-    <ProjectBoard projectId={projectId} workspace={workspace} filters={filters} />
+    <ProjectBoard
+      projectId={projectId}
+      workspace={workspace}
+      filters={filters}
+      options={options}
+      onHiddenColumns={onHiddenColumns}
+    />
   ) : (
-    <ProjectIssueList projectId={projectId} workspace={workspace} filters={filters} />
+    <ProjectIssueList projectId={projectId} workspace={workspace} filters={filters} options={options} />
   );
   return (
     <ListStateBody
@@ -100,6 +114,7 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
   // Phones have no board (layout.md): the choice stays remembered for the larger window, the list shows meanwhile.
   // A narrow window with a mouse (a laptop at 200% zoom) is not a phone and keeps it.
   const layout = useNoBoard() ? 'list' : chosenLayout;
+  const display = useDisplayOptions(project && `project:${project.id}`);
 
   const { kind } = projectViewState({
     identified: identity !== null,
@@ -133,7 +148,14 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
     >
       <ShellHeader
         title={project ? <ProjectBreadcrumb workspace={workspace} team={team} project={project} /> : prefix}
-        views={project && <ProjectViews layout={layout} onLayoutChange={setLayout} />}
+        views={
+          project && (
+            <>
+              <ProjectTabs workspace={workspace} prefix={project.prefix} current="issues" />
+              <ProjectViews layout={layout} onLayoutChange={setLayout} />
+            </>
+          )
+        }
         actions={
           project && (
             <ProjectActions
@@ -141,6 +163,7 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
               filters={filterState}
               onToggleFilters={panel.toggle}
               panelOpen={panel.open}
+              display={<DisplayButton display={display} kind="project" layout={layout} onLayoutChange={setLayout} />}
             />
           )
         }
@@ -166,12 +189,15 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
                       target={{ scope: 'project', projectId: project.id }}
                       filters={filterState.filters}
                       layout={layout}
+                      display={display.options}
                     />
                   )
                 }
               />
             }
             layout={layout}
+            options={display.options}
+            onHiddenColumns={(keys) => display.update({ hidden_columns: keys })}
           />
         )}
       </ShellContent>

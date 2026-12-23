@@ -89,6 +89,8 @@ const PUBLIC_ROUTES = [
   'POST /api/auth/sign-in',
   'POST /api/auth/sign-in/confirm',
   'POST /api/auth/sign-out',
+  // The delivery's signature is the proof (docs/guides/github.md).
+  'POST /api/integrations/github/{integrationId}/webhook',
   'POST /api/invitations/lookup',
   'POST /api/notifications/unsubscribe',
 ];

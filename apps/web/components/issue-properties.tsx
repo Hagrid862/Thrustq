@@ -1,6 +1,6 @@
 'use client';
 
-import { IconCalendar, IconRefresh, IconUser } from '@tabler/icons-react';
+import { IconCalendar, IconFlag, IconRefresh, IconUser } from '@tabler/icons-react';
 import { cycleLabel, dateSchema, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
@@ -12,7 +12,7 @@ import { useIssueEditing } from '../lib/issue/use-archived';
 import { routes } from '../lib/routes';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useAriaKeyShortcuts, useShortcut } from '../lib/shortcuts/hooks';
-import { personLabel, useIssueLabels, useProjectViewers, useRow, useUser } from '../lib/store';
+import { personLabel, useIssueLabels, useMilestonesOf, useProjectViewers, useRow, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
@@ -21,12 +21,13 @@ import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';
 import { LabelChip } from './label-chip';
 import { LabelsPicker } from './labels-picker';
+import { MilestonePicker } from './milestone-picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { PriorityPicker } from './priority-picker';
 import { StatusIcon, statusNames } from './status-icon';
 import { StatusPicker } from './status-picker';
 
-type PickerName = 'status' | 'priority' | 'assignee' | 'labels' | 'cycle';
+type PickerName = 'status' | 'priority' | 'assignee' | 'labels' | 'cycle' | 'milestone';
 
 type Props = {
   issue: SyncRow<'issue'>;
@@ -124,6 +125,7 @@ export function IssueProperties({ issue, workspace, className }: Props) {
         </Row>
         <ProjectRow projectId={issue.project_id} workspace={workspace} />
         <CycleRow issue={issue} {...picker('cycle')} />
+        <MilestoneRow issue={issue} {...picker('milestone')} />
         <DueDate issueId={issue.id} value={issue.due_date} />
       </dl>
       <ChangeAnnouncer issue={issue} />
@@ -234,6 +236,33 @@ function CycleRow({ issue, ...picker }: { issue: SyncRow<'issue'> } & Pick<Issue
   );
 }
 
+/**
+ * The issue's milestone (#696): a picker button, there while its project has milestones. An issue in none says so.
+ */
+function MilestoneRow({
+  issue,
+  ...picker
+}: { issue: SyncRow<'issue'> } & Pick<IssuePickerProps, 'open' | 'onOpenChange'>) {
+  const milestones = useMilestonesOf(issue.project_id);
+  const milestone = milestones.find((entry) => entry.id === issue.milestone_id);
+  if (milestones.length === 0) return null;
+  const text = milestone?.name ?? 'No milestone';
+  return (
+    <Row name="Milestone">
+      <MilestonePicker
+        issueId={issue.id}
+        {...picker}
+        trigger={
+          <ValueButton name="Milestone" text={text} muted={!milestone}>
+            <Icon as={IconFlag} className="shrink-0 text-text-secondary" />
+            <span className="truncate">{text}</span>
+          </ValueButton>
+        }
+      />
+    </Row>
+  );
+}
+
 /** Read-only, directly above Assignee: not a button, not focusable (components.md, accessibility.md). */
 function CreatedBy({ creatorId }: { creatorId: string }) {
   const user = useUser(creatorId);
@@ -317,6 +346,7 @@ function ChangeAnnouncer({ issue }: { issue: SyncRow<'issue'> }) {
   const assignee = useUser(issue.assignee_id);
   const labels = useIssueLabels(issue.id);
   const cycle = useRow('cycle', issue.cycle_id);
+  const milestone = useRow('milestone', issue.milestone_id);
   const values: Record<string, string> = {
     Status: statusNames[issue.status],
     Priority: priorityNames[issue.priority],
@@ -324,6 +354,7 @@ function ChangeAnnouncer({ issue }: { issue: SyncRow<'issue'> }) {
     Labels: labels.length === 0 ? 'No labels' : labels.map((label) => label.name).join(', '),
     'Due date': issue.due_date ?? 'No due date',
     Cycle: cycle ? cycleLabel(cycle) : 'No cycle',
+    Milestone: milestone?.name ?? 'No milestone',
   };
   const key = JSON.stringify(values);
   const previous = useRef(values);

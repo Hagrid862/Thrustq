@@ -38,12 +38,11 @@ export const issuesOf = (projectIds: readonly string[]): SQL =>
 
 /**
  * A word in fewer texts of the workspace than this starts the read from them (the trigram indexes give them). With a
- * more common one the issues are read in their order, which soon finds enough.
+ * more common one the issues are read in their order, which soon finds enough. The count is of texts, of which an issue
+ * has several (title, description, comments): when few issues have that many texts with a word, every visible issue is
+ * read to find them (docs/guides/api.md).
  */
-export const RARE_TEXTS = 1_000;
-
-/** True when the trigram indexes can narrow by `word`: it has three letters or digits in a row. */
-const hasTrigram = (word: string): boolean => /[\p{L}\p{N}]{3}/u.test(word);
+export const RARE_TEXTS = 5_000;
 
 /**
  * The same `from` clause as `issuesOf`, with only those of `issueIds` that are in `projectIds`, each read by its ID.
@@ -79,16 +78,30 @@ export const textHasEvery = (words: readonly string[]): SQL =>
 const PROBED_WORDS = 8;
 
 /**
+ * The words the indexes can narrow by, in the order given: those `pg_trgm` takes a trigram from. The database says
+ * which, because its letters and digits are not JavaScript's (`½` is a number there and not here), and a word without
+ * keys matches every row of the indexes.
+ */
+async function wordsWithKeys(tx: Transaction, workspaceId: string, words: readonly string[]): Promise<string[]> {
+  const { rows } = await tx.execute<{ word: string }>(
+    sql`select "word" from unnest(${sql.param(words)}::text[]) with ordinality as "given"("word", "at")
+      where cardinality("public"."thrustq_word_keys"(${workspaceId}, "word")) > 0 order by "at"`,
+  );
+  return rows.map((row) => row.word);
+}
+
+/**
  * The issues with the first word of `words` that fewer than `RARE_TEXTS` texts of the workspace have, trying the longest
  * first: null when none of them is that rare, or none has a trigram. `texts` selects the ids of the issues with a
  * word, from the workspace's part of the indexes (`textsWith`).
  */
 export async function issuesWithRareWord(
   tx: Transaction,
+  workspaceId: string,
   words: readonly string[],
   texts: (word: string) => SQL,
 ): Promise<string[] | null> {
-  for (const word of longestFirst(words.filter(hasTrigram)).slice(0, PROBED_WORDS)) {
+  for (const word of (await wordsWithKeys(tx, workspaceId, longestFirst(words))).slice(0, PROBED_WORDS)) {
     const { rows } = await tx.execute<{ id: string }>(sql`${texts(word)} limit ${RARE_TEXTS}`);
     if (rows.length < RARE_TEXTS) return [...new Set(rows.map((row) => row.id))];
   }

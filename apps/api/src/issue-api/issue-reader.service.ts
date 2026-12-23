@@ -190,7 +190,9 @@ export class IssueReader {
       const rows = words
         ? await textPage(tx, {
             projectIds,
-            among: await issuesWithRareWord(tx, words, (word) => titlesAndDescriptionsWith(workspaceId, word)),
+            among: await issuesWithRareWord(tx, workspaceId, words, (word) =>
+              titlesAndDescriptionsWith(workspaceId, word),
+            ),
             where: and(...where, or(...stretches.map((stretch) => and(...stretch)))),
             sortKey,
             direction,

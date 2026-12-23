@@ -53,7 +53,7 @@ describe.runIf(config)('the migrations beside pg_trgm in a schema of its own', {
     await withAdminConnection(adminUrl, (admin) => admin.query(`drop database if exists "${name}" with (force)`));
   });
 
-  it('apply, and the functions of the indexes work with any search path', async () => {
+  it('apply, and writes and lookups work with any search path, also after pg_trgm moves', async () => {
     await withAdminConnection(adminUrl, (admin) => admin.query(`create database "${name}"`));
     const url = databaseUrl(adminUrl, name);
     await withAdminConnection(url, (client) =>
@@ -71,10 +71,31 @@ describe.runIf(config)('the migrations beside pg_trgm in a schema of its own', {
         'issue_search_description_idx',
         'issue_search_title_idx',
       ]);
+      const found = `select public.thrustq_trigram_keys(w, 'zolty blad')
+          @> public.thrustq_word_keys(w, 'olty') as has from (select gen_random_uuid() as w) as workspace`;
       await client.query(`set search_path = ''`);
-      const found = await client.query(`select public.thrustq_trigram_keys(w, 'zolty blad')
-          @> public.thrustq_word_keys(w, 'olty') as has from (select gen_random_uuid() as w) as workspace`);
-      expect(found.rows).toEqual([{ has: true }]);
+      expect((await client.query(found)).rows).toEqual([{ has: true }]);
+      await client.query('create schema moved; alter extension pg_trgm set schema moved; reset search_path');
+      expect((await client.query(found)).rows).toEqual([{ has: true }]);
+      // A write of a title runs the index's function.
+      await client.query(`insert into public."user" (id, email, name)
+          values ('00000000-0000-7000-8000-000000000001', 'moved@example.test', 'Moved');
+        insert into public.workspace (id, name, slug) values ('00000000-0000-7000-8000-000000000002', 'Moved', 'moved');
+        begin;
+        set constraints all deferred;
+        insert into public.team (id, workspace_id, name, default_project_id) values
+          ('00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-000000000002', 'Team',
+           '00000000-0000-7000-8000-000000000004');
+        insert into public.project (id, workspace_id, team_id, name, prefix, access) values
+          ('00000000-0000-7000-8000-000000000004', '00000000-0000-7000-8000-000000000002',
+           '00000000-0000-7000-8000-000000000003', 'Project', 'MOVE', 'public');
+        commit;
+        insert into public.issue (id, project_id, number, title, creator_id) values
+          ('00000000-0000-7000-8000-000000000005', '00000000-0000-7000-8000-000000000004', 1, 'Written after the move',
+           '00000000-0000-7000-8000-000000000001')`);
+      expect((await client.query('select title from public.issue_search')).rows).toEqual([
+        { title: 'written after the move' },
+      ]);
     });
   });
 });

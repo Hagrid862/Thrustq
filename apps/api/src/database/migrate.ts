@@ -92,7 +92,8 @@ const NIL_UUID = '00000000-0000-0000-0000-000000000000';
  * pass, after everything else. With nothing missing (every run but the first) it is one anti-join per table.
  */
 async function backfillSearchText(pool: pg.Pool): Promise<void> {
-  const deadline = Date.now() + BACKFILL_DEADLINE_MS;
+  // Set after the first pass, which takes as long as there are rows.
+  let deadline: number | undefined;
   const written = new Set<string>();
   let left = true;
   while (left) {
@@ -123,6 +124,7 @@ async function backfillSearchText(pool: pg.Pool): Promise<void> {
       if (skipped.rows.length > 0) left = true;
     }
     if (!left) break;
+    deadline ??= Date.now() + BACKFILL_DEADLINE_MS;
     if (Date.now() > deadline) throw new Error('Open writes kept rows from the search backfill');
     await new Promise((resolve) => setTimeout(resolve, 200));
   }

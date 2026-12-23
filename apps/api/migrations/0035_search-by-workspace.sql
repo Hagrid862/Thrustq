@@ -32,8 +32,10 @@ ALTER TABLE "comment_search" ALTER COLUMN "workspace_id" SET NOT NULL;--> statem
 -- `thrustq_trigram_keys` gives the keys of a text: its trigrams as `pg_trgm` makes them, each hashed with the workspace.
 -- `thrustq_word_keys` gives the keys every text that contains the word has: for each three characters of the word, the
 -- trigram they are by themselves, without the ones `pg_trgm` pads a word's ends with (a word it can take no such
--- trigram from has no keys, which every text has). `pg_trgm` may have been installed before, in a schema outside the
--- search path: it is named with that schema, and so is everything else in these bodies, which indexes run.
+-- trigram from has no keys, which every text has: the search does not look such a word up). `pg_trgm` may have been
+-- installed before, in a schema outside the search path, so it is named with that schema. The bodies are in the SQL
+-- standard form (`RETURN`), parsed here: they keep referring to the same functions whatever the search path of the
+-- caller (an index build, `pg_restore`), and if the extension is moved to another schema.
 DO $do$
 DECLARE
   trgm text := (SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
@@ -41,22 +43,20 @@ DECLARE
 BEGIN
   EXECUTE format($def$
     CREATE FUNCTION "public"."thrustq_trigram_keys"(workspace uuid, folded text) RETURNS bigint[]
-    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE COST 1000 AS $$
-      SELECT ARRAY(SELECT pg_catalog.hashtextextended(trigram, pg_catalog.uuid_hash_extended(workspace, 0))
-        FROM pg_catalog.unnest(%1$I.show_trgm(folded)) AS trigram)
-    $$
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE COST 1000
+    RETURN ARRAY(SELECT pg_catalog.hashtextextended(trigram, pg_catalog.uuid_hash_extended(workspace, 0))
+      FROM pg_catalog.unnest(%1$I.show_trgm(folded)) AS trigram)
   $def$, trgm);
   EXECUTE format($def$
     CREATE FUNCTION "public"."thrustq_word_keys"(workspace uuid, word text) RETURNS bigint[]
-    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
-      SELECT ARRAY(SELECT pg_catalog.hashtextextended(own.trigram, pg_catalog.uuid_hash_extended(workspace, 0))
-        FROM pg_catalog.generate_series(1, pg_catalog.length(word) - 2) AS at,
-        LATERAL (
-          SELECT pg_catalog.unnest(%1$I.show_trgm(pg_catalog.substr(word, at, 3)))
-          EXCEPT SELECT pg_catalog.unnest(%1$I.show_trgm(pg_catalog.substr(word, at, 2)))
-          EXCEPT SELECT pg_catalog.unnest(%1$I.show_trgm(pg_catalog.substr(word, at + 1, 2)))
-        ) AS own(trigram))
-    $$
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+    RETURN ARRAY(SELECT pg_catalog.hashtextextended(own.trigram, pg_catalog.uuid_hash_extended(workspace, 0))
+      FROM pg_catalog.generate_series(1, pg_catalog.length(word) - 2) AS at,
+      LATERAL (
+        SELECT pg_catalog.unnest(%1$I.show_trgm(pg_catalog.substr(word, at, 3)))
+        EXCEPT SELECT pg_catalog.unnest(%1$I.show_trgm(pg_catalog.substr(word, at, 2)))
+        EXCEPT SELECT pg_catalog.unnest(%1$I.show_trgm(pg_catalog.substr(word, at + 1, 2)))
+      ) AS own(trigram))
   $def$, trgm);
 END
 $do$;--> statement-breakpoint

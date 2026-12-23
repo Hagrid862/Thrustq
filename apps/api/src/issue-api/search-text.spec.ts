@@ -67,6 +67,8 @@ const corpus: readonly Written[] = [
   { title: 'Metacharacters', description: 'ready 100%_qq and back\\qq slash' },
   { title: 'Not metacharacters', description: 'ready 100xyqq and backqq slash' },
   { title: 'Plan b for łódźqq' },
+  // Numbers to JavaScript, not to `pg_trgm`, which takes no trigram from them.
+  { title: 'Half a cup ½½½', description: 'x²²² qq', comments: ['step ①②③ qq'] },
   { title: 'Before the cut', description: `edgeqq ${'ą '.repeat(27_500)}` },
   { title: 'Past the cut', description: `${'ą '.repeat(27_500)}edgeqq` },
   { title: 'Long comment before', comments: [`rimqq ${'ę '.repeat(27_500)}`] },
@@ -109,6 +111,10 @@ const queries = [
   'ą',
   'nothingqq',
   'łódźqq łódźqq',
+  '½½½',
+  'x²²²',
+  '①②③',
+  'cup ½½½',
 ];
 
 describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
@@ -245,8 +251,13 @@ describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
     agrees(who),
   );
 
+  let replays: ReturnType<typeof database.openPool> | undefined;
+
   /** The rows of issues, comments and their folded texts that the statements of `work` read, counted by running them again. */
-  async function rowsRead(work: () => Promise<unknown>): Promise<number> {
+  async function rowsRead(
+    work: () => Promise<unknown>,
+    relations: readonly string[] = ['issue', 'issue_search', 'comment', 'comment_search'],
+  ): Promise<number> {
     const recorder = recordQueries();
     try {
       await work();
@@ -260,12 +271,13 @@ describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
       readonly 'Rows Removed by Filter'?: number;
       readonly Plans?: readonly Node[];
     }
-    const counted = new Set(['issue', 'issue_search', 'comment', 'comment_search']);
+    const counted = new Set(relations);
     const rows = (node: Node): number =>
       (counted.has(node['Relation Name'] ?? '')
         ? (node['Actual Rows'] + (node['Rows Removed by Filter'] ?? 0)) * node['Actual Loops']
         : 0) + (node.Plans ?? []).reduce((sum, child) => sum + rows(child), 0);
-    const client = await database.openPool(1).connect();
+    replays ??= database.openPool(1);
+    const client = await replays.connect();
     let read = 0;
     try {
       // The statements of the read's own transaction, not of the background jobs, in the recorded order, so each runs
@@ -323,6 +335,32 @@ describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
     }
   });
 
+  // An issue has several texts, so a word can be in many texts of few issues. Those are still found from the word.
+  it('reads the issues of a word that many texts of few issues have, not every issue', async () => {
+    const db = database.db;
+    const fill = await createProject(db, { teamId, prefix: 'MANY' });
+    await db.execute(sql`insert into ${issue} (id, project_id, number, title, creator_id, updated_at)
+      select uuidv7(), ${fill.id}, n, 'Filler', ${ownerId}, timestamptz '2031-01-01' from generate_series(1, 400) as n`);
+    await db.execute(sql`insert into ${issue} (id, project_id, number, title, creator_id, updated_at)
+      select uuidv7(), ${fill.id}, 400 + n, 'Clumped', ${ownerId}, timestamptz '1999-01-01' from generate_series(1, 10) as n`);
+    await db.execute(sql`insert into ${comment} (id, issue_id, author_id, body)
+      select uuidv7(), id, ${ownerId}, 'clumpqq' from ${issue}, generate_series(1, 150)
+      where project_id = ${fill.id} and title = 'Clumped'`);
+    await db.execute(sql`analyze`);
+
+    let found = 0;
+    const read = await rowsRead(async () => {
+      found = (await app.get(IssueSearch).search(ownerId, workspaceId, 'clumpqq', 50)).items.length;
+    }, ['issue', 'issue_search']);
+    expect(found).toBe(10);
+    expect(read).toBeLessThan(100);
+
+    await db.execute(
+      sql`delete from ${comment} where issue_id in (select id from ${issue} where project_id = ${fill.id})`,
+    );
+    await db.delete(issue).where(eq(issue.projectId, fill.id));
+  });
+
   it('finds the same, reading no more rows, as another workspace grows', async () => {
     const texts = [
       'zażółćqq',
@@ -335,6 +373,8 @@ describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
       '12 qq',
       'srch-1',
       'srch-',
+      '½½½',
+      '①②③',
     ];
     const reads = async () => {
       const counts: Record<string, number> = {};

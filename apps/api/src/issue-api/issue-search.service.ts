@@ -68,6 +68,7 @@ interface Ranked {
 const issuesWithRareText = (tx: Transaction, workspaceId: string, needle: SearchNeedle): Promise<string[] | null> =>
   issuesWithRareWord(
     tx,
+    workspaceId,
     needle.words.filter((word) => !isIdLike(word)),
     (word) => sql`${titlesAndDescriptionsWith(workspaceId, word)}
       union all ${textsWith(commentSearch, commentSearch.body, workspaceId, word)}`,

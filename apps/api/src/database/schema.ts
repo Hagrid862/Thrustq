@@ -35,6 +35,9 @@ import {
   NAME_MAX_LENGTH,
   type NotificationType,
   notificationTypeSchema,
+  PICTURE_MAX_BYTES,
+  PICTURE_TYPES,
+  type PictureType,
   PROJECT_PREFIX_PATTERN,
   type ProjectAccess,
   type ProjectHealth,
@@ -103,6 +106,9 @@ const id = () => uuid().primaryKey().default(sql`uuidv7()`);
 
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 
+/** Raw bytes. node-postgres reads `bytea` as a `Buffer` and writes a `Buffer` as `bytea`. */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
 /** The write time of the transaction as text, or null while it has inserted nothing with `writeTime`. */
 export const writeTimeSoFar = sql<string | null>`nullif(current_setting('thrustq.written_at', true), '')`;
 
@@ -146,6 +152,25 @@ const isName = (column: AnyPgColumn): SQL => hasTrimmedLength(column, NAME_MAX_L
 
 const isAtMost = (column: AnyPgColumn, max: number): SQL => sql`char_length(${column}) <= ${number(max)}`;
 
+/**
+ * An avatar or a workspace logo (#700). Small (`PICTURE_MAX_BYTES`), and only the three formats whose bytes are
+ * checked on upload. A new upload is a new row with a new id, so what an address shows never changes; the old row is
+ * deleted in the same transaction.
+ */
+export const picture = pgTable(
+  'picture',
+  {
+    id: id(),
+    contentType: text().$type<PictureType>().notNull(),
+    data: bytea().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('picture_content_type_check', isOneOf(t.contentType, PICTURE_TYPES)),
+    check('picture_size_check', sql`octet_length(${t.data}) <= ${number(PICTURE_MAX_BYTES)}`),
+  ],
+);
+
 /** A person's account. Not tied to a workspace (D13). */
 export const user = pgTable(
   'user',
@@ -154,6 +179,8 @@ export const user = pgTable(
     /** Stored trimmed and lowercased: the writer does that. */
     email: text().notNull(),
     name: text(),
+    /** The person's picture (#700). */
+    avatarId: uuid().references(() => picture.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -167,6 +194,8 @@ export const workspace = pgTable(
     name: text().notNull(),
     /** The `{workspace}` part of URLs. Never changes. */
     slug: text().notNull(),
+    /** The workspace's logo (#700). */
+    logoId: uuid().references(() => picture.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1125,9 +1154,6 @@ export const clientMutationResult = pgTable(
     check('client_mutation_result_outcome_check', isOneOf(t.outcome, mutationOutcomes)),
   ],
 );
-
-/** Raw bytes. node-postgres reads `bytea` as a `Buffer` and writes a `Buffer` as `bytea`. */
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 
 /** The zero UUID: stands in for a null scope in the one-open-invitation index, which treats nulls as equal. */
 const NIL_UUID = sql`'00000000-0000-0000-0000-000000000000'::uuid`;

@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { AppShell } from '../../../components/app-shell';
+import { AvatarPictures } from '../../../components/avatar-pictures';
 import { IssueJumpCommands } from '../../../components/command-menu-issues';
 import { WorkspaceCommands } from '../../../components/command-menu-navigation';
 import { CommandMenuProvider } from '../../../components/command-menu-provider';
@@ -42,23 +43,25 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
   return (
     <SyncProvider key={workspace} workspace={workspace}>
       <LocalCopyGate>
-        <CreateIssueProvider workspace={workspace}>
-          <CommandMenuProvider>
-            <SyncAnnouncer />
-            <OwnChangeAnnouncer />
-            <WorkspaceCommands workspace={workspace} />
-            <IssueJumpCommands workspace={workspace} />
-            <ShellShortcuts workspace={workspace} />
-            <KeptDialogs workspace={workspace} />
-            <AppShell
-              sidebar={<Sidebar workspace={workspace} />}
-              sidebarCollapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value)}
-              sidebarWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
-            >
-              {children}
-            </AppShell>
-          </CommandMenuProvider>
-        </CreateIssueProvider>
+        <AvatarPictures>
+          <CreateIssueProvider workspace={workspace}>
+            <CommandMenuProvider>
+              <SyncAnnouncer />
+              <OwnChangeAnnouncer />
+              <WorkspaceCommands workspace={workspace} />
+              <IssueJumpCommands workspace={workspace} />
+              <ShellShortcuts workspace={workspace} />
+              <KeptDialogs workspace={workspace} />
+              <AppShell
+                sidebar={<Sidebar workspace={workspace} />}
+                sidebarCollapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value)}
+                sidebarWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
+              >
+                {children}
+              </AppShell>
+            </CommandMenuProvider>
+          </CreateIssueProvider>
+        </AvatarPictures>
       </LocalCopyGate>
     </SyncProvider>
   );

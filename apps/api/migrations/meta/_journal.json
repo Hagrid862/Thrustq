@@ -288,6 +288,13 @@
       "when": 1798068916520,
       "tag": "0040_add-invitation-role",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798069041160,
+      "tag": "0041_add-pictures",
+      "breakpoints": true
     }
   ]
 }

@@ -209,6 +209,8 @@ describe('the Activity wording and the mutation registry', () => {
     comment_created: {},
     comment_edited: {},
     comment_deleted: {},
+    comment_resolved: {},
+    comment_unresolved: {},
   };
 
   it('has a readable sentence for every mutation type of the registry', () => {

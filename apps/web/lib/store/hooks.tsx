@@ -22,6 +22,7 @@ import {
   type Person,
   type ProjectListRow,
   Query,
+  type ReactionGroup,
   Selection,
   selectCommentAuthor,
   selectCycleByNumber,
@@ -53,6 +54,7 @@ import {
   selectProjectsOf,
   selectProjectUpdates,
   selectProjectViewers,
+  selectReactionGroups,
   selectSavedViews,
   selectScopeIssueCount,
   selectScopeMatchCount,
@@ -423,6 +425,16 @@ export function useCommentAuthor(userId: string): CommentAuthor | null {
 /** Comment IDs of an issue, oldest first. */
 export function useCommentIds(issueId: string): readonly string[] {
   return useQuery(`comments:${issueId}`, (query) => query.ids('commentsByIssue', issueId));
+}
+
+/** The replies of a thread, by its first comment's ID, oldest first. */
+export function useReplyIds(rootId: string): readonly string[] {
+  return useQuery(`replies:${rootId}`, (query) => query.ids('repliesByComment', rootId));
+}
+
+/** The reactions on a comment, or with the issue's ID on its description, grouped by emoji. */
+export function useReactionGroups(targetId: string, myId: string | null): readonly ReactionGroup[] {
+  return useQuery(`reactions:${targetId}:${myId}`, (query) => selectReactionGroups(query, targetId, myId));
 }
 
 /** The sub-issues of an issue, in list order (priority, then oldest first). */

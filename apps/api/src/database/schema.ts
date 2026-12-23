@@ -36,6 +36,7 @@ import {
   projectHealthSchema,
   projectIconSchema,
   projectStatusSchema,
+  REACTION_EMOJI_MAX_LENGTH,
   rejectedResultSchema,
   type SavedViewFilters,
   type SavedViewLayout,
@@ -694,10 +695,48 @@ export const comment = pgTable(
     body: text().notNull(),
     editedAt: timestamp({ withTimezone: true }),
     createdAt: writtenAt(),
+    /**
+     * The first comment of the thread this one replies in (#695), of the same issue. No foreign key: the replies stay
+     * when that comment is deleted.
+     */
+    parentId: uuid(),
+    /** When the thread was resolved: only on its first comment. */
+    resolvedAt: timestamp({ withTimezone: true }),
+    resolvedBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
   },
   (t) => [
     index('comment_issue_id_created_at_idx').on(t.issueId, t.createdAt),
     check('comment_body_check', sql`${trimmed(t.body)} <> '' and ${isAtMost(t.body, MARKDOWN_MAX_LENGTH)}`),
+    check('comment_resolved_check', sql`(${t.resolvedAt} is null) = (${t.resolvedBy} is null)`),
+    check('comment_resolved_root_check', sql`${t.resolvedAt} is null or ${t.parentId} is null`),
+  ],
+);
+
+/** One person's one emoji on a comment, or, without `commentId`, on the issue's description (#695). */
+export const reaction = pgTable(
+  'reaction',
+  {
+    id: id(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    /** The handler that deletes a comment deletes its reactions first, so that each gets its `change` row. */
+    commentId: uuid().references(() => comment.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    emoji: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('reaction_issue_id_idx').on(t.issueId),
+    uniqueIndex('reaction_comment_id_user_id_emoji_unique')
+      .on(t.commentId, t.userId, t.emoji)
+      .where(sql`${t.commentId} is not null`),
+    uniqueIndex('reaction_description_user_id_emoji_unique')
+      .on(t.issueId, t.userId, t.emoji)
+      .where(sql`${t.commentId} is null`),
+    check('reaction_emoji_check', sql`char_length(${t.emoji}) between 1 and ${number(REACTION_EMOJI_MAX_LENGTH)}`),
   ],
 );
 

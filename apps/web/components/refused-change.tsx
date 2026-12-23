@@ -95,6 +95,7 @@ function RefusedChangeDialog({ change, focusAfter, onClose }: DialogProps) {
       userId: identity.userId,
       workspaceId: identity.workspaceId,
       issueId: String(entry.args.issue_id),
+      ...(typeof entry.args.parent_id === 'string' && { threadId: entry.args.parent_id }),
     }).some(([commentId]) => commentId === entry.args.id);
   const editedSince = dependents.some((each) => each.name === 'comment.edit');
 

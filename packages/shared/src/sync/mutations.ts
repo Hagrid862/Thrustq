@@ -17,6 +17,7 @@ import { issueStatusSchema } from '../issue-status.js';
 import { notificationTypeSchema } from '../notification.js';
 import { personNameSchema, projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
 import { projectHealthSchema, projectIconSchema, projectStatusSchema } from '../project.js';
+import { emojiSchema } from '../reaction.js';
 import { createMutationRegistry, defineMutation } from './registry.js';
 import { savedViewFiltersSchema } from './rows.js';
 import {
@@ -172,7 +173,13 @@ export const issueRelationRemove = defineMutation({
 
 export const commentCreate = defineMutation({
   name: 'comment.create',
-  args: z.strictObject({ id: uuid7Schema, issue_id: uuidSchema, body: bodySchema }),
+  args: z.strictObject({
+    id: uuid7Schema,
+    issue_id: uuidSchema,
+    body: bodySchema,
+    /** The first comment of the thread this one replies in (#695): threads are one level deep. */
+    parent_id: uuidSchema.nullable().optional(),
+  }),
   result: empty,
   online: false,
 });
@@ -187,6 +194,31 @@ export const commentEdit = defineMutation({
 export const commentDelete = defineMutation({
   name: 'comment.delete',
   args: z.strictObject({ comment_id: uuidSchema }),
+  result: empty,
+  online: false,
+});
+
+/** Resolves or reopens a thread (#695): any member who sees the issue, on the first comment of the thread. */
+export const commentSetResolved = defineMutation({
+  name: 'comment.set_resolved',
+  args: z.strictObject({ comment_id: uuidSchema, resolved: z.boolean() }),
+  result: empty,
+  online: false,
+});
+
+/** One person's emoji on a comment, or, without `comment_id`, on the issue's description (#695). */
+const reactionTarget = { comment_id: uuidSchema.nullable().optional(), emoji: emojiSchema };
+
+export const reactionAdd = defineMutation({
+  name: 'reaction.add',
+  args: z.strictObject({ id: uuid7Schema, issue_id: uuidSchema, ...reactionTarget }),
+  result: empty,
+  online: false,
+});
+
+export const reactionRemove = defineMutation({
+  name: 'reaction.remove',
+  args: issueField(reactionTarget),
   result: empty,
   online: false,
 });
@@ -664,6 +696,9 @@ export const mutationRegistry = createMutationRegistry([
   commentCreate,
   commentEdit,
   commentDelete,
+  commentSetResolved,
+  reactionAdd,
+  reactionRemove,
   labelCreate,
   assignmentMarkSeen,
   assignmentMarkAllSeen,

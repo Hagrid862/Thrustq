@@ -21,6 +21,7 @@ import {
   issueAlias,
   issueLabel,
   project,
+  reaction,
   team as team_,
   workspaceMember,
 } from '../database/schema.js';
@@ -167,6 +168,49 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
     for (const marker of [...leakMarkers(other.public), ...leakMarkers(other.private)]) {
       expect(answer.text).not.toContain(marker);
     }
+  });
+
+  it('carries comment threads and reactions (#695)', async () => {
+    const owner = await createWorkspaceMember(database.db, { role: 'owner' });
+    const { workspaceId, userId } = owner;
+    const team = await createTeam(database.db, { workspaceId });
+    await createTeamMember(database.db, { teamId: team.id, userId });
+    const home = await createProject(database.db, { teamId: team.id, workspaceId });
+    const target = await createIssue(database.db, { projectId: home.id, creatorId: userId });
+    const resolvedAt = new Date('2026-12-02T10:00:00.000Z');
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 10, minute));
+    const first = await createComment(database.db, {
+      issueId: target.id,
+      authorId: userId,
+      createdAt: at(0),
+      resolvedAt,
+      resolvedBy: userId,
+    });
+    const second = await createComment(database.db, {
+      issueId: target.id,
+      authorId: userId,
+      createdAt: at(1),
+      parentId: first.id,
+    });
+    await database.db.insert(reaction).values([
+      { issueId: target.id, userId, emoji: '🚀', createdAt: at(2) },
+      { issueId: target.id, commentId: first.id, userId, emoji: '👍', createdAt: at(3) },
+    ]);
+
+    const answer = await download(workspaceId, userId);
+    const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    const exported = file.issues.find((row) => row.id === target.id);
+    expect(exported?.reactions).toEqual([{ userId, emoji: '🚀', createdAt: at(2).toISOString() }]);
+    expect(exported?.comments).toEqual([
+      expect.objectContaining({
+        id: first.id,
+        parentId: null,
+        resolvedAt: resolvedAt.toISOString(),
+        resolvedById: userId,
+        reactions: [{ userId, emoji: '👍', createdAt: at(3).toISOString() }],
+      }),
+      expect.objectContaining({ id: second.id, parentId: first.id, resolvedAt: null, reactions: [] }),
+    ]);
   });
 
   it('carries labels, previous IDs, moves, edited comments, parents and due dates', async () => {

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "protocol_version": 1,
-  "name": "28-cycle-parity",
+  "name": "29-cycle-parity",
   "title": "Cooldown, description, dates set by hand, auto-add of started issues and ending a cycle early; a member may not",
   "source": "Cycle parity (#705)",
   "today": "2026-12-16",

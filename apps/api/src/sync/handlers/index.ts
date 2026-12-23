@@ -1,7 +1,7 @@
 import type { MutationHandlers, MutationName } from '@thrustq/shared';
 import type { MutationContext } from '../mutation.js';
 import { assignmentMarkAllSeen, assignmentMarkSeen } from './assignment.js';
-import { commentCreate, commentDelete, commentEdit } from './comment.js';
+import { commentCreate, commentDelete, commentEdit, commentSetResolved } from './comment.js';
 import {
   cycleEnd,
   cycleRename,
@@ -40,6 +40,7 @@ import { projectArchive, projectCreate, projectRename, projectSetAccess, project
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
 import { projectSetOverview } from './project-overview.js';
 import { projectUpdateCreate, projectUpdateDelete, projectUpdateEdit } from './project-update.js';
+import { reactionAdd, reactionRemove } from './reaction.js';
 import {
   savedViewCreate,
   savedViewDelete,
@@ -83,6 +84,9 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'comment.create': commentCreate,
   'comment.edit': commentEdit,
   'comment.delete': commentDelete,
+  'comment.set_resolved': commentSetResolved,
+  'reaction.add': reactionAdd,
+  'reaction.remove': reactionRemove,
   'label.create': labelCreate,
   'saved_view.create': savedViewCreate,
   'saved_view.update': savedViewUpdate,

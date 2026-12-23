@@ -2,6 +2,7 @@ import { Inject, Injectable, InternalServerErrorException, NotFoundException } f
 import {
   type AddIssueRelationBody,
   type Comment,
+  type CreateCommentBody,
   type CreateIssueBody,
   type CreateLabelBody,
   ISSUE_API_WRITES_PER_MINUTE,
@@ -11,6 +12,7 @@ import {
   type MutationName,
   type MutationResultEntry,
   type PushRequest,
+  type ReactionList,
   SYNC_PROTOCOL_VERSION,
   type UpdateIssueBody,
 } from '@thrustq/shared';
@@ -235,17 +237,69 @@ export class IssueWriter {
     user: RequestUser,
     reference: string,
     workspaceId: string | undefined,
-    text: string,
+    { body: text, parent_id: parentId }: CreateCommentBody,
     key: string | undefined,
   ): Promise<Written<Comment>> {
     await this.limit(user);
     const found = await this.reader.locate(user.userId, reference, workspaceId);
     const ids = new RequestIds(user.userId, key);
-    const print = fingerprint(['comment.create', found.id], { body: text });
+    // Without a parent the arguments are what they were before threads, so a key claimed then still fits.
+    const reply = parentId ? { body: text, parent_id: parentId } : { body: text };
+    const print = fingerprint(['comment.create', found.id], reply);
     const made: Made = { part: 'comment.create', row: 'comment' };
-    const args = { issue_id: found.id, body: text };
+    const args = { issue_id: found.id, ...reply };
     const { id, replayed } = await this.make(user, found.workspaceId, ids, made, args, print);
     return { value: await this.reader.commentNow(user.userId, found.workspaceId, id), replayed };
+  }
+
+  /**
+   * `PUT` and `DELETE /api/issues/{idOrKey}/comments/{commentId}/resolution`: `comment.set_resolved`. A comment that is
+   * not on this issue is a 404; a deleted one of it is the mutation's `409`.
+   */
+  async setResolved(
+    user: RequestUser,
+    reference: string,
+    workspaceId: string | undefined,
+    commentId: string,
+    resolved: boolean,
+    key: string | undefined,
+  ): Promise<Written<Comment>> {
+    await this.limit(user);
+    const found = await this.reader.locate(user.userId, reference, workspaceId);
+    if (!(await this.reader.isCommentOf(found.id, commentId))) throw new NotFoundException();
+    const ids = new RequestIds(user.userId, key);
+    const part = 'comment.set_resolved';
+    const claim = this.claim(user, ids, fingerprint([part, found.id, commentId], { resolved }));
+    const args = { comment_id: commentId, resolved };
+    const replayed = await this.run(user, found.workspaceId, ids, part, part, args, claim);
+    return { value: await this.reader.commentNow(user.userId, found.workspaceId, commentId), replayed };
+  }
+
+  /**
+   * `PUT` and `DELETE /api/issues/{idOrKey}/reactions/{emoji}`: `reaction.add` and `reaction.remove` of the caller's own
+   * reaction, on the description or on the comment named. Both are fine to repeat.
+   */
+  async react(
+    user: RequestUser,
+    reference: string,
+    workspaceId: string | undefined,
+    { commentId, emoji, add }: { commentId: string | null; emoji: string; add: boolean },
+    key: string | undefined,
+  ): Promise<Written<ReactionList>> {
+    await this.limit(user);
+    const found = await this.reader.locate(user.userId, reference, workspaceId);
+    if (commentId !== null && !(await this.reader.isCommentOf(found.id, commentId))) throw new NotFoundException();
+    const ids = new RequestIds(user.userId, key);
+    const part = add ? 'reaction.add' : 'reaction.remove';
+    const claim = this.claim(user, ids, fingerprint([part, found.id, commentId ?? ''], { emoji }));
+    const args = {
+      ...(add && { id: ids.row('reaction') }),
+      issue_id: found.id,
+      ...(commentId !== null && { comment_id: commentId }),
+      emoji,
+    };
+    const replayed = await this.run(user, found.workspaceId, ids, part, part, args, claim);
+    return { value: { reactions: await this.reader.reactionsNow(found, commentId) }, replayed };
   }
 
   /**

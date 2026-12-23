@@ -224,6 +224,9 @@ export const rows = {
     author_id: ANA,
     body: 'Hi',
     edited_at: null,
+    parent_id: null,
+    resolved_at: null,
+    resolved_by: null,
     created_at: at,
   }),
   event: (eventId: string, issueId: string): SyncRow<'activity_event'> => ({

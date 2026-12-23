@@ -38,7 +38,7 @@ test('Ben works through a dropped connection and every change reaches Ada when i
   // Ben keeps working with his copy (step 2): a status, a comment, a new issue with a temporary ID.
   await setIssueStatus(ben, 'Backlog', 'In Progress');
   await ben.getByRole('textbox', { name: 'Add a comment' }).fill('Working on it from the train.');
-  await ben.getByRole('button', { name: 'Comment' }).click();
+  await ben.getByRole('button', { name: 'Comment', exact: true }).click();
   await expect(ben.getByRole('article').getByText('Working on it from the train.')).toBeVisible();
   expect(await createIssue(ben, 'Write the release notes', { key: true })).toBe('ACM-?');
   await expect(syncState(ben)).toContainText('Offline, changes will sync');

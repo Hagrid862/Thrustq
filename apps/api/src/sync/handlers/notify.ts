@@ -1,7 +1,14 @@
 import { defaultNotificationPreference, type NotificationType } from '@thrustq/shared';
 import { type SQL, sql } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
-import { comment, issue, issueSubscription, notification, notificationPreference } from '../../database/schema.js';
+import {
+  comment,
+  issue,
+  issueSubscription,
+  notification,
+  notificationPreference,
+  writeTime,
+} from '../../database/schema.js';
 import { projectVisibleTo } from '../../permission/visibility.js';
 import { changes } from '../change-writer.js';
 import type { MutationContext } from '../mutation.js';
@@ -90,9 +97,9 @@ export async function createNotifications(
         where s.user_id = c.user_id and s.issue_id = ${issueId} and not s.subscribed)`;
   const defaults = defaultNotificationPreference(spec.type);
   const result = await tx.execute<{ id: string }>(sql`
-    insert into ${notification} (workspace_id, user_id, issue_id, type, actor_id, comment_id, data)
+    insert into ${notification} (workspace_id, user_id, issue_id, type, actor_id, comment_id, data, created_at)
     select ${workspaceId}, c.user_id, ${issueId}, ${type}, ${actor.userId}::uuid,
-      ${spec.commentId ?? null}::uuid, ${JSON.stringify(spec.data ?? {})}::jsonb
+      ${spec.commentId ?? null}::uuid, ${JSON.stringify(spec.data ?? {})}::jsonb, ${writeTime}
     from (${candidates(spec)}) as c
     where c.user_id <> ${actor.userId}::uuid
       and ${projectVisibleTo(sql`c.user_id`, sql`${spec.projectId}::uuid`)}

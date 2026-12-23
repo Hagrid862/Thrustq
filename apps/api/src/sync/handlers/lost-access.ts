@@ -1,6 +1,6 @@
 import { and, count, isNotNull, not, type SQL, sql } from 'drizzle-orm';
 import { isAnyUuid, type Transaction } from '../../database/database.js';
-import { type AssignmentMarker, activityEvent, assignmentMarker, issue } from '../../database/schema.js';
+import { type AssignmentMarker, activityEvent, assignmentMarker, issue, writeTime } from '../../database/schema.js';
 import { projectVisibleTo } from '../../permission/visibility.js';
 import { changes } from '../change-writer.js';
 
@@ -51,9 +51,9 @@ export async function unassignLostAccess(tx: Transaction, actorId: string, where
   const deleted = await tx.delete(assignmentMarker).where(isAnyUuid(assignmentMarker.issueId, issueIds)).returning();
   // The arrays are one parameter each, whatever the number of issues. The entries' ids ascend with the issues'.
   const written = await tx.execute<{ id: string; issue_id: string }>(sql`
-    insert into ${activityEvent} (issue_id, actor_id, kind, data)
+    insert into ${activityEvent} (issue_id, actor_id, kind, data, created_at)
     select l.issue_id, ${actorId}::uuid, 'assignee_changed',
-      jsonb_build_object('from', l.assignee_id, 'to', null, 'reason', 'lost_access')
+      jsonb_build_object('from', l.assignee_id, 'to', null, 'reason', 'lost_access'), ${writeTime}
     from unnest(${sql.param(issueIds)}::uuid[], ${sql.param(lost.map((row) => row.assigneeId))}::uuid[])
       with ordinality as l(issue_id, assignee_id, position)
     order by l.position

@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
@@ -14,6 +14,7 @@ import {
   activityEvent,
   change,
   comment,
+  project,
   webhook,
   webhookDelivery,
   workspaceCounter,
@@ -27,6 +28,7 @@ import { PermissionService } from '../permission/permission.service.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createComment,
+  createCycle,
   createIssue,
   createProject,
   createTeam,
@@ -1847,6 +1849,58 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
       ]);
       expect(payloads[0].seq).toBeLessThan(payloads[1].seq);
       expect(payloads[2].seq).toBe(payloads[0].seq);
+    });
+
+    it('times the events of one issue in the order the writes were applied, as it numbers them', async () => {
+      const w = await world();
+      const issueId = await newIssue(w);
+      await hook(w);
+
+      const lockWaits = async () => {
+        const { rows } = await database.db.execute(
+          sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        return rows.length;
+      };
+      // `set_assignee` locks the project before the issue and `set_status` doesn't lock the project: the first starts
+      // its transaction first and is applied second.
+      let late: Promise<unknown> | undefined;
+      await database.db.transaction(async (tx) => {
+        await tx.select().from(project).where(eq(project.id, w.open.id)).for('update');
+        late = pushAs(w, w.owner, 'issue.set_assignee', { issue_id: issueId, assignee_id: w.member });
+        await expect.poll(lockWaits).toBe(1);
+        await pushAs(w, w.owner, 'issue.set_status', { issue_id: issueId, status: 'done' });
+      });
+      await late;
+      await delivery.run();
+
+      const payloads = hits.map((_, index) => payloadOf(index));
+      expect(payloads.map((payload) => payload.data.changes[0].field)).toEqual(['status', 'assignee']);
+      expect(payloads[0].seq).toBeLessThan(payloads[1].seq);
+      expect(Date.parse(payloads[0].created_at)).toBeLessThanOrEqual(Date.parse(payloads[1].created_at));
+    });
+
+    it('sends each entry a move writes, once', async () => {
+      const w = await world();
+      const other = await createTeam(database.db, { workspaceId: w.workspaceId });
+      const target = await createProject(database.db, { teamId: other.id });
+      const current = await createCycle(database.db, { teamId: w.team.id });
+      const parent = await newIssue(w);
+      const issueId = await newIssue(w);
+      await pushAs(w, w.owner, 'issue.set_parent', { issue_id: issueId, parent_id: parent });
+      await pushAs(w, w.owner, 'issue.set_cycle', { issue_id: issueId, cycle_id: current.id });
+      await hook(w);
+
+      await pushAs(w, w.owner, 'issue.move', { issue_id: issueId, project_id: target.id });
+      await delivery.run();
+      await delivery.run();
+
+      const payloads = hits.map((_, index) => payloadOf(index));
+      expect(payloads.map((payload) => [payload.type, payload.data.changes?.[0].field])).toEqual([
+        ['issue.updated', 'parent'],
+        ['issue.updated', 'cycle'],
+        ['issue.moved', undefined],
+      ]);
     });
   });
 

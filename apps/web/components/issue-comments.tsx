@@ -5,7 +5,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
 import { type ThreadItem, useThread } from '../lib/issue/activity';
-import { useCommentIds, useRow } from '../lib/store';
+import { useCommentIds, useRow, useStorePartial } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useRegisterCommands } from './command-menu-provider';
 import { CommentComposer } from './comment-composer';
@@ -23,6 +23,8 @@ type Props = { issue: Pick<SyncRow<'issue'>, 'id' | 'project_id'> };
 export function IssueComments({ issue }: Props) {
   const ids = useCommentIds(issue.id);
   const thread = useThread(issue.id);
+  // The page can open before the comments and Activity are read from the local copy.
+  const partial = useStorePartial();
   const project = useRow('project', issue.project_id);
   const myId = useSyncIdentity()?.userId ?? null;
   const archived = project?.archived_at != null;
@@ -61,7 +63,8 @@ export function IssueComments({ issue }: Props) {
       <h2 id="issue-comments-heading" className="text-header-title text-text-primary">
         Activity
       </h2>
-      {thread.length > 0 && (
+      {partial && <p className="m-0 text-small text-text-tertiary">Loading…</p>}
+      {!partial && thread.length > 0 && (
         <ul className="m-0 flex list-none flex-col gap-8 p-0">
           {thread.map((item) => (
             <li key={`${item.type}:${item.id}`}>
@@ -71,7 +74,8 @@ export function IssueComments({ issue }: Props) {
         </ul>
       )}
       <CommentComposer issueId={issue.id} archived={archived} />
-      <NewCommentAnnouncer ids={ids} myId={myId} />
+      {/* Mounted once the comments are in: what was there all along is not news. */}
+      {!partial && <NewCommentAnnouncer ids={ids} myId={myId} />}
     </section>
   );
 }

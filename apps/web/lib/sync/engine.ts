@@ -449,13 +449,22 @@ export class SyncEngine {
   /**
    * Reads the confirmed copy and the queue into the store in one batch: the person's pending changes are visible
    * from the first frame, also after a reload or a tab closed mid-push. Sends nothing: what is pending goes with the
-   * first round of `start()`, once the app knows who is signed in.
+   * first round of `start()`, once the app knows who is signed in. `onShown` is called when the screen can be drawn,
+   * before comments, Activity and old IDs are read (`loadStore`).
    */
-  async load(): Promise<void> {
+  async load(onShown?: () => void): Promise<void> {
     // What the last page showed but IndexedDB may not have (#566) goes in first, so the first read has it.
     await this.recoverLeftBehind();
     const readAt = ++this.epoch;
-    const state = await loadStore(this.store, this.db, (queue) => this.layersOf(queue, readAt));
+    const state = await loadStore(
+      this.store,
+      this.db,
+      (queue) => this.layersOf(queue, readAt),
+      (shown) => {
+        this.storeState = stateKey(shown);
+        onShown?.();
+      },
+    );
     this.storeState = stateKey(state);
     this.draftStore.load(await readDrafts(this.db));
     // Every tab shows the drafts as they are now: another one may make, edit or discard them.

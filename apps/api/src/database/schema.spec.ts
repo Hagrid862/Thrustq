@@ -323,7 +323,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts and the invitation of a sign-in request, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the GitHub integration and the invitation of a sign-in request, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
@@ -343,6 +343,10 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('comment_search_comment_id_comment_id_fk', 'c'),
         key('cycle_team_fk', 'r'),
         key('cycle_workspace_id_workspace_id_fk', 'r'),
+        key('git_settings_workspace_id_workspace_id_fk', 'c'),
+        key('github_integration_created_by_user_id_fk', 'r'),
+        key('github_integration_workspace_id_workspace_id_fk', 'c'),
+        key('github_pull_request_workspace_id_workspace_id_fk', 'c'),
         key('group_collapse_user_id_user_id_fk', 'r'),
         key('group_collapse_workspace_id_workspace_id_fk', 'r'),
         key('invitation_accepted_by_id_user_id_fk', 'r'),
@@ -355,6 +359,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('issue_assignee_id_user_id_fk', 'r'),
         key('issue_creator_id_user_id_fk', 'r'),
         key('issue_cycle_id_cycle_id_fk', 'r'),
+        key('issue_git_link_issue_id_issue_id_fk', 'c'),
+        key('issue_git_link_workspace_id_workspace_id_fk', 'c'),
         key('issue_label_issue_id_issue_id_fk', 'c'),
         key('issue_label_label_id_label_id_fk', 'c'),
         key('issue_parent_fk', 'r'),
@@ -386,6 +392,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('sign_in_request_invitation_id_invitation_id_fk', 'n'),
         key('team_cycle_settings_by_user_id_fk', 'r'),
         key('team_default_project_fk', 'r', true),
+        key('team_git_automation_team_id_team_id_fk', 'c'),
         key('team_member_team_id_team_id_fk', 'c'),
         key('team_member_user_id_user_id_fk', 'r'),
         key('team_workspace_id_workspace_id_fk', 'r'),
@@ -427,6 +434,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'issue USING btree (cycle_id) WHERE (cycle_id IS NOT NULL)',
         "issue USING btree (COALESCE(due_date, '-infinity'::date), id)",
         "issue USING btree (COALESCE(due_date, 'infinity'::date), id)",
+        'issue_git_link USING btree (workspace_id, repository, number)',
         'issue_label USING btree (label_id)',
         'issue USING btree (parent_id) WHERE (parent_id IS NOT NULL)',
         "issue USING btree (array_position(ARRAY['urgent'::text, 'high'::text, 'medium'::text, 'low'::text, 'none'::text], priority), id)",

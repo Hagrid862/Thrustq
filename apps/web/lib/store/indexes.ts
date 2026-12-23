@@ -139,6 +139,13 @@ export const INDEX_DEFINITIONS = {
   relationsByIssue: group({ entity: 'issue_relation', key: (row) => row.issue_id }),
   /** The same rows by the other end (`related_issue_id`), so an issue finds every relation that names it. */
   relationsByRelated: group({ entity: 'issue_relation', key: (row) => row.related_issue_id }),
+  /** The pull requests and commits linked to an issue, oldest first. */
+  gitLinksByIssue: group({
+    entity: 'issue_git_link',
+    key: (row) => row.issue_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
   refsByActivity: group({ entity: 'activity_event_ref', key: (row) => row.activity_event_id }),
   markersByIssue: group({ entity: 'assignment_marker', key: (row) => row.issue_id }),
   /** Markers not seen yet, by person: the count next to My issues. */

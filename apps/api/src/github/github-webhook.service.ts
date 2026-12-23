@@ -1,0 +1,108 @@
+import { Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { eq, sql } from 'drizzle-orm';
+import { ipRateLimitSubject } from '../common/client-ip.js';
+import { Database } from '../database/database.js';
+import { githubIntegration } from '../database/schema.js';
+import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
+import { WEBHOOK_SECRET_KEY } from '../webhook/webhook-secret.js';
+import { type Delivery, GithubEvents } from './github-events.service.js';
+import { pullRequestEventSchema, pushEventSchema } from './github-payload.js';
+import { decryptGithubSecret } from './github-secret.js';
+import { verifyGithubSignature } from './github-signature.js';
+
+/** Deliveries with a valid signature that one integration may send. */
+export const GITHUB_DELIVERY_LIMIT: RateLimit = { name: 'github_delivery', limit: 600, windowSeconds: 60 };
+/**
+ * Deliveries without a valid signature from one address, after which it is answered 429. Valid ones don't count and are
+ * never refused for it: GitHub sends every repository's deliveries from the same addresses.
+ */
+export const GITHUB_FAILURE_LIMIT: RateLimit = { name: 'github_delivery_failure', limit: 30, windowSeconds: 900 };
+
+export interface GithubRequest {
+  readonly integrationId: string;
+  /** The bytes as received: the signature is over them. */
+  readonly body: Buffer;
+  readonly contentType: string | undefined;
+  readonly signature: string | undefined;
+  readonly event: string | undefined;
+  readonly ip: string | undefined;
+}
+
+/** The delivery's JSON, sent as the body or, with GitHub's other content type, as the form field `payload`. */
+function payloadOf(body: Buffer, contentType: string | undefined): unknown {
+  const text = body.toString('utf8');
+  const json = contentType?.toLowerCase().startsWith('application/x-www-form-urlencoded')
+    ? new URLSearchParams(text).get('payload')
+    : text;
+  try {
+    return JSON.parse(json ?? '');
+  } catch {
+    return undefined;
+  }
+}
+
+/** The public endpoint GitHub sends to: the signature, the limits, then what the event does. */
+@Injectable()
+export class GithubWebhookService {
+  private readonly logger = new Logger(GithubWebhookService.name);
+
+  constructor(
+    private readonly database: Database,
+    private readonly limiter: RateLimiter,
+    private readonly events: GithubEvents,
+    @Inject(WEBHOOK_SECRET_KEY) private readonly key: Buffer,
+  ) {}
+
+  async receive(request: GithubRequest): Promise<{ status: 'ok' }> {
+    const delivery = await this.verify(request);
+    const payload = payloadOf(request.body, request.contentType);
+    if (request.event === 'pull_request' || request.event === 'pull_request_review') {
+      const parsed = pullRequestEventSchema.safeParse(payload);
+      if (parsed.success) {
+        const { review, pull_request: pr } = parsed.data;
+        // Someone else's review puts the pull request in review; the author's answers to one don't.
+        const reviewed =
+          request.event === 'pull_request_review' &&
+          parsed.data.action === 'submitted' &&
+          review?.user?.login !== pr.user?.login;
+        await this.events.pullRequest(delivery, parsed.data, reviewed);
+      } else {
+        this.unread(request);
+      }
+    } else if (request.event === 'push') {
+      const parsed = pushEventSchema.safeParse(payload);
+      if (parsed.success) await this.events.push(delivery, parsed.data);
+      else this.unread(request);
+    }
+    // `ping` and every other event: received, nothing to do.
+    return { status: 'ok' };
+  }
+
+  /**
+   * Whose delivery this is, once its signature is checked. An unknown integration and a wrong signature answer alike.
+   */
+  private async verify(request: GithubRequest): Promise<Delivery> {
+    const [row] = await this.database.db
+      .select()
+      .from(githubIntegration)
+      .where(eq(githubIntegration.id, request.integrationId));
+    const secret = row ? decryptGithubSecret(this.key, row.id, row.secretEncrypted) : null;
+    if (row && secret === null) this.logger.warn(`github integration ${row.id}: its secret can not be read`);
+    // Computed for an unknown integration too, so the answer takes as long.
+    const signed = verifyGithubSignature(secret ?? 'no secret', request.body, request.signature);
+    if (!row || secret === null || !signed) {
+      await this.limiter.enforce(GITHUB_FAILURE_LIMIT, ipRateLimitSubject(request.ip ?? 'unknown'));
+      throw new UnauthorizedException('The signature does not match');
+    }
+    await this.limiter.enforce(GITHUB_DELIVERY_LIMIT, row.id);
+    await this.database.db
+      .update(githubIntegration)
+      .set({ lastDeliveryAt: sql`now()`, updatedAt: sql`${githubIntegration.updatedAt}` })
+      .where(eq(githubIntegration.id, row.id));
+    return { workspaceId: row.workspaceId, actorId: row.createdBy, linkCommits: row.linkCommits };
+  }
+
+  private unread(request: GithubRequest): void {
+    this.logger.warn(`github integration ${request.integrationId}: a ${request.event} delivery could not be read`);
+  }
+}

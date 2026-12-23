@@ -253,6 +253,13 @@
       "when": 1798012155097,
       "tag": "0035_search-by-workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798057985666,
+      "tag": "0036_add-github-integration",
+      "breakpoints": true
     }
   ]
 }

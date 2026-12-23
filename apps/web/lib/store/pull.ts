@@ -26,6 +26,7 @@ function deleteIssues(tx: StoreTransaction, issueIds: ReadonlySet<string>): void
   for (const entity of [
     'issue_alias',
     'issue_label',
+    'issue_git_link',
     'comment',
     'assignment_marker',
     'notification',

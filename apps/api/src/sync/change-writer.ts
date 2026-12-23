@@ -9,6 +9,7 @@ import {
   comment,
   issue,
   issueAlias,
+  issueGitLink,
   issueLabel,
   issueRelation,
   issueSubscription,
@@ -244,6 +245,13 @@ async function issueMoved(tx: Transaction, moved: { issueId: string; fromProject
           ),
         )
         .orderBy(activityEventRef.id),
+    ),
+    issue_git_link: await ids(
+      tx
+        .select({ id: issueGitLink.id })
+        .from(issueGitLink)
+        .where(eq(issueGitLink.issueId, issueId))
+        .orderBy(issueGitLink.id),
     ),
     assignment_marker: await ids(
       tx

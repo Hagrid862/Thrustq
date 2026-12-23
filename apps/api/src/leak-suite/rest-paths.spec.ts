@@ -1,6 +1,9 @@
+import { createHmac } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import { apiErrorSchema, currentUserSchema } from '@thrustq/shared';
+import { apiErrorSchema, currentUserSchema, githubIntegrationWithSecretSchema } from '@thrustq/shared';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { issue, issueGitLink, project } from '../database/schema.js';
 import { createInvitationToken, hashInvitationToken } from '../invitation/invitation-token.js';
 import { deriveUnsubscribeKey, signUnsubscribeToken } from '../notification-digest/unsubscribe-token.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -284,6 +287,65 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
         expectNothingHidden(viewer, response.text);
         if (viewer !== 'outsider') expectAbsent(response.text, 'zq-foreign', 'answer');
       }
+    });
+  });
+
+  describe('POST /api/integrations/github/{integrationId}/webhook', () => {
+    it('writes only in the integration’s workspace, and answers nothing about any issue', async () => {
+      const connect = async (viewer: Viewer) => {
+        const response = await as_(viewer).post('/api/integrations/github');
+        expect(response.status, label(viewer)).toBe(201);
+        const { integration, secret } = githubIntegrationWithSecretSchema.parse(response.body);
+        return { path: new URL(integration.webhookUrl).pathname, secret };
+      };
+      // Workspace X, whose owner names everything of W it can think of.
+      const theirs = await connect('outsider');
+      const words = world.rows.filter((row) => row.workspace === 'W').flatMap((row) => row.needles);
+      const keys = (await database.db.select({ prefix: project.prefix, id: project.id }).from(project)).flatMap(
+        ({ prefix }) => [1, 2, 3, 4, 5].map((number) => `${prefix}-${number}`),
+      );
+      const payload = JSON.stringify({
+        action: 'closed',
+        repository: { full_name: 'acme/app', default_branch: 'main' },
+        pull_request: {
+          number: 77,
+          title: 'zq-hostile',
+          body: `fixes ${keys.join(', ')}`,
+          state: 'closed',
+          merged: true,
+          html_url: 'https://github.com/acme/app/pull/77',
+          updated_at: '2026-06-01T00:00:00Z',
+          user: { login: 'someone' },
+          head: { ref: 'x' },
+          base: { ref: 'main' },
+        },
+      });
+      const ofW = () =>
+        database.db
+          .select({ id: issue.id, status: issue.status })
+          .from(issue)
+          .innerJoin(project, eq(project.id, issue.projectId))
+          .where(eq(project.workspaceId, world.workspaceId))
+          .orderBy(issue.id);
+      const linksOfW = () =>
+        database.db.select().from(issueGitLink).where(eq(issueGitLink.workspaceId, world.workspaceId));
+      const before = { issues: await ofW(), links: await linksOfW() };
+
+      const send = (path: string, secret: string) =>
+        as_(null)
+          .raw(path, payload)
+          .set('content-type', 'application/json')
+          .set('x-github-event', 'pull_request')
+          .set('x-hub-signature-256', `sha256=${createHmac('sha256', secret).update(payload).digest('hex')}`);
+      const accepted = await send(theirs.path, theirs.secret);
+      expect(accepted.status).toBe(200);
+      expect(accepted.body).toEqual({ status: 'ok' });
+      for (const needle of words) expectAbsent(accepted.text, needle, 'answer');
+
+      // And W's own endpoint doesn't take X's secret.
+      const ours = await connect('owner');
+      expect((await send(ours.path, theirs.secret)).status).toBe(401);
+      expect({ issues: await ofW(), links: await linksOfW() }).toEqual(before);
     });
   });
 });

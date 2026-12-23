@@ -43,6 +43,7 @@ const BATCHED_ENTITIES: ReadonlySet<SyncEntity> = new Set([
   'comment',
   'activity_event',
   'activity_event_ref',
+  'issue_git_link',
 ]);
 
 /**

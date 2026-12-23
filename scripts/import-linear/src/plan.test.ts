@@ -8,6 +8,7 @@ import {
   headerLine,
   importPriority,
   importStatus,
+  parentsToRead,
   parseHeader,
   projectKeyOf,
   relationsOf,
@@ -324,6 +325,30 @@ describe('the plan', () => {
     expect(plan.issues.map((entry) => entry.projectKey)).toEqual(['Platform', 'MOB']);
   });
 
+  // ENG-4 > OPS-5 > OPS-6, and no mapping names the team OPS or a Linear project of its issues.
+  const ops = { key: 'OPS', name: 'Operations', private: false };
+  const acrossTeams = [
+    issue('OPS-5', { team: ops, parentIdentifier: 'ENG-4' }),
+    issue('OPS-6', { team: ops, parentIdentifier: 'OPS-5' }),
+  ];
+
+  it('puts a sub-issue of a team no mapping names with its parent, also one that has sub-issues', () => {
+    const plan = buildPlan([issue('ENG-4', { project: 'Platform' }), ...acrossTeams], mapping);
+    expect(plan.issues.map((entry) => [entry.identifier, entry.parentIdentifier, entry.projectKey])).toEqual([
+      ['ENG-4', null, 'Platform'],
+      ['OPS-5', null, 'Platform'],
+      ['OPS-6', 'OPS-5', null],
+    ]);
+  });
+
+  it('does not guess one for it while the parent cannot be read', () => {
+    const plan = buildPlan(acrossTeams, mapping, [{ ref: 'ENG-4', message: 'no', parentRef: null }]);
+    expect(plan.issues.map((entry) => [entry.identifier, entry.projectKey, entry.placeBy])).toEqual([
+      ['OPS-5', null, ['ENG-4']],
+      ['OPS-6', null, ['OPS-5', 'ENG-4']],
+    ]);
+  });
+
   it('puts a sub-issue made top-level where the issue above it goes, when it has no Linear project', () => {
     const plan = buildPlan(
       [
@@ -339,6 +364,26 @@ describe('the plan', () => {
       ['ENG-2', null, 'Platform'],
       ['ENG-3', 'ENG-2', null],
     ]);
+  });
+
+  it('says what a top-level issue goes with, so it can follow where that one is now', () => {
+    const plan = buildPlan([issue('ENG-4', { project: 'Platform' }), ...acrossTeams], mapping);
+    expect(plan.issues.map((entry) => [entry.identifier, entry.follows])).toEqual([
+      ['ENG-4', undefined],
+      ['OPS-5', ['ENG-4']],
+      ['OPS-6', undefined],
+    ]);
+  });
+
+  it('asks for a parent that is not listed only when it decides where an issue goes', () => {
+    expect(parentsToRead(acrossTeams, mapping)).toEqual(['ENG-4']);
+    const own = issue('OPS-5', { team: ops, parentIdentifier: 'ENG-4', project: 'Platform' });
+    expect(parentsToRead([own], mapping)).toEqual([]);
+    // With the parent's place known, the next one up is asked for when it decides.
+    const parent = { identifier: 'ENG-4', parentIdentifier: 'ENG-1', project: null, team: { key: 'ENG', name: 'E' } };
+    const none = { triageTeam: 'Core', projects: {} };
+    expect(parentsToRead(acrossTeams, none, [parent])).toEqual(['ENG-1']);
+    expect(parentsToRead(acrossTeams, mapping, [{ ...parent, project: 'Platform' }])).toEqual([]);
   });
 });
 

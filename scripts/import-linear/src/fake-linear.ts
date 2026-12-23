@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 // A fake Linear server for the tests and for a run against a local stack. It speaks HTTP and answers the GraphQL
 // requests of this importer from the recorded answers in `fixtures/`; it does not parse GraphQL, it knows the three
-// operations the importer sends (`Workspace`, `Issues`, `IssueRefs`, `IssueOne`, `IssueMore_<connection>`) by their
-// `operationName`, and
+// operations the importer sends (`Workspace`, `Issues`, `IssueRefs`, `IssueOne`, `IssuePlace`, `IssueMore_<connection>`)
+// by their `operationName`, and
 // serves what Linear would: the issues in recorded pages (filtered by team, as the `filter` variable asks), the rest
 // of a connection from `more-<identifier>-<connection>.json`, a 401 for a wrong key. Never the real Linear.
 
@@ -20,6 +20,8 @@ type Json = Record<string, unknown>;
 const NULLABLE = new Set(['assignee', 'creator', 'cycle', 'parent', 'project', 'trashed']);
 /** What `IssueRefs` asks for. */
 const REF_FIELDS = ['id', 'identifier', 'trashed', 'parent', 'project'];
+/** What `IssuePlace` asks for. */
+const PLACE_FIELDS = ['team', 'project', 'parent'];
 
 export interface FakeLinear {
   /** The address to put in `LINEAR_API_URL`. */
@@ -112,10 +114,15 @@ function issuesAnswer(page: Json, broken: ReadonlyMap<string, string>, refs: boo
   return { data: answer.nulled ? null : { ...data, issues: { ...issues, nodes } }, errors: answer.errors };
 }
 
-function oneAnswer(pages: Iterable<Json>, broken: ReadonlyMap<string, string>, identifier: string): Json {
+function oneAnswer(
+  pages: Iterable<Json>,
+  broken: ReadonlyMap<string, string>,
+  identifier: string,
+  asked: ((field: string) => boolean) | null = null,
+): Json {
   const node = [...pages].flatMap(nodesOf).find((entry) => entry.identifier === identifier);
   if (!node) return { data: null, errors: [{ message: 'Entity not found: Issue', path: ['issue'] }] };
-  const answer = failing([node], broken, null, () => ['issue']);
+  const answer = failing([node], broken, asked, () => ['issue']);
   if (answer.errors.length === 0) return { data: { issue: node } };
   return { data: answer.nulled ? null : { issue: answer.nodes[0] }, errors: answer.errors };
 }
@@ -177,6 +184,12 @@ export async function startFakeLinear(
         : send(200, { errors: [{ message: 'Invalid cursor' }] });
     }
     if (operationName === 'IssueOne') return send(200, oneAnswer(pages.values(), broken, String(variables.id)));
+    if (operationName === 'IssuePlace') {
+      const asked = (field: string) => PLACE_FIELDS.includes(field);
+      // `place-<identifier>.json`: an issue the list does not have, such as a parent in a team the key only reads by id.
+      const recorded = read(dir, `place-${String(variables.id)}.json`);
+      return send(200, recorded ?? oneAnswer(pages.values(), broken, String(variables.id), asked));
+    }
     const more = /^IssueMore_(comments|labels|relations|inverseRelations)$/.exec(operationName);
     if (more) {
       const kind = more[1] as string;

@@ -425,28 +425,34 @@ These are measurements on one machine over the loopback: they say the queries ar
 
 **Long texts (#615, #636).** The seed is short ASCII text, so the table above says nothing about a workspace with long ones. [`issue_search` and `comment_search`](../architecture/data-model.md#issue_search-comment_search) keep the folded texts, written by triggers.
 
-**What a search costs follows what the caller can see.** The search and `q=` first read the IDs of the projects the caller can see, then read those projects' issues, and look up the texts of each issue by its key (`issuesOf` and `ownTextWhere` in `fold-sql.ts`). Nothing else in the database is read for the words, so there is no index on the texts themselves: it would hold every workspace's texts. `search-text.spec.ts` counts the rows the statements read and fails when rows of another workspace change the count.
+**What a search costs follows the caller's workspace.** The search and `q=` first read the IDs of the projects the caller can see, then read those projects' issues newest-updated first and look up the texts of each issue by its key (`issuesOf` and `ownTextWhere` in `fold-sql.ts`). The search stops at 500 issues (`q=` at one page), so a word many issues have is quick.
 
-The issues are put newest-updated first before any text is read, and the search stops at 500 (`q=` at one page). So a word many issues have is quick, and a word few or none have costs one read of every visible text. That read grows with the issues the caller sees, about 10 ms for each 1,000 of them here.
+A word few texts have would make that read go through every visible text. So each word, the longest first and at most eight, is first looked up in the indexes of the folded texts; when fewer than 1,000 texts of the workspace have one (`RARE_TEXTS`), only their issues are read. The indexes keep each workspace's entries apart ([how](../architecture/data-model.md#issue_search-comment_search)), so a lookup reads no other workspace's. A word needs three letters or digits in a row to be looked up.
 
-Measured on 2026-12-23: 50,000 issues with 2.7 KB of description on average (134 MB folded) and 65,000 comments, one workspace with 20 projects of which the member sees 13, and a second workspace of 200 issues beside it. 30 requests each, the service called directly (no HTTP), PostgreSQL 18 in Docker on a machine that was also busy (load 12 to 14 on 14 cores).
+Measured on 2026-12-23: 50,000 issues with 2.7 KB of description on average (134 MB folded) and 65,000 comments, one workspace with 20 projects of which the member sees 13; beside it, workspaces of 200, 5,000 and 200,000 issues. 30 requests each, the service called directly (no HTTP), PostgreSQL 18 in Docker on a machine that was also busy (load 9 to 11 on 14 cores).
 
 | p95, ms | owner (50,000) | member (32,500) | in the workspace of 200 |
 | --- | --- | --- | --- |
-| search, a word in most issues | 90 | 76 | 22 |
-| search, eight words in most issues | 96 | 73 | 24 |
-| search, a rare word | 526 | 349 | 8 |
-| search, a rare word and a common one | 549 | 367 | 8 |
-| search, eight common words and a rare one | 680 | 415 | 10 |
-| search, a word in no text | 700 (median 543) | 376 | 5 |
-| search, two letters | 528 | 341 | 15 |
-| search, only punctuation | 512 | 327 | 30 |
-| search, part of an ID | 93 | 78 | 6 |
-| `q=`, a word in most issues | 58 | 33 | 8 |
-| `q=`, a rare word | 471 | 231 | 7 |
-| `q=`, a word in no text | 448 | 270 | 6 |
+| search, a word in most issues | 104 | 80 | 50 |
+| search, eight words in most issues | 131 | 123 | 28 |
+| search, a rare word | 6 | 5 | 3 |
+| search, a rare word and a common one | 17 | 14 | 7 |
+| search, eight common words and a rare one | 36 | 38 | 9 |
+| search, a word in no text | 7 | 5 | 4 |
+| search, two letters | 489 | 326 | 5 |
+| search, only punctuation | 497 | 339 | 4 |
+| search, part of an ID | 87 | 60 | 4 |
+| `q=`, a word in most issues | 69 | 41 | 7 |
+| `q=`, a rare word | 6 | 4 | 3 |
+| `q=`, a word in no text | 4 | 3 | 3 |
 
-**The exception to p95 under 500 ms:** a person who sees about 50,000 issues and looks for a word that few or none of them have, or for several words that together match few, waits about half a second, and up to 0.7 s on a busy machine. The member, who sees 32,500, stays under 500 ms. An index on the texts would make a rare word about 20 ms, but its cost would follow the texts of every workspace.
+The times with and without the 200,000 issues are the same, within the noise of the machine.
+
+**The exception to p95 under 500 ms:** a person who sees about 50,000 issues and searches only for words without three letters or digits in a row (two letters, punctuation, a short number) has every visible text read: about half a second, and up to 0.75 s on a busy machine. The member, who sees 32,500, stays under 500 ms.
+
+The indexes make a write cost more: about 0.5 ms for an issue with 1,200 characters of description (0.07 ms without them), and 8 ms for one of 50,000 characters (2.5 ms). They take about 70 MB for the issues and comments above.
+
+`search-text.spec.ts` checks the results against the shared ranking, that a text with a word has every key of the word, and that the statements read no more rows as another workspace grows.
 
 To measure again: build, seed an empty database, start the API and run the script.
 

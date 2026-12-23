@@ -2,6 +2,8 @@ import type { Root, RootContent } from 'mdast';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
+import { groupSections, remarkCollapsible } from './collapsible';
+import { taskBoxAt } from './tasks';
 
 // Stored Markdown as a tree, for the renderer (`components/markdown.tsx`). No DOM: it runs on the page for a short text
 // and in `parse.worker.ts` for a long one (`trees.ts`).
@@ -19,7 +21,8 @@ const MAX_PADDED_CELLS = 2_000;
 /** Items of one list: turning it into elements looks through the whole list again for each item. */
 const MAX_LIST_ITEMS = 10_000;
 
-const parser = unified().use(remarkParse).use(remarkGfm).freeze();
+/** CommonMark, GFM and collapsible sections: what the page shows. */
+export const parser = unified().use(remarkParse).use(remarkGfm).use(remarkCollapsible).freeze();
 
 /**
  * The tree of the text, or null for one that is shown as it was typed: nested too deep, or too large for the page to
@@ -52,7 +55,8 @@ function footnoteAsWritten(node: RootContent, source: string): RootContent {
 
 type AnyNode = {
   type: string;
-  position?: unknown;
+  position?: { start: { offset?: number } };
+  checked?: boolean | null;
   identifier?: string;
   value?: string;
   url?: string;
@@ -104,6 +108,12 @@ function prepare(tree: Root, source: string): boolean {
   for (let next = open.pop(); next; next = open.pop()) {
     const [node, depth] = next;
     if (depth > MAX_DEPTH) return false;
+    // A task's box is found in the text, so it can be checked there (`tasks.ts`).
+    const start = node.position?.start.offset;
+    if (node.type === 'listItem' && typeof node.checked === 'boolean' && start !== undefined) {
+      const at = taskBoxAt(source, start);
+      if (at !== null) node.data = { hProperties: { dataTask: at } };
+    }
     delete node.position;
     nodes++;
     chars += length(node);
@@ -119,6 +129,8 @@ function prepare(tree: Root, source: string): boolean {
       for (const row of node.children ?? []) padded += Math.max(0, columns - (row.children?.length ?? 0));
       if (padded > before) paddedTables.push(node);
     }
+    // Sections are made before their depth is counted.
+    if (node.children) node.children = groupSections(node.children);
     const { children } = node;
     if (
       nodes + padded > MAX_NODES ||

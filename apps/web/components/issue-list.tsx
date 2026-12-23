@@ -27,6 +27,7 @@ import { BulkIssueCommands } from './bulk-commands';
 import { type CreateIssueOptions, useCreateIssue } from './create-issue-provider';
 import { GroupIcon } from './group-icon';
 import { IssueCommands } from './issue-commands';
+import { IssueContextMenu } from './issue-context-menu';
 import { IssueGroupHeader } from './issue-group-header';
 import { IssueRow } from './issue-row';
 
@@ -274,13 +275,16 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
   }
 
   return (
-    <div ref={ref}>
-      {/* The keyboard-selected row is the issue the command menu acts on (F12, #194); the marked rows, all of them (#453). */}
-      <IssueCommands issueId={markedIssueIds.length > 0 ? null : selectedIssueId} workspace={workspace} />
-      <BulkIssueCommands issueIds={markedIssueIds} />
-      {children}
-      {selection.markedIds.length > 0 && <div aria-hidden style={{ height: BULK_BAR_ROOM }} />}
-      <BulkBar count={markedIssueIds.length} onClear={selection.clearMarks} />
-    </div>
+    <IssueContextMenu workspace={workspace} selection={selection}>
+      {/* A long press on a row opens its menu (#694), so on a touch screen it doesn't select text. */}
+      <div ref={ref} className="pointer-coarse:select-none">
+        {/* The keyboard-selected row is the issue the command menu acts on (F12, #194); the marked rows, all of them (#453). */}
+        <IssueCommands issueId={markedIssueIds.length > 0 ? null : selectedIssueId} workspace={workspace} />
+        <BulkIssueCommands issueIds={markedIssueIds} />
+        {children}
+        {selection.markedIds.length > 0 && <div aria-hidden style={{ height: BULK_BAR_ROOM }} />}
+        <BulkBar count={markedIssueIds.length} onClear={selection.clearMarks} />
+      </div>
+    </IssueContextMenu>
   );
 }

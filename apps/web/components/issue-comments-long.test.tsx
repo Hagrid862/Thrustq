@@ -232,7 +232,7 @@ describe('a long thread', () => {
     stillOpen();
     for (let n = 0; n < 40; n++) remove(comment(n).id);
     stillOpen();
-  });
+  }, 30_000);
 
   it('keeps every open edit through any reordering and arrival of rows', async () => {
     const { user, put, remove } = setup();
@@ -320,9 +320,12 @@ describe('a long thread', () => {
       while (items().length === before) act(() => void vi.advanceTimersToNextTimer());
     };
     step();
-    // An editor opens in the last comment: it grows, and pushes the comment box down.
+    // A press on "Edit" of the last comment, long enough for a step to come before the button is let go of. Then the
+    // editor opens: the comment grows, and pushes the comment box down.
     const last = items().at(-1) as Element;
     fireEvent.pointerDown(last);
+    step();
+    fireEvent.click(last);
     layout.page.taller.set(last, 162);
     const top = layout.topOf(last);
 

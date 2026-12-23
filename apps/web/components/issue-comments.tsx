@@ -54,14 +54,15 @@ function useDrawnRows(thread: readonly ThreadItem[], section: RefObject<HTMLElem
   const total = thread.length;
   const drawingSteps = limit !== Number.POSITIVE_INFINITY;
 
-  // What the person does can move what a step holds (an editor opens above it): the next step looks afresh.
+  // What the person does can move what a step holds (an editor opens above it): the next step looks afresh. The end of
+  // a press counts too, as a step can come between the pointer going down and the click that changes the page.
   useEffect(() => {
     if (!drawingSteps) return;
     const forget = () => {
       held.current = null;
     };
     const done = new AbortController();
-    for (const type of ['pointerdown', 'keydown', 'input']) {
+    for (const type of ['pointerdown', 'pointerup', 'click', 'keydown', 'input']) {
       window.addEventListener(type, forget, { capture: true, signal: done.signal });
     }
     return () => done.abort();

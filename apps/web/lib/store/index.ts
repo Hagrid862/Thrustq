@@ -14,6 +14,7 @@ export {
   useIssueCycle,
   useIssueGroups,
   useIssueLabels,
+  useIssueRefs,
   useIssueRelations,
   useLabels,
   useMentionNames,

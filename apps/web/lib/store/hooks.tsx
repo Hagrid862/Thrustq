@@ -8,6 +8,7 @@ import type { IssueStatus, SyncEntity, SyncRow } from '@thrustq/shared';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
 import { useFilterClockKey } from '../filters/clock';
 import { filtersKey, type IssueFilters } from '../filters/model';
+import { type IssueRefs, issueKeysIn } from '../markdown/issue-refs';
 import {
   type CommentAuthor,
   countAssignedIssues,
@@ -31,6 +32,7 @@ import {
   selectIssueCycle,
   selectIssueGroups,
   selectIssueLabels,
+  selectIssueRefs,
   selectIssueRelations,
   selectLabels,
   selectMentionNames,
@@ -271,6 +273,31 @@ export function useMentionNames(markdown: string): Readonly<Record<string, strin
     selection ? selection.subscribe : subscribeToNothing,
     selection ? selection.getSnapshot : getNoNames,
     selection ? selection.getSnapshot : getNoNames,
+  );
+}
+
+const noRefs: IssueRefs = {};
+const getNoRefs = () => noRefs;
+
+/**
+ * The issues `markdown` names by key (#698), for `<Markdown issues>`. It follows the copy: a status or title that changes
+ * changes the link. Like `useMentionNames` it works without a `StoreProvider`: then, and without `userId` to say what
+ * they can see, no key is a link.
+ */
+export function useIssueRefs(markdown: string, userId: string | undefined): IssueRefs {
+  const store = useContext(StoreContext);
+  const keys = useMemo(() => issueKeysIn(markdown), [markdown]);
+  const joined = keys.join(',');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `keys` is a function of `joined`
+  const selection = useMemo(
+    () =>
+      store && userId && keys.length > 0 ? new Selection(store, (query) => selectIssueRefs(query, keys, userId)) : null,
+    [store, joined, userId],
+  );
+  return useSyncExternalStore(
+    selection ? selection.subscribe : subscribeToNothing,
+    selection ? selection.getSnapshot : getNoRefs,
+    selection ? selection.getSnapshot : getNoRefs,
   );
 }
 

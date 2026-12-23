@@ -2,18 +2,18 @@
 
 import { type ComponentProps, useEffect, useState } from 'react';
 import { safeReportError } from '../lib/report-error';
-import type { Markdown } from './markdown';
+import type { MentionMarkdown } from './mention-markdown';
 
-type Renderer = typeof Markdown;
+type Renderer = typeof MentionMarkdown;
 
 let loaded: Renderer | undefined;
 let loading: Promise<void> | undefined;
 
 /** Fetches the renderer. Safe to call again, and a load that failed is tried anew. */
 function loadMarkdown(): Promise<void> {
-  loading ??= import('./markdown').then(
+  loading ??= import('./mention-markdown').then(
     (module) => {
-      loaded = module.Markdown;
+      loaded = module.MentionMarkdown;
     },
     (error: unknown) => {
       loading = undefined;
@@ -24,9 +24,9 @@ function loadMarkdown(): Promise<void> {
 }
 
 /**
- * `Markdown`, loaded on demand, for a page other than the issue view: the renderer is not in its first load (#609).
- * Until it is there, and when it can't be fetched, the text shows as typed, so nothing is hidden. The connection coming
- * back tries again.
+ * `MentionMarkdown`, loaded on demand, for a page other than the issue view: the renderer is not in its first load
+ * (#609). Until it is there, and when it can't be fetched, the text shows as typed, so nothing is hidden. The
+ * connection coming back tries again.
  */
 export function LazyMarkdown(props: ComponentProps<Renderer>) {
   const [Loaded, setLoaded] = useState(() => loaded);

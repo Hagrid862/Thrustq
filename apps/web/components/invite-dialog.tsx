@@ -2,7 +2,7 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { IconLink } from '@tabler/icons-react';
-import { INVITATION_MAX_EMAILS } from '@thrustq/shared';
+import { INVITATION_MAX_EMAILS, type WorkspaceRole } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { notifyInvitationsChanged } from '../lib/invitation/changes';
@@ -14,8 +14,11 @@ import {
   type InviteScope,
   inviteByEmail,
   inviteTitle,
+  keptRoleText,
+  LINK_IS_MEMBER_TEXT,
   otherWorkspaceText,
   parseEmails,
+  ROLE_EXPLANATION,
   scopeBody,
   scopeExplanation,
   sentText,
@@ -30,6 +33,7 @@ import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
+import { SegmentedControl } from './segmented-control';
 import { TextInput } from './text-input';
 import { Textarea } from './textarea';
 
@@ -104,6 +108,10 @@ function InviteForm({
   const { online: canInvite } = useConnectionGuard();
   const noteId = useId();
   const [text, setText] = useState('');
+  const [role, setRole] = useState<WorkspaceRole>('member');
+  const linkNoteId = useId();
+  /** A link is for whoever holds it, so it never makes an owner. */
+  const linkOff = role === 'owner';
   const [problems, setProblems] = useState<Line[]>([]);
   const [notes, setNotes] = useState<Line[]>([]);
   const [form, setForm] = useState<string | undefined>();
@@ -175,7 +183,7 @@ function InviteForm({
     setForm(undefined);
     setNotes([]);
     setManualLink(null);
-    const answer = await inviteByEmail(emails, scopeBody(scope));
+    const answer = await inviteByEmail(emails, scopeBody(scope), role);
     if (!answer.ok) {
       running.current = false;
       setSending(false);
@@ -191,8 +199,10 @@ function InviteForm({
         sent.push(result.email);
         if (result.inOtherWorkspace) hints.push({ key: result.email, text: otherWorkspaceText(result.email) });
       } else if (result.status === 'in_workspace') {
-        if (await addDirectly(result.email)) sent.push(result.email);
-        else
+        if (await addDirectly(result.email)) {
+          sent.push(result.email);
+          if (role === 'owner') hints.push({ key: result.email, text: keptRoleText(result.email) });
+        } else
           left.push({ key: result.email, text: `${result.email}: couldn’t add them to the ${scope.kind}. Try again.` });
       } else {
         left.push({ key: result.email, text: `${result.email}: ${emailProblem(result, scope) ?? 'Not invited'}` });
@@ -213,7 +223,7 @@ function InviteForm({
   }
 
   async function copyLink() {
-    if (running.current || unavailable || busy) return;
+    if (running.current || unavailable || busy || linkOff) return;
     running.current = true;
     setCopying(true);
     setForm(undefined);
@@ -278,6 +288,20 @@ function InviteForm({
             autoFocus
           />
         </Field>
+        <div className="flex flex-col gap-6">
+          <span className="text-small-medium text-text-secondary">Role</span>
+          <SegmentedControl
+            label="Role"
+            options={[
+              { value: 'member', label: 'Member' },
+              { value: 'owner', label: 'Owner' },
+            ]}
+            value={role}
+            onValueChange={setRole}
+            className="self-start"
+          />
+          <p className="m-0 text-small text-text-tertiary">{ROLE_EXPLANATION[role]}</p>
+        </div>
         {notes.length > 0 && (
           <p role="status" className="text-small text-text-secondary">
             {notes.map((line) => (
@@ -292,14 +316,19 @@ function InviteForm({
             <p className="min-w-0 text-small text-text-secondary">No address yet? Share a link instead.</p>
             <Button
               icon={IconLink}
-              aria-disabled={busy || unavailable ? true : undefined}
+              aria-disabled={busy || unavailable || linkOff ? true : undefined}
               aria-busy={copying || undefined}
-              aria-describedby={unavailable ? noteId : undefined}
+              aria-describedby={linkOff ? linkNoteId : unavailable ? noteId : undefined}
               onClick={() => void copyLink()}
             >
               Copy invitation link
             </Button>
           </div>
+          {linkOff && (
+            <p id={linkNoteId} className="m-0 text-small text-text-tertiary">
+              {LINK_IS_MEMBER_TEXT}
+            </p>
+          )}
           {manualLink && (
             <Field
               label="Invitation link"

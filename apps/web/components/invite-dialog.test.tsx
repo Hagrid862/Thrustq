@@ -35,6 +35,7 @@ const invitation = (email: string | null = 'ana@example.test') => ({
   id: 'i1',
   kind: email ? 'email' : 'link',
   email,
+  role: 'member',
   teamId: null,
   projectId: null,
   invitedById: ANA,
@@ -130,7 +131,7 @@ describe('InviteDialog', () => {
       await user.click(send());
       await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
       expect(api).toHaveBeenCalledWith('post', '/api/invitations', {
-        body: { emails: ['a@example.test', 'b@example.test'], teamId: TEAM },
+        body: { emails: ['a@example.test', 'b@example.test'], teamId: TEAM, role: 'member' },
       });
       expect(toast).toHaveBeenCalledWith('2 invitations sent');
     });
@@ -142,7 +143,7 @@ describe('InviteDialog', () => {
       await user.click(send());
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Invitation sent to a@example.test'));
       expect(api).toHaveBeenCalledWith('post', '/api/invitations', {
-        body: { emails: ['a@example.test'], projectId: WEB },
+        body: { emails: ['a@example.test'], projectId: WEB, role: 'member' },
       });
     });
 
@@ -150,6 +151,9 @@ describe('InviteDialog', () => {
       api.mockResolvedValue({ results: [result('a@example.test', 'invited')] });
       const { user, onOpenChange } = setup();
       await user.keyboard('a@example.test');
+      await user.tab();
+      // The role: one tab stop, on the chosen one.
+      expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Member' }));
       await user.tab();
       expect(document.activeElement).toBe(copy());
       await user.tab();
@@ -344,6 +348,22 @@ describe('InviteDialog', () => {
       setup({ status: offline });
       expect((send() as HTMLButtonElement).disabled).toBe(false);
       expect((copy() as HTMLButtonElement).disabled).toBe(false);
+    });
+  });
+
+  it('invites an owner by email only: the link is off while Owner is chosen (#700)', async () => {
+    const { user } = setup();
+    api.mockResolvedValue({ results: [result('a@example.test', 'invited')] });
+    await user.click(screen.getByRole('radio', { name: 'Owner' }));
+    expect(dialog().textContent).toContain('Owners can see and change everything, members and settings included.');
+    expect(copy().getAttribute('aria-disabled')).toBe('true');
+    expect(dialog().textContent).toContain('A link always invites a member.');
+    await user.click(copy());
+    expect(api).not.toHaveBeenCalled();
+    await user.type(emails(), 'a@example.test');
+    await user.click(send());
+    expect(api).toHaveBeenCalledWith('post', '/api/invitations', {
+      body: { emails: ['a@example.test'], role: 'owner' },
     });
   });
 });

@@ -1017,6 +1017,8 @@ export const invitation = pgTable(
     kind: text().$type<InvitationKind>().notNull(),
     /** Trimmed and lowercased. Set when `kind` is `email`, null for a link. */
     email: text(),
+    /** The role accepting gives a new member (#700). Only an email invitation can give `owner`. */
+    role: text().$type<WorkspaceRole>().notNull().default('member'),
     /** SHA-256 of the token. Null until the worker makes the token of an email invitation. */
     tokenHash: bytea(),
     invitedById: uuid()
@@ -1055,6 +1057,9 @@ export const invitation = pgTable(
     // The cleanup job's lookup (jobs/cleanup.ts).
     index('invitation_expires_at_idx').on(t.expiresAt),
     check('invitation_kind_check', isOneOf(t.kind, invitationKindSchema.options)),
+    check('invitation_role_check', isOneOf(t.role, workspaceRoleSchema.options)),
+    // A link is for whoever holds it, so it never gives more than membership.
+    check('invitation_link_role_check', sql`${t.kind} <> 'link' or ${t.role} = 'member'`),
     check(
       'invitation_email_check',
       sql`(${t.kind} = 'email' and ${t.email} is not null) or (${t.kind} = 'link' and ${t.email} is null)`,

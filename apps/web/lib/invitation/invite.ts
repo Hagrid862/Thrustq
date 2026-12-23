@@ -4,6 +4,7 @@ import {
   INVITATION_MAX_EMAILS,
   type Invitation,
   type InvitationScope,
+  type WorkspaceRole,
 } from '@thrustq/shared';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
@@ -166,12 +167,27 @@ async function attempt<T>(run: () => Promise<T>): Promise<Attempt<T>> {
   }
 }
 
-/** `POST /api/invitations`. Never throws. */
+/** `POST /api/invitations`. Without `role` a resend keeps the one the invitation has. Never throws. */
 export function inviteByEmail(
   emails: string[],
   scope: InvitationScope,
+  role?: WorkspaceRole,
 ): Promise<Attempt<CreateEmailInvitationsResult>> {
-  return attempt(() => api('post', '/api/invitations', { body: { emails, ...scope } }));
+  return attempt(() => api('post', '/api/invitations', { body: { emails, ...scope, ...(role ? { role } : {}) } }));
+}
+
+/** What the dialog says about the role chosen. */
+export const ROLE_EXPLANATION: Record<WorkspaceRole, string> = {
+  member: 'Members see the teams and projects they are in.',
+  owner: 'Owners can see and change everything, members and settings included.',
+};
+
+/** Why "Copy invitation link" is off while Owner is chosen: a link is for whoever holds it. */
+export const LINK_IS_MEMBER_TEXT = 'A link always invites a member. Send an email to invite an owner.';
+
+/** The hint for an address that is in the workspace already: inviting doesn't change their role. */
+export function keptRoleText(email: string): string {
+  return `${email} is in the workspace already. Change their role on the Members page.`;
 }
 
 /** `POST /api/invitations/link`: a link for one person, shown once. Never throws. */

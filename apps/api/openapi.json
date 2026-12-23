@@ -1583,6 +1583,13 @@
                       "maxLength": 1000
                     }
                   },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "owner",
+                      "member"
+                    ]
+                  },
                   "teamId": {
                     "type": "string",
                     "format": "uuid",
@@ -1648,6 +1655,13 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "role": {
+                                "type": "string",
+                                "enum": [
+                                  "owner",
+                                  "member"
+                                ]
+                              },
                               "teamId": {
                                 "nullable": true,
                                 "type": "string",
@@ -1680,6 +1694,7 @@
                               "id",
                               "kind",
                               "email",
+                              "role",
                               "teamId",
                               "projectId",
                               "invitedById",
@@ -1841,6 +1856,13 @@
                             "nullable": true,
                             "type": "string"
                           },
+                          "role": {
+                            "type": "string",
+                            "enum": [
+                              "owner",
+                              "member"
+                            ]
+                          },
                           "teamId": {
                             "nullable": true,
                             "type": "string",
@@ -1873,6 +1895,7 @@
                           "id",
                           "kind",
                           "email",
+                          "role",
                           "teamId",
                           "projectId",
                           "invitedById",
@@ -2024,6 +2047,13 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "owner",
+                            "member"
+                          ]
+                        },
                         "teamId": {
                           "nullable": true,
                           "type": "string",
@@ -2056,6 +2086,7 @@
                         "id",
                         "kind",
                         "email",
+                        "role",
                         "teamId",
                         "projectId",
                         "invitedById",
@@ -2196,6 +2227,13 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "owner",
+                        "member"
+                      ]
+                    },
                     "teamId": {
                       "nullable": true,
                       "type": "string",
@@ -2228,6 +2266,7 @@
                     "id",
                     "kind",
                     "email",
+                    "role",
                     "teamId",
                     "projectId",
                     "invitedById",

@@ -2,11 +2,10 @@
 
 import { IconMessage } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
-import { cx } from '../lib/cx';
 import { type ThreadItem, useThread } from '../lib/issue/activity';
-import { chunkThread, type ThreadChunk } from '../lib/issue/thread-chunks';
+import { hasKeptForm } from '../lib/kept-forms';
 import { useCommentIds, useRow, useStorePartial } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useRegisterCommands } from './command-menu-provider';
@@ -16,43 +15,92 @@ import { IssueComment } from './issue-comment';
 
 type Props = { issue: Pick<SyncRow<'issue'>, 'id' | 'project_id'> };
 
+const NO_ROWS: readonly ThreadItem[] = [];
+
 /*
- * A thread can hold thousands of rows, all of them in the page, so the browser's search and a screen reader reach each
- * one. What keeps that usable: rows are kept in chunks (`chunkThread`), and only a chunk whose rows differ is drawn
- * again. A row follows neither the clock nor the sync status as a whole. The browser leaves the chunks off screen alone
- * until they come near (`content-visibility`, which keeps them findable and focusable). The chunks of a long thread go
- * into the page a few at a time (`useDrawnCount`).
+ * A thread can hold thousands of rows. All of them are in the page, in one list, so the browser's search and a screen
+ * reader reach each one, and a row that changes place is moved, not made anew: an edit that is open in it keeps its
+ * text. What keeps that usable: a row is drawn again only when its own data changes, it follows neither the clock nor
+ * the sync status as a whole, and a long thread goes into the page a step at a time (`useDrawnRows`).
  */
 
-/** The chunks drawn with the thread itself, more than a screen holds, and how many each step after that adds. */
-const FIRST_CHUNKS = 2;
-const CHUNKS_PER_STEP = 4;
+/** The oldest rows drawn with the thread itself, more than a screen holds, and how many each step after that adds. */
+export const FIRST_ROWS = 100;
+export const ROWS_PER_STEP = 200;
+/** The newest rows are drawn from the start too: they are what is next to the composer. */
+export const NEWEST_ROWS = 50;
 
-/** About how tall a row is in px: what stands in for one the browser hasn't laid out or the page doesn't hold yet. */
+/** About how tall a row is in px: the room it is given until it is drawn. */
 const EVENT_HEIGHT = 32;
 const COMMENT_HEIGHT = 80;
 const ROW_GAP = 8;
 
-/** The room rows take before anything has measured them. */
-function heightOf(items: readonly ThreadItem[]): number {
-  return items.reduce((sum, item) => sum + (item.type === 'event' ? EVENT_HEIGHT : COMMENT_HEIGHT) + ROW_GAP, -ROW_GAP);
-}
+const keyOf = (item: ThreadItem) => `${item.type}:${item.id}`;
+
+/** A row of the list: one of the thread, or the room for a run of rows that are not in the page yet. */
+type Drawn = { key: string; item: ThreadItem } | { key: string; height: number };
 
 /**
- * How many chunks of the thread to draw, oldest first: a screenful at once and the rest a step at a time, so that the
- * page answers in between. Once all are in, so is every chunk that comes later.
+ * The rows of the thread to draw: the oldest and the newest at once, and the rest a step at a time, so that the page
+ * answers in between. A row that was drawn stays. Once all are in, so is every row that comes later.
  */
-function useDrawnCount(total: number): number {
-  const [limit, setLimit] = useState(FIRST_CHUNKS);
+function useDrawnRows(thread: readonly ThreadItem[], section: RefObject<HTMLElement | null>) {
+  const [limit, setLimit] = useState(FIRST_ROWS);
+  const identity = useSyncIdentity();
+  const drawn = useRef(new Set<string>());
+  /** Where the composer was on screen before a step, to keep it there. */
+  const pinned = useRef<number | null>(null);
+  const total = thread.length;
+
   useEffect(() => {
     // No rows yet, or none any more (the copy is still being read, or was reset): the next ones arrive in steps again.
-    if (total === 0) return setLimit(FIRST_CHUNKS);
+    if (total === 0) {
+      drawn.current.clear();
+      return setLimit(FIRST_ROWS);
+    }
     if (limit === Number.POSITIVE_INFINITY) return;
-    if (limit >= total) return setLimit(Number.POSITIVE_INFINITY);
-    const timer = setTimeout(() => setLimit(limit + CHUNKS_PER_STEP));
+    // An edit that is coming back after a reload takes focus when its row is drawn, which must not be later.
+    if (limit >= total || (identity && hasKeptForm(identity, 'comment:'))) return setLimit(Number.POSITIVE_INFINITY);
+    const timer = setTimeout(() => {
+      pinned.current = composerTop(section.current);
+      setLimit(limit + ROWS_PER_STEP);
+    });
     return () => clearTimeout(timer);
-  }, [limit, total]);
-  return Math.min(limit, total);
+  }, [limit, total, identity, section]);
+
+  // Rows drawn above the composer are not as tall as the room they had. Not every browser holds the page still.
+  useLayoutEffect(() => {
+    const before = pinned.current;
+    pinned.current = null;
+    if (before === null || limit <= FIRST_ROWS) return;
+    const after = composerTop(section.current);
+    const main = section.current?.closest('main');
+    if (main && after !== null && after !== before) main.scrollTop += after - before;
+  }, [limit, section]);
+
+  const rows: Drawn[] = [];
+  let height = -ROW_GAP;
+  for (const [index, item] of thread.entries()) {
+    const key = keyOf(item);
+    if (index < limit || index >= total - NEWEST_ROWS || drawn.current.has(key)) {
+      if (height > 0) rows.push({ key: `before:${key}`, height });
+      height = -ROW_GAP;
+      drawn.current.add(key);
+      rows.push({ key, item });
+    } else {
+      height += (item.type === 'event' ? EVENT_HEIGHT : COMMENT_HEIGHT) + ROW_GAP;
+    }
+  }
+  return { rows, drawing: height > 0 || rows.some((row) => 'height' in row) };
+}
+
+const composerField = (section: HTMLElement | null) =>
+  section?.querySelector<HTMLElement>('[aria-label="Add a comment"]');
+
+/** The composer's place in the window while it is on screen, else `null`. */
+function composerTop(section: HTMLElement | null): number | null {
+  const box = composerField(section)?.getBoundingClientRect();
+  return box && box.bottom > 0 && box.top < window.innerHeight ? box.top : null;
 }
 
 /**
@@ -70,11 +118,7 @@ export function IssueComments({ issue }: Props) {
   const myId = useSyncIdentity()?.userId ?? null;
   const archived = project?.archived_at != null;
   const section = useRef<HTMLElement>(null);
-  const placed = useRef(new Map<string, number>());
-  // Not before the copy is whole: a comment still queued is there earlier, and the rows read after it would all join its chunk.
-  const chunks = useMemo(() => (partial ? [] : chunkThread(thread, placed.current)), [thread, partial]);
-  const drawn = useDrawnCount(chunks.length);
-  const drawing = drawn < chunks.length;
+  const { rows, drawing } = useDrawnRows(partial ? NO_ROWS : thread, section);
 
   const source = useMemo<CommandSource>(
     () => ({
@@ -92,7 +136,7 @@ export function IssueComments({ issue }: Props) {
           run: (menu) => {
             menu.close();
             menu.afterClose(() => {
-              const composer = section.current?.querySelector<HTMLElement>('[aria-label="Add a comment"]');
+              const composer = composerField(section.current);
               composer?.focus();
               composer?.scrollIntoView?.({ block: 'center' });
             });
@@ -111,14 +155,17 @@ export function IssueComments({ issue }: Props) {
       </h2>
       {partial && <p className="m-0 text-small text-text-tertiary">Loading…</p>}
       {!partial && thread.length > 0 && (
-        // Not `ul` and `li`: the chunks between the list and its items must be elements of their own.
-        // biome-ignore lint/a11y/useSemanticElements: see above
-        <div role="list" aria-busy={drawing || undefined} className="flex flex-col gap-8">
-          {chunks.slice(0, drawn).map((chunk) => (
-            <Chunk key={chunk.id} chunk={chunk} myId={myId} open={!archived} />
-          ))}
-          {drawing && <div aria-hidden style={{ height: heightOf(chunks.slice(drawn).flatMap((c) => c.items)) }} />}
-        </div>
+        <ul aria-busy={drawing || undefined} className="m-0 flex list-none flex-col gap-8 p-0">
+          {rows.map((row) =>
+            'height' in row ? (
+              <li key={row.key} aria-hidden style={{ height: row.height }} />
+            ) : row.item.type === 'event' ? (
+              <EventRow key={row.key} id={row.item.id} />
+            ) : (
+              <CommentRow key={row.key} id={row.item.id} myId={myId} open={!archived} />
+            ),
+          )}
+        </ul>
       )}
       <CommentComposer issueId={issue.id} archived={archived} />
       {/* Mounted once the comments are in: what was there all along is not news. */}
@@ -127,68 +174,17 @@ export function IssueComments({ issue }: Props) {
   );
 }
 
-type ChunkProps = { chunk: ThreadChunk; myId: string | null; open: boolean };
-
-const sameRows = (a: ChunkProps, b: ChunkProps) =>
-  a.myId === b.myId &&
-  a.open === b.open &&
-  a.chunk.items.length === b.chunk.items.length &&
-  a.chunk.items.every((item, i) => item.id === b.chunk.items[i]?.id && item.type === b.chunk.items[i]?.type);
-
-/**
- * A run of rows that the browser lays out, or leaves alone, as one. It is laid out once as it arrives, so that the
- * browser knows its real height: scrolling up into it later moves nothing. A chunk being worked in is laid out as
- * usual, as the containment would cut off what an editor draws outside it.
- */
-const Chunk = memo(function Chunk({ chunk, myId, open }: ChunkProps) {
-  const measured = useAfterPaint();
-  return (
-    <div
-      role="presentation"
-      className={cx(
-        'flex flex-col gap-8',
-        measured && '[content-visibility:auto] focus-within:[content-visibility:visible]',
-      )}
-      style={{ containIntrinsicBlockSize: `auto ${heightOf(chunk.items)}px` }}
-    >
-      {chunk.items.map((item) =>
-        item.type === 'event' ? (
-          <EventRow key={`event:${item.id}`} id={item.id} />
-        ) : (
-          <CommentRow key={`comment:${item.id}`} id={item.id} myId={myId} open={open} />
-        ),
-      )}
-    </div>
-  );
-}, sameRows);
-
-/** `true` once the first draw of the component is on screen. */
-function useAfterPaint(): boolean {
-  const [painted, setPainted] = useState(false);
-  useEffect(() => {
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => setPainted(true));
-    });
-    return () => cancelAnimationFrame(frame);
-  }, []);
-  return painted;
-}
-
 const EventRow = memo(function EventRow({ id }: { id: string }) {
   return (
-    // biome-ignore lint/a11y/useSemanticElements: an item of the `role="list"` above.
-    <div role="listitem">
+    <li>
       <IssueActivity eventId={id} />
-    </div>
+    </li>
   );
 });
 
 const CommentRow = memo(function CommentRow({ id, myId, open }: { id: string; myId: string | null; open: boolean }) {
   const comment = useRow('comment', id);
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: an item of the `role="list"` above.
-    <div role="listitem">{comment && <IssueComment comment={comment} myId={myId} open={open} />}</div>
-  );
+  return <li>{comment && <IssueComment comment={comment} myId={myId} open={open} />}</li>;
 });
 
 const RECENT_MS = 2 * 60_000;

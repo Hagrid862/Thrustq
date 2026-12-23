@@ -47,6 +47,15 @@ export function readKeptForm(owner: FormOwner, name: string): Record<string, unk
   }
 }
 
+/** Whether a form whose name starts with `prefix` is kept: the page draws what will take it back at once. */
+export function hasKeptForm(owner: FormOwner, prefix: string): boolean {
+  try {
+    return Object.keys(window.sessionStorage).some((key) => key.startsWith(keyOf(owner, prefix)));
+  } catch {
+    return false;
+  }
+}
+
 export function forgetKeptForm(owner: FormOwner, name: string): void {
   try {
     window.sessionStorage.removeItem(keyOf(owner, name));

@@ -379,7 +379,8 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
       .get(PullService)
       .pull(userId, { protocol_version: 1, workspace_id: workspaceId, cursor: current.cursor, held: without });
     expect(parsePullResponse(answer.body)).toEqual(parsePullResponse(expected));
-  });
+    // Writes 10,000 rows and reads them several times: close to the default limit on a shared runner.
+  }, 30_000);
 
   it('makes a pull that is far behind wait its turn', async () => {
     // As if this many changes had been written since the client's cursor.

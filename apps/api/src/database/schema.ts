@@ -1002,6 +1002,8 @@ export const invitation = pgTable(
     acceptedAt: timestamp({ withTimezone: true }),
     acceptedById: uuid().references(() => user.id, { onDelete: 'restrict' }),
     revokedAt: timestamp({ withTimezone: true }),
+    /** The people a link invitation is no longer for (`invitation-access.ts`). Empty for an email invitation. */
+    excludedUserIds: uuid().array().notNull().default(sql`'{}'`),
     createdAt: createdAt(),
   },
   (t): PgTableExtraConfigValue[] => [

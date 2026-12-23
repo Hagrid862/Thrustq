@@ -1,5 +1,5 @@
 import { TRIAGE_PROJECT_NAME } from '@thrustq/shared';
-import { and, eq, type SQL } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { isAnyUuid, type Transaction } from '../../database/database.js';
 import {
   invitation,
@@ -11,7 +11,7 @@ import {
   team,
   teamMember,
 } from '../../database/schema.js';
-import { lockForInvitationRevocation, revokeInvitations, sentTo } from '../../invitation/invitation-access.js';
+import { lockForInvitationRevocation, withdrawInvitations } from '../../invitation/invitation-access.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { lockVisibleTeam } from './checks.js';
@@ -167,7 +167,8 @@ export const issuesOfProjects = (projectIds: readonly string[]) => isAnyUuid(iss
  * `team_member.remove`. Checks: the team visible (step 3), the actor an owner (step 4). Removing someone who isn't a
  * member is a no-op. Removes their memberships of the team's private projects too, then D9: every issue of the team's
  * projects whose assignee can no longer see it is unassigned. An owner keeps seeing everything, so nothing of theirs
- * is unassigned. The pending invitations to their address for the team and its projects are revoked.
+ * is unassigned. The pending invitations to their address for the team and its projects are revoked, and
+ * the pending links for them are closed to the person.
  *
  * Lock order: the workspace's invitation lock (`invitation-access.ts`), the team's projects in id order (before the checks, as `project_member.remove` does), the team row, then
  * the projects once more: `project.create` holds the team row, so one that committed while this waited is in the second
@@ -183,7 +184,7 @@ export const teamMemberRemove: MutationHandler<'team_member.remove'> = async ({ 
   const removed = await removeFromTeam(tx, projectIds, team_id, user_id);
   if (removed.teamMembers.length === 0) return {};
   // A project invitation names its team too.
-  await revokeInvitations(tx, actor.workspaceId, and(eq(invitation.teamId, team_id), sentTo(user_id)) as SQL);
+  await withdrawInvitations(tx, actor.workspaceId, user_id, { scope: eq(invitation.teamId, team_id) });
   const lost = await unassignLostAccess(tx, actor.userId, issuesOfProjects(projectIds));
 
   await changes.delete(tx, 'team_member', [...removed.teamMembers]);

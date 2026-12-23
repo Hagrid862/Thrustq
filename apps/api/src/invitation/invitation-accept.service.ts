@@ -15,7 +15,7 @@ import {
   workspace,
   workspaceMember,
 } from '../database/schema.js';
-import { madeBeforeRemovalOf, sentByCurrentOwner } from '../permission/invitation-sender.js';
+import { sentByCurrentOwner } from '../permission/invitation-sender.js';
 import { PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { changes } from '../sync/change-writer.js';
@@ -32,7 +32,7 @@ export const INVITATION_LOOKUP_LIMIT: RateLimit = { name: 'invitation_lookup:ip'
 type Refusal = 'used' | 'revoked' | 'expired';
 type Declined = Refusal | 'wrong_account' | 'blocked';
 
-/** Why a pending invitation is not for this person: `revoked` is a link from before their removal. */
+/** Why a pending invitation is not for this person: `revoked` is a link that a removal closed to them. */
 type DeclinedPerson = 'wrong_account' | 'blocked' | 'revoked';
 
 /** Thrown inside the accept transaction to roll it back, the invitation's use included, with the answer to give. */
@@ -226,20 +226,11 @@ export class InvitationAcceptService {
     if (!person) throw new UnauthorizedException('Sign in to continue');
     // D18: an email invitation works only for the address it was sent to.
     if (found.row.kind === 'email' && found.row.email !== person.email) return 'wrong_account';
-    // A link has no address a removal could take back, so one made before the removal is refused here. One made
-    // afterwards invites the person again.
-    if (found.row.kind === 'link' && (await this.madeBeforeRemoval(client, found.row.id, userId))) return 'revoked';
+    // A link has no address a removal could take back, so the removal closes it to the person (`invitation-access.ts`).
+    if (found.row.excludedUserIds.includes(userId)) return 'revoked';
     // D19: one workspace per person (D13); leave it first.
     if (await this.permissions.isInOtherWorkspace(client, found.row.workspaceId, userId)) return 'blocked';
     return null;
-  }
-
-  private async madeBeforeRemoval(client: Client, invitationId: string, userId: string): Promise<boolean> {
-    const [row] = await client
-      .select({ id: invitation.id })
-      .from(invitation)
-      .where(and(eq(invitation.id, invitationId), madeBeforeRemovalOf(userId)));
-    return row !== undefined;
   }
 
   /**

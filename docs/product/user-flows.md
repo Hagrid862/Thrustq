@@ -468,7 +468,7 @@ Shared views (post-MVP, P5, [#444](https://github.com/Hagrid862/Thrustq/issues/4
 **Actor:** owner. **Trigger:** the project's settings page.
 
 1. `[PROJECT-SETTINGS]` is a page in the content card: name, access (Public | Private), members of a private project.
-2. Access changes follow F5. Member changes follow F2 and F15.
+2. Access changes follow F5. Member changes follow F2 and F15. Making a project private also revokes its pending invitations.
 3. **Archive** (Should) asks for confirmation, which says that a project can't be unarchived, then the project leaves the navigation. Its issues stay in team lists, My issues and search, read-only.
 
 **Alternatives and errors**

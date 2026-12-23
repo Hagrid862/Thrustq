@@ -659,14 +659,16 @@ An offer to join a workspace, team or project (D18). Always gives the Member rol
 | `accepted_at` | `timestamptz` | Null. Single use |
 | `accepted_by_id` | `uuid` | Null. FK `user` |
 | `revoked_at` | `timestamptz` | Null |
+| `excluded_user_ids` | `uuid[]` | The people a link invitation is no longer for. Empty by default |
 | `created_at` | `timestamptz` | |
 
 - Checks: `kind` matches `email`; `project_id` set means `team_id` set.
 - Scope: workspace when `team_id` is null, team when only `team_id` is set, project when `project_id` is set.
 - State: **Pending** when not accepted, not revoked and not expired; then **Expired**, **Revoked** or accepted.
 - **The sender must still be an owner.** An invitation whose `invited_by_id` is not a current owner of the workspace answers `revoked` on lookup and accept, and lets nobody sign in. `workspace_member.remove` and a demotion (`set_role` to member) set `revoked_at` on the pending invitations the person sent, in the same transaction.
-- **A removal takes back what was addressed to the person.** The pending email invitations to their address are revoked in the removal's scope: every one of the workspace (`workspace_member.remove`), those of the team and its projects (`team_member.remove`), or those of the project (`project_member.remove`). A link invitation has no address and is not revoked: it stays for whoever it is given to. A person removed from the workspace can't use a link made before their removal (`revoked` to them); one made afterwards invites them again.
-- Sending and accepting invitations take a per-workspace advisory lock shared, removals and demotions take it exclusively, before any row lock. So none of them runs alongside a removal.
+- **A removal takes back what was open to the person.** Its scope is the workspace (`workspace_member.remove`), the team and its projects (`team_member.remove`) or the project (`project_member.remove`). In that scope the pending email invitations to their address are revoked. A link invitation has no address and stays for whoever else it is given to: the pending links in the scope are closed to the person (`excluded_user_ids`), who gets `revoked` from them, also after joining again. A link made after the removal invites them again.
+- **A project that becomes private** revokes every pending invitation for it, by email and by link (`project.set_access`). The owner invites again who should join.
+- Sending and accepting invitations take a per-workspace advisory lock shared, removals, demotions and a project becoming private take it exclusively, before any row lock. So none of them runs alongside sending or accepting.
 - U `(workspace_id, email, team_id, project_id) NULLS NOT DISTINCT WHERE kind = 'email' AND accepted_at IS NULL AND revoked_at IS NULL`: one open email invitation per address and scope. Inviting again resends it; an expired one is revoked first.
 - Index `(workspace_id) WHERE accepted_at IS NULL AND revoked_at IS NULL`, for the pending lists.
 - Index `(expires_at)` (the cleanup job's lookup). Checks: a link has a `token_hash`; the unique index treats a null team or project as a value, so the workspace scope is covered too (`NULLS NOT DISTINCT`, written with `coalesce`).
@@ -944,19 +946,19 @@ All offline, and all about the person's own rows only: another person's notifica
 | --- | --- | --- |
 | `workspace.rename` | `name` | The slug stays |
 | `workspace_member.set_role` | `user_id`, `role` | Keeps at least one owner (D10). Owner to member revokes the pending invitations the person sent, and applies D9: a demoted owner no longer sees projects they aren't in through a team or project membership. A person never in the workspace is `not_found`, a former member `membership_invalid` |
-| `workspace_member.remove` | `user_id` | Keeps at least one owner. Sets `removed_at`, deletes their team and project memberships. Sessions stay; their next pull is refused and the client deletes the local copy (F15). Revokes the pending invitations the person sent or was sent. Applies D9. Removing a former member is a no-op |
+| `workspace_member.remove` | `user_id` | Keeps at least one owner. Sets `removed_at`, deletes their team and project memberships. Sessions stay; their next pull is refused and the client deletes the local copy (F15). Revokes the pending invitations the person sent or was sent, and closes the pending links to them. Applies D9. Removing a former member is a no-op |
 | `team.create` | `id`, `name`, `default_project` (`id`, `prefix`), `member_ids` | Creates the Triage project ("Triage", public) in the same transaction |
 | `team.rename` | `team_id`, `name` | |
 | `team_member.add` | `team_id`, `user_id` | The person must be a current workspace member |
-| `team_member.remove` | `team_id`, `user_id` | Also removes their project memberships in the team. Revokes the pending invitations to their address for the team and its projects. Applies D9 |
+| `team_member.remove` | `team_id`, `user_id` | Also removes their project memberships in the team. Revokes the pending invitations to their address for the team and its projects, and closes the pending links for them to the person. Applies D9 |
 | `team.set_cycle_settings` | `team_id`, and at least one of `cycles_enabled`, `cycle_length_weeks` (1 to 4), `cycle_start_weekday` (0 to 6) | A key left out keeps its value; no change, no write. Records the actor in `team.cycle_settings_by`. Turning on creates the current cycle and the next two; a new length or start day applies from the next cycle that has not started (except on a day between two cycles: the planned cycles keep their dates and only missing upcoming ones are added); turning off deletes the cycles that have not started and have no issue ([cycles](../product/cycles.md)). Takes the team row's lock |
 | `cycle.rename` | `cycle_id`, `name` (`null` removes it) | The same name is a no-op. A cycle of a team the person can't see is `not_found` |
 | `project.create` | `id`, `team_id`, `name`, `prefix`, `access`, `member_ids` (private only) | |
 | `project.rename` | `project_id`, `name` | The Triage project too |
-| `project.set_access` | `project_id`, `access`, `member_ids` (who stays, when going private) | Refused for the Triage project. Going public deletes the `project_member` rows. Applies D9 |
+| `project.set_access` | `project_id`, `access`, `member_ids` (who stays, when going private) | Refused for the Triage project. Going public deletes the `project_member` rows. Going private revokes the pending invitations for the project. Applies D9 |
 | `project.archive` | `project_id` | Should. Refused for the Triage project |
 | `project_member.add` | `project_id`, `user_id` | Private projects only. The person must be in the team |
-| `project_member.remove` | `project_id`, `user_id` | Revokes the pending invitations to their address for the project. Applies D9 |
+| `project_member.remove` | `project_id`, `user_id` | Revokes the pending invitations to their address for the project, and closes its pending links to the person. Applies D9 |
 
 ### Plain endpoints, not mutations
 

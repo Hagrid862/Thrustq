@@ -734,4 +734,70 @@ describe.runIf(hasTestDatabase)('accepting invitations', { timeout: 60_000 }, ()
       expect(secondMe.body.workspace).toBeNull();
     });
   });
+
+  describe('the role of the invitation (#700)', () => {
+    const roleOf = async (workspaceId: string, userId: string) =>
+      (
+        await database.db
+          .select({ role: workspaceMember.role, removedAt: workspaceMember.removedAt })
+          .from(workspaceMember)
+          .where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId)))
+      )[0];
+    const invitee = async () => {
+      const created = await createUser(database.db);
+      return { id: created.id, email: created.email };
+    };
+
+    it('makes a new person an owner through an owner’s email invitation, and says so on the lookup', async () => {
+      const s = await setup();
+      const person = await invitee();
+      const { token } = await email(s, person.email, {}, { role: 'owner' });
+      const seen = invitationLookupResultSchema.parse((await lookup(token, person.id)).body);
+      expect(seen).toMatchObject({ status: 'pending', invitation: { role: 'owner' } });
+      expect((await accept(person.id, token)).body.status).toBe('accepted');
+      expect(await roleOf(s.workspaceId, person.id)).toEqual({ role: 'owner', removedAt: null });
+    });
+
+    it('gives a former member the invitation’s role, never the one they had', async () => {
+      const s = await setup();
+      for (const [before, invited] of [
+        ['owner', 'member'],
+        ['member', 'owner'],
+      ] as const) {
+        const person = await invitee();
+        await createWorkspaceMember(database.db, {
+          workspaceId: s.workspaceId,
+          userId: person.id,
+          role: before,
+          removedAt: new Date(Date.now() - DAY),
+        });
+        const { token } = await email(s, person.email, {}, { role: invited });
+        expect((await accept(person.id, token)).body.status).toBe('accepted');
+        expect(await roleOf(s.workspaceId, person.id)).toEqual({ role: invited, removedAt: null });
+      }
+    });
+
+    it('never changes a current member’s role', async () => {
+      const s = await setup();
+      const person = await invitee();
+      await createWorkspaceMember(database.db, { workspaceId: s.workspaceId, userId: person.id, role: 'member' });
+      const { token } = await email(s, person.email, { teamId: s.team.id }, { role: 'owner' });
+      expect((await accept(person.id, token)).body.status).toBe('accepted');
+      expect(await roleOf(s.workspaceId, person.id)).toEqual({ role: 'member', removedAt: null });
+    });
+
+    it('gives nothing through an owner invitation whose sender is no longer an owner', async () => {
+      const s = await setup();
+      const person = await invitee();
+      const sender = (await createWorkspaceMember(database.db, { workspaceId: s.workspaceId, role: 'member' })).userId;
+      const { token } = await email(s, person.email, {}, { role: 'owner', invitedById: sender });
+      expect((await accept(person.id, token)).body.status).toBe('revoked');
+      expect(await roleOf(s.workspaceId, person.id)).toBeUndefined();
+    });
+
+    it('can’t hold an owner role on a link: the database refuses the row', async () => {
+      const s = await setup();
+      await expect(link(s, {}, { role: 'owner' })).rejects.toThrow();
+    });
+  });
 });

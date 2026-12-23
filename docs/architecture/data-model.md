@@ -749,7 +749,7 @@ PK `(key, window_start)`. Incremented with `INSERT … ON CONFLICT DO UPDATE SET
 
 #### `invitation`
 
-An offer to join a workspace, team or project (D18). Always gives the Member role.
+An offer to join a workspace, team or project (D18). It gives the workspace role chosen when it was made (#700): Member unless an owner chose Owner for an email invitation. A link always gives Member.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -759,6 +759,7 @@ An offer to join a workspace, team or project (D18). Always gives the Member rol
 | `project_id` | `uuid` | Null. Set for project invitations. FK `(project_id, team_id)` → `project (id, team_id)` |
 | `kind` | `text` | `email`, `link` |
 | `email` | `text` | Null. Required when `kind = email`, null when `kind = link` |
+| `role` | `text` | `owner`, `member`. `member` by default. The role accepting gives to someone joining, or joining again; a current member keeps the role they have. Resending with a role changes it, resending without one keeps it |
 | `token_hash` | `bytea` | Null, U. Null until the worker makes the token of an email invitation (ADR 0003). A link invitation gets it at creation, and the link is shown once |
 | `invited_by_id` | `uuid` | FK `user` |
 | `expires_at` | `timestamptz` | `created_at` + 7 days. "Resend" makes a new token and sets it to now + 7 days |
@@ -768,7 +769,7 @@ An offer to join a workspace, team or project (D18). Always gives the Member rol
 | `excluded_user_ids` | `uuid[]` | The people a link invitation is no longer for. Empty by default |
 | `created_at` | `timestamptz` | |
 
-- Checks: `kind` matches `email`; `project_id` set means `team_id` set.
+- Checks: `kind` matches `email`; `project_id` set means `team_id` set; `role` is `owner` or `member`, and `member` for a link (a link is for whoever holds it, so it never makes an owner).
 - Scope: workspace when `team_id` is null, team when only `team_id` is set, project when `project_id` is set.
 - State: **Pending** when not accepted, not revoked and not expired; then **Expired**, **Revoked** or accepted.
 - **The sender must still be an owner.** An invitation whose `invited_by_id` is not a current owner of the workspace answers `revoked` on lookup and accept, and lets nobody sign in. `workspace_member.remove` and a demotion (`set_role` to member) set `revoked_at` on the pending invitations the person sent, in the same transaction.

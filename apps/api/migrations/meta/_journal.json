@@ -281,6 +281,13 @@
       "when": 1798066331132,
       "tag": "0039_add-github-integration",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798068916520,
+      "tag": "0040_add-invitation-role",
+      "breakpoints": true
     }
   ]
 }

@@ -1133,7 +1133,7 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () =>
 const NIL_UUID = sql`'00000000-0000-0000-0000-000000000000'::uuid`;
 
 /**
- * An offer to join a workspace, team or project, always as a Member (D18). By email it works only for the invited
+ * An offer to join a workspace, team or project (D18), as a Member or, by email only, as an owner (#700). By email it works only for the invited
  * address; by link it is single-use. Only a hash of the token is stored (ADR 0003): a link invitation gets it at
  * creation, an email invitation when the worker makes the token and sends the email. Server-only: it doesn't sync.
  * Pending means not accepted, not revoked and not expired.
@@ -1152,6 +1152,8 @@ export const invitation = pgTable(
     kind: text().$type<InvitationKind>().notNull(),
     /** Trimmed and lowercased. Set when `kind` is `email`, null for a link. */
     email: text(),
+    /** The role accepting gives a new member (#700). Only an email invitation can give `owner`. */
+    role: text().$type<WorkspaceRole>().notNull().default('member'),
     /** SHA-256 of the token. Null until the worker makes the token of an email invitation. */
     tokenHash: bytea(),
     invitedById: uuid()
@@ -1190,6 +1192,9 @@ export const invitation = pgTable(
     // The cleanup job's lookup (jobs/cleanup.ts).
     index('invitation_expires_at_idx').on(t.expiresAt),
     check('invitation_kind_check', isOneOf(t.kind, invitationKindSchema.options)),
+    check('invitation_role_check', isOneOf(t.role, workspaceRoleSchema.options)),
+    // A link is for whoever holds it, so it never gives more than membership.
+    check('invitation_link_role_check', sql`${t.kind} <> 'link' or ${t.role} = 'member'`),
     check(
       'invitation_email_check',
       sql`(${t.kind} = 'email' and ${t.email} is not null) or (${t.kind} = 'link' and ${t.email} is null)`,

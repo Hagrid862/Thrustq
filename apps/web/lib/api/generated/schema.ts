@@ -3501,6 +3501,8 @@ export interface operations {
                             /** @enum {string} */
                             kind: "email" | "link";
                             email: string | null;
+                            /** @enum {string} */
+                            role: "owner" | "member";
                             /** Format: uuid */
                             teamId: string | null;
                             /** Format: uuid */
@@ -3584,6 +3586,8 @@ export interface operations {
             content: {
                 "application/json": {
                     emails: string[];
+                    /** @enum {string} */
+                    role?: "owner" | "member";
                     /** Format: uuid */
                     teamId?: string;
                     /** Format: uuid */
@@ -3608,6 +3612,8 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "email" | "link";
                                 email: string | null;
+                                /** @enum {string} */
+                                role: "owner" | "member";
                                 /** Format: uuid */
                                 teamId: string | null;
                                 /** Format: uuid */
@@ -3712,6 +3718,8 @@ export interface operations {
                             /** @enum {string} */
                             kind: "email" | "link";
                             email: string | null;
+                            /** @enum {string} */
+                            role: "owner" | "member";
                             /** Format: uuid */
                             teamId: string | null;
                             /** Format: uuid */
@@ -3808,6 +3816,8 @@ export interface operations {
                         /** @enum {string} */
                         kind: "email" | "link";
                         email: string | null;
+                        /** @enum {string} */
+                        role: "owner" | "member";
                         /** Format: uuid */
                         teamId: string | null;
                         /** Format: uuid */

@@ -97,6 +97,23 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
     );
     return Number(rows[0]?.count);
   };
+  /**
+   * Drops the invitation emails that earlier tests left in the queue and waits for the one being sent, so that from here
+   * on only the test itself sends: a count of the emails holds only then.
+   */
+  const quietQueue = async () => {
+    const name = sendInvitationEmailJob.name;
+    await database.db.execute(sql`delete from pgboss.job where name = ${name} and state in ('created', 'retry')`);
+    await vi.waitFor(
+      async () => {
+        const { rows } = await database.db.execute<{ count: string }>(
+          sql`select count(*) from pgboss.job where name = ${name} and state = 'active'`,
+        );
+        expect(Number(rows[0]?.count)).toBe(0);
+      },
+      { timeout: 20_000, interval: 100 },
+    );
+  };
   /** Waits for the worker, which polls the queue. */
   const emailTo = (to: string, count = 1) =>
     vi.waitFor(
@@ -524,7 +541,6 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
     it('revokes at once, twice is fine, and the worker then sends nothing', async () => {
       const { owner } = await setup();
       const email = address();
-      // Inside a lock on the job, so it can't run before the revoke: take the row, revoke, then run the worker.
       const created = (
         await as(owner)
           .invite({ emails: [email] })
@@ -536,6 +552,8 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
       const again = await as(owner).revoke(created.id).expect(200);
       expect(again.body.id).toBe(created.id);
 
+      // The queued job may have run before the revoke; from here on only the run below could send.
+      await quietQueue();
       const before = sentEmails(app).length;
       expect(await app.get(InvitationEmailWorker).send(created.id)).toBe(false);
       expect(sentEmails(app).length).toBe(before);
@@ -639,7 +657,9 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
       async function pendingInvitation(overrides: Parameters<typeof createInvitation>[1] = {}) {
         const { owner, workspaceId } = await setup();
         // Created straight in the table: no job is queued, so the test runs the worker itself.
-        return createInvitation(database.db, { workspaceId, invitedById: owner, ...overrides });
+        const created = await createInvitation(database.db, { workspaceId, invitedById: owner, ...overrides });
+        await quietQueue();
+        return created;
       }
 
       it('makes the token, stores its hash and sends the email once, however often the job runs', async () => {
@@ -682,6 +702,7 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
       });
 
       it('sends nothing for an invitation that does not exist', async () => {
+        await quietQueue();
         const before = sentEmails(app).length;
         expect(await worker().send('0193f300-0000-7000-8000-0000000000aa')).toBe(false);
         expect(sentEmails(app).length).toBe(before);

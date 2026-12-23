@@ -214,6 +214,7 @@ describe('ProjectSettings', () => {
       });
       const confirm = await screen.findByRole('dialog', { name: 'Make Website private?' });
       await within(confirm).findByText('Ben will lose access to Website. 5 issues assigned to Ben will be unassigned.');
+      expect(within(confirm).getByText('Pending invitations to Website will be revoked.')).toBeDefined();
       await user.click(within(confirm).getByRole('button', { name: 'Make private' }));
       expect(mutate).toHaveBeenCalledExactlyOnceWith('project.set_access', {
         project_id: WEBSITE,

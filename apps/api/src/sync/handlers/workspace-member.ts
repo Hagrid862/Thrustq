@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import { and, count, eq, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
+import { and, count, eq, isNull, ne, type SQL, sql } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import {
   issue,
@@ -13,7 +13,12 @@ import {
   workspace,
   workspaceMember,
 } from '../../database/schema.js';
-import { lockForInvitationRevocation, revokeInvitations, sentBy, sentTo } from '../../invitation/invitation-access.js';
+import {
+  lockForInvitationRevocation,
+  revokeInvitations,
+  sentBy,
+  withdrawInvitations,
+} from '../../invitation/invitation-access.js';
 import { visibleProjectIdsOf } from '../../permission/visibility.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
@@ -178,7 +183,8 @@ export const workspaceMemberSetRole: MutationHandler<'workspace_member.set_role'
  * mutations in the same push are then `not_found`, as the protocol says.
  *
  * Sets `removed_at`, deletes their team and project memberships, then D9: every issue assigned to them is unassigned
- * with an Activity entry. The pending invitations they sent or were sent are revoked. Their comments and Activity stay. Their sessions stay too (data-model.md): the next pull or
+ * with an Activity entry. The pending invitations they sent or were sent are revoked, and the pending links are closed
+ * to them. Their comments and Activity stay. Their sessions stay too (data-model.md): the next pull or
  * push is `404 not_found`, and the client deletes its local copy.
  *
  * Lock order: as `set_role`, the projects first.
@@ -193,7 +199,7 @@ export const workspaceMemberRemove: MutationHandler<'workspace_member.remove'> =
   await assertAnotherOwner(tx, actor.workspaceId, member);
 
   const removed = await removeFromWorkspace(tx, actor.workspaceId, user_id);
-  await revokeInvitations(tx, actor.workspaceId, or(sentBy(user_id), sentTo(user_id)) as SQL);
+  await withdrawInvitations(tx, actor.workspaceId, user_id, { alsoRevoke: sentBy(user_id) });
   const lost = await unassignLostAccess(tx, actor.userId, issuesAssignedInWorkspace(actor.workspaceId, user_id));
 
   await changes.upsert(tx, 'workspace_member', removed.member.id);

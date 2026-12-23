@@ -16,7 +16,7 @@ import type { Config } from '../config/config.js';
 // The other ids look like a UUID v7 (the registry's schema wants that shape). No id carries a time: nothing orders by them.
 //
 // The id a key gives can already be taken by another row. Such a create uses a spare one instead (`spareRow`): the
-// same on every retry too.
+// same on every retry too. A label of the same workspace is the exception (`isOwnRow` in issue-writer.service.ts).
 
 /** One printable character each (no spaces, no control characters): what a header can hold without surprises. */
 const KEY_PATTERN = new RegExp(`^[\\x21-\\x7e]{1,${IDEMPOTENCY_KEY_MAX_LENGTH}}$`);

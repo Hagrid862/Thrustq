@@ -24,9 +24,12 @@ import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 //   times a baseline, in a block before its pushes: a transaction of about as many statements as a push, straight to
 //   the same database, with no code of the app in it. A budget is held by the fastest of several rounds, the one load
 //   disturbed least, and stretched when the fastest round of the baseline, or the CPU calibration
-//   (`../test/budget.ts`), is slower than on the reference machine, at most `MAX_FACTOR` times.
+//   (`../test/budget.ts`), is slower than on the reference machine, at most `MAX_FACTOR` times. The rounds are apart
+//   in time, so that one stall of the machine or the database doesn't cover all of them.
 
 const ROUNDS = 5;
+/** Between two rounds. */
+const PAUSE_MS = 2_000;
 const SAMPLES = 20;
 const WARM_UP = 5;
 /** Statements of the baseline's transaction besides `begin` and `commit`: indexed reads and one write. */
@@ -76,6 +79,10 @@ describe.runIf(hasTestDatabase)('push budget: a seeded workspace', () => {
 
     data = generateSeed();
     await writeSeed(database.db, data);
+    // What the bulk load leaves for the database to do is done now, not in the middle of a measurement: the
+    // statistics its plans need, and the writing out of the pages.
+    await database.db.execute(sql`vacuum analyze`);
+    await database.db.execute(sql`checkpoint`);
     ownerId = data.workspaceMembers.find((member) => member.role === 'owner')?.userId as string;
     targets = data.issues.filter((row) => row.creatorId !== ownerId);
     await database.db.execute(sql`create table push_budget_baseline (id bigint generated always as identity, n int)`);
@@ -172,6 +179,7 @@ describe.runIf(hasTestDatabase)('push budget: a seeded workspace', () => {
       const rounds: Awaited<ReturnType<typeof round>>[] = [];
       const calibration = [timeCalibration()];
       for (let i = 0; i < ROUNDS; i++) {
+        if (i > 0) await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
         rounds.push(await round(name));
         calibration.push(timeCalibration());
       }

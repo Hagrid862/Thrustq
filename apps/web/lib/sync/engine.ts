@@ -85,6 +85,7 @@ import { anchorsOf, findDangling } from './dangling';
 import { DraftStore } from './drafts';
 import { browserEnvironment, type SyncEnvironment } from './environment';
 import { browserLock, type SyncLock, syncLockName } from './lock';
+import type { PullShare } from './pull-channel';
 import { ParsedPull } from './pull-lines';
 import type { Rollback, RollbackReason } from './rollbacks';
 import { type SyncStatus, SyncStatusTracker, type SyncStopReason } from './status';
@@ -105,6 +106,8 @@ export type SyncEngineOptions = {
   sendPull: PullSender;
   /** Defaults to the Web Locks API across tabs. */
   lock?: SyncLock;
+  /** Hands applied pulls to the other tabs, and takes theirs. Without it their pulls are read from the database. */
+  pulls?: PullShare;
   /** Debounce of the push after a local change, in ms. `null`: only explicit `push()` calls push. */
   pushDelay?: number | null;
   /** The pull timer of a started loop, in ms: every 30 seconds while the tab is visible by default. */
@@ -307,6 +310,9 @@ function sentSomething(outcome: PushOutcome): boolean {
 
 /** A queue entry the dangling rule removed, with the anchor it lost. */
 type Dropped = { entry: QueueEntry; reason: Extract<RollbackReason, { kind: 'dangling' }> };
+
+/** What the transaction of a pull reads for the store, as the database holds it after the pull. */
+type Committed = { dangling: Dropped[]; queue: QueueEntry[]; state: SyncState; rows: TableRows | null };
 
 /** The cursor and held sets as one comparable key. */
 function stateKey(state: Pick<SyncState, 'cursor' | 'held'>): string {
@@ -1197,6 +1203,7 @@ export class SyncEngine {
   /** `reset`: the confirmed copy, cursor and held sets go, on disk and in the store; the queue stays and replays. */
   private async resetLocalCopy(): Promise<void> {
     await resetConfirmedCopy(this.db);
+    this.options.pulls?.announceReset();
     this.storeState = stateKey({ cursor: null, held: { teams: [], projects: [] } });
     this.store.batch((tx) => tx.replaceConfirmed({}));
     this.status.update({ hasCopy: false });
@@ -1208,36 +1215,47 @@ export class SyncEngine {
     resultMarkAtSend: number,
     resets: number,
   ): Promise<PullOutcome> {
-    // Another tab applied pulls since this store was filled: read the whole copy again instead of this delta.
-    const reload = this.storeState !== stateKey(sent);
+    const sentState = stateKey(sent);
+    // Another tab applied pulls since this store was filled: their changes go in first. Not all of them here: the
+    // whole copy is read again.
+    const missed = this.pullsUpTo(sentState);
     // A draft another tab's push made is here before the text that refused it shows. No push runs meanwhile.
     try {
       this.draftStore.merge(await readDrafts(this.db));
     } catch (error) {
       safeReportError(error);
     }
+    // A download of the whole copy into an empty store shows at once: writing a large workspace to the database takes
+    // several times as long as reading its answer (#610). The queue is replayed on top, as after the write.
+    const shownFirst = sent.cursor === null && this.storeState === sentState;
+    if (shownFirst) this.store.batch((tx) => tx.applyPull(response));
     const readAt = ++this.epoch;
-    const applied = await applyPullChanges(this.db, response, {
-      resultMarkAtSend,
-      sentWith: sent,
-      inTransaction: async (db) => {
-        // Step 4: entries whose rows the purge or the changes took away leave the queue in the same transaction.
-        const dangling = await this.dropDangling(db);
-        return {
-          dangling,
-          queue: await readQueue(db),
-          state: await getSyncState(db),
-          rows: reload ? await readConfirmedRows(db) : null,
-        };
-      },
-    });
-    if (applied.stale || !applied.result) return { status: 'stale' };
-    const {
-      dangling,
-      queue,
-      state,
-      rows,
-    }: { dangling: Dropped[]; queue: QueueEntry[]; state: SyncState; rows: TableRows | null } = applied.result;
+    let applied: Awaited<ReturnType<typeof applyPullChanges<Committed>>>;
+    try {
+      applied = await applyPullChanges(this.db, response, {
+        resultMarkAtSend,
+        sentWith: sent,
+        inTransaction: async (db) => {
+          // Step 4: entries whose rows the purge or the changes took away leave the queue in the same transaction.
+          const dangling = await this.dropDangling(db);
+          return {
+            dangling,
+            queue: await readQueue(db),
+            state: await getSyncState(db),
+            rows: missed === null ? await readConfirmedRows(db) : null,
+          };
+        },
+      });
+    } catch (error) {
+      // The store has rows the database does not: the next pull reads the copy, whatever it holds.
+      if (shownFirst) this.storeState = null;
+      throw error;
+    }
+    if (applied.stale || !applied.result) {
+      if (shownFirst) this.storeState = null;
+      return { status: 'stale' };
+    }
+    const { dangling, queue, state, rows } = applied.result;
     // Named as the person saw them, before the store loses the rows.
     const rollbacks = dangling.map(({ entry, reason }) => this.rollbackOf(entry, reason));
     for (const { entry } of dangling) this.settle(entry.mutation_id, { status: 'dropped' });
@@ -1245,13 +1263,27 @@ export class SyncEngine {
     const layers = this.layersOf(queue, readAt);
     this.store.batch((tx) => {
       if (rows) tx.replaceConfirmed(rows);
-      else tx.applyPull(response);
+      else if (!shownFirst) {
+        for (const other of missed ?? []) tx.applyPull(other);
+        tx.applyPull(response);
+      }
       tx.replaceLayers(layers);
     });
     this.storeState = stateKey(state);
+    // Nothing to hand over when the pull changed nothing: the state is the same then.
+    if (this.storeState !== sentState) {
+      this.options.pulls?.announce({ from: sentState, to: this.storeState, response });
+    }
     if (rollbacks.length > 0) this.notify(this.options.onRollback, rollbacks);
     await this.pruneDraftsOfLostIssues();
     return { status: 'pulled', cursor: response.cursor, resets, removedMutationIds: applied.removedMutationIds };
+  }
+
+  /** What other tabs' pulls changed between the store's state and `state`; `null`: the copy has to be read. */
+  private pullsUpTo(state: string): PullChanges[] | null {
+    if (this.storeState === state) return [];
+    if (this.storeState === null) return null;
+    return this.options.pulls?.path(this.storeState, state) ?? null;
   }
 
   /** A purge took an issue away: its draft goes too, nothing of it stays on this device (ADR 0002, Access loss). */
@@ -1623,12 +1655,14 @@ export class SyncEngine {
       const { db } = this;
       const readAt = ++this.epoch;
       const tables = [...ENTITY_TABLES.map((entity) => db[entity]), db.queue, db.meta, db.drafts];
-      const { state, queue, rows, drafts } = await db.transaction('r', tables, async () => {
+      const { state, queue, missed, rows, drafts } = await db.transaction('r', tables, async () => {
         const state = await getSyncState(db);
+        const missed = this.pullsUpTo(stateKey(state));
         return {
           state,
           queue: await readQueue(db),
-          rows: stateKey(state) === this.storeState ? null : await readConfirmedRows(db),
+          missed,
+          rows: missed === null ? await readConfirmedRows(db) : null,
           drafts: await readDrafts(db),
         };
       });
@@ -1638,6 +1672,7 @@ export class SyncEngine {
       this.draftStore.merge(drafts);
       this.store.batch((tx) => {
         if (rows) tx.replaceConfirmed(rows);
+        for (const other of missed ?? []) tx.applyPull(other);
         tx.replaceLayers(layers);
       });
       this.storeState = stateKey(state);

@@ -16,6 +16,7 @@ import { dropOtherPages } from '../offline/register';
 import type { Store } from '../store/store';
 import { SyncEngine, type SyncEngineOptions } from './engine';
 import type { SyncIdentity } from './identity-hint';
+import { sharePulls } from './pull-channel';
 import { shareQueue } from './queue-channel';
 import { showRollbackNotices } from './rollbacks';
 import { syncSenders } from './transport';
@@ -56,9 +57,12 @@ export async function openWorkspaceSync(
   if (status === 'schema_reset') await dropOtherPages();
   const { onPull, onUpgradeRequired, onCopyLost, ...engineOptions } = options;
   let stopSharing = () => {};
+  // Listening before the copy is read, so no pull of another tab falls between the two.
+  const pulls = sharePulls(db);
   // Before the engine subscribes to the database: Dexie calls the later subscribers first, and this one ends the chain.
   const copyTaken = watchLocalDatabase(db, (loss) => {
     stopSharing();
+    pulls.close();
     // Before the engine closes. Not after a delete: nothing of the person may be written then.
     if (loss === 'upgraded') askForUnsavedText();
     engine.close();
@@ -69,6 +73,7 @@ export async function openWorkspaceSync(
     // One rollback toast per issue and batch, announced by the toast viewport's live region.
     onRollback: showRollbackNotices,
     onCopyTaken: copyTaken,
+    pulls,
     ...engineOptions,
     db,
     store,
@@ -91,6 +96,7 @@ export async function openWorkspaceSync(
     await engine.load();
   } catch (error) {
     stopSharing();
+    pulls.close();
     engine.close();
     db.close();
     throw error;
@@ -100,6 +106,7 @@ export async function openWorkspaceSync(
     start: () => engine.start(),
     stop() {
       stopSharing();
+      pulls.close();
       engine.close();
       db.close();
     },

@@ -117,6 +117,70 @@ export async function readWireRowsIn<E extends SyncEntity>(client: Client, entit
   );
 }
 
+/** Rows a cursor gives at a time. */
+export const ROWS_PER_BATCH = 2000;
+
+/**
+ * The value the database writes into a row's JSON so that it reads as `toWire` of what the driver gives for the column.
+ * A column of another type has to be added here; `sync-rows.spec.ts` compares the two reads.
+ */
+function jsonValue(column: PgColumn, value: SQL): SQL {
+  switch (column.getSQLType()) {
+    case 'timestamp with time zone':
+      // As `Date.toISOString`: UTC, and the microseconds beyond the millisecond cut off.
+      return sql`to_char(${value} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+    case 'uuid':
+    case 'text':
+    case 'integer':
+    case 'boolean':
+    case 'date':
+    case 'jsonb':
+      return value;
+    default:
+      throw new Error(`Sync: no JSON form of a ${column.getSQLType()} column (${column.name})`);
+  }
+}
+
+/**
+ * The upsert changes of one entity's snapshot, a batch at a time through a server-side cursor, so a workspace's whole
+ * history is never in memory at once (#617). Each is already JSON, ascending by id, with the row the database wrote: the
+ * rows of a large workspace are read without an object made of any of them (#610).
+ *
+ * `from` gives the `from … where …` that selects the rows, over a subquery named `scope` which selects `columns` beside
+ * an `id` of its own: the row's table is read once, in the same joins that decide its scope. It needs the caller's
+ * transaction, and one batched read of an entity per transaction: the cursor is named after it and lasts until the
+ * transaction ends.
+ */
+export async function* readUpsertsBatched(
+  tx: Transaction,
+  entity: SyncEntity,
+  from: (columns: SQL) => SQL,
+): AsyncGenerator<string[]> {
+  const columns = Object.entries(wireColumns(entity));
+  // Prefixed, so that no column of the row has the name of a scope column.
+  const inner = (key: string) => sql.identifier(`wire_${key}`);
+  const selected = sql.join(
+    columns.map(([key, column]) => sql`${column} as ${inner(key)}`),
+    sql`, `,
+  );
+  const row = sql.join(
+    columns.map(([key, column]) => sql`${jsonValue(column, sql`scope.${inner(key)}`)} as ${sql.identifier(key)}`),
+    sql`, `,
+  );
+  const cursor = sql.identifier(`wire_${entity}`);
+  await tx.execute(sql`declare ${cursor} no scroll cursor for
+    select wire.id, row_to_json(wire)::text as json from (select ${row} ${from(selected)}) as wire order by wire.id`);
+  // The entity is one of the shared list and the id a uuid: neither needs escaping.
+  const start = `{"entity":"${entity}","id":"`;
+  for (;;) {
+    const { rows } = await tx.execute<{ id: string; json: string }>(
+      sql`fetch forward ${sql.raw(String(ROWS_PER_BATCH))} from ${cursor}`,
+    );
+    if (rows.length > 0) yield rows.map(({ id, json }) => `${start}${id}","op":"upsert","row":${json}}`);
+    if (rows.length < ROWS_PER_BATCH) return;
+  }
+}
+
 /**
  * `readWireRowsIn` for several entities in **one** statement: the rows of each, in wire form, ascending by id. For the
  * user scope (`userScopeEntities`), where every entity would otherwise cost the pull a statement of its own. `idsOf`
@@ -129,49 +193,6 @@ export async function readWireRowsIn<E extends SyncEntity>(client: Client, entit
  * scope is one of these; an entity that adds one has to convert it here. `pull-user-scope.spec.ts` compares the two
  * reads.
  */
-/** Rows a cursor gives at a time. */
-export const ROWS_PER_BATCH = 2000;
-
-/**
- * `readWireRowsIn` a batch at a time through a server-side cursor, so a workspace's whole history is never in memory at
- * once (#617). The same rows in the same order. It needs the caller's transaction, and one batched read of an entity
- * per transaction: the cursor is named after it and lasts until the transaction ends.
- */
-export async function* readWireRowsBatched<E extends SyncEntity>(
-  tx: Transaction,
-  entity: E,
-  ids: SQL,
-): AsyncGenerator<SyncRow<E>[]> {
-  const columns = Object.entries(wireColumns(entity));
-  const idColumn = wireColumns(entity).id;
-  if (!idColumn) throw new Error(`Sync: ${entity} has no id column`);
-  const list = sql.join(
-    columns.map(([key, column]) => sql`${column} as ${sql.identifier(key)}`),
-    sql`, `,
-  );
-  const cursor = sql.identifier(`wire_${entity}`);
-  await tx.execute(sql`declare ${cursor} no scroll cursor for
-    select ${list} from ${syncTableOf(entity)} where ${idColumn} in (${ids}) order by ${idColumn}`);
-  for (;;) {
-    const { rows } = await tx.execute<Record<string, unknown>>(
-      sql`fetch forward ${sql.raw(String(ROWS_PER_BATCH))} from ${cursor}`,
-    );
-    if (rows.length > 0) {
-      // The values as the driver gives them to a raw statement, mapped as `select` maps them.
-      yield rows.map(
-        (row) =>
-          Object.fromEntries(
-            columns.map(([key, column]) => {
-              const value = row[key];
-              return [key, value === null ? null : toWire(column.mapFromDriverValue(value))];
-            }),
-          ) as SyncRow<E>,
-      );
-    }
-    if (rows.length < ROWS_PER_BATCH) return;
-  }
-}
-
 export async function readWireRowsGrouped(
   client: Client,
   entities: readonly SyncEntity[],

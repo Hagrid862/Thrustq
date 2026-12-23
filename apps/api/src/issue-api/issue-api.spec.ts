@@ -34,6 +34,7 @@ import {
   change,
   clientMutationResult,
   cycle,
+  label,
   notification,
   project,
   rateLimitCounter,
@@ -1409,7 +1410,8 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       // Rows of another member already have the ids the keys give.
       await createIssue(db, { id: rowId('held-issue', 'issue'), projectId, creatorId: other });
       await createComment(db, { id: rowId('held-comment', 'comment'), issueId: issue.id, authorId: other });
-      await createLabel(db, { id: rowId('held-label', 'label'), workspaceId, name: 'Held' });
+      const elsewhere = (await createWorkspace(db)).id;
+      await createLabel(db, { id: rowId('held-label', 'label'), workspaceId: elsewhere, name: 'Held' });
 
       for (const [path, body, key, changed, row] of [
         [`${base()}/issues`, { title: 'Mine', project_id: projectId }, 'held-issue', { title: 'Other' }, 'issue'],
@@ -1442,6 +1444,28 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect(late.status).toBe(409);
       expect(apiErrorSchema.parse(late.body)).toMatchObject({ code: 'conflict', message: 'This id is already in use' });
       expect((await get(`/api/issues/${issue.id}/comments`)).body.items).toHaveLength(1);
+    });
+
+    it('is 409 for a label create sent again after its stored result is gone, also once renamed', async () => {
+      const headers = { 'Idempotency-Key': 'expired-results-label' };
+      const send = () => post(`${base()}/labels`, { name: 'Kept once', color: 'red' }, 'member', headers);
+      const first = await send();
+      expect(first.status).toBe(201);
+      await database.db.delete(clientMutationResult).where(eq(clientMutationResult.userId, member));
+      const count = async () =>
+        (await database.db.select().from(label).where(eq(label.workspaceId, workspaceId))).length;
+      const before = await count();
+
+      for (const name of ['Kept once', 'Renamed since']) {
+        await database.db.update(label).set({ name }).where(eq(label.id, first.body.id));
+        const late = await send();
+        expect(late.status, name).toBe(409);
+        expect(apiErrorSchema.parse(late.body), name).toMatchObject({
+          code: 'conflict',
+          message: 'This id is already in use',
+        });
+      }
+      expect(await count()).toBe(before);
     });
 
     it('names the row under the spare id when its stored result is gone', async () => {

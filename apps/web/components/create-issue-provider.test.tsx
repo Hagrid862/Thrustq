@@ -9,7 +9,7 @@ import { StoreProvider } from '../lib/store/hooks';
 import { ANA, APPS, CAL, sidebarStore, WEBSITE } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
-import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
+import { askForUnsavedText } from '../lib/sync/upgrade';
 import { clearToasts, getToasts } from '../lib/toast';
 import { CreateIssueProvider, openProjectPrefix, useCreateIssue } from './create-issue-provider';
 import { fakeEngine, IDLE } from './issue-picker-testing';
@@ -244,7 +244,7 @@ describe('CreateIssueProvider', () => {
     const titleField = () => screen.getByRole('textbox', { name: 'Issue title' }) as HTMLInputElement;
     const handOver = () =>
       act(() => {
-        window.dispatchEvent(new Event(HAND_OVER_EVENT));
+        askForUnsavedText();
       });
 
     /** Fills the form in Website, then leaves the page the way the reload does. */

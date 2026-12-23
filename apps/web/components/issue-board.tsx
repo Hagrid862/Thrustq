@@ -131,6 +131,8 @@ export function IssueBoard({ scope, workspace, filters, create }: Props) {
       <BulkIssueCommands issueIds={lift === null ? selection.markedIds : []} />
       <div
         ref={board}
+        // The build finds the board's code by this attribute, for the shell worker (lib/offline/board-chunks.ts).
+        data-board-code=""
         // The columns end above the bulk bar while cards are selected (WCAG 2.4.11).
         className={cx('flex min-h-0 w-max min-w-full flex-1 gap-4 p-4', selection.markedIds.length > 0 && 'pb-72')}
       >

@@ -4,7 +4,7 @@ import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { CONFIG, type Config } from '../config/config.js';
-import { migrationsFolder } from './migrate.js';
+import { BACKFILL_TABLE, migrationsFolder, SEARCH_BACKFILL } from './migrate.js';
 import * as schema from './schema.js';
 
 /** The Drizzle client with the whole schema. */
@@ -27,7 +27,35 @@ export function isAnyUuid(operand: SQLWrapper, ids: Iterable<string>): SQL {
 
 /** Wraps a pool in Drizzle. Used by the `Database` provider and by the test harness. */
 export function createDb(pool: pg.Pool): Db {
-  return drizzle({ client: pool, schema, casing: 'snake_case' });
+  const wrap = (client: pg.Pool | pg.PoolClient): Db => drizzle({ client, schema, casing: 'snake_case' });
+  const db = wrap(pool);
+  const bound = new WeakMap<pg.PoolClient, Db>();
+  // Drizzle's own transaction on a pool sends `begin` before its `try`, so it keeps the connection when `begin` fails.
+  // Here the connection is taken and returned around the whole transaction: the pool drops one that can't be used.
+  db.transaction = async (work, config) => {
+    const client = await pool.connect();
+    try {
+      let own = bound.get(client);
+      if (!own) {
+        own = wrap(client);
+        bound.set(client, own);
+      }
+      return await own.transaction(work, config);
+    } finally {
+      client.release();
+    }
+  };
+  return db;
+}
+
+/**
+ * Keeps a lost connection from ending the process. A pool hears the errors of the connections it holds idle only; one
+ * that is checked out, such as a transaction between two statements, needs a listener of its own. The statement that
+ * meets the lost connection fails, and the pool drops the connection when it is returned.
+ */
+export function tolerateLostConnections(pool: pg.Pool): void {
+  pool.on('error', () => {});
+  pool.on('connect', (client) => client.on('error', () => {}));
 }
 
 /**
@@ -60,8 +88,11 @@ const UNDEFINED_TABLE = '42P01';
 /** How long the health check's migration query may run, a lock wait included. */
 const MIGRATION_QUERY_TIMEOUT_MS = 2000;
 
-/** The `created_at` of every applied migration, in a transaction of its own so the timeout ends with it. */
-async function appliedMigrations(pool: pg.Pool): Promise<Set<number>> {
+/**
+ * The `created_at` of every applied migration and whether the search's texts have been filled in, in a transaction of
+ * its own so the timeout ends with it.
+ */
+async function migrationRecords(pool: pg.Pool): Promise<{ applied: Set<number>; backfilled: boolean }> {
   const connection = await pool.connect();
   try {
     await connection.query('begin read only');
@@ -69,9 +100,10 @@ async function appliedMigrations(pool: pg.Pool): Promise<Set<number>> {
     const { rows } = await connection.query<{ created_at: string }>(
       'select created_at from drizzle.__drizzle_migrations',
     );
+    const filled = await connection.query(`select 1 from ${BACKFILL_TABLE} where name = $1`, [SEARCH_BACKFILL]);
     await connection.query('commit');
     connection.release();
-    return new Set(rows.map((row) => Number(row.created_at)));
+    return { applied: new Set(rows.map((row) => Number(row.created_at))), backfilled: filled.rows.length > 0 };
   } catch (error) {
     // Closing the connection ends the failed transaction.
     connection.release(true);
@@ -93,8 +125,7 @@ export class Database implements OnApplicationShutdown {
     // Configuration makes DATABASE_URL required in production.
     const url = config.DATABASE_URL;
     this.connections = url ? new pg.Pool({ connectionString: url, connectionTimeoutMillis: 5000 }) : null;
-    // An idle connection that drops must not crash the process.
-    this.connections?.on('error', () => {});
+    if (this.connections) tolerateLostConnections(this.connections);
     this.tracked = this.connections ? trackConnections(this.connections) : null;
     this.client = this.connections ? createDb(this.connections) : null;
   }
@@ -126,15 +157,16 @@ export class Database implements OnApplicationShutdown {
   }
 
   /**
-   * Whether every migration in `migrations` is recorded as applied. Extra records (an older build after a rollback)
-   * don't count against it. Never throws: the health check must not fail because of this.
+   * Whether every migration in `migrations` is recorded as applied, and the backfill after them as finished. Extra
+   * records (an older build after a rollback) don't count against it. Never throws: the health check must not fail
+   * because of this.
    */
   async migrationState(): Promise<'current' | 'pending' | 'unknown'> {
     if (!this.connections) return 'unknown';
     try {
       this.shipped ??= readMigrationFiles({ migrationsFolder }).map((migration) => migration.folderMillis);
-      const applied = await appliedMigrations(this.connections);
-      return this.shipped.every((when) => applied.has(when)) ? 'current' : 'pending';
+      const { applied, backfilled } = await migrationRecords(this.connections);
+      return backfilled && this.shipped.every((when) => applied.has(when)) ? 'current' : 'pending';
     } catch (error) {
       if ((error as { code?: unknown }).code === UNDEFINED_TABLE) return 'pending';
       // Only in the log: the route is public, so the answer says no more than `unknown`.

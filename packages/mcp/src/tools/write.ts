@@ -372,7 +372,12 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
           idempotencyKey: args.idempotency_key,
         });
       } catch (error) {
-        if (error instanceof ThrustqError && error.status === 409) {
+        // A 409 can also be about the idempotency key: only the API's own words say the name is taken.
+        if (
+          error instanceof ThrustqError &&
+          error.status === 409 &&
+          error.message.includes('A label with this name exists')
+        ) {
           throw new ThrustqError(
             `A label named "${body.name}" exists already (label names are compared ignoring case), so none was made. Use list_labels to find its id.`,
             409,

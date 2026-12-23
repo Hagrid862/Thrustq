@@ -239,6 +239,13 @@
       "when": 1797971259350,
       "tag": "0033_add-webhook-destination-owners",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798005278624,
+      "tag": "0034_add-invitation-excluded-users",
+      "breakpoints": true
     }
   ]
 }

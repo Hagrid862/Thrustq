@@ -5,6 +5,7 @@ import { IssueJumpCommands } from '../../../components/command-menu-issues';
 import { WorkspaceCommands } from '../../../components/command-menu-navigation';
 import { CommandMenuProvider } from '../../../components/command-menu-provider';
 import { CreateIssueProvider } from '../../../components/create-issue-provider';
+import { KeptDialogs } from '../../../components/kept-dialogs';
 import { LocalCopyGate } from '../../../components/local-copy-gate';
 import { OwnChangeAnnouncer } from '../../../components/own-change-announcer';
 import { Sidebar } from '../../../components/sidebar';
@@ -28,6 +29,7 @@ import { SyncProvider } from '../../../lib/sync/provider';
  * `SyncProvider` opens the workspace's local copy and starts sync (#167); a new workspace mounts a new one.
  * `LocalCopyGate` takes the pages' place when there is no local copy to show (#580).
  * `CreateIssueProvider` is the create issue form, opened by `C` and the Create issue buttons (#105).
+ * `KeptDialogs` opens the create project and team dialogs again after a load the app made under them (#632).
  * `CommandMenuProvider` is the command menu, opened by `⌘K`; `WorkspaceCommands` fills it with the pages (#193) and `IssueJumpCommands` with the issues (#195).
  */
 export default async function WorkspaceLayout({ children, params }: LayoutProps<'/[workspace]'>) {
@@ -44,6 +46,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
             <OwnChangeAnnouncer />
             <WorkspaceCommands workspace={workspace} />
             <IssueJumpCommands workspace={workspace} />
+            <KeptDialogs workspace={workspace} />
             <AppShell
               sidebar={<Sidebar workspace={workspace} />}
               sidebarCollapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value)}

@@ -6,10 +6,12 @@ import { takePendingPost } from '../lib/issue/comment-drafts';
 import { relativeTime } from '../lib/issue/relative-time';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { useNow } from '../lib/issue/use-now';
+import { forgetKeptForm, readKeptForm } from '../lib/kept-forms';
 import { fullDate } from '../lib/list/format-date';
 import { useCommentAuthor } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { useKeptForm } from '../lib/use-kept-form';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { Avatar } from './avatar';
 import { Button } from './button';
@@ -65,6 +67,18 @@ export function IssueComment({ comment, myId, open }: Props) {
   const own = myId !== null && comment.author_id === myId;
   const actions = own && open && canEdit;
   const name = author?.name ?? 'Unknown member';
+  const keptName = `comment:${comment.id}`;
+  const forgetKept = useKeptForm(keptName, () => (editing && draft !== comment.body ? { body: draft } : null));
+
+  // An edit that was open when the page loaded again opens with its text, once the comment can be changed.
+  useEffect(() => {
+    if (!actions || !identity) return;
+    const body = readKeptForm(identity, keptName)?.body;
+    if (typeof body !== 'string') return;
+    forgetKeptForm(identity, keptName);
+    setDraft(body);
+    setEditing(true);
+  }, [actions, identity, keptName]);
 
   // The comment can be deleted by this person on another device, or the project archived, while it is open for editing.
   useEffect(() => {
@@ -85,6 +99,7 @@ export function IssueComment({ comment, myId, open }: Props) {
   }, [editing]);
 
   const stopEditing = () => {
+    forgetKept();
     setEditing(false);
     // Back to where the person was: the Edit button of this comment.
     queueMicrotask(() => editButton.current?.focus());
@@ -166,6 +181,7 @@ export function IssueComment({ comment, myId, open }: Props) {
           onConfirm={async () => {
             // A deleted comment that was still waiting for the server must not come back as a refused post.
             if (identity) takePendingPost({ ...identity, issueId: comment.issue_id }, comment.id);
+            forgetKept();
             await mutate('comment.delete', { comment_id: comment.id });
           }}
         >

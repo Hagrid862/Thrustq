@@ -3,7 +3,7 @@
  * loaded, and delete what it kept. Nothing here throws: a browser without service workers, or a blocked one, is an app
  * that still works online.
  */
-import { forgetQuick } from '../markdown/quick';
+import { isNoBoard } from '../use-phone';
 import type { WarmMessage } from './worker';
 
 /** The caches of the shell worker start with this (`worker.ts`); sign-out deletes every one of them (`removeShell`). */
@@ -17,10 +17,12 @@ type RegisterOptions = {
   page?: () => { url: string; resources: readonly string[] };
   /** For tests. Calls back with the files that finish loading from now on without a worker having seen them. */
   watch?: (onFiles: (names: readonly string[]) => void) => void;
+  /** For tests. Whether this browser has the board (phone web has none, so the worker fetches none). */
+  board?: () => boolean;
 };
 
 /** The built files this page loaded: the worker keeps them, so the page opens without the network. */
-export function warmMessage(url: string, resources: readonly string[], origin: string): WarmMessage {
+export function warmMessage(url: string, resources: readonly string[], origin: string, board = true): WarmMessage {
   const assets = resources.filter((name) => {
     try {
       const resource = new URL(name, origin);
@@ -29,7 +31,7 @@ export function warmMessage(url: string, resources: readonly string[], origin: s
       return false;
     }
   });
-  return { type: 'warm', url, assets: [...new Set(assets)] };
+  return { type: 'warm', url, assets: [...new Set(assets)], board };
 }
 
 /** Built files the page's own list doesn't hold, such as what a web worker of it loaded. */
@@ -71,6 +73,7 @@ export async function registerShellWorker({
   container = browserContainer(),
   page = browserPage,
   watch = browserWatch,
+  board = () => typeof window === 'undefined' || !isNoBoard(),
 }: RegisterOptions = {}): Promise<boolean> {
   if (!enabled || !container) return false;
   let told: ServiceWorker | null = null;
@@ -78,7 +81,7 @@ export async function registerShellWorker({
   // A file still on its way when the worker was told (the board's code, fetched on demand) is in neither the list it got
   // nor what it sees later, so the worker is told as it arrives. The files only: `/` is no page it keeps.
   const tellLate = (origin: string) => (names: readonly string[]) => {
-    const message = warmMessage(`${origin}/`, names, origin);
+    const message = warmMessage(`${origin}/`, names, origin, board());
     if (message.assets.length > 0) told?.postMessage(message);
   };
   const tell = (worker: ServiceWorker | null) => {
@@ -86,7 +89,7 @@ export async function registerShellWorker({
     told = worker;
     const { url, resources } = page();
     const { origin } = new URL(url);
-    worker.postMessage(warmMessage(url, [...resources, ...otherFiles], origin));
+    worker.postMessage(warmMessage(url, [...resources, ...otherFiles], origin, board()));
     tellOtherFiles = tellLate(origin);
     if (!watching) {
       watching = true;
@@ -162,7 +165,6 @@ export async function removeShell(
   storage: Storage | undefined = globalThis.caches,
   container: Registrations | null = browserContainer(),
 ) {
-  forgetQuick();
   try {
     const registrations = (await container?.getRegistrations()) ?? [];
     const ours = registrations.filter((registration) => {

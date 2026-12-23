@@ -41,8 +41,8 @@ type Props = {
  * 1. "Who stays": the team's people with a checkbox each, nobody ticked to start with (as in the create dialog: owners
  *    always see the project, so "Owner alone" is nobody ticked). Continue.
  * 2. The impact: `POST /api/projects/{id}/access-impact` with the very change that will be pushed, so the numbers are the
- *    server's dry run of `project.set_access`: who loses access and how many issues will be unassigned (D9). "Make
- *    private" is unavailable (not hidden) until the numbers are in and while there is no connection. Focus moves
+ *    server's dry run of `project.set_access`: who loses access and how many issues will be unassigned (D9). It also
+ *    says that the project's pending invitations are revoked. "Make private" is unavailable (not hidden) until the numbers are in and while there is no connection. Focus moves
  *    to Back, the safe action; `Esc` closes without changing anything.
  */
 export function MakePrivateDialog({
@@ -259,7 +259,10 @@ function ConfirmStep({
       <Dialog.Title className="text-section text-text-primary">Make {projectName} private?</Dialog.Title>
       <Dialog.Description render={<div />} className="mt-8 text-reading text-text-secondary">
         {state.status === 'ready' ? (
-          accessImpactText(projectName, state.impact.lostAccessUserIds.map(nameOf), state.impact)
+          <>
+            {accessImpactText(projectName, state.impact.lostAccessUserIds.map(nameOf), state.impact)}
+            <p className="mt-8">Pending invitations to {projectName} will be revoked.</p>
+          </>
         ) : state.status === 'failed' ? (
           <>
             Couldn’t check who will lose access.{' '}

@@ -725,6 +725,9 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'issue.unsubscribe',
       'notification_preference.set',
       'preference.set_group_collapsed',
+      'favorite.add',
+      'favorite.remove',
+      'favorite.move',
       'user.set_name',
     ];
 

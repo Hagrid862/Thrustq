@@ -206,6 +206,19 @@ export const rows = {
     status: 'backlog',
     collapsed: true,
   }),
+  /** A favorite of Ana's: an issue, first in the list, unless another target is named. */
+  favorite: (
+    rowId: string,
+    targetId: string,
+    { kind = 'issue', position = 1 }: { kind?: SyncRow<'favorite'>['kind']; position?: number } = {},
+  ): SyncRow<'favorite'> => ({
+    id: rowId,
+    workspace_id: WORKSPACE,
+    user_id: ANA,
+    kind,
+    target_id: targetId,
+    position,
+  }),
   comment: (commentId: string, issueId: string): SyncRow<'comment'> => ({
     id: commentId,
     issue_id: issueId,

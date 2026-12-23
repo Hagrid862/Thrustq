@@ -65,6 +65,10 @@ Opened by the Filter toggle: a 240 px card to the right of the main column, same
 | < 768 (phone web) | The same overlay as a 320 px drawer with 44 px rows; Filter button in the header, chips above the list, no Save view |
 | iPhone app | A floating filter sheet, 8 px from the edges, with the same sections |
 
+## Favorites (web, #699)
+
+The sidebar lists the person's favorite issues, projects, saved views and cycles under **Favorites**, above the saved views, in their order; the section is hidden while there is none. The star in the header of an issue, project, view or cycle page adds and removes it (also a command of the command menu there). A row's menu moves it up or down or removes it, and a row can be dragged onto another. `O` then `F` opens the list to pick from. Favorites follow the person to their other devices and work offline.
+
 ## Peek, previous / next, recently viewed (web, #699)
 
 | What | How |

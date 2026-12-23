@@ -24,6 +24,7 @@ import { useDocumentTitle } from '../lib/use-document-title';
 import { useNoBoard } from '../lib/use-phone';
 import { Button } from './button';
 import { EmptyState } from './empty-state';
+import { FavoriteButton } from './favorite-button';
 import { FilterBar } from './filter-bar';
 import { FiltersLayout, FiltersPanel, focusFiltersToggle } from './filters-panel';
 import { IssueList } from './issue-list';
@@ -192,6 +193,7 @@ function SavedViewBody({
         onToggleFilters={panel.toggle}
         panelOpen={panel.open}
       >
+        <FavoriteButton kind="view" targetId={view.id} />
         {menu}
       </ProjectActions>
     ) : (
@@ -201,6 +203,7 @@ function SavedViewBody({
         onToggleFilters={panel.toggle}
         panelOpen={panel.open}
       >
+        <FavoriteButton kind="view" targetId={view.id} />
         {menu}
       </ListActions>
     );

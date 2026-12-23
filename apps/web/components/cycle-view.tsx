@@ -20,6 +20,7 @@ import { useNoBoard } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
 import { CycleBreadcrumb } from './cycle-header';
 import { EmptyState } from './empty-state';
+import { FavoriteButton } from './favorite-button';
 import { FilterBar } from './filter-bar';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { IssueList } from './issue-list';
@@ -121,7 +122,9 @@ export function CycleView({ workspace, teamId, number }: Props) {
             filters={filterState}
             onToggleFilters={panel.toggle}
             panelOpen={panel.open}
-          />
+          >
+            {shown && <FavoriteButton kind="cycle" targetId={shown.id} />}
+          </ListActions>
         }
       />
       <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>

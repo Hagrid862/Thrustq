@@ -12,6 +12,7 @@ import { routes } from '../lib/routes';
 import { useRow } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { Delayed } from './delayed';
+import { FavoriteButton } from './favorite-button';
 import { IssueCommands } from './issue-commands';
 import { IssueComments } from './issue-comments';
 import { IssueDescription } from './issue-description';
@@ -73,7 +74,12 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
     <>
       <IssueCommands issueId={issue.id} workspace={workspace} />
       <ShellHeader
-        actions={<IssueTrailNav workspace={workspace} issueId={issue.id} />}
+        actions={
+          <>
+            <FavoriteButton kind="issue" targetId={issue.id} />
+            <IssueTrailNav workspace={workspace} issueId={issue.id} />
+          </>
+        }
         breadcrumb={
           <nav aria-label="Breadcrumb">
             <ol className="flex min-w-0 items-center gap-4 text-body text-text-secondary">

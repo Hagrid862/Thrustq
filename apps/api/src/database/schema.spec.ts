@@ -343,6 +343,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('comment_search_comment_id_comment_id_fk', 'c'),
         key('cycle_team_fk', 'r'),
         key('cycle_workspace_id_workspace_id_fk', 'r'),
+        key('favorite_user_id_user_id_fk', 'r'),
+        key('favorite_workspace_id_workspace_id_fk', 'r'),
         key('group_collapse_user_id_user_id_fk', 'r'),
         key('group_collapse_workspace_id_workspace_id_fk', 'r'),
         key('invitation_accepted_by_id_user_id_fk', 'r'),

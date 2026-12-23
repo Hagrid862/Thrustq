@@ -37,7 +37,7 @@ async function hasAccessTo({ tx, permissions }: Context, actor: Context['actor']
  * another workspace, or is not theirs to receive: the same answer for all of them, so an id says nothing about views the
  * person can't receive.
  */
-async function lockVisibleView(context: Context, savedViewId: string): Promise<SavedView> {
+export async function lockVisibleView(context: Context, savedViewId: string): Promise<SavedView> {
   const { tx, actor } = context;
   const [row] = await tx
     .select()

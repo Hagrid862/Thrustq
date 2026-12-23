@@ -12,6 +12,8 @@ import {
   type Cycle,
   comment,
   cycle,
+  type Favorite,
+  favorite,
   type GroupCollapse,
   groupCollapse,
   type Invitation,
@@ -33,6 +35,7 @@ import {
   type NewAssignmentMarker,
   type NewComment,
   type NewCycle,
+  type NewFavorite,
   type NewGroupCollapse,
   type NewInvitation,
   type NewIssue,
@@ -570,6 +573,19 @@ export async function createGroupCollapse(
     await db
       .insert(groupCollapse)
       .values({ status: 'backlog', collapsed: true, ...overrides })
+      .returning(),
+  );
+}
+
+/** A favorite of a person: an issue first in their list, unless overridden. */
+export async function createFavorite(
+  db: Client,
+  overrides: Partial<NewFavorite> & Pick<NewFavorite, 'userId' | 'workspaceId' | 'targetId'>,
+): Promise<Favorite> {
+  return one(
+    await db
+      .insert(favorite)
+      .values({ kind: 'issue', position: 1, ...overrides })
       .returning(),
   );
 }

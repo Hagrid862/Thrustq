@@ -8,6 +8,7 @@ import {
   assignmentMarker,
   comment,
   cycle,
+  favorite,
   groupCollapse,
   issue,
   issueAlias,
@@ -55,6 +56,7 @@ export const syncTables: Partial<Record<SyncEntity, PgTable>> = {
   issue_subscription: issueSubscription,
   notification_preference: notificationPreference,
   group_collapse: groupCollapse,
+  favorite,
 };
 
 export function syncTableOf(entity: SyncEntity): PgTable {

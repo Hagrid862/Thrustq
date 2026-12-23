@@ -31,6 +31,7 @@ import { changes } from '../sync/change-writer.js';
 import {
   createComment,
   createCycle,
+  createFavorite,
   createGroupCollapse,
   createIssue,
   createIssueLabel,
@@ -549,6 +550,16 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
   ] as const) {
     const choice = await createGroupCollapse(db, { userId: people[person], workspaceId, status });
     track('group_collapse', choice.id, `collapsed group of ${person}`, [person]);
+  }
+  // Favorites (#699): a person's own, never sent to anybody else. The row names its target by id only, so it stays with
+  // its person when they lose the target: here one of the open project's issue, and one that names the private issue.
+  for (const [person, targetId] of [
+    ['owner', secret.issue.id],
+    ['teamMember', assignedOpen.issue.id],
+    ['projectMember', secret.issue.id],
+  ] as const) {
+    const kept = await createFavorite(db, { userId: people[person], workspaceId, targetId });
+    track('favorite', kept.id, `favorite of ${person}`, [person]);
   }
 
   // The two issues that move: S to P (a person who sees P but not S gets the issue, not the ID it had in S) and P to S

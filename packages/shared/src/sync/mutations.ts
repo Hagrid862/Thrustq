@@ -2,6 +2,7 @@
 // (sync-protocol.md#arguments-and-results, data-model.md#named-mutations).
 import { z } from 'zod';
 import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
+import { favoriteTargetSchema, moveFavoriteSchema } from '../favorite.js';
 import { setGroupCollapsedSchema } from '../group-collapse.js';
 import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
@@ -256,6 +257,29 @@ export const preferenceSetGroupCollapsed = defineMutation({
   online: false,
 });
 
+/** Adds an issue, project, saved view or cycle the person sees to the end of their favorites (#699). */
+export const favoriteAdd = defineMutation({
+  name: 'favorite.add',
+  args: favoriteTargetSchema,
+  result: empty,
+  online: false,
+});
+
+export const favoriteRemove = defineMutation({
+  name: 'favorite.remove',
+  args: favoriteTargetSchema,
+  result: empty,
+  online: false,
+});
+
+/** Moves one of the person's favorites before another one, or to the end. */
+export const favoriteMove = defineMutation({
+  name: 'favorite.move',
+  args: moveFavoriteSchema,
+  result: empty,
+  online: false,
+});
+
 /**
  * The person's own display name. The person is the push's, never an argument. Online, like the other renames. The new
  * name reaches everyone who shares a workspace with them, and those of a workspace they left.
@@ -501,6 +525,9 @@ export const mutationRegistry = createMutationRegistry([
   issueUnsubscribe,
   notificationPreferenceSet,
   preferenceSetGroupCollapsed,
+  favoriteAdd,
+  favoriteRemove,
+  favoriteMove,
   userSetName,
   workspaceRename,
   workspaceMemberSetRole,

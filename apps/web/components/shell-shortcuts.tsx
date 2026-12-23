@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import type { CommandSource, CommandStep } from '../lib/command-menu/commands';
 import {
+  favoriteStep,
   type NavigationOptions,
   projectStep,
   selectNavigationTargets,
@@ -62,7 +63,7 @@ export function ShellShortcuts({ workspace }: { workspace: string }) {
   /** The team of the page, else the first of the sidebar's that passes `wanted`. */
   const teamFor = (wanted: (team: SyncRow<'team'>) => boolean = () => true) => {
     if (!userId) return undefined;
-    const { teams } = selectNavigationTargets(new Query(store), userId);
+    const { teams } = selectNavigationTargets(new Query(store), userId, workspace);
     const shown = scope.kind === 'workspace' ? undefined : teams.find((team) => team.id === scope.teamId);
     return shown && wanted(shown) ? shown : teams.find(wanted);
   };
@@ -119,7 +120,7 @@ export function ShellShortcuts({ workspace }: { workspace: string }) {
   const pick = (step: (options: NavigationOptions) => CommandStep, empty: string) => () => {
     if (!userId || !openStep) return false;
     const query = new Query(store);
-    const targets = selectNavigationTargets(query, userId);
+    const targets = selectNavigationTargets(query, userId, workspace);
     const next = step({ workspace, owner: selectWorkspaceRole(query, userId) === 'owner', targets, go });
     if (next.commands.length === 0) return toast(empty);
     openStep(next);
@@ -128,6 +129,7 @@ export function ShellShortcuts({ workspace }: { workspace: string }) {
   useShortcut('open.project', pick(projectStep, 'There is no project to open.'), { enabled });
   useShortcut('open.team', pick(teamStep, 'There is no team to open.'), { enabled });
   useShortcut('open.view', pick(viewStep, 'There is no saved view to open.'), { enabled });
+  useShortcut('open.favorite', pick(favoriteStep, 'You have no favorite yet.'), { enabled });
 
   return <ShortcutSheet open={sheet} onOpenChange={setSheet} />;
 }

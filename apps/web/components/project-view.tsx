@@ -12,6 +12,7 @@ import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useNoBoard } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
 import { EmptyState } from './empty-state';
+import { FavoriteButton } from './favorite-button';
 import { FilterBar } from './filter-bar';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { FirstRunEmptyState } from './first-run-empty-state';
@@ -141,7 +142,9 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
               filters={filterState}
               onToggleFilters={panel.toggle}
               panelOpen={panel.open}
-            />
+            >
+              <FavoriteButton kind="project" targetId={project.id} />
+            </ProjectActions>
           )
         }
       />

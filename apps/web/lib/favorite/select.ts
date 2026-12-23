@@ -1,0 +1,80 @@
+/**
+ * The favorites of a person as the app lists them (#699): in their order, each with the words and address of its
+ * target. A favorite whose target is not in the local copy, or that the person can't see, is left out: the row holds
+ * only the kind and id of what they chose (sync-protocol.md, decision 62).
+ */
+import { compareFavorites, cycleLabel, type FavoriteKind, hasIssueNumber, type IssueStatus } from '@thrustq/shared';
+import { issueKey } from '../issue/issue-key';
+import { routes } from '../routes';
+import {
+  canSeeProject,
+  type Query,
+  selectSavedViews,
+  selectSidebarTeams,
+  selectTeamViews,
+  selectWorkspaceRole,
+} from '../store/query';
+
+export type FavoriteEntry = {
+  kind: FavoriteKind;
+  targetId: string;
+  label: string;
+  /** What tells it apart from another with the same words: an issue's ID, a cycle's or a shared view's team. */
+  detail: string | null;
+  href: string;
+  /** An issue's status, for its icon. */
+  status: IssueStatus | null;
+  /** A team's Triage project has the inbox icon. */
+  triage: boolean;
+};
+
+export function selectFavorites(query: Query, userId: string, workspace: string): FavoriteEntry[] {
+  const rows = query
+    .rows('favorite')
+    .filter((row) => row.user_id === userId)
+    .sort(compareFavorites);
+  if (rows.length === 0) return [];
+  const role = selectWorkspaceRole(query, userId);
+  if (role === null) return [];
+  const teams = selectSidebarTeams(query, userId);
+  const visibleProject = (projectId: string) => {
+    const project = query.row('project', projectId);
+    return project && canSeeProject(query, project, userId, role) ? project : undefined;
+  };
+  const views = rows.some((row) => row.kind === 'view')
+    ? new Map<string, { name: string; team: string | null }>([
+        ...selectSavedViews(query, userId).map(({ id, name }) => [id, { name, team: null }] as const),
+        ...selectTeamViews(query, userId).map(
+          ({ view, team }) => [view.id, { name: view.name, team: team.name }] as const,
+        ),
+      ])
+    : null;
+
+  return rows.flatMap(({ kind, target_id: targetId }): FavoriteEntry[] => {
+    const entry = { kind, targetId, detail: null, status: null, triage: false };
+    if (kind === 'issue') {
+      const issue = query.row('issue', targetId);
+      const project = issue && visibleProject(issue.project_id);
+      if (!issue || !project) return [];
+      const key = issueKey(project.prefix, issue);
+      const href = routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id);
+      return [{ ...entry, label: issue.title, detail: key, status: issue.status, href }];
+    }
+    if (kind === 'project') {
+      const project = visibleProject(targetId);
+      if (!project) return [];
+      const triage = teams.some((team) => team.default_project_id === project.id);
+      return [{ ...entry, label: project.name, triage, href: routes.project(workspace, project.prefix) }];
+    }
+    if (kind === 'view') {
+      const view = views?.get(targetId);
+      if (!view) return [];
+      return [{ ...entry, label: view.name, detail: view.team, href: routes.view(workspace, targetId) }];
+    }
+    const cycle = query.row('cycle', targetId);
+    const team = cycle && teams.find((candidate) => candidate.id === cycle.team_id);
+    if (!cycle || !team) return [];
+    const href = routes.cycle(workspace, team.id, cycle.number);
+    return [{ ...entry, label: cycleLabel(cycle), detail: team.name, href }];
+  });
+}

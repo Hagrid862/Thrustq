@@ -8,6 +8,7 @@ import {
   assignmentMarker,
   comment,
   cycle,
+  favorite,
   groupCollapse,
   issue,
   issueAlias,
@@ -101,6 +102,7 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   issue_subscription: 'user',
   notification_preference: 'user',
   group_collapse: 'user',
+  favorite: 'user',
 };
 
 /**
@@ -186,6 +188,7 @@ export interface ScopeRows {
   issue_subscription: { id: string; issueId: string; userId: string };
   notification_preference: { id: string; workspaceId: string; userId: string };
   group_collapse: { id: string; workspaceId: string; userId: string };
+  favorite: { id: string; workspaceId: string; userId: string };
 }
 
 // Every synced entity has a scope rule: this fails to compile when the shared list gains one.
@@ -572,6 +575,15 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         .where(isAnyUuid(groupCollapse.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { userId: row.userId })),
   },
+  // The same: a favorite names its target by id only, so it needs no project (sync-protocol.md, decision 62).
+  favorite: {
+    load: (client, ids) =>
+      client
+        .select({ id: favorite.id, workspaceId: favorite.workspaceId, userId: favorite.userId })
+        .from(favorite)
+        .where(isAnyUuid(favorite.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { userId: row.userId })),
+  },
 };
 
 /**
@@ -709,6 +721,7 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
     sql`${scopeColumns(notificationPreference.id, notificationPreference.workspaceId, { userId: notificationPreference.userId })} from ${notificationPreference}`,
   group_collapse: () =>
     sql`${scopeColumns(groupCollapse.id, groupCollapse.workspaceId, { userId: groupCollapse.userId })} from ${groupCollapse}`,
+  favorite: () => sql`${scopeColumns(favorite.id, favorite.workspaceId, { userId: favorite.userId })} from ${favorite}`,
 };
 
 /**

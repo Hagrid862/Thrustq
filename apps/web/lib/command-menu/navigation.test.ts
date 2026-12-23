@@ -11,7 +11,7 @@ import { resolveResults } from './results';
 const store = sidebarStore();
 const build = (userId: string, owner = false) => {
   const go = vi.fn();
-  const targets = selectNavigationTargets(new Query(store), userId);
+  const targets = selectNavigationTargets(new Query(store), userId, 'acme');
   const commands = navigationCommands({ workspace: 'acme', owner, targets, go });
   return { go, targets, commands };
 };

@@ -55,6 +55,7 @@ import { CountBadge } from './count-badge';
 import { useCreateIssue } from './create-issue-provider';
 import { CreateProjectDialog } from './create-project-dialog';
 import { CreateTeamDialog } from './create-team-dialog';
+import { FavoritesSection } from './favorites-section';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { InviteDialog } from './invite-dialog';
@@ -574,6 +575,7 @@ export function Sidebar({ workspace, className }: Props) {
         and stretch the whole document.
       */}
       <div className="relative flex max-h-[max(96px,30%)] shrink-0 flex-col gap-16 overflow-y-auto empty:hidden">
+        {userId && <FavoritesSection workspace={workspace} />}
         {userId && <SavedViewsSection workspace={workspace} userId={userId} />}
         {userId && <TeamViewsSection workspace={workspace} userId={userId} />}
       </div>

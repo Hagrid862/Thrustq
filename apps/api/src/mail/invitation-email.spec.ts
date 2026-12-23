@@ -11,7 +11,7 @@ const content = {
 
 describe('invitationEmail', () => {
   it('says so when the invitation makes the person an owner, and not for a member', () => {
-    expect(invitationEmail({ ...content, role: 'owner' }).text).toContain('on Thrustq as an owner.');
+    expect(invitationEmail({ ...content, role: 'owner' }).text).toContain('on Thrustq, as an owner of the workspace.');
     expect(invitationEmail({ ...content, role: 'member' }).text).not.toContain('owner');
   });
 

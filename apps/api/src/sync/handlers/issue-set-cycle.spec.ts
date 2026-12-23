@@ -153,9 +153,17 @@ describe.runIf(hasTestDatabase)('issue.set_cycle', () => {
         setCycle(teamMember(), row.id, second.id),
       ]);
       expect(results.map((result) => result.status)).toEqual(['applied', 'applied']);
-      const events = await eventsOf(row.id, 'cycle_changed');
+      // In the order they were written: by the change `seq`, taken under a lock held until the commit. An entry's
+      // `createdAt` is when its transaction began, which need not be the order the two got the issue's lock.
+      const events = await database.db
+        .select({ data: activityEvent.data })
+        .from(activityEvent)
+        .innerJoin(change, eq(change.entityId, activityEvent.id))
+        .where(and(eq(activityEvent.issueId, row.id), eq(activityEvent.kind, 'cycle_changed')))
+        .orderBy(asc(change.seq));
       expect(events).toHaveLength(2);
       const [firstEvent, secondEvent] = events.map((event) => event.data as { from: string | null; to: string });
+      expect(firstEvent?.from).toBeNull();
       expect(await cycleOf(row.id)).toBe(secondEvent?.to);
       // The second entry starts from what the first left.
       expect(secondEvent?.from).toBe(firstEvent?.to);

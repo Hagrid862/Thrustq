@@ -3,16 +3,18 @@
 import { MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
-import { useIssueEditing } from '../lib/issue/use-archived';
+import { useIssueArchived, useIssueEditing } from '../lib/issue/use-archived';
 import { useDescriptionDraft } from '../lib/issue/use-description-draft';
 import { safeReportError } from '../lib/report-error';
 import { useSyncEngine } from '../lib/sync/provider';
 import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
+import { useNotReady } from '../lib/sync/use-not-ready';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { IssueDescriptionConflict } from './issue-description-conflict';
 import { useParseAhead } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { MentionMarkdown } from './mention-markdown';
+import { NotReadyLine } from './not-ready-line';
 
 type Props = { issue: Pick<SyncRow<'issue'>, 'id' | 'description' | 'description_version'> };
 
@@ -45,6 +47,7 @@ type Session = { base: number; saved: string };
  */
 export function IssueDescription({ issue }: Props) {
   const { canEdit, mutate } = useIssueEditing(issue.id);
+  const notReady = useNotReady(useIssueArchived(issue.id));
   const engine = useSyncEngine();
   const draft = useDescriptionDraft(issue.id);
   const mentionPeople = useIssueMentionPeople(issue.id);
@@ -138,6 +141,7 @@ export function IssueDescription({ issue }: Props) {
   }, [persist]);
 
   const leave = () => {
+    notReady.leave();
     persist(live.current.text);
     // The window lost focus (another app, another tab): the field keeps its place for when the person is back.
     if (!document.hasFocus()) return;
@@ -148,7 +152,9 @@ export function IssueDescription({ issue }: Props) {
     // A link opens, selected text is copied: neither starts an edit.
     if ((event.target as Element).closest('a')) return;
     if (window.getSelection()?.toString()) return;
-    start();
+    // Too early for an edit: the line says so.
+    if (notReady.waiting) notReady.enter();
+    else start();
   };
 
   const empty = issue.description.trim() === '';
@@ -185,6 +191,9 @@ export function IssueDescription({ issue }: Props) {
             field.current?.blur();
           }}
           onBlur={leave}
+          onFocus={notReady.enter}
+          onKeyDown={notReady.keyDown}
+          onPaste={notReady.paste}
           readOnly={!canEdit}
           mentionPeople={mentionPeople}
           maxLength={MARKDOWN_MAX_LENGTH}
@@ -201,12 +210,16 @@ export function IssueDescription({ issue }: Props) {
             Add a description…
           </button>
         ) : (
-          <p className="px-8 text-reading text-text-tertiary">Add a description…</p>
+          // Nothing to focus, so nothing to type into. A click too early is answered by the line below.
+          // biome-ignore lint/a11y/useKeyWithClickEvents: a key has nothing to open here.
+          <p onClick={notReady.waiting ? notReady.enter : undefined} className="px-8 text-reading text-text-tertiary">
+            Add a description…
+          </p>
         )
       ) : (
         // biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the "Edit description" button is the keyboard way in.
         // biome-ignore lint/a11y/useKeyWithClickEvents: see above
-        <div onClick={canEdit ? open : undefined} className={cx('px-8', canEdit && 'cursor-text')}>
+        <div onClick={canEdit || notReady.waiting ? open : undefined} className={cx('px-8', canEdit && 'cursor-text')}>
           <MentionMarkdown headingLevel={3} className="text-reading text-text-primary">
             {issue.description}
           </MentionMarkdown>
@@ -222,6 +235,7 @@ export function IssueDescription({ issue }: Props) {
           )}
         </div>
       )}
+      <NotReadyLine message={notReady.message} className="px-8 pt-4" />
     </section>
   );
 }

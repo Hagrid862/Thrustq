@@ -2,9 +2,11 @@
 
 import { ISSUE_TITLE_MAX_LENGTH, titleSchema } from '@thrustq/shared';
 import { useEffect, useRef, useState } from 'react';
-import { useIssueEditing } from '../lib/issue/use-archived';
+import { useIssueArchived, useIssueEditing } from '../lib/issue/use-archived';
 import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
+import { useNotReady } from '../lib/sync/use-not-ready';
 import { toast } from '../lib/toast';
+import { NotReadyLine } from './not-ready-line';
 
 type Props = { issueId: string; title: string };
 
@@ -21,6 +23,7 @@ type Props = { issueId: string; title: string };
  */
 export function IssueTitle({ issueId, title }: Props) {
   const { canEdit, mutate } = useIssueEditing(issueId);
+  const notReady = useNotReady(useIssueArchived(issueId));
   const [draft, setDraft] = useState(title);
   const [editing, setEditing] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -82,42 +85,52 @@ export function IssueTitle({ issueId, title }: Props) {
   };
 
   return (
-    <h1
-      ref={heading}
-      tabIndex={-1}
-      onFocus={(event) => setResting(event.target === event.currentTarget)}
-      onBlur={(event) => {
-        if (event.target === event.currentTarget) setResting(false);
-      }}
-      className="rounded-6"
-    >
-      <textarea
-        ref={field}
-        aria-label="Title"
-        placeholder="Issue title"
-        rows={1}
-        value={draft}
-        readOnly={!canEdit}
-        tabIndex={resting ? -1 : undefined}
-        onChange={(event) => setDraft(event.currentTarget.value.replace(/\n/g, ' '))}
-        onFocus={() => setEditing(true)}
-        onBlur={() => {
-          setEditing(false);
-          save();
+    // Around the heading, so the line under it is not part of the page's `h1`.
+    <div>
+      <h1
+        ref={heading}
+        tabIndex={-1}
+        onFocus={(event) => setResting(event.target === event.currentTarget)}
+        onBlur={(event) => {
+          if (event.target === event.currentTarget) setResting(false);
         }}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            heading.current?.focus();
-          } else if (event.key === 'Escape') {
-            // The field handles its own `Esc` (the key order): back to the stored title, out of the field.
-            discard.current = true;
-            heading.current?.focus();
-          }
-        }}
-        className="block w-full resize-none rounded-6 bg-transparent px-8 py-4 text-issue-title text-text-primary [field-sizing:content] placeholder:text-text-tertiary hover:bg-surface-hover focus-visible:bg-transparent"
-      />
-    </h1>
+        className="rounded-6"
+      >
+        <textarea
+          ref={field}
+          aria-label="Title"
+          placeholder="Issue title"
+          rows={1}
+          value={draft}
+          readOnly={!canEdit}
+          tabIndex={resting ? -1 : undefined}
+          onChange={(event) => setDraft(event.currentTarget.value.replace(/\n/g, ' '))}
+          onFocus={() => {
+            setEditing(true);
+            notReady.enter();
+          }}
+          onBlur={() => {
+            setEditing(false);
+            notReady.leave();
+            save();
+          }}
+          onPaste={notReady.paste}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            notReady.keyDown(event);
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              heading.current?.focus();
+            } else if (event.key === 'Escape') {
+              // The field handles its own `Esc` (the key order): back to the stored title, out of the field.
+              discard.current = true;
+              heading.current?.focus();
+            }
+          }}
+          className="block w-full resize-none rounded-6 bg-transparent px-8 py-4 text-issue-title text-text-primary [field-sizing:content] placeholder:text-text-tertiary hover:bg-surface-hover focus-visible:bg-transparent"
+        />
+      </h1>
+      <NotReadyLine message={notReady.message} className="px-8 pt-8" />
+    </div>
   );
 }

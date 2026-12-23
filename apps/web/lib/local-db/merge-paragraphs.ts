@@ -1,7 +1,9 @@
 /**
  * A three-way merge of two texts by paragraph (the text between blank lines), for a description draft that changed
- * while the person was editing it. What only one side did (changed, removed, added) is done; where both changed the
- * same paragraphs, both versions are kept.
+ * while the person was editing it. What `mine` did (changed, removed, added) and what `theirs` added or changed is done;
+ * where both changed the same paragraphs, both versions are kept. A paragraph of `mine` is never lost to `theirs`
+ * lacking it: `theirs` may never have had it (someone else wrote it since), and that can't be told from a removal, or
+ * from a rewrite unless the new paragraph goes on from the old one.
  */
 
 /** A side put `lines` in place of the paragraphs of the base from `start` to before `end`. */
@@ -88,8 +90,11 @@ export function mergeParagraphs(base: string, mine: string, theirs: string): str
     const other = side(false);
     const ownLines = apply(before, first.start, end, own);
     const otherLines = apply(before, first.start, end, other);
-    if (own.length === 0) merged.push(...otherLines);
-    else if (other.length === 0) merged.push(...ownLines);
+    if (own.length === 0) {
+      // A paragraph `theirs` goes on from is held by it already.
+      const kept = before.slice(first.start, end).filter((line) => !theirParts.some((part) => part.startsWith(line)));
+      merged.push(...otherLines, ...kept);
+    } else if (other.length === 0) merged.push(...ownLines);
     else if (ownLines.join('\n\n') === otherLines.join('\n\n')) merged.push(...ownLines);
     else merged.push(...otherLines, ...ownLines);
     done = end;

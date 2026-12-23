@@ -17,7 +17,11 @@ describe('merging two texts by paragraph', () => {
   });
 
   it('takes both edits of different paragraphs', () => {
-    expect(mergeParagraphs(base, text('one', 'mine'), text('theirs', 'two'))).toBe(text('theirs', 'mine'));
+    expect(mergeParagraphs(base, text('one', 'mine'), text('one, theirs', 'two'))).toBe(text('one, theirs', 'mine'));
+  });
+
+  it('keeps both versions of a paragraph theirs rewrote', () => {
+    expect(mergeParagraphs(base, text('one', 'mine'), text('theirs', 'two'))).toBe(text('theirs', 'one', 'mine'));
   });
 
   it('keeps both versions of a paragraph both edited', () => {
@@ -31,6 +35,22 @@ describe('merging two texts by paragraph', () => {
 
   it('keeps an edited paragraph the other side removed', () => {
     expect(mergeParagraphs(base, 'one', text('one', 'theirs'))).toBe(text('one', 'theirs'));
+  });
+
+  it.each([
+    ['lacks it', text('one', 'two, edited')],
+    ['has something else in its place', text('one', 'two, edited', 'something else')],
+  ])('keeps a paragraph of mine that theirs %s', (_, theirs) => {
+    const read = text('one', 'two, edited', 'by a colleague');
+    const merged = mergeParagraphs(read, text(read, 'typed here'), theirs);
+    expect(merged).toContain('by a colleague');
+    expect(merged).toContain('typed here');
+  });
+
+  it('does not repeat a paragraph theirs only moved', () => {
+    expect(mergeParagraphs(text('one', 'two', 'three'), text('one', 'two', 'three'), text('two', 'three', 'one'))).toBe(
+      text('two', 'three', 'one'),
+    );
   });
 
   it('leaves longer runs of blank lines as they were', () => {

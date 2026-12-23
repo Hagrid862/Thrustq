@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { announceSignOut } from '../lib/auth/sign-out-state';
+import { forgetCreateDraft, readKeptCreateDraft } from '../lib/issue/create-issue';
 import { clearKeptForms, readKeptForm } from '../lib/kept-forms';
 import { id, rows } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
@@ -116,6 +117,30 @@ describe('forms across a load the app makes', () => {
     announceSignOut();
     keepForms();
     expect(readKeptForm(ana, 'team')).toBeNull();
+  });
+
+  it('gives back a create issue form the build before kept, and forgets it like its own', () => {
+    const owner = { userId: ANA, workspaceId: WORKSPACE };
+    const key = `thrustq:create-issue:${ANA}:${WORKSPACE}`;
+    const earlier = () =>
+      window.sessionStorage.setItem(
+        key,
+        JSON.stringify({ title: 'Ship', description: '', projectId: 'p', labelIds: [] }),
+      );
+    earlier();
+    expect(readKeptCreateDraft(owner)?.title).toBe('Ship');
+    forgetCreateDraft(owner);
+    expect(readKeptCreateDraft(owner)).toBeNull();
+
+    earlier();
+    clearKeptForms(owner);
+    expect(readKeptCreateDraft(owner)?.title).toBe('Ship');
+    clearKeptForms(ben);
+    expect(window.sessionStorage.getItem(key)).toBeNull();
+
+    earlier();
+    clearKeptForms();
+    expect(window.sessionStorage.getItem(key)).toBeNull();
   });
 
   it('clears the forms of everyone but the person kept', () => {

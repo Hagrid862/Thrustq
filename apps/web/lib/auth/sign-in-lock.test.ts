@@ -10,7 +10,11 @@ function lockManager() {
     request(_name: string, options: LockOptions, run: () => Promise<unknown>) {
       const exclusive = options.mode !== 'shared';
       const after = exclusive ? Promise.allSettled([last, ...shared]) : last;
-      const result = after.then(run);
+      // As the browser: a signal that fires before the lock is granted gives the request up.
+      const givenUp = new Promise<never>((_, reject) => {
+        options.signal?.addEventListener('abort', () => reject(new DOMException('', 'AbortError')));
+      });
+      const result = Promise.race([after, givenUp]).then(run);
       const done = result.catch(() => {});
       if (exclusive) {
         last = done;
@@ -23,7 +27,10 @@ function lockManager() {
 
 const later = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('a sign-in and the deletions of other tabs', () => {
   it('run one after the other, in the order they were asked for', async () => {
@@ -55,6 +62,22 @@ describe('a sign-in and the deletions of other tabs', () => {
     await expect(whileSigningIn(async () => 'in')).resolves.toBe('in');
     vi.stubGlobal('navigator', { locks: lockManager() });
     await expect(whileSigningIn(() => Promise.reject(new Error('refused')))).rejects.toThrow('refused');
+  });
+
+  it('does not keep other tabs waiting for a sign-in that never ends', async () => {
+    const wait = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(wait.signal);
+    vi.stubGlobal('navigator', { locks: lockManager() });
+    void whileSigningIn(() => new Promise(() => {}));
+    let ran = false;
+    const deleting = whileNobodySignsIn(async () => {
+      ran = true;
+    });
+    await later();
+    expect(ran).toBe(false);
+    wait.abort();
+    await deleting;
+    expect(ran).toBe(true);
   });
 
   it('runs both without Web Locks', async () => {

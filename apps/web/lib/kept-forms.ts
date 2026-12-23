@@ -12,6 +12,14 @@ export type FormOwner = { userId: string; workspaceId: string };
 
 const keyOf = ({ userId, workspaceId }: FormOwner, name: string) => `${PREFIX}${userId}:${workspaceId}:${name}`;
 
+/**
+ * Where the build before kept the create issue form, as the form itself and with no sign-out mark. A tab that loads
+ * this build for the first time may hold one.
+ */
+const EARLIER_PREFIX = 'thrustq:create-issue:';
+
+const earlierKeyOf = ({ userId, workspaceId }: FormOwner) => `${EARLIER_PREFIX}${userId}:${workspaceId}`;
+
 /** `since` is the sign-out mark from when the form was opened. */
 export function keepForm(owner: FormOwner, name: string, value: object, since = signOutMark()): void {
   try {
@@ -24,7 +32,12 @@ export function keepForm(owner: FormOwner, name: string, value: object, since = 
 /** What was kept, or `null`. Its shape is the caller's to check: an earlier build may have written it. */
 export function readKeptForm(owner: FormOwner, name: string): Record<string, unknown> | null {
   try {
-    const kept: unknown = JSON.parse(window.sessionStorage.getItem(keyOf(owner, name)) ?? 'null');
+    const stored = window.sessionStorage.getItem(keyOf(owner, name));
+    if (stored === null && name === 'issue') {
+      const earlier: unknown = JSON.parse(window.sessionStorage.getItem(earlierKeyOf(owner)) ?? 'null');
+      return typeof earlier === 'object' ? (earlier as Record<string, unknown> | null) : null;
+    }
+    const kept: unknown = JSON.parse(stored ?? 'null');
     if (typeof kept !== 'object' || kept === null) return null;
     const { since, value } = kept as { since?: unknown; value?: unknown };
     if (since !== signOutMark() || typeof value !== 'object' || value === null) return null;
@@ -37,6 +50,7 @@ export function readKeptForm(owner: FormOwner, name: string): Record<string, unk
 export function forgetKeptForm(owner: FormOwner, name: string): void {
   try {
     window.sessionStorage.removeItem(keyOf(owner, name));
+    if (name === 'issue') window.sessionStorage.removeItem(earlierKeyOf(owner));
   } catch {
     // Blocked: nothing was kept either.
   }
@@ -45,9 +59,13 @@ export function forgetKeptForm(owner: FormOwner, name: string): void {
 /** Forgets every kept form (sign-out), or every one but `keep`'s (someone else signed in). */
 export function clearKeptForms(keep?: FormOwner): void {
   const kept = keep && keyOf(keep, '');
+  const earlier = keep && earlierKeyOf(keep);
   try {
     for (const key of Object.keys(window.sessionStorage)) {
-      if (key.startsWith(PREFIX) && !(kept && key.startsWith(kept))) window.sessionStorage.removeItem(key);
+      const theirs =
+        (key.startsWith(PREFIX) && !(kept && key.startsWith(kept))) ||
+        (key.startsWith(EARLIER_PREFIX) && key !== earlier);
+      if (theirs) window.sessionStorage.removeItem(key);
     }
   } catch {
     // Blocked: nothing was kept either.

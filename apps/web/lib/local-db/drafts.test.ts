@@ -13,6 +13,16 @@ const draft = (fields: Partial<DescriptionDraft>): DescriptionDraft => ({
 });
 
 describe('folding a text into a draft', () => {
+  it('keeps a paragraph someone else wrote, which the draft never had, when a later save folds in', () => {
+    const read = 'first\n\nsecond, from one tab\n\nthird, by a colleague';
+    const held = draft({ text: 'first\n\nsecond, from one tab' });
+    const folded = foldSave(held, { text: `${read}\n\ntyped in another tab`, over: read, baseVersion: 2 });
+    expect(folded.text).toContain('third, by a colleague');
+    expect(folded.text).toContain('typed in another tab');
+    // The same through the field: typed on a text read before the draft was there.
+    expect(mergeIntoDraft(held, `${read}\n\ntyped here`, read).text).toContain('third, by a colleague');
+  });
+
   it('keeps what a tab of an older build typed, which left the parts of the draft as they were', () => {
     const stale = draft({ text: 'first\n\nsecond, edited by the old tab', parts: ['first', 'second'] });
     expect(mergeIntoDraft(stale, 'second and more', 'second').text).toBe(

@@ -86,8 +86,8 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `A`          | Assign to…                                            | On the selected or open issue |
 | `I`          | Assign to me                                          | On the selected or open issue |
 | `L`          | Add labels                                            | On the selected or open issue |
-| `J`          | Next issue                                            | On the selected or open issue |
-| `K`          | Previous issue                                        | On the selected or open issue |
+| `J`          | Next issue (on an issue’s page)                       | On the selected or open issue |
+| `K`          | Previous issue (on an issue’s page)                   | On the selected or open issue |
 | `⌘Enter`     | Submit (also posts a comment and saves a description) | In a dialog                   |
 | `Enter`      | Create issue from quick create                        | In a dialog                   |
 | `⇧Enter`     | Add details in quick create                           | In a dialog                   |

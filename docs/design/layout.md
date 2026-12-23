@@ -69,8 +69,8 @@ Opened by the Filter toggle: a 240 px card to the right of the main column, same
 
 | What | How |
 |---|---|
-| Peek | `Space` on the selected row of a list opens a level-3 panel (480 px, over the right of the list) with the issue: key, project, title, status, priority, assignee, labels, description, the numbers of comments and sub-issues, **Open issue** and Close. It is not a dialog: focus stays on the row, `J` / `K` move on and the panel follows. `Space` or `Esc` closes it. Phone web has none, and the board keeps `Space` for moving a card. |
-| Previous / next | An issue opened after a list or a board shows its place in it ("3 / 12") with two buttons in the header, and takes `K` / `J`. The order is the one that was on screen, kept per tab; opening an issue replaces the page, so `Esc` still returns to the list. An issue opened straight from a link has neither. |
+| Peek | `Space` on the selected row of a list opens a level-3 panel (480 px, over the right of the list) with the issue: key, project, title, status, priority, assignee, labels, description, the numbers of comments and sub-issues, **Open issue** and Close. It is not a dialog: focus stays on the row, `J` / `K` move on and the panel follows. `Space` or `Esc` closes it; while its text has focus, `Space` and the arrows scroll it. Phone web has none, and the board keeps `Space` for moving a card. |
+| Previous / next | An issue that is in the last list or board on screen shows its place in it ("3 / 12") with two buttons in the header, and takes `K` / `J`, however it was opened. The order is the one that was on screen, kept per tab and person; going to another issue replaces the page, so `Esc` still returns to the list. Any other issue has neither. |
 | Recently viewed | The command menu lists the five issues opened last (not the open one) until something is typed. Kept per browser and person, forgotten at sign-out. |
 | Copy as Markdown | In the issue's ⋯ menu and the command menu: `# KEY: Title` and the description, mentions as `@Name`. |
 

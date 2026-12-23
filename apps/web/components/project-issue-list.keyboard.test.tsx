@@ -485,4 +485,19 @@ describe('the selection across pages', () => {
     expect(peek()).toBeNull();
     expect(selectedTitle()).toBe('Task 2');
   });
+
+  it('leaves Space and the arrows to the peek’s text while it has focus, and gives the row its focus back', async () => {
+    const { user } = await open([issue(1, { description: 'Long' }), issue(2)]);
+    await user.keyboard('j ');
+    const panel = screen.getByRole('region', { name: 'Peek: WEB-1' });
+    const text = panel.querySelector<HTMLElement>('[data-scroll-keys]');
+    text?.focus();
+    await user.keyboard(' {ArrowDown}');
+    expect(peek()).not.toBeNull();
+    expect(selectedTitle()).toBe('Task 1');
+    expect(document.activeElement).toBe(text);
+    await user.keyboard('{Escape}');
+    expect(peek()).toBeNull();
+    expect(focusedTitle()).toBe('Task 1');
+  });
 });

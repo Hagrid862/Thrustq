@@ -213,7 +213,14 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
   useRememberTrail(trail);
   // Peek (#699): a panel with the selected issue. It follows the selection and goes with it.
   const [peeking, setPeeking] = useState(false);
-  const closePeek = useCallback(() => setPeeking(false), []);
+  // With no row left to follow (every group closed) it is closed for good, not waiting to come back.
+  if (peeking && selection.selectedId === null) setPeeking(false);
+  const { focusSelected } = selection;
+  const closePeek = useCallback(() => {
+    // Focus inside the panel would be lost with it: it goes back to the row.
+    if (document.activeElement?.closest('[data-peek]')) focusSelected();
+    setPeeking(false);
+  }, [focusSelected]);
   useShortcut(
     'list.peek',
     () => {
@@ -296,8 +303,6 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
 
   return (
     <>
-      {/* Outside the menu's element: a right-click on the panel keeps the browser's own menu. */}
-      {peeking && selectedIssueId && <IssuePeek issueId={selectedIssueId} workspace={workspace} onClose={closePeek} />}
       <IssueContextMenu workspace={workspace} selection={selection}>
         {/* A long press on a row opens its menu (#694), so on a touch screen it doesn't select text. */}
         <div ref={ref} className="pointer-coarse:select-none">
@@ -309,6 +314,8 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
           <BulkBar count={markedIssueIds.length} onClear={selection.clearMarks} />
         </div>
       </IssueContextMenu>
+      {/* After the list, so `Tab` from a row stays in it; outside the menu's element, so a right-click here is the browser's. */}
+      {peeking && selectedIssueId && <IssuePeek issueId={selectedIssueId} workspace={workspace} onClose={closePeek} />}
     </>
   );
 }

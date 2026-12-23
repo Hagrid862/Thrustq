@@ -59,11 +59,13 @@ export function subscribeToRecentIssues(listener: () => void) {
   };
 }
 
-export function clearRecentIssues() {
+/** Forgets everyone's, or everyone's but the person `keep` names in their workspace. */
+export function clearRecentIssues(keep?: { workspaceId: string; userId: string }) {
   read.clear();
+  const kept = keep && keyOf(keep.workspaceId, keep.userId);
   try {
     for (const key of Object.keys(window.localStorage)) {
-      if (key.startsWith(PREFIX)) window.localStorage.removeItem(key);
+      if (key.startsWith(PREFIX) && key !== kept) window.localStorage.removeItem(key);
     }
   } catch {
     // No storage: nothing was kept.

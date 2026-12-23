@@ -69,6 +69,7 @@ describe('the context menu of a list row', () => {
       /^Add labels/,
       'Copy issue ID',
       'Copy link',
+      'Copy git branch name',
       'Copy prompt',
       /^Duplicate issue/,
       /^Archive issue/,

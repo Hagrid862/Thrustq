@@ -85,6 +85,8 @@ export const routes = {
   tokens: (workspace: string) => `/${segment(workspace)}/settings/tokens`,
   /** The workspace's webhooks, their delivery log, test events and redeliveries (#446): owners only. */
   webhooks: (workspace: string) => `/${segment(workspace)}/settings/webhooks`,
+  /** The GitHub integration and the branch name format (#693): owners only. */
+  github: (workspace: string) => `/${segment(workspace)}/settings/github`,
   /** The person's own notification switches for the workspace (#442): every member has the page. */
   notifications: (workspace: string) => `/${segment(workspace)}/settings/notifications`,
 } as const;
@@ -125,5 +127,6 @@ export const routePatterns: Record<RouteName, string> = {
   sessions: '/[workspace]/settings/sessions',
   tokens: '/[workspace]/settings/tokens',
   webhooks: '/[workspace]/settings/webhooks',
+  github: '/[workspace]/settings/github',
   notifications: '/[workspace]/settings/notifications',
 };

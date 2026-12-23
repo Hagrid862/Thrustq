@@ -33,6 +33,7 @@ describe('the sync test vectors', () => {
       '26-saved-view-display.json',
       '27-project-overview.json',
       '28-threads-and-reactions.json',
+      '29-saved-view-nested-filters.json',
       '3-removed-from-private.json',
       '4-moved-into-private.json',
       '5-concurrent-status.json',

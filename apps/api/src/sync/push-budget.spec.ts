@@ -24,13 +24,11 @@ import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 //   times a baseline, in a block before its pushes: a transaction of about as many statements as a push, straight to
 //   the same database, with no code of the app in it. A budget is held by the fastest of several rounds, the one load
 //   disturbed least, and stretched when the fastest round of the baseline, or the CPU calibration
-//   (`../test/budget.ts`), is slower than on the reference machine, at most `MAX_FACTOR` times. The rounds follow each
-//   other within seconds, so a stall of the machine or the database can cover all of them: while a budget is not held,
-//   more rounds run, apart in time, up to `MAX_ROUNDS`. Code that got slower is slow in every one of them.
+//   (`../test/budget.ts`), is slower than on the reference machine, at most `MAX_FACTOR` times. The rounds are apart
+//   in time, so that one stall of the machine or the database doesn't cover all of them.
 
 const ROUNDS = 5;
-const MAX_ROUNDS = 10;
-/** Before each round after `ROUNDS`, so that the extra ones don't fall into the same stall. */
+/** Between two rounds. */
 const PAUSE_MS = 2_000;
 const SAMPLES = 20;
 const WARM_UP = 5;
@@ -180,10 +178,11 @@ describe.runIf(hasTestDatabase)('push budget: a seeded workspace', () => {
       }
       const rounds: Awaited<ReturnType<typeof round>>[] = [];
       const calibration = [timeCalibration()];
-      const measure = async () => {
+      for (let i = 0; i < ROUNDS; i++) {
+        if (i > 0) await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
         rounds.push(await round(name));
         calibration.push(timeCalibration());
-      };
+      }
 
       /** The fastest round's percentile, and the same over the fastest baseline, which says how slow the machine is. */
       const held = (share: number, reference: number) => {
@@ -192,27 +191,14 @@ describe.runIf(hasTestDatabase)('push budget: a seeded workspace', () => {
         const factor = Math.min(MAX_FACTOR, Math.max(slowdown(calibration), base / reference));
         return { raw, base, factor, normalized: raw / factor };
       };
-      const times = () => ({
-        p50: held(0.5, BASELINE_REFERENCE.p50),
-        p95: held(0.95, BASELINE_REFERENCE.p95),
-      });
-      const overBudget = () => {
-        const { p50, p95 } = times();
-        return p50.normalized > BUDGETS[name].p50 || p95.normalized > BUDGETS[name].p95;
-      };
-      for (let i = 0; i < ROUNDS; i++) await measure();
-      while (rounds.length < MAX_ROUNDS && overBudget()) {
-        await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
-        await measure();
-      }
-
-      const { p50, p95 } = times();
+      const p50 = held(0.5, BASELINE_REFERENCE.p50);
+      const p95 = held(0.95, BASELINE_REFERENCE.p95);
       const statements = Math.max(...rounds.map((r) => r.statements));
       const line = (label: string, time: typeof p50) =>
         `${label} ${time.raw.toFixed(1)} ms (baseline ${time.base.toFixed(1)} ms, factor ${time.factor.toFixed(2)}, ` +
         `held as ${time.normalized.toFixed(1)} ms)`;
       console.info(
-        `[push budget] ${name}: ${line('p50', p50)}, ${line('p95', p95)}, best of ${rounds.length} rounds of ${SAMPLES}, ` +
+        `[push budget] ${name}: ${line('p50', p50)}, ${line('p95', p95)}, best of ${ROUNDS} rounds of ${SAMPLES}, ` +
           `${statements} statements`,
       );
       expect(statements).toBeLessThanOrEqual(BUDGETS[name].statements);

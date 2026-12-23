@@ -19,6 +19,7 @@ import { useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { Button } from './button';
+import { useParseAhead } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { MentionMarkdown } from './mention-markdown';
 
@@ -47,6 +48,7 @@ export function CommentComposer({ issueId, archived = false }: Props) {
     [identity, issueId],
   );
   const [text, setText] = useState(() => (owner ? readCommentDraft(owner) : ''));
+  useParseAhead(text);
   const [notice, setNotice] = useState<string | null>(null);
   const textRef = useRef(text);
   /** Counts the comments other tabs posted while this box was open, so that their records are judged too. */

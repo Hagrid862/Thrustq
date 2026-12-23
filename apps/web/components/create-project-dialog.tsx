@@ -9,6 +9,7 @@ import { personLabel, usePrefixHolder, useTeamMembers, useTeams } from '../lib/s
 import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { nameMessage, prefixMessage, proposePrefix, suggestPrefix } from '../lib/team/create-team';
+import { useKeptForm } from '../lib/use-kept-form';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { Field, useFieldControl } from './field';
@@ -26,9 +27,24 @@ type Props = {
   onCreated: (prefix: string) => void;
   /** Where focus goes on close: the control that opened the dialog, which is not the element focused when a menu did. */
   returnFocus?: RefObject<HTMLElement | null>;
+  /** What the form held when the page loaded again under it. */
+  restored?: KeptProjectForm;
 };
 
 type Errors = { name?: string; prefix?: string; suggestion?: string; form?: string };
+
+/** What an unsent form holds: kept across a page load the app makes itself, and opened again (`KeptDialogs`). */
+export type KeptProjectForm = {
+  teamId: string;
+  name: string;
+  prefix: string;
+  prefixEdited: boolean;
+  access: ProjectAccess;
+  memberIds: string[];
+};
+
+/** The form's way to say what is in it, `null` while there is nothing to keep. */
+type Snapshot = RefObject<() => KeptProjectForm | null>;
 
 const ACCESS_OPTIONS = [
   { value: 'public', label: 'Public' },
@@ -104,9 +120,15 @@ function TeamSelect({
  * moved there. While the mutation runs both buttons are inert and `Esc` waits; if the connection drops meanwhile the
  * person may close the dialog, and the queued mutation still runs when it is back.
  */
-export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, returnFocus }: Props) {
+export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, returnFocus, restored }: Props) {
   // Set by the form while a running mutation holds the dialog open: `Esc` waits for it.
   const locked = useRef(false);
+  const snapshot = useRef<() => KeptProjectForm | null>(() => null);
+  const forget = useKeptForm('project', () => (open ? snapshot.current() : null));
+  const change = (next: boolean) => {
+    if (!next) forget();
+    onOpenChange(next);
+  };
   return (
     <Dialog.Root
       open={open}
@@ -115,7 +137,7 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
           details.cancel();
           return;
         }
-        onOpenChange(next);
+        change(next);
       }}
       disablePointerDismissal
     >
@@ -134,7 +156,10 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
           <CreateProjectForm
             locked={locked}
             initialTeamId={teamId}
-            onClose={() => onOpenChange(false)}
+            restored={restored}
+            snapshot={snapshot}
+            onSent={forget}
+            onClose={() => change(false)}
             onCreated={onCreated}
           />
         </Dialog.Popup>
@@ -146,11 +171,18 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
 function CreateProjectForm({
   locked,
   initialTeamId,
+  restored,
+  snapshot,
+  onSent,
   onClose,
   onCreated,
 }: {
   locked: RefObject<boolean>;
   initialTeamId: string | undefined;
+  restored: KeptProjectForm | undefined;
+  snapshot: Snapshot;
+  /** The form went to the queue: what was kept of it must not open again. */
+  onSent: () => void;
   onClose: () => void;
   onCreated: (prefix: string) => void;
 }) {
@@ -159,15 +191,18 @@ function CreateProjectForm({
   const teams = useTeams();
   const { online: canCreate } = useConnectionGuard();
   const noteId = useId();
-  const [pickedTeam, setPickedTeam] = useState(initialTeamId);
+  const [pickedTeam, setPickedTeam] = useState(restored?.teamId ?? initialTeamId);
   // The team asked for, else the first one: a team the person can't see (or none yet) never leaves the select empty.
   const teamId = teams.find((team) => team.id === pickedTeam)?.id ?? teams[0]?.id ?? '';
-  const [name, setName] = useState('');
-  const [prefix, setPrefix] = useState('');
-  const [prefixEdited, setPrefixEdited] = useState(false);
-  const [access, setAccess] = useState<ProjectAccess>('public');
+  const [name, setName] = useState(restored?.name ?? '');
+  const [prefix, setPrefix] = useState(restored?.prefix ?? '');
+  const [prefixEdited, setPrefixEdited] = useState(restored?.prefixEdited ?? false);
+  const [access, setAccess] = useState<ProjectAccess>(restored?.access ?? 'public');
   // Ticked people by team: the list belongs to the team, so changing the team starts it empty again.
-  const [picked, setPicked] = useState<{ teamId: string; ids: ReadonlySet<string> }>({ teamId, ids: new Set() });
+  const [picked, setPicked] = useState<{ teamId: string; ids: ReadonlySet<string> }>({
+    teamId,
+    ids: new Set(restored?.memberIds),
+  });
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState(false);
   // The state updates after the render; the ref stops a second submit in the same tick.
@@ -182,6 +217,11 @@ function CreateProjectForm({
   const unavailable = !canCreate && !pending;
   const empty = name.trim() === '';
   const inert = empty || pending || unavailable || teamId === '';
+  snapshot.current = () => {
+    const touched = name !== '' || prefix !== '' || access !== 'public' || memberIds.size > 0;
+    if (!touched || sending.current) return null;
+    return { teamId, name, prefix, prefixEdited, access, memberIds: [...memberIds] };
+  };
   // Set to be ready for the next `Esc`, not during render (a render can be replayed).
   useEffect(() => {
     locked.current = pending && !lostConnection;
@@ -238,6 +278,7 @@ function CreateProjectForm({
       return;
     }
     sending.current = true;
+    onSent();
     setPending(true);
     setErrors({});
     // Only people still in the team: someone ticked who has left it since is dropped, not sent.

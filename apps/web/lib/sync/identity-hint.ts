@@ -89,3 +89,44 @@ export function signInMark(): string | null {
     return null;
   }
 }
+
+const SIGN_IN_LOCK = 'thrustq:sign-in';
+
+/** How long a sign-in and a deletion wait for each other before the one waiting goes ahead. */
+export const SIGN_IN_WAIT_MS = 10_000;
+
+const lockManager = () => (typeof navigator === 'undefined' ? undefined : navigator.locks);
+
+/** Runs `run` holding the sign-in lock, or without it once the wait was too long. Without Web Locks it just runs. */
+async function withSignInLock<T>(mode: LockMode, run: () => Promise<T>): Promise<T> {
+  const locks = lockManager();
+  if (!locks) return run();
+  let started = false;
+  const once = () => {
+    started = true;
+    return run();
+  };
+  try {
+    return await locks.request(SIGN_IN_LOCK, { mode, signal: AbortSignal.timeout(SIGN_IN_WAIT_MS) }, once);
+  } catch (error) {
+    if (started) throw error;
+    return run();
+  }
+}
+
+/**
+ * Runs a sign-in, from the request to `markSignIn`, apart from `whileNobodySignsIn`: the cookie is set before the page
+ * can note it, and no deletion decided from an older answer may run in between. A deletion already running is waited
+ * for, but one that never ends must not keep the person out.
+ */
+export function whileSigningIn<T>(run: () => Promise<T>): Promise<T> {
+  return withSignInLock('exclusive', run);
+}
+
+/**
+ * Runs `run` while no tab of this browser is signing in; tabs run it side by side. A sign-in that never ends must not
+ * keep the other tabs from opening their copy.
+ */
+export function whileNobodySignsIn<T>(run: () => Promise<T>): Promise<T> {
+  return withSignInLock('shared', run);
+}

@@ -20,9 +20,6 @@ function fakeCache() {
       entries.delete(key(request));
       entries.set(key(request), response);
     },
-    async add(request: string) {
-      entries.set(request, new Response(`file ${request}`, { status: 200 }));
-    },
     async delete(request: string | Request) {
       return entries.delete(key(request));
     },
@@ -37,7 +34,12 @@ const html = (body = '<html>shell</html>', headers: Record<string, string> = {})
 
 function setup(
   fetchImpl: (input: string | Request, init?: RequestInit) => Promise<Response>,
-  { buildId = 'build-1', stores = new Map<string, ReturnType<typeof fakeCache>>() } = {},
+  {
+    buildId = 'build-1',
+    stores = new Map<string, ReturnType<typeof fakeCache>>(),
+    boardChunks = [] as string[],
+    workerFiles = [] as string[],
+  } = {},
 ) {
   const listeners = new Map<string, (event: never) => void>();
   const fetch = vi.fn(fetchImpl);
@@ -64,15 +66,16 @@ function setup(
       listeners.set(type, listener);
     },
   } as WorkerScope;
-  const worker = installWorker(scope, shellConfig(buildId));
+  const worker = installWorker(scope, shellConfig(buildId, boardChunks, workerFiles));
   const cache = async () => (await scope.caches.open(worker.cacheName)) as unknown as ReturnType<typeof fakeCache>;
   return { scope, worker, stores, listeners, fetch, claim, skipWaiting, cache };
 }
 
 /** A fetch event, and the work the worker hands to `waitUntil`, awaited. */
-function fetchEvent(url: string, init: { mode?: RequestMode; method?: string } = {}) {
+function fetchEvent(url: string, init: { mode?: RequestMode; method?: string; destination?: string } = {}) {
   const request = new Request(url, { method: init.method ?? 'GET' });
   Object.defineProperty(request, 'mode', { value: init.mode ?? 'navigate' });
+  Object.defineProperty(request, 'destination', { value: init.destination ?? '' });
   const pending: Promise<unknown>[] = [];
   let answer: Promise<Response> | Response | undefined;
   return {
@@ -308,6 +311,24 @@ describe('the built files', () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
+  it('answer a web worker without an address of their own, from the network and from the cache', async () => {
+    const script = () => {
+      const response = new Response('code', { headers: { 'content-type': 'text/javascript' } });
+      Object.defineProperty(response, 'url', { value: FILE });
+      return response;
+    };
+    const { worker, fetch } = setup(async () => script());
+    for (let load = 0; load < 2; load++) {
+      const { event, response } = fetchEvent(`${FILE}#params=1`, { mode: 'same-origin', destination: 'worker' });
+      worker.onFetch(event);
+      const answer = await response();
+      expect(answer.url).toBe('');
+      expect(answer.headers.get('content-type')).toBe('text/javascript');
+      expect(await answer.text()).toBe('code');
+    }
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('are not kept when the server fails them', async () => {
     const { worker, cache } = setup(async () => new Response('gone', { status: 404 }));
     const { event, response } = fetchEvent(FILE, { mode: 'no-cors' });
@@ -324,7 +345,9 @@ describe('what a page tells the worker', () => {
   };
 
   it('keeps the page and the built files it names, once', async () => {
-    const { worker, cache, fetch } = setup(async () => html('<html>first visit</html>'));
+    const { worker, cache, fetch } = setup(async (input) =>
+      String(input).includes('/_next/') ? new Response('file') : html('<html>first visit</html>'),
+    );
     const event = message({
       type: 'warm',
       url: PAGE,
@@ -334,12 +357,13 @@ describe('what a page tells the worker', () => {
     await event.done();
     const keys = [...(await cache()).entries.keys()];
     expect(keys).toEqual([PAGE, `${ORIGIN}/_next/static/chunks/a.js`, `${ORIGIN}/_next/static/media/inter.woff2`]);
-    expect(fetch).toHaveBeenCalledOnce();
+    // The page and its two files.
+    expect(fetch).toHaveBeenCalledTimes(3);
 
     const again = message({ type: 'warm', url: PAGE, assets: [`${ORIGIN}/_next/static/chunks/a.js`] });
     worker.onMessage(again);
     await again.done();
-    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it('keeps nothing it should not: another origin, the API, a page that is not a workspace', async () => {
@@ -503,7 +527,10 @@ describe('what opened offline before a deploy', () => {
     return stores;
   }
 
-  const newBuild = (stores: Map<string, ReturnType<typeof fakeCache>>, fetch = async () => html(NEW_PAGE)) => {
+  const newBuild = (
+    stores: Map<string, ReturnType<typeof fakeCache>>,
+    fetch: (input: string | Request) => Promise<Response> = async () => html(NEW_PAGE),
+  ) => {
     const next = setup(fetch, { buildId: 'build-1', stores });
     const texts = async () =>
       new Map(
@@ -587,6 +614,174 @@ describe('what opened offline before a deploy', () => {
     await message(worker);
     expect((await texts()).get('/acme/inbox')).toBe(NEW_PAGE);
     expect(stores.has(OLD)).toBe(false);
+  });
+
+  const SCRIPT = '/_next/static/chunks/page-1a.js';
+  const ON_DEMAND = '/_next/static/chunks/board-2b.js';
+  const PAGE_WITH_SCRIPT = `<html><script src="${SCRIPT}"></script></html>`;
+  const script = (body = 'code') => new Response(body, { headers: { 'Content-Type': 'application/javascript' } });
+
+  /** A server with the page above and whatever `file` answers for its script. */
+  const serving = (file: () => Response) => async (input: string | Request) =>
+    String(input) === `${ORIGIN}${SCRIPT}` ? file() : html(PAGE_WITH_SCRIPT);
+
+  /** An answer that was redirected, which a `Response` can't be made to say. */
+  const redirected = () => Object.defineProperty(script(), 'redirected', { value: true });
+
+  it.each([
+    ['is missing', () => new Response('gone', { status: 404 })],
+    ['is answered with a page', () => html('<html>a page</html>')],
+    ['is answered after a redirect', redirected],
+  ])('is asked for again when a file the page names %s, and that answer is not kept', async (_, bad) => {
+    let file: () => Response = bad;
+    const next = newBuild(
+      await kept(['/acme/inbox']),
+      serving(() => file()),
+    );
+    await message(next.worker);
+    expect(next.stores.has(OLD)).toBe(true);
+    expect((await next.cache()).entries.has(`${ORIGIN}${SCRIPT}`)).toBe(false);
+    file = () => script();
+    await message(next.worker);
+    expect((await next.texts()).get(SCRIPT)).toBe('code');
+    expect(next.stores.has(OLD)).toBe(false);
+  });
+
+  const OTHER = '/_next/static/chunks/tracker-4d.js';
+  const SHARED = '/_next/static/chunks/shared-3c.js';
+  // As the bundler writes its loader: a list per thing loaded on demand. The board's also needs a shared file.
+  const load = (...files: string[]) =>
+    `a.v(b=>Promise.all([${files.map((file) => `"${file.slice('/_next/'.length)}"`).join(',')}].map(b=>a.l(b))))`;
+  const LOADERS = `${load(OTHER)};${load(SHARED, ON_DEMAND)}`;
+  const BOARD = ['static/chunks/board-2b.js'];
+
+  /** A new build whose page script lists the board and something else to load on demand. */
+  const withLoaders = async (file: () => Response = () => script()) => {
+    const stores = await kept(['/acme/inbox']);
+    const server = serving(() => script(LOADERS));
+    const next = setup(
+      async (input) => (String(input).endsWith('.js') && !String(input).endsWith(SCRIPT) ? file() : server(input)),
+      {
+        stores,
+        boardChunks: BOARD,
+      },
+    );
+    const asked = () => next.fetch.mock.calls.map(([input]) => String(input).slice(ORIGIN.length));
+    return { ...next, asked };
+  };
+
+  const report = (worker: ReturnType<typeof setup>['worker'], board?: boolean) => {
+    const pending: Promise<unknown>[] = [];
+    worker.onMessage({
+      data: { type: 'warm', url: PAGE, assets: [], board },
+      waitUntil: (p) => pending.push(p),
+    });
+    return Promise.all(pending);
+  };
+
+  it('brings the board, which the HTML does not name, and nothing else loaded on demand', async () => {
+    const next = await withLoaders();
+    await report(next.worker, true);
+    expect(next.asked()).toEqual(expect.arrayContaining([SHARED, ON_DEMAND]));
+    expect(next.asked()).not.toContain(OTHER);
+    expect(next.stores.has(OLD)).toBe(false);
+  });
+
+  it("brings the files of the parser's web worker, on phone web too, and holds the old cache until it has them", async () => {
+    const stores = await kept(['/acme/inbox']);
+    const entry = '/_next/static/chunks/turbopack-worker-5e.js';
+    let file = () => html('A proxy says no');
+    const server = serving(() => script());
+    const next = setup(async (input) => (String(input).endsWith(entry) ? file() : server(input)), {
+      stores,
+      workerFiles: [entry.slice('/_next/'.length)],
+    });
+    await report(next.worker, false);
+    expect(next.stores.has(OLD)).toBe(true);
+    file = () => script('parser');
+    await report(next.worker, false);
+    expect((await next.cache()).entries.has(`${ORIGIN}${entry}`)).toBe(true);
+    expect(next.stores.has(OLD)).toBe(false);
+  });
+
+  it('brings no board for phone web, which has none', async () => {
+    const next = await withLoaders();
+    await report(next.worker, false);
+    expect(next.asked()).not.toContain(ON_DEMAND);
+    expect(next.asked()).not.toContain(SHARED);
+    expect(next.stores.has(OLD)).toBe(false);
+  });
+
+  it('asks for the board again when the answer was not the file, and keeps no such answer', async () => {
+    let file = () => html('<html>a page</html>');
+    const next = await withLoaders(() => file());
+    await report(next.worker, true);
+    expect(next.stores.has(OLD)).toBe(true);
+    expect((await next.cache()).entries.has(`${ORIGIN}${ON_DEMAND}`)).toBe(false);
+    file = () => script('board');
+    await report(next.worker, true);
+    expect((await next.cache()).entries.has(`${ORIGIN}${ON_DEMAND}`)).toBe(true);
+    expect(next.stores.has(OLD)).toBe(false);
+  });
+
+  it('does not hold on to the old caches for a file there is no room to store', async () => {
+    const next = newBuild(
+      await kept(['/acme/inbox']),
+      serving(() => script()),
+    );
+    const cache = await next.cache();
+    const put = cache.put;
+    cache.put = async (request, response) => {
+      if (String(request).includes('/_next/static/')) throw new DOMException('Full', 'QuotaExceededError');
+      await put(request, response);
+    };
+    await message(next.worker);
+    expect(next.stores.has(OLD)).toBe(false);
+  });
+
+  it('keeps one old cache however many deploys follow a failure, and loses no address', async () => {
+    let file: () => Response = () => new Response('gone', { status: 404 });
+    const stores = await kept(['/acme/inbox', '/acme/issue/WEB-1']);
+    const builds = ['build-1', 'build-2', 'build-3', 'build-4'];
+    for (const buildId of builds) {
+      await message(
+        setup(
+          serving(() => file()),
+          { buildId, stores },
+        ).worker,
+      );
+      const old = [...stores.keys()].filter((name) => name !== 'thrustq-shell-dropped');
+      expect(old.length, buildId).toBeLessThanOrEqual(2);
+    }
+    expect([...stores.keys()].sort()).toEqual([
+      'thrustq-shell-build-3',
+      'thrustq-shell-build-4',
+      'thrustq-shell-dropped',
+    ]);
+    file = () => script();
+    const last = setup(
+      serving(() => file()),
+      { buildId: 'build-5', stores },
+    );
+    await message(last.worker);
+    expect([...stores.keys()]).toEqual(['thrustq-shell-build-5']);
+    const addresses = [...(await last.cache()).entries.keys()];
+    expect(addresses).toContain(`${ORIGIN}/acme/inbox`);
+    expect(addresses).toContain(`${ORIGIN}/acme/issue/WEB-1`);
+  });
+
+  it('gives up on an address that fails report after report for a day, and drops the old caches', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { worker, stores } = newBuild(await kept(['/acme/inbox']), async () => new Response('no', { status: 500 }));
+      for (let round = 0; round < 8; round++) await message(worker);
+      expect(stores.has(OLD), 'many reports in a short time').toBe(true);
+      vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+      await message(worker);
+      expect(stores.has(OLD)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('is not fetched a second time, and not at all when nothing was kept', async () => {

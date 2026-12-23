@@ -144,6 +144,9 @@ importers:
       '@thrustq/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      character-entities:
+        specifier: ^2.0.2
+        version: 2.0.2
       dexie:
         specifier: ^4.4.7
         version: 4.4.7
@@ -162,6 +165,12 @@ importers:
       remark-gfm:
         specifier: ^4.0.1
         version: 4.0.1(supports-color@10.2.2)
+      remark-parse:
+        specifier: ^11.0.0
+        version: 11.0.0(supports-color@10.2.2)
+      unified:
+        specifier: ^11.0.5
+        version: 11.0.5
     devDependencies:
       '@tailwindcss/postcss':
         specifier: ^4.3.5

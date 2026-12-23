@@ -1,10 +1,10 @@
 import { Inject, Injectable, Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { utcDate } from '@thrustq/shared';
-import { and, asc, eq, gte, isNull, lt, notInArray } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { CLOCK, type Clock, ClockModule } from '../common/clock.js';
 import { Database, type Db, isAnyUuid } from '../database/database.js';
-import { activityEvent, cycle, issue, project, team } from '../database/schema.js';
+import { activityEvent, cycle, issue, project, team, writeTime } from '../database/schema.js';
 import { changes } from '../sync/change-writer.js';
 import { keepCyclesLaidOut } from '../sync/handlers/cycle-layout.js';
 import { defineJob } from './job.js';
@@ -115,10 +115,14 @@ async function rollOverBatch(db: Db, teamId: string, today: string, batchSize: n
 
     const ids = stale.map((moved) => moved.id);
     await tx.update(issue).set({ cycleId: target.id }).where(isAnyUuid(issue.id, ids));
+    // Read once and bound to every row: `writeTime`, the column's default, in each of hundreds of rows is slow.
+    const { rows: clock } = await tx.execute<{ at: string }>(sql`select ${writeTime}::text as at`);
+    const createdAt = sql`${clock[0]?.at}`;
     const events = await tx
       .insert(activityEvent)
       .values(
         stale.map((moved) => ({
+          createdAt,
           issueId: moved.id,
           actorId,
           kind: 'cycle_rollover' as const,

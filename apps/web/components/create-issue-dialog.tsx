@@ -12,7 +12,6 @@ import {
   createArgs,
   type Draft,
   hasContent,
-  keepCreateDraft,
   NUMBER_WAIT_MS,
   titleProblem,
   writeLastProject,
@@ -33,8 +32,8 @@ import {
 } from '../lib/store';
 import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useSyncIdentity } from '../lib/sync/provider';
-import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import { toast } from '../lib/toast';
+import { useKeptForm } from '../lib/use-kept-form';
 import { mentionPeopleOf } from '../lib/use-mention-people';
 import { assigneeOfValue, assigneeSections } from './assignee-picker';
 import { Avatar } from './avatar';
@@ -120,20 +119,9 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const chosenCycle = cycleChoices.cycles.find((cycle) => cycle.id === draft.cycleId);
   const chosenLabels = labels.filter((label) => draft.labelIds.includes(label.id));
 
-  /** The newest form, for the listener below. */
-  const live = useRef({ draft, initial });
-  live.current = { draft, initial };
-
-  // The page is about to reload for a newer build: what is in the form waits in this tab and opens again.
-  useEffect(() => {
-    if (!open || !identity) return;
-    const keep = () => {
-      const { draft, initial } = live.current;
-      if (hasContent(draft, initial)) keepCreateDraft(identity, draft);
-    };
-    window.addEventListener(HAND_OVER_EVENT, keep);
-    return () => window.removeEventListener(HAND_OVER_EVENT, keep);
-  }, [open, identity]);
+  // The page is about to load again: what is in the form waits in this tab and opens again. `CreateIssueProvider`
+  // forgets it when the form closes.
+  useKeptForm('issue', () => (open && hasContent(draft, initial) ? draft : null));
 
   // Expanding with "Add details" puts the caret in the description, where the person goes next.
   useEffect(() => {

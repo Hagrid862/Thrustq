@@ -1,10 +1,21 @@
+'use client';
+
 import { isMentionUserId, MENTION_SCHEME, parseMentions } from '@thrustq/shared';
-import type { Root, RootContent } from 'mdast';
-import type { ComponentPropsWithoutRef, ReactNode } from 'react';
+import type { Root } from 'mdast';
+import { type ComponentPropsWithoutRef, type ReactNode, startTransition, useEffect, useMemo, useState } from 'react';
 import ReactMarkdown, { type Components, type UrlTransform } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import type { Processor } from 'unified';
 import { cx } from '../lib/cx';
-import { isCostlyMarkdown } from '../lib/markdown-cost';
+import { treeCost } from '../lib/markdown/parse';
+import {
+  DRAW_BUDGET,
+  parseAhead,
+  parseLater,
+  SYNC_LENGTH,
+  startParser,
+  type Tree,
+  treeNow,
+} from '../lib/markdown/trees';
 
 /** The heading level a Markdown `#` becomes; deeper levels follow and stop at `h6`. */
 export type MarkdownHeadingLevel = 2 | 3 | 4 | 5 | 6;
@@ -105,88 +116,46 @@ function isExternal(href: string) {
   return /^(https?:)?\/\//i.test(href);
 }
 
-/**
- * GFM footnotes are not supported (the native apps don't render them, and their fixed ids would clash
- * between comments on one page). This puts back the text the person wrote, `[^1]` and `[^1]: …`.
- */
-function remarkFootnotesAsText() {
-  return (tree: Root, file: { value: unknown }) => {
-    const source = String(file.value);
-    const asWritten = (node: RootContent, fallback: string) => {
-      const start = node.position?.start.offset;
-      const end = node.position?.end.offset;
-      return start === undefined || end === undefined ? fallback : source.slice(start, end);
-    };
-    const walk = (parent: { children: RootContent[] }) => {
-      parent.children.forEach((child, index) => {
-        if (child.type === 'footnoteReference') {
-          parent.children[index] = { type: 'text', value: asWritten(child, `[^${child.label ?? child.identifier}]`) };
-        } else if (child.type === 'footnoteDefinition') {
-          const value = asWritten(child, `[^${child.label ?? child.identifier}]:`);
-          parent.children[index] = { type: 'paragraph', children: [{ type: 'text', value }] };
-        } else if ('children' in child) {
-          walk(child as { children: RootContent[] });
-        }
-      });
-    };
-    walk(tree);
-  };
-}
-
-type LinkLike = { type: string; url?: string; identifier?: string; children?: unknown[] };
+type ElementLike = {
+  type: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  value?: string;
+  children?: ElementLike[];
+};
 
 /**
  * P9: a mention is `[@Name](mention:<user id>)` and shows the person's current name. This puts `@Name` (from `names`,
- * else "Unknown person") in as the whole text of each such link, whatever the writer typed, so a stale or a hostile name
- * is never shown. A reference-style link to a mention (`[x][1]`, `[1]: mention:<id>`) is the same link.
+ * else "Unknown person") in as the whole text of each link to a person, whatever the writer typed, so a stale or a
+ * hostile name is never shown. It works on the elements made from the text, not on the Markdown: a link written inline
+ * and one by reference are alike here, and the person named is the one the link goes to.
  *
  * A chip says the person was told, so only an id that `parseMentions` finds in the text gets one (the server tells
  * those). Any other way of writing the link shows the name as plain text.
  */
-function remarkMentions({ names }: { names: MentionNames }) {
-  return (tree: Root, file: { value: unknown }) => {
+function rehypeMentions({ names }: { names: MentionNames }) {
+  return (tree: unknown, file: { value: unknown }) => {
     const told = new Set(parseMentions(String(file.value)));
-    const definitions = new Map<string, string>();
-    const collect = (node: LinkLike) => {
-      if (node.type === 'definition' && node.identifier && node.url) definitions.set(node.identifier, node.url);
-      for (const child of node.children ?? []) collect(child as LinkLike);
+    const name = (element: ElementLike) => {
+      const href = element.tagName === 'a' ? element.properties?.href : undefined;
+      const id = typeof href === 'string' ? mentionIdOf(href) : null;
+      if (id === null) {
+        element.children?.forEach(name);
+        return;
+      }
+      element.children = [{ type: 'text', value: `@${names[id] ?? UNKNOWN_PERSON}` }];
+      // A link with no target is shown as its text.
+      if (!told.has(id)) element.properties = { ...element.properties, href: '' };
     };
-    collect(tree as LinkLike);
-
-    const label = (url: string) => [{ type: 'text', value: `@${names[mentionIdOf(url) ?? ''] ?? UNKNOWN_PERSON}` }];
-    const walk = (parent: { children?: unknown[] }) => {
-      const siblings = parent.children;
-      siblings?.forEach((child, index) => {
-        const node = child as LinkLike;
-        const url = node.type === 'linkReference' ? definitions.get(node.identifier ?? '') : node.url;
-        const id = mentionIdOf(url);
-        if ((node.type === 'link' || node.type === 'linkReference') && url !== undefined && id !== null) {
-          // A link with no target is shown as its text.
-          siblings[index] = { type: 'link', url: told.has(id) ? url : '', children: label(url) };
-        } else {
-          walk(node);
-        }
-      });
-    };
-    walk(tree);
+    name(tree as ElementLike);
   };
 }
 
-/** Elements inside elements. Nobody writes this deep, and a tree much deeper runs React out of stack. */
-const MAX_TREE_DEPTH = 300;
-
-function remarkDepthLimit() {
-  return (tree: Root) => {
-    const open: [{ children?: unknown[] }, number][] = [[tree, 0]];
-    for (let next = open.pop(); next; next = open.pop()) {
-      const [node, depth] = next;
-      if (depth > MAX_TREE_DEPTH) throw new RangeError('The text is nested too deep to show');
-      for (const child of node.children ?? []) open.push([child as { children?: unknown[] }, depth + 1]);
-    }
-  };
+/** In place of the parser: the text is parsed already (`trees.ts`). */
+function remarkGivenTree(this: Processor, { tree }: { tree: Root }) {
+  this.parser = () => tree;
 }
 
-const remarkPlugins = [remarkGfm, remarkDepthLimit, remarkFootnotesAsText];
 const noNames: MentionNames = {};
 
 const headingStyles = [
@@ -220,7 +189,7 @@ const cellAlign = (style: ComponentPropsWithoutRef<'td'>['style']) =>
 
 /**
  * The link of a mention is not a link: it shows the person's name, as a chip of text, and goes nowhere (a mention never navigates).
- * `remarkMentions` has already put the name in as the text of the link, so what the writer typed is not shown.
+ * `rehypeMentions` has already put the name in as the text of the link, so what the writer typed is not shown.
  */
 function Anchor({ href, title, children }: { href?: string; title?: string; children?: ReactNode }) {
   if (mentionIdOf(href) !== null) {
@@ -355,20 +324,86 @@ function componentsFor(level: MarkdownHeadingLevel): Components {
   return components;
 }
 
+/** How long a text may take to arrive formatted before it is shown as typed for the time being. */
+export const PENDING_HIDDEN_MS = 300;
+/** How long after the last keystroke a long text being written is parsed, ahead of being shown. */
+const AHEAD_MS = 300;
+
+/**
+ * Parses a long text while it is still being written, so it is formatted in the first draw once it is saved. For the
+ * hosts of the editor; `null` while there is nothing being written.
+ */
+export function useParseAhead(markdown: string | null) {
+  useEffect(() => {
+    if (markdown === null || markdown.length <= SYNC_LENGTH) return;
+    let cancel = () => {};
+    const timer = setTimeout(() => {
+      cancel = parseAhead(markdown);
+    }, AHEAD_MS);
+    return () => {
+      clearTimeout(timer);
+      cancel();
+    };
+  }, [markdown]);
+}
+
 /**
  * Renders stored Markdown (issue descriptions and comments) in `type/reading`. A security boundary:
  * CommonMark + GFM (tables, strikethrough, task lists, autolinks) to React elements, never to an HTML
  * string. Raw HTML shows as the text that was typed, URLs pass `safeUrl`, only `allowedElements` render,
- * and each element gets only the props picked in its component. No hooks: works in server components.
+ * and each element gets only the props picked in its component.
  * A mention link (P9) shows the current name from `mentions`, as text, and goes nowhere. `className` is for layout.
+ *
+ * A text the page can parse without a delay is formatted in the first draw (`lib/markdown/trees.ts`). Another comes
+ * from a worker: until then the text formatted before stays, or else the new one takes its place unseen. A text that
+ * takes long shows as typed and is formatted when it is ready.
  */
 export function Markdown({ children, mentions, headingLevel = 3, className }: Props) {
-  const rendered = render(children, mentions ?? noNames, headingLevel);
+  const names = mentions ?? noNames;
+  const [answered, setAnswered] = useState<{ markdown: string; tree: Tree }>();
+  /** The last draw, with the names it had: it stays on screen while the next text is parsed. */
+  const [drawn, setDrawn] = useState<{ markdown: string; tree: Tree; names: MentionNames }>();
+  const tree =
+    answered?.markdown === children ? answered.tree : drawn?.markdown === children ? drawn.tree : treeNow(children);
+  const pending = tree === undefined;
+  if (!pending && (drawn?.markdown !== children || drawn.names !== names)) {
+    setDrawn({ markdown: children, tree, names });
+  }
+  /** The text that has been pending for long. */
+  const [late, setLate] = useState<string>();
+
+  useEffect(startParser, []);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setLate(children), PENDING_HIDDEN_MS);
+    const cancel = parseLater(children, (next) => {
+      clearTimeout(timer);
+      const show = () => setAnswered({ markdown: children, tree: next });
+      // A large tree in a transition, so React draws it in slices and the page stays usable.
+      if (treeCost(next) > DRAW_BUDGET) startTransition(show);
+      else show();
+    });
+    return () => {
+      clearTimeout(timer);
+      cancel();
+    };
+  }, [children, pending]);
+
+  const shown = !pending ? { markdown: children, tree, names } : late !== children ? drawn : undefined;
+  const shownMarkdown = shown?.markdown;
+  const shownTree = shown?.tree;
+  const shownNames = shown?.names;
+  const rendered = useMemo(
+    () => (shownTree ? render(shownMarkdown ?? '', shownTree, shownNames ?? noNames, headingLevel) : null),
+    [shownMarkdown, shownTree, shownNames, headingLevel],
+  );
   return (
     <div
+      aria-busy={pending || undefined}
       className={cx(
         'min-w-0 break-words text-reading text-text-primary',
         rendered === null ? 'whitespace-pre-wrap' : 'flex flex-col gap-12',
+        pending && rendered === null && late !== children && 'invisible',
         className,
       )}
     >
@@ -377,24 +412,16 @@ export function Markdown({ children, mentions, headingLevel = 3, className }: Pr
   );
 }
 
-/**
- * The elements of the text, or null to show it as it was typed: a very heavy text
- * (`isCostlyMarkdown`), and one nested too deep (`remarkDepthLimit`, or the parser runs out of stack first).
- */
-function render(markdown: string, names: MentionNames, headingLevel: MarkdownHeadingLevel): ReactNode {
-  if (isCostlyMarkdown(markdown)) return null;
-  try {
-    // Called, not rendered as an element, so what it throws is caught here. It has no hooks.
-    return ReactMarkdown({
-      remarkPlugins: [...remarkPlugins, [remarkMentions, { names }]],
-      allowedElements,
-      unwrapDisallowed: true,
-      urlTransform: markdownUrl,
-      components: componentsFor(headingLevel),
-      children: markdown,
-    });
-  } catch (error) {
-    if (error instanceof RangeError) return null;
-    throw error;
-  }
+/** The elements of the tree. */
+function render(markdown: string, tree: Root, names: MentionNames, headingLevel: MarkdownHeadingLevel): ReactNode {
+  // Called, not rendered as an element, so it is worked out only when what it shows changes. It has no hooks.
+  return ReactMarkdown({
+    remarkPlugins: [[remarkGivenTree, { tree }]],
+    rehypePlugins: [[rehypeMentions, { names }]],
+    allowedElements,
+    unwrapDisallowed: true,
+    urlTransform: markdownUrl,
+    components: componentsFor(headingLevel),
+    children: markdown,
+  });
 }

@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { dropOtherPages, registerShellWorker, removeShell, SHELL_CACHE_PREFIX, warmMessage } from './register';
+import {
+  dropOtherPages,
+  keepFiles,
+  registerShellWorker,
+  removeShell,
+  SHELL_CACHE_PREFIX,
+  warmMessage,
+} from './register';
 
 const ORIGIN = 'https://thrustq.test';
 
@@ -23,6 +30,7 @@ describe('warmMessage', () => {
       type: 'warm',
       url: `${ORIGIN}/acme/my-issues`,
       assets: [`${ORIGIN}/_next/static/chunks/a.js`, `${ORIGIN}/_next/static/media/inter.woff2`],
+      board: true,
     });
   });
 });
@@ -44,7 +52,20 @@ describe('registerShellWorker', () => {
       type: 'warm',
       url: `${ORIGIN}/acme/my-issues`,
       assets: [`${ORIGIN}/_next/static/chunks/a.js`],
+      board: true,
     });
+  });
+
+  it('tells the worker that phone web has no board, so it fetches none', async () => {
+    const postMessage = vi.fn();
+    const container = {
+      register: vi.fn(async () => ({}) as ServiceWorkerRegistration),
+      ready: Promise.resolve({ active: { postMessage } } as unknown as ServiceWorkerRegistration),
+      controller: null,
+      oncontrollerchange: null,
+    };
+    await registerShellWorker({ enabled: true, container, page, board: () => false });
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ board: false }));
   });
 
   it('tells a worker that takes the tab over too, each worker once', async () => {
@@ -87,7 +108,27 @@ describe('registerShellWorker', () => {
       type: 'warm',
       url: `${ORIGIN}/`,
       assets: [`${ORIGIN}/_next/static/chunks/board.js`],
+      board: true,
     });
+  });
+
+  it('tells the worker about the files of a web worker, whether they arrive before or after it hears of the page', async () => {
+    const postMessage = vi.fn();
+    const container = {
+      register: vi.fn(async () => ({}) as ServiceWorkerRegistration),
+      ready: Promise.resolve({ active: { postMessage } } as unknown as ServiceWorkerRegistration),
+      controller: null,
+      oncontrollerchange: null,
+    };
+    const early = `${ORIGIN}/_next/static/chunks/early.js`;
+    const later = `${ORIGIN}/_next/static/chunks/later.js`;
+    keepFiles([early]);
+    await registerShellWorker({ enabled: true, container, page, watch: () => {} });
+    expect(postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ assets: expect.arrayContaining([early, ...page().resources]) }),
+    );
+    keepFiles([later]);
+    expect(postMessage).toHaveBeenLastCalledWith(warmMessage(`${ORIGIN}/`, [later], ORIGIN));
   });
 
   it('does nothing outside production, or where the browser has no service workers', async () => {

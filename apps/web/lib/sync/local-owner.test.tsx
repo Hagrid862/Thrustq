@@ -15,6 +15,7 @@ import { manualEnvironment } from './environment';
 import { markSignIn } from './identity-hint';
 import { SyncProvider, useSyncEngine, useSyncIdentity, whoIsSignedIn } from './provider';
 import { openWorkspaceSync, type StartOptions, type SyncIdentity, writeIdentityHint } from './start';
+import { KEEP_FORMS_EVENT } from './upgrade';
 
 const ana = { userId: ANA, workspaceId: WORKSPACE };
 const ben = { userId: BEN, workspaceId: WORKSPACE };
@@ -158,6 +159,7 @@ describe('once a person is confirmed', () => {
     writeCommentDraft({ userId: BEN, workspaceId: WORKSPACE, issueId: id('d1') }, 'Ben was typing');
     keepCreateDraft(ana, { ...emptyDraft(id('d2')), title: 'Ana had a form open' });
     keepCreateDraft(ben, { ...emptyDraft(id('d2')), title: 'Ben had a form open' });
+    localStorage.setItem('thrustq-quick-markdown', JSON.stringify({ owner: `${ANA}:${WORKSPACE}`, texts: ['1:2'] }));
 
     renderProvider(async () => ben);
     await waitFor(() => expect(probe()).toBe(`${BEN} syncing`));
@@ -168,6 +170,7 @@ describe('once a person is confirmed', () => {
     expect(readCommentDraft({ userId: BEN, workspaceId: WORKSPACE, issueId: id('d1') })).toBe('Ben was typing');
     expect(readKeptCreateDraft(ana)).toBeNull();
     expect(readKeptCreateDraft(ben)?.title).toBe('Ben had a form open');
+    expect(localStorage.getItem('thrustq-quick-markdown')).toBeNull();
   });
 
   it('deletes the copy of a workspace the person is no longer in', async () => {
@@ -358,6 +361,18 @@ describe('another tab learns who is signed in', () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/'));
     expect(stopped).toEqual([ana]);
     expect(probe()).toBe('nobody no engine');
+  });
+
+  it('asks what is open to keep itself before it loads the page again', async () => {
+    renderProvider(async () => ana);
+    await waitFor(() => expect(probe()).toBe(`${ANA} syncing`));
+    const steps: string[] = [];
+    window.addEventListener(KEEP_FORMS_EVENT, () => steps.push('keep'), { once: true });
+    navigate.mockImplementationOnce(() => steps.push('load'));
+
+    otherTabWrites(null);
+
+    await waitFor(() => expect(steps).toEqual(['keep', 'load']));
   });
 
   it('carries on when that is the same person', async () => {

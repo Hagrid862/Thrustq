@@ -2,7 +2,7 @@
 
 import type { IssueStatus } from '@thrustq/shared';
 import { usePathname, useRouter } from 'next/navigation';
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   canPickProject,
   type Draft,
@@ -69,13 +69,16 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
   const pathname = usePathname();
   const store = useStore();
   const identity = useSyncIdentity();
+  /** The person the copy last had: a copy taken off screen while the form is open still names whose it is. */
+  const owner = useRef(identity);
+  if (identity) owner.current = identity;
   const { canEdit } = useIssueMutation();
   const { hasCopy } = useSyncStatus();
   const storeStatus = useStoreStatus();
   const [session, setSession] = useState<{ id: number; open: boolean; initial: Draft; restored?: Draft } | null>(null);
 
-  // The app reloaded for a newer build while the form was open (#601): it opens again with what it held, once there is
-  // a copy to show its project from. A project the person can no longer see gives way to the one a new issue would get.
+  // The page loaded again while the form was open (#601, #632): it opens again with what it held, once there is a copy
+  // to show its project from. A project the person can no longer see gives way to the one a new issue would get.
   useEffect(() => {
     if (!identity || !canEdit || !hasCopy || storeStatus !== 'ready' || session) return;
     const kept = readKeptCreateDraft(identity);
@@ -142,7 +145,7 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
           open={session.open}
           onOpenChange={(next) => {
             // Created or discarded: nothing of it is to come back after a reload.
-            if (!next && identity) forgetCreateDraft(identity);
+            if (!next && owner.current) forgetCreateDraft(owner.current);
             setSession((current) => current && { ...current, open: next });
           }}
           initial={session.initial}

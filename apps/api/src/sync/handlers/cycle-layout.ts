@@ -1,6 +1,7 @@
 import {
   addDays,
   CYCLE_ACTIVE_STATUSES,
+  CYCLE_MAX_DAYS,
   CYCLE_UPCOMING_COUNT,
   type CycleSettings,
   currentCycleDates,
@@ -54,7 +55,8 @@ export interface CycleTeam {
  *   them does it move on, to the day after, as long as it was.
  * - With no current cycle (cycles were just turned on, or were off for a while) the first cycle that has not started
  *   becomes the current one, or a new one is made. It starts on the latest start day on or before today, but not
- *   before the day after the last past cycle ended, so cycles never overlap.
+ *   before the day after the last past cycle ended, so cycles never overlap. Dates an owner had set for it are replaced,
+ *   and are no longer theirs (`dates_manual`).
  * - Then new cycles are added until two have not started. More than two, kept from before, stay.
  *
  * A call that finds everything in place writes nothing. Returns the ids it wrote.
@@ -79,7 +81,9 @@ export async function layoutCycles(
   const place = async (row: CycleRow | undefined, startsOn: string, endsOn: string) => {
     if (row) {
       if (row.startsOn === startsOn && row.endsOn === endsOn) return;
-      await tx.update(cycle).set({ startsOn, endsOn }).where(eq(cycle.id, row.id));
+      // A hand-set cycle pulled back to be the current one loses that mark; one pushed on (`followingDates`) keeps it.
+      const datesManual = row.datesManual && row.startsOn < startsOn;
+      await tx.update(cycle).set({ startsOn, endsOn, datesManual }).where(eq(cycle.id, row.id));
       written.push(row.id);
       return;
     }
@@ -161,11 +165,10 @@ export async function moveCyclesAfter(
 }
 
 /**
- * Ends the running cycle early: yesterday was its last day. Without a cooldown the next cycle starts today and runs to
- * the end of a full length from the next start day, so it is never shorter than the team's cycles (one with dates set by
- * hand keeps its last day); with a cooldown the next one comes after it, as usual. The cycles after it follow. Under the
- * team row's lock. The caller moves the unfinished issues (`moveUnfinishedIssues`) and checks that the cycle started
- * before today.
+ * Ends the running cycle early: yesterday was its last day. Without a cooldown the next cycle starts today (see
+ * `lastDayFromToday`); with a cooldown the next one comes after it, as usual. The cycles after it follow. Under the team
+ * row's lock. The caller moves the unfinished issues (`moveUnfinishedIssues`) and checks that the cycle started before
+ * today.
  */
 export async function endCycleEarly(
   tx: Transaction,
@@ -183,14 +186,28 @@ export async function endCycleEarly(
   let cursor = endsOn;
   const next = settings.cooldownWeeks ? undefined : waiting.shift();
   if (next) {
-    const full = cycleEndsOn(onOrAfterWeekday(today, settings.startWeekday), settings.lengthWeeks);
-    cursor = next.datesManual ? next.endsOn : full;
+    cursor = lastDayFromToday(next, settings, today);
     await tx.update(cycle).set({ startsOn: today, endsOn: cursor }).where(eq(cycle.id, next.id));
     written.push(next.id);
   }
   written.push(...(await layOutAfter(tx, waiting, cursor, settings)));
   await changes.upsert(tx, 'cycle', written);
   await addUpcomingCycles(tx, team, settings, today);
+}
+
+/**
+ * The last day of the cycle `next` when an early end makes it start today. It runs to the end of a full length from the
+ * next start day, so it is never shorter than the team's cycles; only where that would pass `CYCLE_MAX_DAYS` (8-week
+ * cycles) does it end a week sooner. One with dates set by hand keeps its last day, or its length where keeping the day
+ * would pass `CYCLE_MAX_DAYS`.
+ */
+function lastDayFromToday(next: CycleRow, settings: CycleSettings, today: string): string {
+  const fits = (endsOn: string) => daysBetween(today, endsOn) < CYCLE_MAX_DAYS;
+  if (next.datesManual) {
+    return fits(next.endsOn) ? next.endsOn : addDays(today, daysBetween(next.startsOn, next.endsOn));
+  }
+  const full = cycleEndsOn(onOrAfterWeekday(today, settings.startWeekday), settings.lengthWeeks);
+  return fits(full) ? full : addDays(full, -7);
 }
 
 /**

@@ -28,9 +28,9 @@ Only an owner changes them, and only while online (`team.set_cycle_settings`). A
 | Auto-add on or off (`team.set_cycle_options`) | Applies to statuses changed from now on. Issues that are already in progress stay where they are. |
 | Turn off | Cycles that have not started and have no issue are removed. Everything else stays and stays readable. The length and the start day stay stored for the next time. |
 
-**On a day between two cycles** (see open point 1) a change of the length or the start day does what the job does on such a day: the planned cycles keep their dates and no cycle is made for that day; only missing upcoming cycles are added at the end, with the new settings ([#504](https://github.com/Hagrid862/Thrustq/issues/504)). The cycles already planned after the next one take the new settings when the next one starts. Turning cycles on is not affected: it always gives a current cycle (the "Turn on" row).
+**On a day between two cycles** (see open point 1; with a cooldown, every day of it) a change of the length, the start day or the cooldown does what the job does on such a day: the planned cycles keep their dates and no cycle is made for that day; only missing upcoming cycles are added at the end, with the new settings ([#504](https://github.com/Hagrid862/Thrustq/issues/504)). The cycles already planned after the next one take the new settings when the next one starts. Turning cycles on is not affected: it always gives a current cycle (the "Turn on" row).
 
-A cycle that has started is never changed by the settings.
+A cycle that has started is never changed by the settings. A cycle that turning cycles on makes the current one takes the new dates even if an owner had set its dates by hand, and they are then no longer hand-set.
 
 ## What an owner does with one cycle
 
@@ -40,8 +40,8 @@ All of these are online.
 | --- | --- |
 | Rename (`cycle.rename`) | `name: null` removes the name, an empty string is refused. |
 | Describe (`cycle.set_description`) | Markdown, on any cycle, over ones too. Empty removes it. |
-| New dates (`cycle.set_dates`) | For a cycle that has not started, of a team with cycles on. The first day is after today and after the cycle before; the cycle is at most 8 weeks. The dates are then kept when the settings change. The cycles after it move along; one with dates set by hand moves only when the cycle before it grows into it, and stays as long as it was. |
-| End early (`cycle.end`) | For the running cycle of a team with cycles on, from its second day. Yesterday becomes its last day and its unfinished issues move on at once, each with a `cycle_rollover` entry by the person who ended it. Without a cooldown the next cycle starts today and runs to the end of a full length from the next start day (one with dates set by hand keeps its last day). With a cooldown the next one comes after it. |
+| New dates (`cycle.set_dates`) | For a cycle that has not started, of a team with cycles on. The first day is after today (at most two years ahead) and after the cycle before; the cycle is at most 8 weeks. The dates are then kept when the settings change. The cycles after it move along; one with dates set by hand moves only when the cycle before it grows into it, then to the next day without a cooldown, and stays as long as it was. |
+| End early (`cycle.end`) | For the running cycle of a team with cycles on, from its second day. Yesterday becomes its last day and its unfinished issues move on at once, each with a `cycle_rollover` entry by the person who ended it. Without a cooldown the next cycle starts today and runs to the end of a full length from the next start day; with 8-week cycles, where that would be more than 56 days, it ends a week sooner. One with dates set by hand keeps its last day, or its length where keeping the day would make it more than 56 days. With a cooldown the next one comes after it. |
 
 ## Who sees cycles
 
@@ -96,8 +96,8 @@ Decided in [#705](https://github.com/Hagrid862/Thrustq/issues/705) (parity with 
 
 29. **Length 1 to 8 weeks, cooldown 0 to 4 weeks, a cycle with hand-set dates 1 to 56 days.** A cooldown is not a cycle: it has no row and no page, and unfinished issues move past it to the next cycle.
 30. **Only owners** set the description and dates and end a cycle, as they rename one. The alternative is to let every team member write the description.
-31. **Auto-add looks at a change into an active status,** not at the status: moving a started issue from In progress to In review does not put back a cycle somebody took it out of. It adds to the running cycle only, so nothing is added during a cooldown. It is off by default, and turning it on adds no issue that had already started.
-32. **A cycle can't be ended on its first day,** which would leave it with no day. The next cycle after an early end is never shorter than the team's length.
+31. **Auto-add looks at a change into an active status,** not at the status: moving a started issue from In progress to In review does not put back a cycle somebody took it out of. It adds to the running cycle only, so nothing is added during a cooldown, and moving a started issue to another team adds it to no cycle there. It is off by default, and turning it on adds no issue that had already started.
+32. **A cycle can't be ended on its first day,** which would leave it with no day. The next cycle after an early end is never shorter than the team's length, unless its dates were set by hand or a full length would pass 56 days.
 33. **Charts, velocity and capacity count issues,** not estimates ([#702](https://github.com/Hagrid862/Thrustq/issues/702) is built separately).
 
 ## Where people use cycles

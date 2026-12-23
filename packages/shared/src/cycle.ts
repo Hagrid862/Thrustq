@@ -13,6 +13,11 @@ export const CYCLE_DEFAULT_START_WEEKDAY = 1;
 export const CYCLE_COOLDOWN_WEEKS_MAX = 4;
 /** The longest a cycle can be, also when an owner sets its dates by hand. */
 export const CYCLE_MAX_DAYS = CYCLE_LENGTH_WEEKS_MAX * 7;
+/**
+ * The furthest ahead an owner can set a cycle's first day, in days (two years). A mistyped year would leave the team
+ * without a current cycle, and one near 9999 has no dates for the cycles after it.
+ */
+export const CYCLE_DATES_MAX_DAYS_AHEAD = 730;
 /** A status that says work is going on: with auto-add on, an issue that gets one joins the running cycle. */
 export const CYCLE_ACTIVE_STATUSES: readonly string[] = ['in_progress', 'in_review'];
 /** Thrustq keeps the current cycle and this many after it (P1). */

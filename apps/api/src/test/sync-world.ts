@@ -8,9 +8,9 @@ import {
   syncEntities,
   syncRowSchemas,
 } from '@thrustq/shared';
-import { eq } from 'drizzle-orm';
+import { eq, isNotNull } from 'drizzle-orm';
 import type { Db } from '../database/database.js';
-import { project, workspaceCounter } from '../database/schema.js';
+import { issue, project, workspaceCounter } from '../database/schema.js';
 import { syncTableOf } from '../sync/sync-rows.js';
 
 // What the property-based sync tests (`sync-properties.spec.ts`) compare the server against: the whole database read
@@ -28,6 +28,8 @@ export interface World {
   readonly nextIssueNumber: ReadonlyMap<string, number>;
   /** `workspace_counter.last_seq` of the workspace under test. */
   readonly lastSeq: number;
+  /** The issues in the trash. `issue.deleted_at` is not on the wire: nobody holds a deleted issue or a row under it. */
+  readonly deletedIssueIds: ReadonlySet<string>;
 }
 
 const toCamel = (key: string) => key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
@@ -54,10 +56,12 @@ export async function readWorld(db: Db, workspaceId: string): Promise<World> {
   ) as unknown as World['rows'];
   const [counter] = await db.select().from(workspaceCounter).where(eq(workspaceCounter.workspaceId, workspaceId));
   const projects = await db.select({ id: project.id, next: project.nextIssueNumber }).from(project);
+  const deleted = await db.select({ id: issue.id }).from(issue).where(isNotNull(issue.deletedAt));
   return {
     rows,
     nextIssueNumber: new Map(projects.map((row) => [row.id, row.next])),
     lastSeq: counter?.lastSeq ?? 0,
+    deletedIssueIds: new Set(deleted.map((row) => row.id)),
   };
 }
 
@@ -70,6 +74,7 @@ export function fingerprint(world: World, withCounters = true): string {
     const sorted = [...world.rows[entity]].sort((a, b) => (a.id < b.id ? -1 : 1));
     hash.update(`${entity}:${JSON.stringify(sorted)};`);
   }
+  hash.update(JSON.stringify([...world.deletedIssueIds].sort()));
   if (withCounters) {
     hash.update(JSON.stringify([...world.nextIssueNumber].sort()));
     hash.update(String(world.lastSeq));
@@ -169,7 +174,7 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'project_member',
     rows.project_member.filter((row) => projects.has(row.project_id)),
   );
-  const issues = byId(rows.issue.filter((row) => projects.has(row.project_id)));
+  const issues = byId(rows.issue.filter((row) => projects.has(row.project_id) && !world.deletedIssueIds.has(row.id)));
   add('issue', [...issues.values()]);
   add(
     'issue_alias',
@@ -368,7 +373,7 @@ function outOfScope(
   const events = byId(world.rows.activity_event);
   const issueSeen = (issueId: unknown) => {
     const issue = issues.get(issueId as string);
-    return issue !== undefined && seen.projects.has(issue.project_id);
+    return issue !== undefined && !world.deletedIssueIds.has(issue.id) && seen.projects.has(issue.project_id);
   };
   switch (entity) {
     case 'workspace':
@@ -391,6 +396,7 @@ function outOfScope(
     case 'project_member':
       return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
     case 'issue':
+      if (world.deletedIssueIds.has(row.id as string)) return 'a deleted issue';
       return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
     case 'issue_alias':
       return issueSeen(row.issue_id) && seen.projects.has(row.project_id as string)
@@ -600,6 +606,11 @@ export function checkActivity(before: World, after: World, actorIds: readonly st
     changed('due_date', 'due_date_changed');
     changed('parent_id', 'parent_changed');
     changed('project_id', 'moved');
+    changed('archived_at', issue.archived_at === null ? 'unarchived' : 'archived');
+    const wasDeleted = before.deletedIssueIds.has(issue.id);
+    if (wasDeleted !== after.deletedIssueIds.has(issue.id)) {
+      expect(issue.id, wasDeleted ? 'restored' : 'deleted', wasDeleted ? 'restored' : 'deleted');
+    }
     const was = labelsBefore.get(issue.id) ?? new Set<string>();
     const is = labelsAfter.get(issue.id) ?? new Set<string>();
     for (const labelId of is) {

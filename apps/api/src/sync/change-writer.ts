@@ -159,8 +159,9 @@ async function write(tx: Transaction, entries: readonly Entry[], reserved?: Map<
   }
 }
 
+/** A row of an issue in the trash is recorded as deleted: it has left every local copy, and stays out. */
 const entries = (entity: SyncEntity, op: SyncChangeOp, targets: readonly ChangeTarget[]): Entry[] =>
-  targets.map((target) => ({ entity, op, target }));
+  targets.map((target) => ({ entity, op: target.gone ? 'delete' : op, target }));
 
 /**
  * Records an `upsert` of each row, after the caller inserted or updated it. The scope is read from the current rows
@@ -188,27 +189,10 @@ async function remove<E extends DeletableEntity>(
   await write(tx, entries(entity, 'delete', await changeTargetsOfRows(tx, entity, all)));
 }
 
-/**
- * Records an issue move (data-model.md, "Sync scopes"), after the caller moved it: a `delete` of the issue under the
- * old project, then an `upsert` of the issue and of every row under it under the new one. A client that sees only the
- * old project drops the issue and its rows; one that sees both ends with the issue, because changes apply in `seq`
- * order. Old IDs (aliases in other projects) and the move's references carry `ref_project_id`.
- */
-async function issueMoved(tx: Transaction, moved: { issueId: string; fromProjectId: string }) {
-  const { issueId, fromProjectId } = moved;
-  // Before anything is read: a relation's scope names the other issue's project, which a move of that issue changes.
-  await tx
-    .select({ workspaceId: workspaceCounter.workspaceId })
-    .from(workspaceCounter)
-    .innerJoin(project, eq(project.workspaceId, workspaceCounter.workspaceId))
-    .where(eq(project.id, fromProjectId))
-    .for('no key update', { of: workspaceCounter });
-  const [current] = await tx.select({ projectId: issue.projectId }).from(issue).where(eq(issue.id, issueId));
-  if (!current) throw new Error(`Change writer: issue ${issueId} does not exist`);
-  if (current.projectId === fromProjectId) throw new Error(`Change writer: issue ${issueId} is still in that project`);
-
+/** The ids of every synced row under an issue, by entity. */
+async function rowsUnder(tx: Transaction, issueId: string) {
   const ids = async (query: Promise<{ id: string }[]>) => (await query).map((row) => row.id);
-  const under = {
+  return {
     issue_alias: await ids(
       tx.select({ id: issueAlias.id }).from(issueAlias).where(eq(issueAlias.issueId, issueId)).orderBy(issueAlias.id),
     ),
@@ -269,6 +253,28 @@ async function issueMoved(tx: Transaction, moved: { issueId: string; fromProject
         .orderBy(issueSubscription.id),
     ),
   } satisfies Partial<Record<SyncEntity, string[]>>;
+}
+
+/**
+ * Records an issue move (data-model.md, "Sync scopes"), after the caller moved it: a `delete` of the issue under the
+ * old project, then an `upsert` of the issue and of every row under it under the new one. A client that sees only the
+ * old project drops the issue and its rows; one that sees both ends with the issue, because changes apply in `seq`
+ * order. Old IDs (aliases in other projects) and the move's references carry `ref_project_id`.
+ */
+async function issueMoved(tx: Transaction, moved: { issueId: string; fromProjectId: string }) {
+  const { issueId, fromProjectId } = moved;
+  // Before anything is read: a relation's scope names the other issue's project, which a move of that issue changes.
+  await tx
+    .select({ workspaceId: workspaceCounter.workspaceId })
+    .from(workspaceCounter)
+    .innerJoin(project, eq(project.workspaceId, workspaceCounter.workspaceId))
+    .where(eq(project.id, fromProjectId))
+    .for('no key update', { of: workspaceCounter });
+  const [current] = await tx.select({ projectId: issue.projectId }).from(issue).where(eq(issue.id, issueId));
+  if (!current) throw new Error(`Change writer: issue ${issueId} does not exist`);
+  if (current.projectId === fromProjectId) throw new Error(`Change writer: issue ${issueId} is still in that project`);
+
+  const under = await rowsUnder(tx, issueId);
 
   const groups: Entry[][] = [
     entries('issue', 'delete', await changeTargetsOfRows(tx, 'issue', [{ id: issueId, projectId: fromProjectId }])),
@@ -278,6 +284,26 @@ async function issueMoved(tx: Transaction, moved: { issueId: string; fromProject
     groups.push(entries(entity, 'upsert', await targetsOf(tx, entity, entityIds)));
   }
   // `flat`, not `push(...group)`: a spread of a very large group overflows the stack.
+  await write(tx, groups.flat());
+}
+
+/**
+ * Records the issue and every row under it as they are now, after the caller moved it to the trash (`delete` changes,
+ * so every local copy drops them) or took it out again (`upsert` changes, so they all come back).
+ */
+async function issueRows(tx: Transaction, issueId: string) {
+  // Before anything is read, as in `issueMoved`: a relation's scope also depends on the other issue.
+  await tx
+    .select({ workspaceId: workspaceCounter.workspaceId })
+    .from(workspaceCounter)
+    .innerJoin(project, eq(project.workspaceId, workspaceCounter.workspaceId))
+    .innerJoin(issue, eq(issue.projectId, project.id))
+    .where(eq(issue.id, issueId))
+    .for('no key update', { of: workspaceCounter });
+  const groups: Entry[][] = [entries('issue', 'upsert', await targetsOf(tx, 'issue', [issueId]))];
+  for (const [entity, entityIds] of Object.entries(await rowsUnder(tx, issueId)) as [SyncEntity, string[]][]) {
+    groups.push(entries(entity, 'upsert', await targetsOf(tx, entity, entityIds)));
+  }
   await write(tx, groups.flat());
 }
 
@@ -292,7 +318,7 @@ async function issueMoved(tx: Transaction, moved: { issueId: string; fromProject
  * });
  * ```
  */
-export const changes = { upsert, delete: remove, issueMoved };
+export const changes = { upsert, delete: remove, issueMoved, issueRows };
 
 /** Creates the workspace's change counter. Workspace creation calls it in the transaction that inserts the workspace. */
 export async function createWorkspaceCounter(tx: Transaction, workspaceId: string): Promise<void> {

@@ -10,6 +10,7 @@ import {
   ISSUE_API_PAGE_DEFAULT,
   ISSUE_API_RELATIONS_MAX,
   ISSUE_API_SUB_ISSUES_MAX,
+  ISSUE_TRASH_DAYS,
   type Issue,
   type IssueDetail,
   type IssueListQuery,
@@ -19,9 +20,11 @@ import {
   issueFilterClock,
   issueRelationSide,
   parseIssueFilterParam,
+  type TrashPage,
+  type TrashQuery,
   utcDate,
 } from '@thrustq/shared';
-import { and, eq, or, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import {
@@ -113,6 +116,19 @@ function decodeCursor(text: string, sorts: readonly (keyof typeof SORTS)[]): Cur
   throw new BadRequestException('The cursor is not valid');
 }
 
+/** The position in the trash: the deletion time as the database wrote it, and the id. */
+function decodeTrashCursor(text: string): { t: string; id: string } {
+  try {
+    const value = JSON.parse(Buffer.from(text, 'base64url').toString('utf8')) as Partial<{ t: string; id: string }>;
+    if (typeof value.t === 'string' && isTimestampKey(value.t) && typeof value.id === 'string' && UUID.test(value.id)) {
+      return { t: value.t, id: value.id };
+    }
+  } catch {
+    // Falls through: not one of ours.
+  }
+  throw new BadRequestException('The cursor is not valid');
+}
+
 /** What an issue is sorted by: the SQL of the key, the type its text form is cast back to, and the default order. */
 const SORTS = {
   updated_at: { key: sql`${issue.updatedAt}`, type: 'timestamptz', defaultOrder: 'desc' },
@@ -138,6 +154,74 @@ export class IssueReader {
     private readonly database: Database,
     private readonly permissions: PermissionService,
   ) {}
+
+  /**
+   * `GET /api/workspaces/{workspaceId}/trash`: the deleted issues of the projects the caller can see, the last deleted
+   * first. 404 when the caller is not a current member of the workspace.
+   */
+  trash(userId: string, workspaceId: string, query: TrashQuery): Promise<TrashPage> {
+    return this.database.snapshot(async (tx) => {
+      await this.permissions.assertMember(tx, { userId, workspaceId });
+      const limit = pageSize(query.limit);
+      const where = [
+        eq(project.workspaceId, workspaceId),
+        projectVisibleTo(userId, project.id),
+        isNotNull(issue.deletedAt),
+        ...(query.project_id ? [eq(project.id, query.project_id)] : []),
+      ];
+      if (query.cursor !== undefined) {
+        const cursor = decodeTrashCursor(query.cursor);
+        where.push(sql`(${issue.deletedAt}, ${issue.id}) < (${cursor.t}::timestamptz, ${cursor.id}::uuid)`);
+      }
+      const rows = await tx
+        .select({
+          id: issue.id,
+          deletedAt: issue.deletedAt,
+          deletedBy: issue.deletedBy,
+          deletedText: sql<string>`${issue.deletedAt}::text`,
+        })
+        .from(issue)
+        .innerJoin(project, eq(project.id, issue.projectId))
+        .where(and(...where))
+        .orderBy(desc(issue.deletedAt), desc(issue.id))
+        .limit(limit + 1);
+      const page = rows.slice(0, limit);
+      const last = page.at(-1);
+      const found = new Map(
+        (
+          await summaries(
+            tx,
+            workspaceId,
+            page.map((row) => row.id),
+            { deleted: true },
+          )
+        ).map((summary) => [summary.id, summary]),
+      );
+      const people = await personRefs(
+        tx,
+        workspaceId,
+        page.flatMap((row) => (row.deletedBy ? [row.deletedBy] : [])),
+      );
+      return {
+        items: page.flatMap((row) => {
+          const summary = found.get(row.id);
+          if (!summary || !row.deletedAt) return [];
+          return [
+            {
+              ...summary,
+              deleted_at: row.deletedAt.toISOString(),
+              deleted_by: row.deletedBy ? (people.get(row.deletedBy) ?? null) : null,
+              purge_at: new Date(row.deletedAt.getTime() + ISSUE_TRASH_DAYS * 86_400_000).toISOString(),
+            },
+          ];
+        }),
+        next_cursor:
+          rows.length > limit && last
+            ? Buffer.from(JSON.stringify({ t: last.deletedText, id: last.id })).toString('base64url')
+            : null,
+      };
+    });
+  }
 
   /** `GET /api/workspaces/{workspaceId}/issues`. 404 when the caller is not a current member of the workspace. */
   list(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
@@ -169,7 +253,13 @@ export class IssueReader {
         .from(project)
         .where(and(...inProjects));
       const projectIds = projects.map((row) => row.id);
-      const where = [...inProjects, isAnyUuid(issue.projectId, projectIds), ...filters(userId, query)];
+      const where = [
+        ...inProjects,
+        isAnyUuid(issue.projectId, projectIds),
+        isNull(issue.deletedAt),
+        ...(query.include_archived === 'true' ? [] : [isNull(issue.archivedAt)]),
+        ...filters(userId, query),
+      ];
       // What follows a cursor: the rest of the issues with its key, then the later keys.
       let stretches: SQL[][] = [[]];
       if (query.cursor !== undefined) {
@@ -231,7 +321,15 @@ export class IssueReader {
    * who sees `OPEN` but not `SECR` gets no issue from `SECR-3` after it moved out of `SECR`). When several of the
    * caller's workspaces have the key it is a 400, and `workspace_id` says which.
    */
-  async resolve(tx: Transaction, userId: string, reference: string, workspaceId?: string): Promise<ResolvedIssue> {
+  async resolve(
+    tx: Transaction,
+    userId: string,
+    reference: string,
+    workspaceId?: string,
+    // Only what deals with the trash looks an issue up in it.
+    { includeDeleted = false }: { includeDeleted?: boolean } = {},
+  ): Promise<ResolvedIssue> {
+    const alive = includeDeleted ? undefined : isNull(issue.deletedAt);
     const inWorkspace = (column: SQL) => (workspaceId === undefined ? sql`true` : sql`${column} = ${workspaceId}`);
     if (UUID.test(reference)) {
       const [row] = await tx
@@ -242,6 +340,7 @@ export class IssueReader {
           and(
             eq(issue.id, reference.toLowerCase()),
             projectVisibleTo(userId, project.id),
+            alive,
             inWorkspace(sql`${project.workspaceId}`),
           ),
         );
@@ -271,6 +370,7 @@ export class IssueReader {
           projectVisibleTo(userId, aliasProject.id),
           projectVisibleTo(userId, currentProject.id),
           inWorkspace(sql`${aliasProject.workspaceId}`),
+          alive,
         ),
       );
     const [first] = rows;
@@ -286,8 +386,13 @@ export class IssueReader {
   }
 
   /** The issue a write names, looked up like a read: 404 for anything the caller can't see. */
-  locate(userId: string, reference: string, workspaceId?: string): Promise<ResolvedIssue> {
-    return this.database.snapshot((tx) => this.resolve(tx, userId, reference, workspaceId));
+  locate(
+    userId: string,
+    reference: string,
+    workspaceId?: string,
+    options?: { includeDeleted?: boolean },
+  ): Promise<ResolvedIssue> {
+    return this.database.snapshot((tx) => this.resolve(tx, userId, reference, workspaceId, options));
   }
 
   /** The comment a write made, as the caller reads it now. 404 when its issue is not one they can see. */
@@ -306,7 +411,12 @@ export class IssueReader {
         .innerJoin(issue, eq(issue.id, comment.issueId))
         .innerJoin(project, eq(project.id, issue.projectId))
         .where(
-          and(eq(comment.id, commentId), eq(project.workspaceId, workspaceId), projectVisibleTo(userId, project.id)),
+          and(
+            eq(comment.id, commentId),
+            eq(project.workspaceId, workspaceId),
+            projectVisibleTo(userId, project.id),
+            isNull(issue.deletedAt),
+          ),
         );
       if (!row) throw new NotFoundException();
       const people = await personRefs(tx, workspaceId, [row.authorId]);
@@ -393,7 +503,7 @@ export class IssueReader {
     const children = await tx
       .select({ id: issue.id })
       .from(issue)
-      .where(eq(issue.parentId, found.id))
+      .where(and(eq(issue.parentId, found.id), isNull(issue.deletedAt)))
       .orderBy(issue.number)
       .limit(ISSUE_API_SUB_ISSUES_MAX);
     const people = await personRefs(tx, found.workspaceId, [row.creatorId]);
@@ -600,6 +710,7 @@ function relationRows(tx: Transaction, userId: string, found: ResolvedIssue, ext
         or(eq(issueRelation.issueId, found.id), eq(issueRelation.relatedIssueId, found.id)),
         eq(otherProject.workspaceId, found.workspaceId),
         projectVisibleTo(userId, otherProject.id),
+        isNull(otherIssue.deletedAt),
         extra,
       ),
     )

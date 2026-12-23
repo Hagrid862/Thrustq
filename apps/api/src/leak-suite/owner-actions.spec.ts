@@ -411,6 +411,10 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'issue.set_parent', args: (w) => ({ issue_id: w.ids.issueS, parent_id: null }) },
       { name: 'issue.set_cycle', args: (w) => ({ issue_id: w.ids.issueS, cycle_id: w.ids.cycleT }) },
       { name: 'issue.move', args: (w) => ({ issue_id: w.ids.issueS, project_id: w.ids.projectP }) },
+      { name: 'issue.delete', args: (w) => ({ issue_id: w.ids.issueS }) },
+      { name: 'issue.restore', args: (w) => ({ issue_id: w.ids.issueS }) },
+      { name: 'issue.archive', args: (w) => ({ issue_id: w.ids.issueS }) },
+      { name: 'issue.unarchive', args: (w) => ({ issue_id: w.ids.issueS }) },
       ...(built('assignment.mark_seen')
         ? [{ name: 'assignment.mark_seen', args: (w: World) => ({ issue_id: w.ids.issueS }) }]
         : []),

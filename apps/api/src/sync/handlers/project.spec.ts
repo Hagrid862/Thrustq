@@ -65,6 +65,7 @@ describe('the project contract', () => {
     'team.create',
     'team.rename',
     'team.set_cycle_settings',
+    'team.set_lifecycle_settings',
     'team_member.add',
     'team_member.remove',
   ];
@@ -88,6 +89,7 @@ describe('the project contract', () => {
       'saved_view.set_sharing',
       'team.rename',
       'team.set_cycle_settings',
+      'team.set_lifecycle_settings',
       'team_member.add',
       'team_member.remove',
     ]);

@@ -1,4 +1,4 @@
-import { and, count, isNotNull, not, type SQL, sql } from 'drizzle-orm';
+import { and, count, isNotNull, isNull, not, type SQL, sql } from 'drizzle-orm';
 import { isAnyUuid, type Transaction } from '../../database/database.js';
 import { type AssignmentMarker, activityEvent, assignmentMarker, issue, writeTime } from '../../database/schema.js';
 import { projectVisibleTo } from '../../permission/visibility.js';
@@ -24,7 +24,11 @@ function lostAccessWhere(where: SQL): SQL | undefined {
  * reduces access in a transaction that is rolled back, then count.
  */
 export async function countLostAccess(tx: Transaction, where: SQL): Promise<number> {
-  const [row] = await tx.select({ n: count() }).from(issue).where(lostAccessWhere(where));
+  // What a person is told: issues in the trash are unassigned too, but aren't issues to them any more.
+  const [row] = await tx
+    .select({ n: count() })
+    .from(issue)
+    .where(and(lostAccessWhere(where), isNull(issue.deletedAt)));
   return row?.n ?? 0;
 }
 

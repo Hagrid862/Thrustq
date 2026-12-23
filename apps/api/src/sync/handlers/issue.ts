@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
-import { and, eq, or, sql } from 'drizzle-orm';
+import { isClosedStatus } from '@thrustq/shared';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { isAnyUuid } from '../../database/database.js';
 import {
   activityEventRef,
@@ -250,8 +251,14 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issu
   const current = await lockVisibleIssue(context, issue_id);
   if (current.status === status) return {};
 
-  await context.tx.update(issue).set({ status }).where(eq(issue.id, issue_id));
+  // Reopening an archived issue takes it out of the archive: open work doesn't hide.
+  const reopened = current.archivedAt !== null && !isClosedStatus(status);
+  await context.tx
+    .update(issue)
+    .set({ status, ...(reopened && { archivedAt: null }) })
+    .where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'status_changed', { from: current.status, to: status });
+  const unarchivedId = reopened ? await writeActivity(context, issue_id, 'unarchived', {}) : null;
   const notified = await createNotifications(context, {
     issueId: issue_id,
     projectId: current.projectId,
@@ -260,6 +267,7 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issu
   });
   await changes.upsert(context.tx, 'issue', issue_id);
   await changes.upsert(context.tx, 'activity_event', eventId);
+  if (unarchivedId) await changes.upsert(context.tx, 'activity_event', unarchivedId);
   await recordNotifications(context.tx, notified);
   return {};
 };
@@ -456,11 +464,17 @@ export const issueSetParent: MutationHandler<'issue.set_parent'> = async ({ issu
       throw new MutationRejection('invalid_parent', 'The parent is in another project');
     }
     if (parent.parentId !== null) throw new MutationRejection('invalid_parent', 'The parent is a sub-issue itself');
-    const [subIssue] = await tx.select({ id: issue.id }).from(issue).where(eq(issue.parentId, issue_id)).limit(1);
+    // Those in the trash don't count: restoring one checks these rules again.
+    const [subIssue] = await tx
+      .select({ id: issue.id })
+      .from(issue)
+      .where(and(eq(issue.parentId, issue_id), isNull(issue.deletedAt)))
+      .limit(1);
     if (subIssue) throw new MutationRejection('invalid_parent', 'The issue has sub-issues of its own');
   }
 
-  await tx.update(issue).set({ parentId: parent_id }).where(eq(issue.id, issue_id));
+  // Choosing a parent also forgets the one the issue lost to the trash.
+  await tx.update(issue).set({ parentId: parent_id, detachedParentId: null }).where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'parent_changed', { from: current.parentId, to: parent_id });
   await changes.upsert(tx, 'issue', issue_id);
   await changes.upsert(tx, 'activity_event', eventId);

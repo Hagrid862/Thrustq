@@ -66,6 +66,7 @@ const issue = (overrides: Partial<SyncRow<'issue'>> = {}): SyncRow<'issue'> => (
   parent_id: null,
   due_date: null,
   cycle_id: null,
+  archived_at: null,
   created_at: EARLIER,
   updated_at: EARLIER,
   ...overrides,

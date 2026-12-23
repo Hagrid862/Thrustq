@@ -7,6 +7,7 @@ import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
+import { lifecycleMonthsSchema } from '../lifecycle.js';
 import { notificationTypeSchema } from '../notification.js';
 import { projectAccessSchema, workspaceRoleSchema } from '../organization.js';
 import { dateSchema, savedViewLayoutSchema, savedViewScopeSchema, timestampSchema, uuidSchema } from './types.js';
@@ -66,6 +67,10 @@ export const syncRowSchemas = {
     cycle_start_weekday: cycleStartWeekdaySchema,
     /** The owner who last changed the cycle settings, `null` before the first change. */
     cycle_settings_by: uuidSchema.nullable(),
+    // The lifecycle automations (#697); null while off. A row without the key, from before them, reads as off.
+    auto_close_months: lifecycleMonthsSchema.nullable().default(null),
+    auto_archive_months: lifecycleMonthsSchema.nullable().default(null),
+    lifecycle_settings_by: uuidSchema.nullable().default(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
@@ -109,6 +114,8 @@ export const syncRowSchemas = {
     due_date: dateSchema.nullable(),
     /** The issue's cycle, in the team that owns its project (docs/product/cycles.md, P2). */
     cycle_id: uuidSchema.nullable(),
+    /** Set while the issue is archived (#697). A row without the key reads as not archived. */
+    archived_at: timestampSchema.nullable().default(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),

@@ -138,6 +138,8 @@ export const exportedIssueSchema = z.object({
   labelIds: z.array(z.uuid()),
   /** The `id` of an entry of `cycles`. Version 2; a version 1 file has none: null, which there means "not carried". */
   cycleId: z.uuid().nullable().default(null),
+  /** When the issue was archived. A file made before archiving has none: null. Issues in the trash are not exported. */
+  archivedAt: timestamp.nullable().default(null),
   createdAt: timestamp,
   updatedAt: timestamp,
   comments: z.array(exportedCommentSchema),

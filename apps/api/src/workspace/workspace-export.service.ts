@@ -5,7 +5,7 @@ import {
   WORKSPACE_EXPORT_VERSION,
   type WorkspaceExport,
 } from '@thrustq/shared';
-import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { RateLimitedException } from '../common/errors.js';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
@@ -230,7 +230,7 @@ export class WorkspaceExportService {
         const rows = await tx
           .select()
           .from(issue)
-          .where(and(eq(issue.projectId, projectId), gt(issue.number, after)))
+          .where(and(eq(issue.projectId, projectId), gt(issue.number, after), isNull(issue.deletedAt)))
           .orderBy(asc(issue.number))
           .limit(batchSize);
         if (rows.length === 0) break;
@@ -272,6 +272,8 @@ export class WorkspaceExportService {
             eq(issueRelation.workspaceId, workspaceId),
             projectVisibleTo(userId, first.projectId),
             projectVisibleTo(userId, second.projectId),
+            isNull(first.deletedAt),
+            isNull(second.deletedAt),
             after === null ? undefined : gt(issueRelation.id, after),
           ),
         )
@@ -367,6 +369,7 @@ export class WorkspaceExportService {
         dueDate: row.dueDate,
         labelIds: (labelsOf.get(row.id) ?? []).map((item) => item.labelId),
         cycleId: row.cycleId && cycleIds.has(row.cycleId) ? row.cycleId : null,
+        archivedAt: row.archivedAt ? iso(row.archivedAt) : null,
         createdAt: iso(row.createdAt),
         updatedAt: iso(row.updatedAt),
         comments: (commentsOf.get(row.id) ?? []).map((item) => ({

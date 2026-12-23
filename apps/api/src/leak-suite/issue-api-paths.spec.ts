@@ -18,6 +18,7 @@ import {
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createCycle } from '../test/factories.js';
 import {
+  as,
   createWorld,
   expectAbsent,
   expectPresent,
@@ -1024,6 +1025,43 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
         const hidden = notes().find((row) => row.name === `notification of teamMember about ${name}`);
         expect(after.get(hidden?.id ?? ''), name).toBeNull();
       }
+    });
+  });
+
+  describe('GET /api/workspaces/{workspaceId}/trash', () => {
+    // The trash is for a session, not for a token. Every issue goes to it for these tests, and comes back after them.
+    beforeAll(async () => {
+      await database.db.update(issue).set({ deletedAt: new Date(), deletedBy: world.people.owner });
+    });
+    afterAll(async () => {
+      await database.db.update(issue).set({ deletedAt: null, deletedBy: null });
+    });
+    const trash = (viewer: Viewer | null) =>
+      as(app, viewer ? world.people[viewer] : null).get(`${base()}/trash?limit=100`);
+
+    it('lists to each member the deleted issues of the projects they see, and nothing of any other', async () => {
+      for (const viewer of CURRENT) {
+        const response = await trash(viewer);
+        expect(response.status, label(viewer)).toBe(200);
+        const listed = new Set((response.body.items as { id: string }[]).map((item) => item.id));
+        const expected = new Set(
+          issueRows()
+            .filter((row) => row.to.includes(viewer))
+            .map((row) => row.id),
+        );
+        expect(listed, label(viewer)).toEqual(expected);
+        expectNothingHidden(viewer, response.text, 'the trash');
+      }
+    });
+
+    it('is 404 to a former member, another workspace’s member and a stranger, 401 without a session, 403 with a token', async () => {
+      for (const viewer of OUTSIDE) {
+        const response = await trash(viewer);
+        expect(response.status, label(viewer)).toBe(404);
+        expectNothingHidden(viewer, response.text, 'the trash');
+      }
+      expect((await trash(null)).status).toBe(401);
+      expect((await get('owner', `${base()}/trash`)).status).toBe(403);
     });
   });
 

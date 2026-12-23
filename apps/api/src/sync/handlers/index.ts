@@ -17,6 +17,7 @@ import {
   issueSetTitle,
 } from './issue.js';
 import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
+import { issueArchive, issueDelete, issueRestore, issueUnarchive } from './issue-lifecycle.js';
 import { issueRelationAdd, issueRelationRemove } from './issue-relation.js';
 import { labelCreate } from './label.js';
 import {
@@ -30,7 +31,7 @@ import {
 import { projectArchive, projectCreate, projectRename, projectSetAccess } from './project.js';
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
 import { savedViewCreate, savedViewDelete, savedViewSetSharing, savedViewUpdate } from './saved-view.js';
-import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename } from './team.js';
+import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename, teamSetLifecycleSettings } from './team.js';
 import { userSetName } from './user.js';
 import { workspaceRename } from './workspace.js';
 import { workspaceMemberRemove, workspaceMemberSetRole } from './workspace-member.js';
@@ -58,6 +59,10 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.set_parent': issueSetParent,
   'issue.set_cycle': issueSetCycle,
   'issue.move': issueMove,
+  'issue.delete': issueDelete,
+  'issue.restore': issueRestore,
+  'issue.archive': issueArchive,
+  'issue.unarchive': issueUnarchive,
   'issue.add_label': issueAddLabel,
   'issue.remove_label': issueRemoveLabel,
   'issue_relation.add': issueRelationAdd,
@@ -92,5 +97,6 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'team_member.add': teamMemberAdd,
   'team_member.remove': teamMemberRemove,
   'team.set_cycle_settings': teamSetCycleSettings,
+  'team.set_lifecycle_settings': teamSetLifecycleSettings,
   'cycle.rename': cycleRename,
 };

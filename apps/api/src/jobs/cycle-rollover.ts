@@ -105,6 +105,8 @@ async function rollOverBatch(db: Db, teamId: string, today: string, batchSize: n
           eq(cycle.teamId, teamId),
           lt(cycle.endsOn, today),
           notInArray(issue.status, ['done', 'canceled']),
+          isNull(issue.archivedAt),
+          isNull(issue.deletedAt),
           isNull(project.archivedAt),
         ),
       )

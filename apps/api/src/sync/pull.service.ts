@@ -287,7 +287,7 @@ export class PullService {
       userId: sql`scope.user_id`,
     });
 
-    const inScope = sql`scope.workspace_id = ${actor.workspaceId} and ${passes} and ${inBootstrap}`;
+    const inScope = sql`scope.workspace_id = ${actor.workspaceId} and not scope.gone and ${passes} and ${inBootstrap}`;
 
     // The user scope in one statement: its ids pass the same filter, once for all of them.
     const grouped = userScopeEntities.filter((entity) => syncTables[entity]);

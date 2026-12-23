@@ -185,6 +185,7 @@ export class NotificationDigest implements OnModuleInit {
         and not exists (
           select 1 from ${notification} as sent
           where sent.user_id = n.user_id and sent.emailed_at > ${iso(-DIGEST_INTERVAL_MINUTES * MINUTE)}::timestamptz)
+        and i.deleted_at is null
         and ${projectVisibleTo(sql`n.user_id`, sql`i.project_id`)}
         and coalesce(
           (select p.email from ${notificationPreference} as p

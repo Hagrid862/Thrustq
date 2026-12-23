@@ -10,6 +10,7 @@ import { useSyncEngine } from '../lib/sync/provider';
 import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { IssueDescriptionConflict } from './issue-description-conflict';
+import { useParseAhead } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { MentionMarkdown } from './mention-markdown';
 
@@ -49,6 +50,7 @@ export function IssueDescription({ issue }: Props) {
   const mentionPeople = useIssueMentionPeople(issue.id);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
+  useParseAhead(editing ? text : null);
   const field = useRef<HTMLTextAreaElement>(null);
   /** A key left the field: focus goes to the button that opens it again, not to the page. */
   const refocus = useRef(false);

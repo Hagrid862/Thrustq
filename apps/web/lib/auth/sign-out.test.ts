@@ -5,6 +5,7 @@ import { readCommentDraft, writeCommentDraft } from '../issue/comment-drafts';
 import { emptyDraft, keepCreateDraft, readKeptCreateDraft } from '../issue/create-issue';
 import { applyPullChanges, enqueueMutation, openLocalDatabase, uuid7 } from '../local-db';
 import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
+import { rememberQuick } from '../markdown/quick';
 import { readIdentityHint, writeIdentityHint } from '../sync/start';
 import { noteDiscarded, takeDiscarded } from './forget-others';
 import { prepareSignOut, retryPendingSignOut, signOut } from './sign-out';
@@ -82,6 +83,19 @@ describe('signing out', () => {
       keepCreateDraft(owner, { ...emptyDraft(WEB), title: 'half a thought' });
       await signOut(null, { end: async () => true, navigate: vi.fn() });
       expect(readKeptCreateDraft(owner)).toBeNull();
+    });
+
+    it('forgets the hashes of long texts, also against a parse that ends on the way', async () => {
+      writeIdentityHint('acme', { userId: ANA, workspaceId: WORKSPACE });
+      rememberQuick('a long text');
+      expect(localStorage.getItem('thrustq-quick-markdown')).not.toBeNull();
+      await signOut(null, {
+        clearShell: async () => rememberQuick('parsed while signing out'),
+        end: async () => true,
+        navigate: vi.fn(),
+      });
+      rememberQuick('parsed after it');
+      expect(localStorage.getItem('thrustq-quick-markdown')).toBeNull();
     });
 
     it('deletes the copy before it ends the session, and tells the other tabs in between', async () => {

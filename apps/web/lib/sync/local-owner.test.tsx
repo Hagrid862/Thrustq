@@ -159,6 +159,7 @@ describe('once a person is confirmed', () => {
     writeCommentDraft({ userId: BEN, workspaceId: WORKSPACE, issueId: id('d1') }, 'Ben was typing');
     keepCreateDraft(ana, { ...emptyDraft(id('d2')), title: 'Ana had a form open' });
     keepCreateDraft(ben, { ...emptyDraft(id('d2')), title: 'Ben had a form open' });
+    localStorage.setItem('thrustq-quick-markdown', JSON.stringify({ owner: `${ANA}:${WORKSPACE}`, texts: ['1:2'] }));
 
     renderProvider(async () => ben);
     await waitFor(() => expect(probe()).toBe(`${BEN} syncing`));
@@ -169,6 +170,7 @@ describe('once a person is confirmed', () => {
     expect(readCommentDraft({ userId: BEN, workspaceId: WORKSPACE, issueId: id('d1') })).toBe('Ben was typing');
     expect(readKeptCreateDraft(ana)).toBeNull();
     expect(readKeptCreateDraft(ben)?.title).toBe('Ben had a form open');
+    expect(localStorage.getItem('thrustq-quick-markdown')).toBeNull();
   });
 
   it('deletes the copy of a workspace the person is no longer in', async () => {

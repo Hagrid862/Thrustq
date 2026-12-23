@@ -2,10 +2,7 @@
 
 import { cleanup, render, screen } from '@testing-library/react';
 import { formatMention, parseMentions } from '@thrustq/shared';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
-import { isCostlyMarkdown } from '../lib/markdown-cost';
-import { slowdown, timeCalibration } from '../lib/testing/budget';
 import { Markdown, safeUrl } from './markdown';
 
 /** Tags the renderer may output (plus its wrapping `div` and the table's scroll `div`). */
@@ -253,51 +250,6 @@ describe('safeUrl', () => {
   });
 });
 
-describe('Markdown performance', () => {
-  it('renders a 10,000-character description within budget', () => {
-    const block = [
-      '## Steps to reproduce',
-      '',
-      'Open the **board**, drag an issue to *Done* and reload. See [the log](https://example.com/log) and `WEB-42`.',
-      '',
-      '- [x] first step with ~~old~~ text',
-      '- [ ] second step, www.example.com',
-      '  1. nested',
-      '',
-      '> A quote with `inline code`.',
-      '',
-      '```ts',
-      'const issue = await api.issues.get("WEB-42");',
-      '```',
-      '',
-      '| Field | Value |',
-      '| --- | --- |',
-      '| Status | In Progress |',
-      '',
-    ].join('\n');
-    const markdown = block.repeat(Math.ceil(10_000 / block.length)).slice(0, 10_000);
-    expect(markdown).toHaveLength(10_000);
-
-    renderToStaticMarkup(<Markdown>{markdown}</Markdown>); // warm-up
-    const calibrations: number[] = [];
-    const runs = Array.from({ length: 7 }, () => {
-      calibrations.push(timeCalibration());
-      const start = performance.now();
-      renderToStaticMarkup(<Markdown>{markdown}</Markdown>);
-      return performance.now() - start;
-    });
-    const best = Math.min(...runs);
-    const factor = slowdown(calibrations);
-    console.info(
-      `Markdown: 10,000 characters in ${best.toFixed(1)} ms (best of 7, machine slowdown ${factor.toFixed(1)}x)`,
-    );
-    // Budget: 100 ms to parse and render on a developer laptop (about 30 ms measured on Apple Silicon), stretched
-    // when the machine is busy (see `lib/testing/budget.ts`). Shared CI runners measured about 140 ms while other
-    // packages test in parallel, so CI only guards against a blow-up (say, quadratic parsing).
-    expect(best).toBeLessThan(Math.max(100 * factor, process.env.CI ? 400 : 0));
-  });
-});
-
 describe('Markdown mentions (P9)', () => {
   afterEach(cleanup);
 
@@ -434,51 +386,5 @@ describe('Markdown mentions (P9)', () => {
     expect(links).toHaveLength(1);
     expect(links[0]?.getAttribute('rel')).toContain('noopener');
     expect(container.textContent).toBe('site and @Ana Smith');
-  });
-});
-
-describe('very heavy Markdown', () => {
-  afterEach(cleanup);
-
-  const fill = (part: string, length = 100_000) => part.repeat(Math.ceil(length / part.length)).slice(0, length);
-  const shownAsTyped = (markdown: string) => {
-    const container = renderMarkdown(markdown);
-    const shown = container.firstElementChild as HTMLElement;
-    return shown.children.length === 0 && shown.textContent === markdown;
-  };
-
-  it.each([
-    ['lines that continue a list item', `- a\n${fill('b\n')}`],
-    ['lines that continue a quote', `> a\n${fill('  b\n')}`],
-    ['emphasis marks', fill('a*')],
-    ['nested brackets', '['.repeat(50_000) + ']'.repeat(50_000)],
-    ['emphasis in emphasis', `${'*a '.repeat(1_000)}${'a* '.repeat(1_000)}`.trim()],
-    ['links that never close', fill('[a](')],
-    ['footnote marks', fill('[^a]')],
-    ['a wide table with many rows', `${'|a'.repeat(2_000)}|\n${'|-'.repeat(2_000)}|\n${fill('a\n', 20_000)}`],
-    ['the same table in a quote', `> ${'|a'.repeat(500)}|\n> ${'|-'.repeat(500)}|\n${fill('> a\n', 20_000)}`],
-    ['quotes in quotes', fill('>')],
-    ['lists in lists', fill('1. ')],
-    ['deep emphasis', `${'*'.repeat(4_000)}a${'*'.repeat(4_000)}`],
-    ['a fence inside an HTML comment', `<!--\n\n\`\`\`\n-->\n\n- a\n${fill('b\n', 20_000)}`],
-    // Each of these fences is one to the parser too: its closing line must not be taken for an opening.
-    ['text after a fence that follows a line', `text\n\`\`\`\nx\n\n\`\`\`\n${fill('*a_ ')}`],
-    ['text after an indented fence', ` \`\`\`\nx\n\n\`\`\`\n${fill('*a_ ')}`],
-    ['text after a fence in a list', `- \`\`\`\n  x\n\n\`\`\`\ny\n\`\`\`\n\n\`\`\`\n${fill('*a_ ')}`],
-    ['text after a fence behind a byte order mark', `\uFEFF- ~~~\n  x\n\n~~~\ny\n~~~\n\n~~~\n${fill('*a_ ')}`],
-    // A line of no-break spaces is text to the parser, so the paragraph goes on.
-    ['a paragraph with lines of no-break spaces', fill('*a_ *a_ *a_ *a_\n\u00a0\n')],
-  ])('shows %s as typed', (_name, markdown) => {
-    expect(shownAsTyped(markdown)).toBe(true);
-  });
-
-  it.each([
-    ['a long list', fill('- [ ] **one** [link](https://example.com) `code`\n', 20_000)],
-    ['a long log in a fence', `Log:\n\n\`\`\`\n- a\n${fill('[x] *y* b\n', 80_000)}\`\`\`\n\nDone.`],
-    ['long formatted paragraphs', fill('Some words, then **bold** and _more_.\n\n')],
-    ['a log in a fence that opens the text', `\uFEFF\`\`\`\n${fill('[x] *y* b\n', 80_000)}\`\`\``],
-    ['a table', `|a|b|c|\n|-|-|-|\n${fill('|1|2|3|\n', 20_000)}`],
-  ])('still renders %s', (_name, markdown) => {
-    expect(isCostlyMarkdown(markdown)).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, TEAM } from '../lib/local-db/testing';
 import { CURRENT, cyclePagesRows, cyclePagesStore, NOW, UPCOMING } from '../lib/store/cycle-pages-fixture';
 import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows } from '../lib/store/sidebar-fixture';
@@ -9,6 +9,7 @@ import type { Store } from '../lib/store/store';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { CycleView } from './cycle-view';
+import { loadIssueBoard } from './lazy-issue-board';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 
 // #427: a cycle's page. The fixture says which issue is where: Ben sees 1 of 4 done in the running cycle, Ana 2 of 5.
@@ -46,6 +47,9 @@ async function showAll(user: ReturnType<typeof userEvent.setup>) {
   }
 }
 const columns = () => screen.queryAllByRole('group').filter((group) => group.hasAttribute('data-status'));
+
+// The board is loaded on demand; these tests are about the board once it is there (lazy-issue-board.test.tsx).
+beforeAll(() => loadIssueBoard());
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });

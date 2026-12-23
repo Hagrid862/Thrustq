@@ -73,6 +73,26 @@ describe('IssueComments', () => {
   });
 
   describe('the thread', () => {
+    it('says it is loading until the comments are read, and announces none of them as new', () => {
+      const store = new Store();
+      store.batch((tx) => {
+        tx.replaceConfirmed(issueRows);
+        tx.setStatus('ready');
+        tx.setPartial(true);
+      });
+      setup({ store });
+      expect(screen.getByText('Loading…')).toBeTruthy();
+
+      act(() => {
+        store.stage('comment', [comment('c1', BEN, 'Just now', { created_at: at(0) })]);
+        store.batch((tx) => tx.setPartial(false));
+      });
+
+      expect(screen.queryByText('Loading…')).toBeNull();
+      expect(thread('Comment by Ben')).toBeTruthy();
+      expect(document.querySelector('[aria-live="polite"].sr-only')?.textContent).toBe('');
+    });
+
     it('lists the comments oldest first with name, time, "edited" and the Markdown body', () => {
       setup({
         store: makeStore([

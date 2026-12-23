@@ -434,7 +434,8 @@ describe('SyncProvider', () => {
     me.fail(signedOut());
     await waitFor(() => expect(screen.getByText('loading no issue no engine')).toBeDefined());
     expect(screen.getByTestId('who').textContent).toBe('nobody');
-    expect(stopped).toEqual([ana]);
+    // The copy can be on screen while the rest of it is read: it is closed once that is done.
+    await waitFor(() => expect(stopped).toEqual([ana]));
     loop.wake();
     await sleep(100);
     expect(me.calls).toBe(1);

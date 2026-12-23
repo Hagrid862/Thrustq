@@ -110,6 +110,55 @@ describe('a download of the whole copy', () => {
     expect(tab.store.row('issue', ISSUE)).toBeDefined();
     expect(tab.store.row('issue', OTHER)).toBeUndefined();
   });
+
+  // What came after the first download: without one of the issues and the comment on it.
+  const later = pull('2', [issue(ISSUE, 1, 'Renamed')], { bootstrap: firstSync.bootstrap });
+  const full = (tab: Tab) => vi.spyOn(tab.db.issue, 'bulkPut').mockRejectedValue(new Error('the disk is full'));
+
+  it('that cannot be stored either replaces the one shown before it', async () => {
+    const tab = await openTab();
+    full(tab);
+    pulls.answer(firstSync, later);
+    expect(await tab.engine.pull()).toMatchObject({ status: 'failed' });
+    expect(await tab.engine.pull()).toMatchObject({ status: 'failed' });
+
+    expect(await tab.db.issue.count()).toBe(0);
+    expect(tab.store.row('issue', ISSUE)?.title).toBe('Renamed');
+    expect(tab.store.row('issue', OTHER)).toBeUndefined();
+    expect(tab.store.row('comment', id('e1'))).toBeUndefined();
+  });
+
+  it('that cannot be stored replaces the rows of a copy another tab reset', async () => {
+    const [a, b] = await twoTabs();
+    // The other tab drops the copy and its next request fails.
+    pulls.answer({ type: 'reset', reason: 'inconsistent' });
+    await a.engine.pull();
+    full(b);
+    pulls.answer(later);
+    expect(await b.engine.pull()).toMatchObject({ status: 'failed' });
+
+    expect(b.store.row('issue', ISSUE)?.title).toBe('Renamed');
+    expect(b.store.row('issue', OTHER)).toBeUndefined();
+  });
+
+  it('that could not be stored stays on screen when another tab queues a change', async () => {
+    const tab = await openTab();
+    full(tab);
+    pulls.answer(firstSync);
+    await tab.engine.pull();
+    const other = await openTab();
+    await other.engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' });
+
+    await tab.engine.refreshQueue();
+    expect(tab.store.row('issue', ISSUE)?.status).toBe('done');
+    expect(tab.store.row('issue', OTHER)).toBeDefined();
+
+    // And the next one that cannot be stored still replaces it.
+    pulls.answer(later);
+    await tab.engine.pull();
+    expect(tab.store.row('issue', ISSUE)).toMatchObject({ title: 'Renamed', status: 'done' });
+    expect(tab.store.row('issue', OTHER)).toBeUndefined();
+  });
 });
 
 describe('a pull of another tab', () => {

@@ -10,7 +10,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueStore } from '../lib/store/issue-fixture';
@@ -23,6 +23,7 @@ import { CommandMenuProvider } from './command-menu-provider';
 import { CreateIssueProvider } from './create-issue-provider';
 import { fakeEngine, IDLE } from './issue-picker-testing';
 import { IssueView } from './issue-view';
+import { loadIssueBoard } from './lazy-issue-board';
 import { MyIssuesView } from './my-issues-view';
 import { ProjectBoard } from './project-board';
 import { ProjectIssueList } from './project-issue-list';
@@ -91,6 +92,9 @@ const scopes: Scope[] = [
     opens: '/acme/issue/WEB-2',
   },
 ];
+
+// The board is loaded on demand; a key pressed before it is there has nothing to select (lazy-issue-board.test.tsx).
+beforeAll(() => loadIssueBoard());
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/acme/project/WEB');

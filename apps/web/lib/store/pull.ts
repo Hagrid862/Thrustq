@@ -5,7 +5,7 @@
 import type { SyncChange, SyncEntity } from '@thrustq/shared';
 import type { PullChanges } from '../local-db';
 import type { StoreTransaction } from './store';
-import { type AnyRow, tableOf } from './tables';
+import { type AnyRow, type TableRows, tableOf } from './tables';
 
 function deleteWhere(tx: StoreTransaction, entity: SyncEntity, matches: (row: AnyRow) => boolean): string[] {
   const ids: string[] = [];
@@ -83,6 +83,21 @@ function applyChanges(tx: StoreTransaction, changes: readonly SyncChange[]): voi
     else tx.deleteConfirmed(change.entity, change.id);
   }
   flush();
+}
+
+/** The rows of a download of the whole copy (`cursor: null`): what an empty database holds after writing it. */
+export function snapshotRows(response: PullChanges): TableRows {
+  const tables = new Map<SyncEntity, Map<string, unknown>>();
+  for (const change of response.changes) {
+    let rows = tables.get(change.entity);
+    if (!rows) {
+      rows = new Map();
+      tables.set(change.entity, rows);
+    }
+    if (change.op === 'upsert') rows.set(change.id, change.row);
+    else rows.delete(change.id);
+  }
+  return Object.fromEntries([...tables].map(([entity, rows]) => [entity, rows.values()])) as TableRows;
 }
 
 export function applyPullToStore(tx: StoreTransaction, response: PullChanges): void {

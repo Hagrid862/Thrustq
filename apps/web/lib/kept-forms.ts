@@ -47,12 +47,16 @@ export function readKeptForm(owner: FormOwner, name: string): Record<string, unk
   }
 }
 
-/** Whether a form whose name starts with `prefix` is kept: the page draws what will take it back at once. */
-export function hasKeptForm(owner: FormOwner, prefix: string): boolean {
+/** The names of the kept forms that start with `prefix`: the page draws what will take one back at once. */
+export function keptFormNames(owner: FormOwner, prefix: string): string[] {
+  const start = keyOf(owner, prefix);
+  const skip = keyOf(owner, '').length;
   try {
-    return Object.keys(window.sessionStorage).some((key) => key.startsWith(keyOf(owner, prefix)));
+    return Object.keys(window.sessionStorage)
+      .filter((key) => key.startsWith(start))
+      .map((key) => key.slice(skip));
   } catch {
-    return false;
+    return [];
   }
 }
 

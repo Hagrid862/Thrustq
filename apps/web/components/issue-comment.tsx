@@ -123,12 +123,12 @@ export function IssueComment({ comment, myId, open }: Props) {
   return (
     // Contained, so that a change elsewhere in the thread costs the browser nothing here. Always, as starting or ending
     // containment costs a layout of the whole list. It makes each comment a layer of its own, so the edited one is raised:
-    // the `@` picker of its editor reaches over the comments below.
+    // the `@` picker of its editor reaches over the comments below, also over one that is edited too.
     <article
       aria-label={`Comment by ${name}`}
       className={cx(
         'group/comment flex items-start gap-12 rounded-6 p-8 [contain:layout_style]',
-        editing && 'relative z-10',
+        editing && 'relative z-10 focus-within:z-20',
       )}
     >
       <span className="flex h-20 shrink-0 items-center">

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import type { ComponentProps } from 'react';
@@ -102,12 +102,48 @@ const items = () => [...document.querySelectorAll('section > ul > li:not([aria-h
 const texts = () => items().map((item) => item.querySelector('p')?.textContent);
 const all = (count: number) => waitFor(() => expect(items()).toHaveLength(count), { timeout: 5000 });
 
+/**
+ * A layout for jsdom, which has none: the rows are 40 px tall (one can be made taller), the room for rows still to come
+ * is as tall as it says, the comment box comes after them, and the page scrolls in `main`.
+ */
+function fakeLayout() {
+  const page = { scrolled: 0, taller: new Map<Element, number>() };
+  const heightOf = (row: Element) =>
+    row.hasAttribute('aria-hidden')
+      ? Number.parseFloat((row as HTMLElement).style.height)
+      : 40 + (page.taller.get(row) ?? 0);
+  const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const rows = [...(list()?.children ?? [])];
+    const at = this.getAttribute('aria-label') === 'Add a comment' ? rows.length : rows.indexOf(this);
+    if (at < 0) return { top: 0, bottom: 0 } as DOMRect;
+    const top = rows.slice(0, at).reduce((sum, row) => sum + heightOf(row), 0) - page.scrolled;
+    return { top, bottom: top + (rows[at] ? heightOf(rows[at]) : 40) } as DOMRect;
+  });
+  Object.defineProperty(document.querySelector('main'), 'scrollTop', {
+    get: () => page.scrolled,
+    set: (value: number) => {
+      page.scrolled = value;
+    },
+  });
+  const topOf = (element: Element) => element.getBoundingClientRect().top;
+  /** Scrolls so that the element is `top` px down the window. */
+  const scrollTo = (element: Element, top: number) => {
+    page.scrolled += topOf(element) - top;
+  };
+  return { page, topOf, scrollTo, restore: () => spy.mockRestore() };
+}
+
+const composerBox = () => screen.getByRole('textbox', { name: 'Add a comment' });
+
 describe('a long thread', () => {
   beforeEach(() => {
     window.localStorage.clear();
     drawn.comments = 0;
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
 
   it('draws the oldest and the newest rows first and then every row, oldest first, in one list', async () => {
     setup();
@@ -236,25 +272,49 @@ describe('a long thread', () => {
   }, 30_000);
 
   it('keeps the comment box where it is while the rows arrive', async () => {
-    // No layout in jsdom: the box is as far down as the rows above it are tall, less what the page is scrolled.
-    let scrolled = 0;
-    const box = vi.spyOn(HTMLTextAreaElement.prototype, 'getBoundingClientRect').mockImplementation(() => {
-      const top = items().length * 10 - scrolled;
-      return { top, bottom: top + 40 } as DOMRect;
-    });
     setup({ inMain: true });
-    Object.defineProperty(document.querySelector('main'), 'scrollTop', {
-      get: () => scrolled,
-      set: (value: number) => {
-        scrolled = value;
-      },
-    });
+    const layout = fakeLayout();
     // The person goes to the bottom before the rest of the rows is in.
-    scrolled = items().length * 10 - 500;
+    layout.scrollTo(composerBox(), 500);
 
     await all(COUNT);
-    expect(document.querySelector('textarea')?.getBoundingClientRect().top).toBe(500);
-    box.mockRestore();
+    expect(layout.topOf(composerBox())).toBe(500);
+    layout.restore();
+  });
+
+  it('keeps the row being read where it is while the rows arrive, with the comment box off screen', async () => {
+    setup({ inMain: true });
+    const layout = fakeLayout();
+    const read = items().at(-30) as Element;
+    layout.scrollTo(read, 100);
+    expect(layout.topOf(composerBox())).toBeGreaterThan(window.innerHeight);
+
+    await all(COUNT);
+    expect(layout.topOf(read)).toBe(100);
+    layout.restore();
+  });
+
+  it('does not move a comment back up after the person has opened its editor while rows arrive', () => {
+    vi.useFakeTimers();
+    setup({ inMain: true });
+    const layout = fakeLayout();
+    layout.scrollTo(composerBox(), 500);
+    // One timer at a time: a clock the page keeps running never runs out.
+    const step = () => {
+      const before = items().length;
+      while (items().length === before) act(() => void vi.advanceTimersToNextTimer());
+    };
+    step();
+    // An editor opens in the last comment: it grows, and pushes the comment box down.
+    const last = items().at(-1) as Element;
+    fireEvent.pointerDown(last);
+    layout.page.taller.set(last, 162);
+    const top = layout.topOf(last);
+
+    while (items().length < COUNT) step();
+    act(() => void vi.advanceTimersToNextTimer());
+    expect(layout.topOf(last)).toBe(top);
+    layout.restore();
   });
 
   it('keeps an edit open in one of the newest rows while the older ones arrive', async () => {
@@ -274,6 +334,12 @@ describe('a long thread', () => {
     expect(items()).toHaveLength(COUNT);
     const field = screen.getByDisplayValue('half written');
     expect(document.activeElement).toBe(field);
+  });
+
+  it('draws in steps when the only edit coming back is of a comment that is not in this thread', () => {
+    keepForm({ userId: ANA, workspaceId: id('1') }, `comment:${id('dead')}`, { body: 'left behind' });
+    setup();
+    expect(items()).toHaveLength(FIRST_ROWS + NEWEST_ROWS);
   });
 
   it('draws in steps once the copy is read, when the page opened before that', async () => {

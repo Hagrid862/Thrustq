@@ -55,8 +55,10 @@ import {
   createWorkspace,
   createWorkspaceMember,
 } from '../test/factories.js';
+import { carryCounts } from '../test/rate-limit.js';
 import { apiClientId, RequestIds } from './idempotency.js';
 import { IssueReader } from './issue-reader.service.js';
+import { API_WRITE_LIMIT } from './issue-writer.service.js';
 
 /** The client id API writes were stored under before migration 0032: a UUID v7 shaped hash of the person's id. */
 function formerClientId(userId: string): string {
@@ -1869,10 +1871,8 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
 
     it('limits the writes of one token to 60 a minute, with Retry-After, and leaves another token and every read alone', async () => {
       await database.db.delete(rateLimitCounter);
-      // The limit counts in fixed windows of a minute: start where the burst below can't cross the end of one.
-      const second = new Date().getSeconds();
-      if (second >= 45) await new Promise((resolve) => setTimeout(resolve, (61 - second) * 1000));
       const issue = await create({ title: 'Busy' }, 'other');
+      await carryCounts(database.db, API_WRITE_LIMIT);
       const used = 1;
       let limited = 0;
       for (let attempt = used; attempt < 70; attempt++) {
@@ -1884,6 +1884,7 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
         } else {
           expect(response.status).toBe(201);
         }
+        await carryCounts(database.db, API_WRITE_LIMIT);
       }
       expect(limited).toBe(70 - 60);
       expect((await get(`${base()}/issues`, 'other')).status).toBe(200);

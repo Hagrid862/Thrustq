@@ -325,6 +325,7 @@ Rules the prototype adds (approved on 2026-12-07, [prototypes](prototypes.md)):
 
 `create-issue` set (`23:35509`, section "14 create-issue" on the Components page). 640 px overlay on the scrim, opening at the same top position as the command menu (**open**).
 
+- Before anyone is known (a page load on a device with no local copy, until the session is confirmed), Create issue and `C` open nothing and say so in a toast: "Not ready yet. Still checking your session.", or, without a connection, "Not ready yet. Waiting for the connection." ([#680](https://github.com/Hagrid862/Thrustq/issues/680)).
 - `State=collapsed` (quick create, F7): title field ("Issue title"), project chip, text button "Add details" `⇧Enter` (**open**), primary "Create issue" `Enter`.
 - `State=expanded` (full form, F6): title, description, then project, status, priority (`P`), assignee (`A`), labels (`L`) as small secondary buttons that open the pickers; "Create issue" creates with `⌘Enter`.
 - The component shows the empty form, so "Create issue" is disabled until the title has text. `Tab` from the title goes to the project chip.

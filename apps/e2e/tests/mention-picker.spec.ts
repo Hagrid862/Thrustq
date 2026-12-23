@@ -79,8 +79,9 @@ test('@ lists only who can see the issue, writes the mention with the keyboard a
   await expectNoSeriousAxeViolations(ada, 'Issue: a comment with a mention chip');
 
   // Ben is told, and the mention is in his Inbox.
+  // One load, then pulls: a page takes a moment to confirm the session, and each new load would start that again.
+  await ben.goto('/acme-rockets/inbox');
   await expectAfterPull(ben, async () => {
-    await ben.goto('/acme-rockets/inbox');
     await expect(
       ben.getByRole('main').getByRole('group', { name: /mentioned you, ACM-1: Fix the login page, unread/ }),
     ).toBeVisible({ timeout: 1000 });

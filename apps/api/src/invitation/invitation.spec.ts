@@ -34,6 +34,7 @@ import {
   createWorkspaceMember,
 } from '../test/factories.js';
 import { lastInvitationEmail, sentEmails } from '../test/mail.js';
+import { carryCounts, setCounts } from '../test/rate-limit.js';
 import { INVITATION_LIMIT, InvitationService } from './invitation.service.js';
 import { InvitationEmailWorker } from './invitation-email.worker.js';
 import { hashInvitationToken } from './invitation-token.js';
@@ -350,13 +351,15 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
     it('is limited per workspace, counted per address, and a member can not use the limit up', async () => {
       const { owner, member, workspaceId } = await setup();
       const limiter = app.get(RateLimiter);
-      for (let hit = 0; hit < INVITATION_LIMIT.limit - 1; hit++) await limiter.hit(INVITATION_LIMIT, workspaceId);
+      await limiter.hit(INVITATION_LIMIT, workspaceId);
+      await setCounts(database.db, INVITATION_LIMIT, INVITATION_LIMIT.limit - 1);
       await as(member)
         .invite({ emails: [address()] })
         .expect(403);
       await as(owner)
         .invite({ emails: [address()] })
         .expect(201);
+      await carryCounts(database.db, INVITATION_LIMIT);
       const limited = await as(owner)
         .invite({ emails: [address()] })
         .expect(429);

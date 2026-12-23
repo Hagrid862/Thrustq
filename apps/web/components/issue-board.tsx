@@ -8,6 +8,7 @@ import { cx } from '../lib/cx';
 import type { IssueFilters } from '../lib/filters/model';
 import { useIssueArchived } from '../lib/issue/use-archived';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { useRememberTrail } from '../lib/issue/use-remember-trail';
 import { type RowPicker, useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { type IssueScope, useIssue, useIssueGroups, WORKFLOW_STATUS_ORDER } from '../lib/store';
 import { useNoBoard } from '../lib/use-phone';
@@ -73,6 +74,9 @@ export function IssueBoard({ scope, workspace, filters, create }: Props) {
 
   // The selection moves over the cards of the columns, one array per status in workflow order.
   const columns = useMemo(() => groups.map((group) => group.issueIds), [groups]);
+  // The issue view's previous and next walk the cards column by column (#699).
+  const trail = useMemo(() => columns.flat(), [columns]);
+  useRememberTrail(trail);
   const openCard = useCallback((issueId: string) => {
     board.current?.querySelector<HTMLAnchorElement>(`[data-issue-id="${CSS.escape(issueId)}"] a`)?.click();
   }, []);

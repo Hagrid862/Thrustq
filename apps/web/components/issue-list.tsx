@@ -3,11 +3,13 @@
 import type { IssueStatus } from '@thrustq/shared';
 import { type ReactNode, useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { type IssueFilters, isFiltering } from '../lib/filters/model';
+import { useRememberTrail } from '../lib/issue/use-remember-trail';
 import { rememberCollapsed, rememberedCollapsed } from '../lib/list/group-memory';
 import { useGroupCollapse } from '../lib/list/use-group-collapse';
 import { useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
 import { buildItems, drawnRuns, indexOfRow, layoutItems, listHeight, offsetAt } from '../lib/list/windowing';
+import { useShortcut } from '../lib/shortcuts/hooks';
 import { type IssueScope, useIssueGroups, useNewAssignmentIssueIds, useRow } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useNoBoard } from '../lib/use-phone';
@@ -17,6 +19,7 @@ import { BulkIssueCommands } from './bulk-commands';
 import { type CreateIssueOptions, useCreateIssue } from './create-issue-provider';
 import { IssueCommands } from './issue-commands';
 import { IssueGroupHeader } from './issue-group-header';
+import { IssuePeek } from './issue-peek';
 import { IssueRow } from './issue-row';
 
 type Props = {
@@ -72,7 +75,7 @@ function isPhone() {
  * its own issue, so this component re-renders when a group's membership changes, not when an issue's fields do.
  *
  * The keyboard (#109): `J` / `K` (and the arrows) move the selection over the rows of the open groups, `Enter` opens the
- * selected one, `S P A L` open its pickers and `I` assigns it to you (F8). Bulk edit (#453, P16): `X`, `Shift+J` / `Shift+K`,
+ * selected one, `Space` peeks at it (#699), `S P A L` open its pickers and `I` assigns it to you (F8). Bulk edit (#453, P16): `X`, `Shift+J` / `Shift+K`,
  * `Shift+click` and `⌘A` mark several rows, a bar says how many ("3 selected"), `S P A L I` and the command menu then
  * change all of them, and `Esc` clears the marks. Phone web keeps one selection. The selected row is drawn even when it lies
  * outside the slice (`drawnRuns`), so it keeps its node and focus while the person scrolls away, and a key that moves to
@@ -141,6 +144,19 @@ export function IssueList({ scope, workspace, filters, create }: Props) {
     markedIds: selection.markedIds,
   });
   const pinned = indexOfRow(items, selection.selectedId);
+  // The issue view's previous and next walk this order (#699).
+  useRememberTrail(columns[0] ?? []);
+  // Peek (#699): a panel with the selected issue. It follows the selection and goes with it.
+  const [peeking, setPeeking] = useState(false);
+  const closePeek = useCallback(() => setPeeking(false), []);
+  useShortcut(
+    'list.peek',
+    () => {
+      if (!selection.selectedId) return false;
+      setPeeking((open) => !open);
+    },
+    { enabled: !touchPhone },
+  );
 
   const toggle = useCallback(
     (status: IssueStatus) => {
@@ -206,6 +222,9 @@ export function IssueList({ scope, workspace, filters, create }: Props) {
       {/* The keyboard-selected row is the issue the command menu acts on (F12, #194); the marked rows, all of them (#453). */}
       <IssueCommands issueId={selection.markedIds.length > 0 ? null : selection.selectedId} workspace={workspace} />
       <BulkIssueCommands issueIds={selection.markedIds} />
+      {peeking && selection.selectedId && (
+        <IssuePeek issueId={selection.selectedId} workspace={workspace} onClose={closePeek} />
+      )}
       {children}
       {selection.markedIds.length > 0 && <div aria-hidden style={{ height: BULK_BAR_ROOM }} />}
       <BulkBar count={selection.markedIds.length} onClear={selection.clearMarks} />

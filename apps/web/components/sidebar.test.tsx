@@ -577,7 +577,7 @@ describe('Sidebar', () => {
         'Notifications',
         'API tokens',
         'Theme',
-        'Keyboard shortcuts',
+        'Keyboard shortcuts?',
         'Sign out',
       ]);
     });
@@ -594,7 +594,7 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Profile', 'Notifications', 'API tokens', 'Theme', 'Keyboard shortcuts', 'Sign out']);
+      ).toEqual(['Members', 'Profile', 'Notifications', 'API tokens', 'Theme', 'Keyboard shortcuts?', 'Sign out']);
     });
 
     it('opens the members page', async () => {

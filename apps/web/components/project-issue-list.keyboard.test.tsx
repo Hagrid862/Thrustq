@@ -461,4 +461,27 @@ describe('the selection across pages', () => {
     expect(screen.getByRole('button', { name: /^Done/ }).getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('button', { name: /^Todo/ }).getAttribute('aria-expanded')).toBe('false');
   });
+
+  const peek = () => screen.queryByRole('region', { name: /^Peek: / });
+
+  it('Space shows the selected issue, the panel follows J, and Space or Esc closes it', async () => {
+    const { user } = await open([issue(1, { description: 'Steps to **reproduce**.' }), issue(2)]);
+    await user.keyboard(' ');
+    expect(peek()).toBeNull();
+    await user.keyboard('j ');
+    const panel = screen.getByRole('region', { name: 'Peek: WEB-1' });
+    expect(within(panel).getByRole('heading', { name: 'Task 1' })).toBeTruthy();
+    expect(within(panel).getByText('reproduce')).toBeTruthy();
+    // Focus stays on the row.
+    expect(focusedTitle()).toBe('Task 1');
+    await user.keyboard('j');
+    expect(within(screen.getByRole('region', { name: 'Peek: WEB-2' })).getByText('No description')).toBeTruthy();
+    await user.keyboard(' ');
+    expect(peek()).toBeNull();
+    await user.keyboard(' ');
+    expect(peek()).not.toBeNull();
+    await user.keyboard('{Escape}');
+    expect(peek()).toBeNull();
+    expect(selectedTitle()).toBe('Task 2');
+  });
 });

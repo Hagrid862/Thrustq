@@ -65,6 +65,15 @@ Opened by the Filter toggle: a 240 px card to the right of the main column, same
 | < 768 (phone web) | The same overlay as a 320 px drawer with 44 px rows; Filter button in the header, chips above the list, no Save view |
 | iPhone app | A floating filter sheet, 8 px from the edges, with the same sections |
 
+## Peek, previous / next, recently viewed (web, #699)
+
+| What | How |
+|---|---|
+| Peek | `Space` on the selected row of a list opens a level-3 panel (480 px, over the right of the list) with the issue: key, project, title, status, priority, assignee, labels, description, the numbers of comments and sub-issues, **Open issue** and Close. It is not a dialog: focus stays on the row, `J` / `K` move on and the panel follows. `Space` or `Esc` closes it. Phone web has none, and the board keeps `Space` for moving a card. |
+| Previous / next | An issue opened after a list or a board shows its place in it ("3 / 12") with two buttons in the header, and takes `K` / `J`. The order is the one that was on screen, kept per tab; opening an issue replaces the page, so `Esc` still returns to the list. An issue opened straight from a link has neither. |
+| Recently viewed | The command menu lists the five issues opened last (not the open one) until something is typed. Kept per browser and person, forgotten at sign-out. |
+| Copy as Markdown | In the issue's ⋯ menu and the command menu: `# KEY: Title` and the description, mentions as `@Name`. |
+
 ## Sidebar behavior
 
 | Behavior | Spec |

@@ -15,6 +15,7 @@ import {
   notification,
   project,
   workspaceCounter,
+  writeTimeSoFar,
 } from '../database/schema.js';
 import {
   type ChangeTarget,
@@ -57,7 +58,7 @@ const list = (ids: string | readonly string[]): readonly string[] => (typeof ids
 
 /**
  * How many rows one statement of the writer names. Postgres takes at most 65,535 bind parameters in a statement, and a
- * change row is nine of them; a move of a large issue writes tens of thousands of rows.
+ * change row is at most ten of them; a move of a large issue writes tens of thousands of rows.
  */
 const CHUNK = 5000;
 
@@ -76,6 +77,8 @@ async function targetsOf(tx: Transaction, entity: SyncEntity, ids: readonly stri
 interface Reserved {
   readonly lastSeq: number;
   readonly count: number;
+  /** The transaction's `writeTimeSoFar`, read with the counter so that it costs no statement of its own. */
+  readonly writtenAt: string | null;
 }
 
 /**
@@ -100,6 +103,7 @@ async function reserve(tx: Transaction, entity: SyncEntity, ids: readonly string
       workspaceId: workspaceCounter.workspaceId,
       lastSeq: workspaceCounter.lastSeq,
       count: sql<number>`counted.rows`,
+      writtenAt: writeTimeSoFar,
     });
   return new Map(counters.map(({ workspaceId, ...reserved }) => [workspaceId, reserved]));
 }
@@ -110,9 +114,9 @@ async function advance(tx: Transaction, workspaceId: string, count: number): Pro
     .update(workspaceCounter)
     .set({ lastSeq: sql`${workspaceCounter.lastSeq} + ${count}` })
     .where(eq(workspaceCounter.workspaceId, workspaceId))
-    .returning({ lastSeq: workspaceCounter.lastSeq });
+    .returning({ lastSeq: workspaceCounter.lastSeq, writtenAt: writeTimeSoFar });
   if (!counter) throw new Error(`Change writer: workspace ${workspaceId} has no workspace_counter row`);
-  return { lastSeq: counter.lastSeq, count };
+  return { ...counter, count };
 }
 
 /**
@@ -129,13 +133,18 @@ async function write(tx: Transaction, entries: readonly Entry[], reserved?: Map<
   }
   for (const workspaceId of [...byWorkspace.keys()].sort()) {
     const group = byWorkspace.get(workspaceId) ?? [];
-    const { lastSeq, count } = reserved?.get(workspaceId) ?? (await advance(tx, workspaceId, group.length));
+    const { lastSeq, count, writtenAt } = reserved?.get(workspaceId) ?? (await advance(tx, workspaceId, group.length));
     // Never a gap or a number used twice, whatever the reservation counted.
     if (count !== group.length) {
       throw new Error(`Change writer: reserved ${count} numbers for ${group.length} changes of ${workspaceId}`);
     }
     const first = lastSeq - count + 1;
     const rows = group.map(({ entity, op, target }, index) => ({
+      // An Activity entry is never edited, so a change row with the entry's time records its writing, which is how the
+      // webhooks tell it from a later change of the entry, such as a move's. So the rows of Activity take the
+      // transaction's write time: the entries it wrote have it, and an older one has another. Decided here from the
+      // entity alone, so no caller can leave it out. Without a write time, `now()` (the default) is right too.
+      ...(entity === 'activity_event' && writtenAt !== null && { createdAt: sql`${writtenAt}` }),
       workspaceId,
       seq: first + index,
       entity,

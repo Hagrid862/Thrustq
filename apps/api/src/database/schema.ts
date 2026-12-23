@@ -11,6 +11,7 @@ import {
   CYCLE_DEFAULT_START_WEEKDAY,
   CYCLE_LENGTH_WEEKS_MAX,
   CYCLE_LENGTH_WEEKS_MIN,
+  type DisplayOptions,
   type InvitationKind,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
@@ -753,6 +754,8 @@ export const savedView = pgTable(
     /** Validated by the shared `savedViewFiltersSchema` before it is written. */
     filters: jsonb().$type<SavedViewFilters>().notNull(),
     layout: text().$type<SavedViewLayout>().notNull(),
+    /** Grouping, ordering and properties (#694), validated by the shared `displayOptionsSchema`; null is the default. */
+    display: jsonb().$type<DisplayOptions>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -764,6 +767,7 @@ export const savedView = pgTable(
     check('saved_view_scope_check', isOneOf(t.scope, savedViewScopeSchema.options)),
     check('saved_view_layout_check', isOneOf(t.layout, savedViewLayoutSchema.options)),
     check('saved_view_filters_check', sql`jsonb_typeof(${t.filters}) = 'object'`),
+    check('saved_view_display_check', sql`${t.display} is null or jsonb_typeof(${t.display}) = 'object'`),
     // Exactly one of `project_id`, `team_id`, or neither, as the scope says.
     check(
       'saved_view_scope_target_check',

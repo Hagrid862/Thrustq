@@ -30,12 +30,33 @@ export function findSelection(columns: SelectionColumns, id: string): Selection 
 }
 
 /**
- * The selection after the items changed: the same item where it is now. When it is gone (done, moved,
- * filtered out) the item that took its place, else the nearest column's. `null` without items.
+ * What an item stands for, where several items can stand for one thing: an issue grouped by label has a row under each
+ * of its labels (`issueOfItemKey`). An item that is gone hands over to another of the same thing.
  */
-export function reconcileSelection(columns: SelectionColumns, selection: Selection | null): Selection | null {
+export type ThingOf = (id: string) => string;
+
+/** The first item that stands for the same thing as `id`. */
+export function sameThing(columns: SelectionColumns, id: string, thingOf: ThingOf): Selection | null {
+  const thing = thingOf(id);
+  for (const [column, items] of columns.entries()) {
+    const row = items.findIndex((item) => thingOf(item) === thing);
+    if (row >= 0) return { id: items[row] as string, column, row };
+  }
+  return null;
+}
+
+/**
+ * The selection after the items changed: the same item where it is now. When it is gone, another item of the same thing
+ * (`thingOf`), and with none (done, moved, filtered out) the item that took its place, else the nearest column's.
+ * `null` without items.
+ */
+export function reconcileSelection(
+  columns: SelectionColumns,
+  selection: Selection | null,
+  thingOf?: ThingOf,
+): Selection | null {
   if (!selection) return null;
-  const found = findSelection(columns, selection.id);
+  const found = findSelection(columns, selection.id) ?? (thingOf && sameThing(columns, selection.id, thingOf));
   if (found) return found;
   for (let distance = 0; distance < Math.max(columns.length, selection.column + 1); distance++) {
     const near =
@@ -89,11 +110,24 @@ export function rangeBetween(columns: SelectionColumns, from: string | null, to:
 
 /**
  * The marked ids that are still items: a marked issue that left the list (done into a collapsed group, filtered out,
- * deleted) is not marked invisibly. The same set when nothing left, so a state compare is `===`.
+ * deleted) is not marked invisibly. A mark whose item is gone while another of the same thing is there (`thingOf`) moves
+ * to it. The same set when nothing left, so a state compare is `===`.
  */
-export function pruneMarked(columns: SelectionColumns, marked: ReadonlySet<string>): ReadonlySet<string> {
+export function pruneMarked(
+  columns: SelectionColumns,
+  marked: ReadonlySet<string>,
+  thingOf?: ThingOf,
+): ReadonlySet<string> {
   if (marked.size === 0) return marked;
-  const present = new Set(flattenColumns(columns));
-  const kept = [...marked].filter((id) => present.has(id));
-  return kept.length === marked.size ? marked : new Set(kept);
+  const items = flattenColumns(columns);
+  const present = new Set(items);
+  if ([...marked].every((id) => present.has(id))) return marked;
+  const others = new Map<string, string>();
+  if (thingOf) {
+    for (const item of items) {
+      const thing = thingOf(item);
+      if (!others.has(thing)) others.set(thing, item);
+    }
+  }
+  return new Set([...marked].flatMap((id) => (present.has(id) ? id : (others.get(thingOf?.(id) ?? id) ?? []))));
 }

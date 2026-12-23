@@ -589,6 +589,65 @@ describe('what opened offline before a deploy', () => {
     expect(stores.has(OLD)).toBe(false);
   });
 
+  const SCRIPT = '/_next/static/chunks/page-1a.js';
+  const ON_DEMAND = '/_next/static/chunks/board-2b.js';
+  const PAGE_WITH_SCRIPT = `<html><script src="${SCRIPT}"></script></html>`;
+  const LOADER = `a.v(b=>Promise.all(["static/chunks/board-2b.js"].map(b=>a.l(b))))`;
+
+  /** `add` as the browser's: it fetches, and fails on anything but a success. */
+  function addThroughNetwork(next: ReturnType<typeof newBuild>, files: Map<string, string>) {
+    return next.cache().then((cache) => {
+      cache.add = async (url: string) => {
+        const body = files.get(url.slice(ORIGIN.length));
+        if (body === undefined) throw new TypeError('Request failed');
+        cache.entries.set(url, new Response(body));
+      };
+      return cache;
+    });
+  }
+
+  it('brings what its scripts load on demand, which the HTML does not name', async () => {
+    const next = newBuild(await kept(['/acme/inbox']), async () => html(PAGE_WITH_SCRIPT));
+    const cache = await addThroughNetwork(
+      next,
+      new Map([
+        [SCRIPT, LOADER],
+        [ON_DEMAND, 'board'],
+      ]),
+    );
+    await message(next.worker);
+    expect(cache.entries.has(`${ORIGIN}${ON_DEMAND}`)).toBe(true);
+    expect(next.stores.has(OLD)).toBe(false);
+  });
+
+  it.each([
+    ['named by the page', new Map<string, string>()],
+    ['loaded on demand', new Map([[SCRIPT, LOADER]])],
+  ])('is asked for again when a file %s could not be fetched', async (_, files) => {
+    const next = newBuild(await kept(['/acme/inbox']), async () => html(PAGE_WITH_SCRIPT));
+    const cache = await addThroughNetwork(next, files);
+    await message(next.worker);
+    expect(next.stores.has(OLD)).toBe(true);
+    files.set(SCRIPT, LOADER).set(ON_DEMAND, 'board');
+    await message(next.worker);
+    expect(cache.entries.has(`${ORIGIN}${ON_DEMAND}`)).toBe(true);
+    expect(next.stores.has(OLD)).toBe(false);
+  });
+
+  it('gives up on an address that fails report after report for a day, and drops the old caches', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { worker, stores } = newBuild(await kept(['/acme/inbox']), async () => new Response('no', { status: 500 }));
+      for (let round = 0; round < 8; round++) await message(worker);
+      expect(stores.has(OLD), 'many reports in a short time').toBe(true);
+      vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+      await message(worker);
+      expect(stores.has(OLD)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('is not fetched a second time, and not at all when nothing was kept', async () => {
     const { worker, fetch } = newBuild(await kept(['/acme/inbox']));
     await message(worker);

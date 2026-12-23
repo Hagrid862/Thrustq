@@ -64,6 +64,9 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
   const maxPages = 60;
   // Of the addresses a replaced build had kept, how many of the newest are fetched again, start pages aside.
   const maxKeptAgain = 10;
+  // A fetch that keeps failing is given up after this many reports, over at least this long: the old caches go then.
+  const maxFailedRounds = 5;
+  const retryForMs = 24 * 60 * 60 * 1000;
   const staticPrefix = '/_next/static/';
   const slugPattern = new RegExp(config.slugPattern);
 
@@ -173,30 +176,73 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     );
 
   /**
-   * Keeps a page, unless it is kept already, the built files its HTML names, and the files given. `false` when the server
-   * failed (a `5xx`) instead of answering for the page.
+   * The built files a script fetches when it needs them (the board's code): the bundler's loader names them as
+   * `"static/chunks/…"`. A page's HTML does not.
+   */
+  const filesLoadedBy = (script: string) =>
+    [...script.matchAll(/["'](static\/chunks\/[^"'\\\s?#]+\.(?:js|css))["']/g)].map((match) => `/_next/${match[1]}`);
+
+  /** Keeps one built file, unless it is kept already. `false` when it could not be fetched or stored. */
+  async function keepFile(cache: WorkerCache, name: string): Promise<boolean> {
+    const url = new URL(name, scope.location.origin);
+    if (!isStaticAsset(url) || (await cache.match(url.href, { ignoreVary: true }))) return true;
+    return cache.add(url.href).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  /**
+   * Keeps a page, unless it is kept already, the built files its HTML names, what those load on demand, and the files
+   * given. `false` when the server failed (a `5xx`) instead of answering for the page, or a file the page needs could
+   * not be kept. The files given don't count: a tab of an older build lists files the server may no longer have.
    */
   async function keep(cache: WorkerCache, pageUrl: URL, assets: string[]): Promise<boolean> {
-    let answered = true;
-    if (isShellPage(pageUrl) && !(await cache.match(pageUrl.href, { ignoreVary: true }))) {
-      const response = await scope.fetch(pageUrl.href, {
-        credentials: 'same-origin',
-        headers: { Accept: 'text/html' },
-      });
-      answered = response.status < 500;
-      // Not after a sign-out deleted the shell while the page was on its way.
-      if (isCacheablePage(response) && (await scope.caches.keys()).includes(cacheName)) {
-        assets.push(...assetsNamedBy(await response.clone().text()));
-        await keepPage(pageUrl.href, response);
+    let complete = true;
+    const named: string[] = [];
+    if (isShellPage(pageUrl)) {
+      const kept = await cache.match(pageUrl.href, { ignoreVary: true });
+      if (kept) named.push(...assetsNamedBy(await kept.text()));
+      else {
+        const response = await scope.fetch(pageUrl.href, {
+          credentials: 'same-origin',
+          headers: { Accept: 'text/html' },
+        });
+        complete = response.status < 500;
+        // Not after a sign-out deleted the shell while the page was on its way.
+        if (isCacheablePage(response) && (await scope.caches.keys()).includes(cacheName)) {
+          named.push(...assetsNamedBy(await response.clone().text()));
+          await keepPage(pageUrl.href, response);
+        }
       }
     }
-    for (const name of assets) {
-      const url = new URL(name, scope.location.origin);
-      if (isStaticAsset(url) && !(await cache.match(url.href, { ignoreVary: true }))) {
-        await cache.add(url.href).catch(() => {});
+    for (const name of assets) await keepFile(cache, name);
+    for (const name of named) {
+      if (!(await keepFile(cache, name))) complete = false;
+      if (!name.endsWith('.js')) continue;
+      const script = await cache.match(new URL(name, scope.location.origin).href, { ignoreVary: true });
+      for (const later of script ? filesLoadedBy(await script.text()) : []) {
+        if (!(await keepFile(cache, later))) complete = false;
       }
     }
-    return answered;
+    return complete;
+  }
+
+  /**
+   * Counts a round in which something could not be fetched. `true` once there were enough of them over long enough. The
+   * count is noted in this build's cache, under an address that is no page's.
+   */
+  async function givesUp(cache: WorkerCache): Promise<boolean> {
+    const note = `${scope.location.origin}/__shell-retries`;
+    const noted = (await cache
+      .match(note)
+      .then((response) => response?.json())
+      .catch(() => undefined)) as { since: number; rounds: number } | undefined;
+    const since = noted?.since ?? Date.now();
+    const rounds = (noted?.rounds ?? 0) + 1;
+    if (rounds >= maxFailedRounds && Date.now() - since >= retryForMs) return true;
+    await cache.put(note, new Response(JSON.stringify({ since, rounds }))).catch(() => {});
+    return false;
   }
 
   /**
@@ -204,10 +250,11 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
    * build, then the newest of those pages, fetched from the network so they are this build's. The other caches are the
    * list (their addresses only, never what was kept), so it does not matter whether the page reports before or after
    * this worker activates, or whether the worker was stopped in between. They are deleted once every address was
-   * fetched; after a failed request or a server error they stay, for the next report.
+   * fetched with its files; after a failed request or a server error they stay for the next report, but not for ever.
    */
   async function keepAgain(cache: WorkerCache) {
     const names = (await scope.caches.keys()).filter((name) => name.startsWith(prefix) && name !== cacheName);
+    if (names.length === 0) return;
     const pages: string[] = [];
     for (const name of names) {
       try {
@@ -224,7 +271,7 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
       if (!(await scope.caches.keys()).includes(cacheName)) return;
       if (!(await keep(cache, new URL(address), []).catch(() => false))) failed = true;
     }
-    if (!failed) await Promise.all(names.map((name) => scope.caches.delete(name)));
+    if (!failed || (await givesUp(cache))) await Promise.all(names.map((name) => scope.caches.delete(name)));
   }
 
   async function warm(message: WarmMessage) {

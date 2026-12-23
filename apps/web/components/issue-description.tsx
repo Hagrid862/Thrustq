@@ -9,6 +9,7 @@ import { safeReportError } from '../lib/report-error';
 import { useSyncEngine } from '../lib/sync/provider';
 import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import { useNotReady } from '../lib/sync/use-not-ready';
+import { useAfterPress } from '../lib/use-after-press';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { IssueDescriptionConflict } from './issue-description-conflict';
 import { useParseAhead } from './markdown';
@@ -58,6 +59,7 @@ export function IssueDescription({ issue }: Props) {
   /** A key left the field: focus goes to the button that opens it again, not to the page. */
   const refocus = useRef(false);
   const opener = useRef<HTMLButtonElement>(null);
+  const afterPress = useAfterPress();
   const session = useRef<Session>({ base: issue.description_version, saved: issue.description });
   /** The newest state the handlers below read: they run from timers and listeners that outlive a render. */
   const live = useRef({ editing, text });
@@ -145,7 +147,10 @@ export function IssueDescription({ issue }: Props) {
     persist(live.current.text);
     // The window lost focus (another app, another tab): the field keeps its place for when the person is back.
     if (!document.hasFocus()) return;
-    setEditing(false);
+    // The editor is taller than the text it gives way to: what a press is aimed at below stays where it is until then.
+    afterPress(() => {
+      if (document.activeElement !== field.current) setEditing(false);
+    });
   };
 
   const open = (event: MouseEvent) => {

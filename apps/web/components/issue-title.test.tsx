@@ -26,7 +26,7 @@ function setup() {
   );
   const view = render(tree('Old name'));
   const field = () => screen.getByRole('textbox', { name: 'Title' }) as HTMLTextAreaElement;
-  return { user, mutate, field, pull: (title: string) => view.rerender(tree(title)) };
+  return { user, mutate, field, pull: (title: string) => view.rerender(tree(title)), unmount: view.unmount };
 }
 
 describe('IssueTitle', () => {
@@ -72,6 +72,28 @@ describe('IssueTitle', () => {
     expect(mutate).toHaveBeenCalledExactlyOnceWith('issue.set_title', { issue_id: ISSUE, title: 'Half typed' });
     await user.tab();
     expect(mutate).toHaveBeenCalledOnce();
+  });
+
+  it('saves the text when the field leaves the page while the person is in it (#689)', async () => {
+    const { user, mutate, field, unmount } = setup();
+    await user.clear(field());
+    await user.type(field(), 'Half typed');
+    unmount();
+    expect(mutate).toHaveBeenCalledExactlyOnceWith('issue.set_title', { issue_id: ISSUE, title: 'Half typed' });
+  });
+
+  it('saves nothing more when the field goes after `Esc` or after it was left', async () => {
+    const escaped = setup();
+    await escaped.user.type(escaped.field(), ' thrown away{Escape}');
+    escaped.unmount();
+    expect(escaped.mutate).not.toHaveBeenCalled();
+    cleanup();
+
+    const left = setup();
+    await left.user.clear(left.field());
+    await left.user.type(left.field(), 'Kept{Enter}');
+    left.unmount();
+    expect(left.mutate).toHaveBeenCalledOnce();
   });
 
   it('hands over nothing from a field left as it was, empty, or not entered', async () => {

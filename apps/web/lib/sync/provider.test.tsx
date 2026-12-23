@@ -22,6 +22,7 @@ import {
   SyncProvider,
   useCanEdit,
   useLocalCopyProblem,
+  useNoWorkspaceAccess,
   useSyncEngine,
   useSyncIdentity,
   useSyncStatus,
@@ -47,8 +48,10 @@ function Probe() {
   const canEdit = useCanEdit();
   const identity = useSyncIdentity();
   const { problem } = useLocalCopyProblem();
+  const noAccess = useNoWorkspaceAccess();
   return (
     <>
+      <p data-testid="access">{noAccess ? 'none' : 'open'}</p>
       <p data-testid="problem">{problem ?? 'none'}</p>
       <p data-testid="who">{identity ? identity.userId : 'nobody'}</p>
       <p>
@@ -659,8 +662,11 @@ describe('SyncProvider', () => {
     renderProvider(me.identify);
     await waitFor(() => expect(screen.getByText('ready Issue 1 no engine')).toBeDefined());
 
+    expect(screen.getByTestId('access').textContent).toBe('open');
     me.answer(null);
     await waitFor(() => expect(screen.getByText('loading no issue no engine')).toBeDefined());
+    // What is refused from now on can say why (#689).
+    expect(screen.getByTestId('access').textContent).toBe('none');
     await sleep(50);
     expect(sent).toEqual([]);
     expect((await listLocalDatabases()).map((database) => database.userId)).toEqual([ANA]);

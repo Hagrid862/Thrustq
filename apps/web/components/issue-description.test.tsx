@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -211,6 +211,18 @@ describe('IssueDescription', () => {
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit description' }));
       },
     );
+
+    it('keeps the editor in place until a press outside it is over (#689)', async () => {
+      const { user, mutate } = setup();
+      await open(user);
+      await user.type(field(), 'Saved at once');
+      await user.pointer({ keys: '[MouseLeft>]', target: document.body });
+      // The text is saved on leaving; only the editor waits, so that nothing moves under the pointer.
+      expect(mutate).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('textbox')).not.toBeNull();
+      await user.pointer({ keys: '[/MouseLeft]' });
+      await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    });
 
     it('moves focus back to the placeholder when the field is left empty', async () => {
       const { user } = setup();

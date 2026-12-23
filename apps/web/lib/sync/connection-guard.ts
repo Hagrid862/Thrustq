@@ -6,7 +6,7 @@
  * disable the same way (`aria-disabled`, never `disabled`, so the reason stays reachable by keyboard) and say the same
  * words. Framework-free here; the hook is in `provider.tsx`.
  */
-import type { SyncStatus } from './status';
+import { needsReload, type SyncStatus } from './status';
 
 /** Why an online-only action can't run now: there is no connection, or sync isn't running. */
 export const NEEDS_CONNECTION_TEXT = 'Needs a connection';
@@ -33,5 +33,7 @@ export type ConnectionGuard = {
 export function connectionGuard(hasEngine: boolean, status: Pick<SyncStatus, 'state' | 'stopped'>): ConnectionGuard {
   const canEdit = hasEngine && status.stopped === null;
   const online = canEdit && status.state !== 'offline' && status.state !== 'error';
-  return { canEdit, online, unavailable: online ? undefined : NEEDS_CONNECTION_TEXT };
+  // Once only a reload starts sync again, a connection would not help (#671).
+  const reason = needsReload(status.stopped) ? RELOAD_TEXT : NEEDS_CONNECTION_TEXT;
+  return { canEdit, online, unavailable: online ? undefined : reason };
 }

@@ -123,6 +123,10 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/chevron-right` | Collapsed team, collapsed status group | `chevron-right` (`IconChevronRight`) | `chevron.right` | |
 | `icon/lock` | Private project | `lock` (`IconLock`) | `lock` | |
 | `icon/filter` | Filter button | `filter-2` (`IconFilter2`) | `line.3.horizontal.decrease` | Lines, not a funnel |
+| `icon/display` | Display button ([display options](components.md#display-options-694)) | `adjustments-horizontal` (`IconAdjustmentsHorizontal`) | `slider.horizontal.3` | Not in Figma (#694), SF Symbol to verify |
+| `icon/hide` | Board column header: Hide column | `eye-off` (`IconEyeOff`) | `eye.slash` | Not in Figma (#694) |
+| `icon/show` | Hidden columns: Show | `eye` (`IconEye`) | `eye` | Not in Figma (#694) |
+| `icon/label` | "No label" group of a list or board | `tag` (`IconTag`) | `tag` | Not in Figma (#694) |
 | `icon/list` | View switcher: List | `list` (`IconList`) | `list.bullet` | |
 | `icon/board` | View switcher: Board | `layout-kanban` (`IconLayoutKanban`) | `rectangle.split.3x1` | The icon name is fine; the UI says "Board" (glossary) |
 | `icon/project` | Project in the sidebar | `square-rounded` (`IconSquareRounded`) | `square` | Neutral placeholder until projects get colors |

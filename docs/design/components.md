@@ -257,6 +257,16 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 
 **Filters:** the `filter/bar` sits inside the list card, above the first group (not as a band between the two cards).
 
+### Display options (#694)
+
+**No Figma frame exists.** It is built from the popover, the native select, `Toggle` and chip-like toggle buttons, and the build is what to accept or redraw.
+
+- **Where:** a "Display" button (`icon/display`, `adjustments-horizontal`) after Filter in the header of a project, a team, My issues, a cycle and a saved view; icon only below 768 px. It looks selected (`surface/selected`, `accent/focus` edge) while the options differ from what the page starts with. The List | Board switch is on all of these, My issues and a team's page included.
+- **Panel** (320 px popover, "Display options"): Grouping ("Columns" on a board), Ordering, Direction, "Show completed", "Show empty groups" ("Show empty columns"), the properties as pressed or unpressed buttons, and "Reset to default" while changed. A change applies at once. A built-in page remembers it in this browser; a saved view shows it as a change, and "Update view" stores it.
+- **Groups:** the header has the group's mark (status or priority icon, avatar, label dot, project or cycle icon), its name and count, and "+", which starts a new issue with that value. Statuses and priorities keep their order; people (yourself first), projects and labels go by name, cycles current first, "No …" last. Grouped by label, an issue is under each of its labels. "No grouping" has no headers. Closed groups other than statuses are remembered for the session only.
+- **Board:** the columns are the groups. Dragging (and `Space`) changes the status, priority, assignee or cycle the columns stand for; columns of projects and labels don't drag (a move renumbers the issue, and a card under two labels has none to trade). Each header has "Hide column" (`icon/hide`, `eye-off`); hidden ones are listed at the right end under "Hidden columns", each with "Show".
+- **Rows and cards:** the properties are priority, ID, status, assignee, labels, project, cycle, due date, sub-issues, comments, created and updated. Untouched, they are what the page showed before there were options. A key (`S`, `P`, `A`, `L`) opens its picker whether or not the property shows.
+
 ### Inbox (#436)
 
 **No Figma frame exists for the Inbox.** It is built from the issue list row above, and the build is what to accept or redraw.

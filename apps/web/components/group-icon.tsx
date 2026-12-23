@@ -1,6 +1,6 @@
 'use client';
 
-import { IconBox, IconRefresh, IconTag, IconUser } from '@tabler/icons-react';
+import { IconRefresh, IconSquareRounded, IconTag, IconUser } from '@tabler/icons-react';
 import { issuePrioritySchema, issueStatusSchema } from '@thrustq/shared';
 import type { GroupRef } from '../lib/display/groups';
 import { personLabel, useRow, useUser } from '../lib/store';
@@ -36,7 +36,7 @@ export function GroupIcon({ grouping, value }: GroupRef) {
       if (value) return <LabelIcon labelId={value} />;
       return <Icon as={IconTag} className="shrink-0 text-text-tertiary" />;
     case 'project':
-      return <Icon as={IconBox} className="shrink-0 text-text-tertiary" />;
+      return <Icon as={IconSquareRounded} className="shrink-0 text-text-tertiary" />;
     case 'cycle':
       return <Icon as={IconRefresh} className="shrink-0 text-text-tertiary" />;
     case 'none':

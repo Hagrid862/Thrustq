@@ -1,0 +1,107 @@
+import type { Page } from '@playwright/test';
+import { expectSynced } from '../support/connection';
+import { expect, newAddress, test } from '../support/fixtures';
+import { firstRun } from '../support/flows';
+import { createIssue } from '../support/issue-ui';
+
+// The fields of an issue after a page load, before the session is confirmed (#659): they say they are not ready, and
+// the line that says it never moves the page, so whatever is pressed next is what gets pressed. The session answer is
+// held back until the test lets it through: no waiting for time.
+
+/** Holds back the answer about the session from now on. Call the result to let it through. */
+async function holdSession(page: Page): Promise<() => Promise<void>> {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route('**/api/auth/me', async (route) => {
+    await held;
+    // A request of a page that has since been left has nobody to answer.
+    await route.continue().catch(() => {});
+  });
+  return async () => release();
+}
+
+/** A press as a hand makes it: the button stays down long enough for the page to change under it. */
+const press = { delay: 100 };
+
+test('the line of a field that is not ready never makes the next press miss', async ({ page }) => {
+  // The whole issue fits, so nothing is scrolled: a browser can't make up for content that moves.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await firstRun(page, newAddress('ada'), 'Acme Rockets');
+  await createIssue(page, 'Fix the login page');
+  await page.goto('/acme-rockets/issue/ACM-1');
+  const comment = page.getByRole('textbox', { name: 'Add a comment' });
+  await expect(comment).toBeEditable();
+  // Text long enough that it, and not the properties beside it, sets how tall the top of the page is: whatever comes
+  // and goes above it then moves what is below.
+  await page.getByText('Add a description…').click();
+  const description = Array.from({ length: 5 }, (_, i) => `Step ${i + 1}.`).join('\n\n');
+  await page.getByRole('textbox', { name: 'Description' }).fill(description);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('main').getByText('Step 5.')).toBeVisible();
+  await expectSynced(page);
+
+  const title = page.getByRole('textbox', { name: 'Title' });
+  // The lines in the page, not their announcement to a screen reader.
+  const notReady = page.getByRole('main').getByText(/Not ready yet\./);
+  const notAdded = page.getByRole('main').getByText(/wasn’t added/);
+  const modes = page.getByRole('radiogroup', { name: 'Editor mode' });
+
+  // From the title, not ready, to a control further down.
+  await holdSession(page);
+  await page.reload();
+  await title.click();
+  await expect(notReady).toBeVisible();
+  await modes.getByText('Preview').click(press);
+  await expect(modes.getByRole('radio', { name: 'Preview' })).toBeChecked();
+  await expect(notReady).toHaveCount(0);
+
+  // A click on the description is answered too, and its line goes when the person goes on to another field.
+  await holdSession(page);
+  await page.reload();
+  await page.getByText('Step 3.').click();
+  await expect(notReady).toHaveCount(1);
+  await title.click(press);
+  await expect(title).toBeFocused();
+  await expect(notReady).toHaveCount(1);
+  await modes.getByText('Preview').click(press);
+  await expect(modes.getByRole('radio', { name: 'Preview' })).toBeChecked();
+  await expect(notReady).toHaveCount(0);
+
+  // Typed too early on a phone, then ready: the next press still lands.
+  await page.setViewportSize({ width: 390, height: 760 });
+  const release = await holdSession(page);
+  await page.reload();
+  await title.click();
+  await page.keyboard.press('a');
+  await release();
+  await expect(title).toBeEditable();
+  await expect(notAdded).toBeVisible();
+  await expect(title).toHaveValue('Fix the login page');
+  await page.getByRole('button', { name: 'Priority: No priority' }).click(press);
+  await expect(page.getByRole('dialog', { name: 'Change priority' })).toBeVisible();
+});
+
+test('text typed too early is asked for again, also by someone who has gone on', async ({ page }) => {
+  await firstRun(page, newAddress('ada'), 'Acme Rockets');
+  await createIssue(page, 'Fix the login page');
+  await page.goto('/acme-rockets/issue/ACM-1');
+  const comment = page.getByRole('textbox', { name: 'Add a comment' });
+  await expect(comment).toBeEditable();
+
+  const release = await holdSession(page);
+  await page.reload();
+  await comment.click();
+  await page.keyboard.press('a');
+  // Out of the field before the answer comes.
+  await page.getByRole('heading', { name: 'Activity' }).click();
+  await release();
+  const notAdded = page.getByRole('main').getByText(/wasn’t added/);
+  await expect(notAdded).toBeVisible();
+  await comment.click();
+  await page.keyboard.type('Hello');
+  await expect(comment).toHaveValue('Hello');
+  await expect(notAdded).toHaveCount(0);
+});

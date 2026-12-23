@@ -193,7 +193,10 @@ export function CommentComposer({ issueId, archived = false }: Props) {
         aria-label="Add a comment"
         placeholder={archived ? 'This project is archived.' : 'Add a comment…'}
         value={text}
-        onChange={change}
+        onChange={(value) => {
+          notReady.typed();
+          change(value);
+        }}
         onSubmit={() => void post()}
         readOnly={!writable}
         onFocus={notReady.enter}

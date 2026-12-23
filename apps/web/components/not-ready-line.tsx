@@ -1,6 +1,26 @@
 import { cx } from '../lib/cx';
 
+type Props = {
+  message: string | null;
+  /**
+   * Hang it under the field (whose box is `relative`) without taking room: the line comes and goes with focus, and
+   * nothing may move under a pointer that is about to press it.
+   */
+  below?: boolean;
+  className?: string;
+};
+
 /** The line at a field that can't take text yet (`useNotReady`). It is announced there, so it is no live region. */
-export function NotReadyLine({ message, className }: { message: string | null; className?: string }) {
-  return message ? <p className={cx('text-small text-text-secondary', className)}>{message}</p> : null;
+export function NotReadyLine({ message, below, className }: Props) {
+  return message ? (
+    <p
+      className={cx(
+        'text-small text-text-secondary',
+        below && 'pointer-events-none absolute inset-x-0 top-full mt-4 px-8',
+        className,
+      )}
+    >
+      {message}
+    </p>
+  ) : null;
 }

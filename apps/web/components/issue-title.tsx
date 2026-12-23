@@ -86,7 +86,7 @@ export function IssueTitle({ issueId, title }: Props) {
 
   return (
     // Around the heading, so the line under it is not part of the page's `h1`.
-    <div>
+    <div className="relative">
       <h1
         ref={heading}
         tabIndex={-1}
@@ -104,7 +104,10 @@ export function IssueTitle({ issueId, title }: Props) {
           value={draft}
           readOnly={!canEdit}
           tabIndex={resting ? -1 : undefined}
-          onChange={(event) => setDraft(event.currentTarget.value.replace(/\n/g, ' '))}
+          onChange={(event) => {
+            notReady.typed();
+            setDraft(event.currentTarget.value.replace(/\n/g, ' '));
+          }}
           onFocus={() => {
             setEditing(true);
             notReady.enter();
@@ -130,7 +133,7 @@ export function IssueTitle({ issueId, title }: Props) {
           className="block w-full resize-none rounded-6 bg-transparent px-8 py-4 text-issue-title text-text-primary [field-sizing:content] placeholder:text-text-tertiary hover:bg-surface-hover focus-visible:bg-transparent"
         />
       </h1>
-      <NotReadyLine message={notReady.message} className="px-8 pt-8" />
+      <NotReadyLine message={notReady.message} below />
     </div>
   );
 }

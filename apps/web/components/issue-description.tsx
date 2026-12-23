@@ -1,7 +1,7 @@
 'use client';
 
 import { MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
-import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FocusEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { useIssueArchived, useIssueEditing } from '../lib/issue/use-archived';
 import { useDescriptionDraft } from '../lib/issue/use-description-draft';
@@ -141,7 +141,6 @@ export function IssueDescription({ issue }: Props) {
   }, [persist]);
 
   const leave = () => {
-    notReady.leave();
     persist(live.current.text);
     // The window lost focus (another app, another tab): the field keeps its place for when the person is back.
     if (!document.hasFocus()) return;
@@ -157,9 +156,19 @@ export function IssueDescription({ issue }: Props) {
     else start();
   };
 
+  // Until the description can be edited, a click focuses it, so that going on anywhere else takes the line away.
+  const early = notReady.waiting
+    ? {
+        tabIndex: -1,
+        onBlur: (event: FocusEvent) => {
+          if (event.target === event.currentTarget) notReady.leave();
+        },
+      }
+    : {};
+
   const empty = issue.description.trim() === '';
   return (
-    <section aria-labelledby="issue-description-heading">
+    <section aria-labelledby="issue-description-heading" className="relative">
       <h2 id="issue-description-heading" className="sr-only">
         Description
       </h2>
@@ -191,9 +200,6 @@ export function IssueDescription({ issue }: Props) {
             field.current?.blur();
           }}
           onBlur={leave}
-          onFocus={notReady.enter}
-          onKeyDown={notReady.keyDown}
-          onPaste={notReady.paste}
           readOnly={!canEdit}
           mentionPeople={mentionPeople}
           maxLength={MARKDOWN_MAX_LENGTH}
@@ -210,16 +216,24 @@ export function IssueDescription({ issue }: Props) {
             Add a description…
           </button>
         ) : (
-          // Nothing to focus, so nothing to type into. A click too early is answered by the line below.
+          // Not in the tab order and nothing to type into. A click too early is answered by the line below.
           // biome-ignore lint/a11y/useKeyWithClickEvents: a key has nothing to open here.
-          <p onClick={notReady.waiting ? notReady.enter : undefined} className="px-8 text-reading text-text-tertiary">
+          <p
+            {...early}
+            onClick={notReady.waiting ? notReady.enter : undefined}
+            className="px-8 text-reading text-text-tertiary"
+          >
             Add a description…
           </p>
         )
       ) : (
         // biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the "Edit description" button is the keyboard way in.
         // biome-ignore lint/a11y/useKeyWithClickEvents: see above
-        <div onClick={canEdit || notReady.waiting ? open : undefined} className={cx('px-8', canEdit && 'cursor-text')}>
+        <div
+          {...early}
+          onClick={canEdit || notReady.waiting ? open : undefined}
+          className={cx('px-8', canEdit && 'cursor-text')}
+        >
           <MentionMarkdown headingLevel={3} className="text-reading text-text-primary">
             {issue.description}
           </MentionMarkdown>
@@ -235,7 +249,7 @@ export function IssueDescription({ issue }: Props) {
           )}
         </div>
       )}
-      <NotReadyLine message={notReady.message} className="px-8 pt-4" />
+      <NotReadyLine message={notReady.message} below />
     </section>
   );
 }

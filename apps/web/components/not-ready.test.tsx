@@ -3,7 +3,7 @@
  * The comment box, the title and the description before the session is confirmed (#659): they take no text
  * (sync-protocol.md, decision 34), and say so to whoever tries to use them.
  */
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -113,6 +113,36 @@ describe('a field before the session is confirmed', () => {
         confirm();
         expect(line()).toEqual([TYPE_AGAIN_TEXT]);
       });
+
+      it('asks for it also when the person had gone on before the field was ready', async () => {
+        const { user, confirm } = setup();
+        await user.click(field(name));
+        await user.keyboard('x');
+        await user.click(elsewhere());
+        expect(line()).toEqual([]);
+        confirm();
+        expect(line()).toEqual([TYPE_AGAIN_TEXT]);
+        await user.click(field(name));
+        await user.click(elsewhere());
+        expect(line()).toEqual([]);
+      });
+
+      it('takes new text that names no key, as from a phone keyboard, as typed again', async () => {
+        const { user, confirm } = setup();
+        await user.click(field(name));
+        await user.keyboard('x');
+        confirm();
+        fireEvent.change(field(name), { target: { value: 'From a phone' } });
+        expect(line()).toEqual([]);
+      });
+
+      it('counts a character typed with AltGr', async () => {
+        const { user, confirm } = setup();
+        await user.click(field(name));
+        fireEvent.keyDown(field(name), { key: '@', ctrlKey: true, altKey: true, modifierAltGraph: true });
+        confirm();
+        expect(line()).toEqual([TYPE_AGAIN_TEXT]);
+      });
     });
   }
 
@@ -140,6 +170,20 @@ describe('a field before the session is confirmed', () => {
     expect(line()).toEqual([NOT_READY_TEXT]);
     expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull();
   });
+
+  for (const [kind, description, text] of [
+    ['an empty', '', 'Add a description…'],
+    ['a written', 'Some text', 'Some text'],
+  ] as const) {
+    it(`takes the line of ${kind} description away when the person goes on`, async () => {
+      const { user } = setup({ description });
+      await user.click(screen.getByText(text));
+      await user.click(field('Title'));
+      expect(line()).toEqual([NOT_READY_TEXT]);
+      await user.click(elsewhere());
+      expect(line()).toEqual([]);
+    });
+  }
 
   it('is not said of a field of an archived project, which stays read-only', async () => {
     const { user } = setup({ archived: true });

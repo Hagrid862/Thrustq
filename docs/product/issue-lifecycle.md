@@ -42,7 +42,7 @@ Both are off until an owner turns them on per team, under **Old issues** in team
 
 ## Duplicate
 
-**Duplicate** creates a new issue with the same title, description, status, priority, assignee, labels, due date, parent and cycle. **Duplicate with sub-issues** copies the sub-issues that are not archived too. Comments, relations and history are not copied. It is made of ordinary `issue.create`s, so it works offline; there is no mutation for it.
+**Duplicate** creates a new issue with the same title, description, status, priority, assignee, labels, due date, parent, cycle and milestone. **Duplicate with sub-issues** copies the sub-issues that are not archived too. Comments, relations and history are not copied. It is made of ordinary `issue.create`s (and `issue.set_milestone`), so it works offline; there is no mutation for it.
 
 "Mark as duplicate of" is something else: a relation between two issues that exist, which cancels one.
 

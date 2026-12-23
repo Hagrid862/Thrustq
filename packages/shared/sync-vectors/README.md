@@ -32,8 +32,9 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `24-group-collapse.json`             | Collapsed list groups: only the person's own rows, two browsers keep both groups, the same value is a no-op, the person is never an argument (#449)  |
 | `25-display-name.json`               | A person sets and changes their own display name and everyone in the workspace receives it; the same name is a no-op, nobody sets another's (#585)   |
 | `26-saved-view-display.json`         | Saved view display options: set with a view while offline, delivered to its owner, cleared with null, nobody else's (#694)                           |
-| `27-issue-lifecycle.json`            | Archive and unarchive, delete and restore: what leaves the local copy and what comes back, the sub-issue on its own, the team's auto settings (#697) |
-| `28-label-management.json`           | Label groups, edits, merge and delete: one label of a group per issue, and what reaches the local copy (#697)                                        |
+| `27-project-overview.json`           | A project's overview, milestones and updates, an issue's milestone, and only an owner brings an archived project back (#696)                         |
+| `28-issue-lifecycle.json`            | Archive and unarchive, delete and restore: what leaves the local copy and what comes back, the sub-issue on its own, the team's auto settings (#697) |
+| `29-label-management.json`           | Label groups, edits, merge and delete: one label of a group per issue, and what reaches the local copy (#697)                                        |
 
 ## Format
 

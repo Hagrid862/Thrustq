@@ -1,7 +1,7 @@
 {
   "format": 1,
   "protocol_version": 1,
-  "name": "28-label-management",
+  "name": "29-label-management",
   "title": "Label groups, edits, merge and delete: one label of a group per issue, and what reaches the local copy",
   "source": "Label management (#697)",
   "actors": {

@@ -11,6 +11,7 @@ import {
   issueSetCycle,
   issueSetDescription,
   issueSetDueDate,
+  issueSetMilestone,
   issueSetParent,
   issueSetPriority,
   issueSetStatus,
@@ -20,6 +21,7 @@ import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
 import { issueArchive, issueDelete, issueRestore, issueUnarchive } from './issue-lifecycle.js';
 import { issueRelationAdd, issueRelationRemove } from './issue-relation.js';
 import { labelCreate, labelDelete, labelMerge, labelUpdate } from './label.js';
+import { milestoneCreate, milestoneDelete, milestoneUpdate } from './milestone.js';
 import {
   issueSubscribe,
   issueUnsubscribe,
@@ -28,8 +30,10 @@ import {
   notificationMarkUnread,
   notificationPreferenceSet,
 } from './notification.js';
-import { projectArchive, projectCreate, projectRename, projectSetAccess } from './project.js';
+import { projectArchive, projectCreate, projectRename, projectSetAccess, projectUnarchive } from './project.js';
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
+import { projectSetOverview } from './project-overview.js';
+import { projectUpdateCreate, projectUpdateDelete, projectUpdateEdit } from './project-update.js';
 import {
   savedViewCreate,
   savedViewDelete,
@@ -64,6 +68,7 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.set_due_date': issueSetDueDate,
   'issue.set_parent': issueSetParent,
   'issue.set_cycle': issueSetCycle,
+  'issue.set_milestone': issueSetMilestone,
   'issue.move': issueMove,
   'issue.delete': issueDelete,
   'issue.restore': issueRestore,
@@ -109,4 +114,12 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'team.set_cycle_settings': teamSetCycleSettings,
   'team.set_lifecycle_settings': teamSetLifecycleSettings,
   'cycle.rename': cycleRename,
+  'project.set_overview': projectSetOverview,
+  'project.unarchive': projectUnarchive,
+  'milestone.create': milestoneCreate,
+  'milestone.update': milestoneUpdate,
+  'milestone.delete': milestoneDelete,
+  'project_update.create': projectUpdateCreate,
+  'project_update.edit': projectUpdateEdit,
+  'project_update.delete': projectUpdateDelete,
 };

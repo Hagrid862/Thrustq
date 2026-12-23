@@ -75,6 +75,22 @@ export function duplicateArgs(
   ];
 }
 
+/**
+ * The milestones of the copies: `issue.create` names none, so each is set after its issue is made. `copies` are the
+ * creations of `duplicateArgs`, the issue first and then its sub-issues in the same order.
+ */
+export function duplicateMilestones(
+  query: Query,
+  issueId: string,
+  copies: readonly MutationArgs<'issue.create'>[],
+): MutationArgs<'issue.set_milestone'>[] {
+  const originals = [query.row('issue', issueId), ...duplicableSubIssues(query, issueId)];
+  return copies.flatMap((copy, index) => {
+    const milestoneId = originals[index]?.milestone_id;
+    return milestoneId ? [{ issue_id: copy.id, milestone_id: milestoneId }] : [];
+  });
+}
+
 /** The body of "Delete WEB-42?": what goes, what stays, and for how long it can be undone. */
 export function deleteWarning(count: number, subIssues: number): string {
   const them = count === 1 ? 'It moves' : `${issuesText(count)} move`;

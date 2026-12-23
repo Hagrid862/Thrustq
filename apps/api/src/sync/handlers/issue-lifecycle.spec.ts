@@ -114,6 +114,7 @@ describe.runIf(hasTestDatabase)('the lifecycle of an issue', () => {
 
     for (const [name, args] of [
       ['issue.set_title', { issue_id: target.id, title: 'changed' }],
+      ['issue.set_milestone', { issue_id: target.id, milestone_id: null }],
       ['issue.archive', { issue_id: target.id }],
       ['comment.create', { id: uuid7(), issue_id: target.id, body: 'late' }],
     ] as const) {

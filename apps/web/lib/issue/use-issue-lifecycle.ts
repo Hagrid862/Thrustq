@@ -8,7 +8,7 @@ import { Query, useQuery, useStore } from '../store';
 import { toast } from '../toast';
 import { announceCreated } from './create-issue';
 import { issueKey } from './issue-key';
-import { duplicableSubIssues, duplicateArgs } from './lifecycle';
+import { duplicableSubIssues, duplicateArgs, duplicateMilestones } from './lifecycle';
 import { useIssueArchived } from './use-archived';
 import { useIssueMutation } from './use-issue-mutation';
 
@@ -81,6 +81,7 @@ export function useIssueLifecycle(issueId: string, workspace: string): IssueLife
       const handle = await mutate('issue.create', first);
       if (!handle) return;
       for (const args of rest) await mutate('issue.create', args);
+      for (const args of duplicateMilestones(new Query(store), issueId, all)) await mutate('issue.set_milestone', args);
       void announceCreated(handle, {
         prefix: project.prefix,
         open: (key) => router.push(routes.issue(workspace, key ?? first.id)),

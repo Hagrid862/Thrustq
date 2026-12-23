@@ -9,6 +9,7 @@ import {
   IconInbox,
   IconSettings,
   IconSquareRounded,
+  IconStack2,
   IconTag,
   IconTrash,
   IconUserCircle,
@@ -143,6 +144,15 @@ export function navigationCommands({ workspace, owner, targets, go }: Options): 
         ),
     });
   }
+  // After "Go to project…", so typing "project" and Enter still opens that step.
+  commands.push({
+    id: 'go:projects',
+    title: 'Go to Projects',
+    group: 'navigation',
+    icon: IconStack2,
+    keywords: ['roadmap'],
+    run: open(routes.projects(workspace)),
+  });
   commands.push({
     id: 'go:members',
     title: 'Go to Members',

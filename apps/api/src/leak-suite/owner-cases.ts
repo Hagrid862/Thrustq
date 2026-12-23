@@ -215,6 +215,15 @@ export const ownerCases: readonly OwnerCase[] = [
     namesRow: true,
   },
   {
+    name: 'project.unarchive',
+    denied: (world) => ({ project_id: world.ids.projectA }),
+    sees: () => inS,
+    allowed: async (world) => ({
+      project_id: (await createProject(world.db, { teamId: (await spareTeam(world)).id, archivedAt: new Date() })).id,
+    }),
+    namesRow: true,
+  },
+  {
     name: 'project_member.add',
     // Someone adding themselves to a private project.
     denied: (world, viewer) => ({ project_id: world.ids.projectS, user_id: world.people[viewer] }),

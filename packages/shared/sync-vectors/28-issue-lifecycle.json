@@ -1,7 +1,7 @@
 {
   "format": 1,
   "protocol_version": 1,
-  "name": "27-issue-lifecycle",
+  "name": "28-issue-lifecycle",
   "title": "Archive, delete and restore: what leaves the local copy and what comes back, and the team settings",
   "source": "Issue lifecycle (#697)",
   "actors": {

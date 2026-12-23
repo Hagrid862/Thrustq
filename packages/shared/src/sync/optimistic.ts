@@ -117,6 +117,7 @@ type IssueField =
   | 'due_date'
   | 'parent_id'
   | 'cycle_id'
+  | 'milestone_id'
   | 'archived_at';
 
 /** Sets one field of an issue. Setting the value it has is a no-op, as on the server (spec, No-ops). */
@@ -288,6 +289,7 @@ export const optimisticMutators: OptimisticMutators = {
       parent_id: args.parent_id ?? null,
       due_date: args.due_date ?? null,
       cycle_id: args.cycle_id != null && canBeInCycle(view, args.project_id, args.cycle_id) ? args.cycle_id : null,
+      milestone_id: null,
       archived_at: null,
       created_at: at,
       updated_at: at,
@@ -331,6 +333,13 @@ export const optimisticMutators: OptimisticMutators = {
     if (!issue) return;
     if (args.cycle_id !== null && !canBeInCycle(view, issue.project_id, args.cycle_id)) return;
     setIssueField(view, args.issue_id, 'cycle_id', args.cycle_id, at);
+  },
+  // A milestone of another project is `not_found` on the server, so the view never shows one.
+  'issue.set_milestone': (view, args, { at }) => {
+    const issue = view.get('issue', args.issue_id);
+    if (!issue) return;
+    if (args.milestone_id !== null && view.get('milestone', args.milestone_id)?.project_id !== issue.project_id) return;
+    setIssueField(view, args.issue_id, 'milestone_id', args.milestone_id, at);
   },
   // Only the issue leaves the view: the rows under it are never read without it. Its sub-issues lose their parent.
   'issue.delete': (view, args, { at }) => {

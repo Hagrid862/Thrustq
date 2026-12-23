@@ -10,13 +10,14 @@ import {
   issueAlias,
   issueLabel,
   label,
+  milestone,
   project,
   team,
 } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { writeActivity } from './activity.js';
-import { assertProjectNotArchived } from './checks.js';
+import { assertPersonCanSee, assertProjectNotArchived } from './checks.js';
 import { unassignLostAccess } from './lost-access.js';
 import { notifyMentions, recordMentions } from './mention.js';
 import { createNotifications, recordNotifications } from './notify.js';
@@ -106,7 +107,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   const [taken] = await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, id));
   if (taken) throw new MutationRejection('id_conflict', 'This id is already in use');
   const assigneeId = args.assignee_id ?? null;
-  if (assigneeId !== null) await assertAssigneeCanSee(context, assigneeId, projectId);
+  if (assigneeId !== null)
+    await assertPersonCanSee(context, assigneeId, projectId, "The assignee can't see this project");
   if (parent && (parent.projectId !== projectId || parent.parentId !== null)) {
     throw new MutationRejection('invalid_parent', "Can't make this a sub-issue");
   }
@@ -236,23 +238,6 @@ function assertCycleInTeam(cycleRow: { teamId: string }, teamId: string): void {
 async function lockVisibleParent({ tx, actor, permissions }: MutationContext, parentId: string) {
   await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, parentId)).for('share');
   return permissions.assertCanSeeIssue(tx, actor, parentId);
-}
-
-/**
- * `assignee_no_access` (D9) unless the assignee is a current member of the workspace who can see the project. Their
- * membership is locked until the commit, so removing them from the workspace waits for this create and then
- * unassigns the new issue with the rest.
- */
-async function assertAssigneeCanSee(
-  { tx, actor, permissions }: MutationContext,
-  assigneeId: string,
-  projectId: string,
-) {
-  const [member] = await permissions.lockCurrentMembers(tx, actor.workspaceId, [assigneeId]);
-  const sees =
-    member !== undefined &&
-    (await permissions.canSeeProject(tx, { userId: assigneeId, workspaceId: actor.workspaceId }, projectId));
-  if (!sees) throw new MutationRejection('assignee_no_access', "The assignee can't see this project");
 }
 
 /**
@@ -409,7 +394,8 @@ export const issueSetAssignee: MutationHandler<'issue.set_assignee'> = async ({ 
     await tx.select({ id: project.id }).from(project).where(eq(project.id, current.projectId)).for('no key update');
   }
   if (current.assigneeId === assignee_id) return {};
-  if (assignee_id !== null) await assertAssigneeCanSee(context, assignee_id, current.projectId);
+  if (assignee_id !== null)
+    await assertPersonCanSee(context, assignee_id, current.projectId, "The assignee can't see this project");
 
   await tx.update(issue).set({ assigneeId: assignee_id }).where(eq(issue.id, issue_id));
   const replaced = await tx.delete(assignmentMarker).where(eq(assignmentMarker.issueId, issue_id)).returning();
@@ -547,6 +533,44 @@ export const issueSetCycle: MutationHandler<'issue.set_cycle'> = async ({ issue_
 };
 
 /**
+ * `issue.set_milestone`, last write wins: a milestone of the issue's project, or `null`. The checks of
+ * `issue.set_status`, and the milestone named must be one of the issue's project, else `not_found` (one of a project the
+ * person can't see looks the same as one that does not exist). Setting the milestone it has is a no-op. Writes
+ * `milestone_changed` with the milestone ids `{ from, to }`.
+ *
+ * Lock order: the milestone (`for share`, so `milestone.delete` waits and then takes the issue out of it), then the
+ * issue, then the change writer's counter.
+ */
+export const issueSetMilestone: MutationHandler<'issue.set_milestone'> = async (
+  { issue_id, milestone_id },
+  context,
+) => {
+  const { tx, actor, permissions } = context;
+  const [target] =
+    milestone_id === null
+      ? []
+      : await tx
+          .select({ projectId: milestone.projectId })
+          .from(milestone)
+          .where(and(eq(milestone.id, milestone_id), eq(milestone.workspaceId, actor.workspaceId)))
+          .for('share');
+  await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, issue_id)).for('update');
+  const current = await permissions.assertCanSeeIssue(tx, actor, issue_id);
+  if (milestone_id !== null && target?.projectId !== current.projectId) throw new NotFoundException();
+  await assertProjectNotArchived(tx, current.projectId);
+  if (current.milestoneId === milestone_id) return {};
+
+  await tx.update(issue).set({ milestoneId: milestone_id }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'milestone_changed', {
+    from: current.milestoneId,
+    to: milestone_id,
+  });
+  await changes.upsert(tx, 'issue', issue_id);
+  await changes.upsert(tx, 'activity_event', eventId);
+  return {};
+};
+
+/**
  * `issue.move` (data-model.md, "Named mutations"; online). Needs the issue and the target visible, neither project
  * archived. The issue gets the target's next number and a new alias (the old ones stay), a `moved` entry with its two
  * refs, loses its parent, and its sub-issues lose theirs (a parent is always in the same project), each with a
@@ -607,7 +631,15 @@ export const issueMove: MutationHandler<'issue.move'> = async ({ issue_id, proje
     childEvents.push(await writeActivity(context, child.id, 'parent_changed', { from: issue_id, to: null }));
   }
 
-  await tx.update(issue).set({ projectId: target.id, number, parentId: null }).where(eq(issue.id, issue_id));
+  // A milestone belongs to one project: the issue leaves it in the same statement (`issue_milestone_fk`).
+  await tx
+    .update(issue)
+    .set({ projectId: target.id, number, parentId: null, milestoneId: null })
+    .where(eq(issue.id, issue_id));
+  // No milestone id in the entry: its readers see the new project, and need not see the old one's.
+  if (current.milestoneId !== null) {
+    await writeActivity(context, issue_id, 'milestone_changed', { from: null, to: null, reason: 'moved' });
+  }
   await tx.insert(issueAlias).values({ issueId: issue_id, projectId: target.id, number });
   // Losing its parent is a change to the issue, so it has its Activity entry (ADR 0002 invariant), before `moved`.
   if (current.parentId !== null) {

@@ -248,6 +248,8 @@ export function MarkdownEditor({
     const element = elementRef.current;
     const before = last.current;
     if (!element || value === before.text) return;
+    // What was waiting to be saved as idle is not in the field any more: it must not be saved over this value.
+    clearTimeout(idleTimer.current);
     if (document.activeElement === element) {
       const start = mapOffset(before.text, value, before.start);
       const end = Math.max(start, mapOffset(before.text, value, before.end));

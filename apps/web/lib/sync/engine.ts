@@ -47,6 +47,7 @@ import {
   forgetUsedDraft,
   getResultMark,
   getSyncState,
+  grownFrom,
   journalDraft,
   journaledDraft,
   journalMutation,
@@ -494,7 +495,11 @@ export class SyncEngine {
     if (!draft) return;
     const changed = mergeIntoDraft(draft, text, over ?? draft.text);
     if (changed === draft) return;
-    const next: DescriptionDraft = { ...changed, source: 'edited' };
+    const next: DescriptionDraft = {
+      ...changed,
+      grew_from: grownFrom(draft, changed.text, over ?? draft.text),
+      source: 'edited',
+    };
     // The page sees it at once (a click on Use mine right after leaving the field reads it); the table keeps up in
     // order, since Dexie runs transactions on one table in the order they were made.
     this.draftStore.set(next);

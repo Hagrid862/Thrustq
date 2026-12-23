@@ -3,6 +3,23 @@
 # Exits non-zero on any failure, so the Railway cron run shows as failed. Never prints a secret.
 set -eu
 
+# Tells the cron monitor how the run goes (docs/guides/monitoring.md#backup-monitor). The URL holds a key, so it is
+# never printed. A monitor that does not answer does not fail the backup.
+ping_monitor() {
+  [ -n "${BACKUP_MONITOR_URL:-}" ] || return 0
+  wget -q -T 10 -O /dev/null "${BACKUP_MONITOR_URL}?status=$1&environment=production" 2>/dev/null ||
+    echo "backup: WARNING the monitor was not told: $1" >&2
+}
+
+work=""
+finish() {
+  status=$?
+  [ -z "$work" ] || rm -rf "$work"
+  if [ "$status" -eq 0 ]; then ping_monitor ok; else ping_monitor error; fi
+}
+trap finish EXIT
+ping_monitor in_progress
+
 need() {
   eval "value=\${$1:-}"
   if [ -z "$value" ]; then
@@ -23,7 +40,6 @@ fi
 prefix="${BACKUP_PREFIX:-daily}"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
 
 dump="$work/thrustq-$stamp.dump"
 echo "backup: dumping the database"

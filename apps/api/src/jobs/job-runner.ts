@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { type Db as BossDb, fromDrizzle, PgBoss } from 'pg-boss';
 import type { z } from 'zod';
 import type { Transaction } from '../database/database.js';
+import { captureError } from '../monitoring/monitoring.js';
 import type { JobDefinition, JobHandler, JobSchedule } from './job.js';
 
 /** The schema pg-boss keeps its tables in. Not ours: Drizzle never sees it (see `database/migrate.ts`). */
@@ -95,7 +96,10 @@ export class JobRunner {
       ...(options.cronIntervalSeconds ? { cronMonitorIntervalSeconds: options.cronIntervalSeconds } : {}),
     });
     // pg-boss reports failed maintenance and polling here and keeps going; unheard, 'error' would end the process.
-    this.boss.on('error', (error) => options.logger.error(`Job runner: ${error.message}`));
+    this.boss.on('error', (error) => {
+      options.logger.error(`Job runner: ${error.message}`);
+      captureError(error, { source: 'job_runner' });
+    });
     this.boss.on('warning', (warning) => options.logger.warn(`Job runner: ${warning.message}`));
   }
 
@@ -143,7 +147,12 @@ export class JobRunner {
               return [{ id: job.id, status: 'deadletter', output: { error: 'invalid payload' } }];
             }
             // A throw fails the attempt; pg-boss retries it by the job's retry policy.
-            await handler(parsed.data, { id: job.id, retryCount: job.retryCount, signal: job.signal });
+            try {
+              await handler(parsed.data, { id: job.id, retryCount: job.retryCount, signal: job.signal });
+            } catch (error) {
+              captureError(error, { source: 'job', job: definition.name });
+              throw error;
+            }
             return [{ id: job.id, status: 'completed' }];
           },
         );

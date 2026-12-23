@@ -5,10 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { transaction } from '../database/database.js';
 import { user } from '../database/schema.js';
+import { captureError } from '../monitoring/monitoring.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createUser } from '../test/factories.js';
 import { defineJob, type JobDefinition, type JobHandler, type JobSchedule } from './job.js';
 import { JobRunner } from './job-runner.js';
+
+vi.mock('../monitoring/monitoring.js', () => ({ captureError: vi.fn() }));
 
 const greet = defineJob({
   name: 'test.greet',
@@ -59,6 +62,26 @@ describe.runIf(hasTestDatabase)('the job runner', { timeout: 20_000 }, () => {
   }
 
   const jobsOf = (runner: JobRunner, name: string) => runner.queue.findJobs(name);
+
+  it('reports a handler that throws, under the job’s name, and still fails the job', async () => {
+    const greet = freshGreet();
+    const failure = new Error('handler failed');
+    const runner = await startRunner([
+      {
+        definition: greet,
+        handler: async () => {
+          throw failure;
+        },
+      },
+    ]);
+    await transaction(database.db, async (tx) => {
+      const row = await createUser(tx);
+      await runner.enqueue(tx, greet, { userId: row.id });
+    });
+
+    await eventually(async () => (await jobsOf(runner, greet.name))[0]?.state === 'failed');
+    expect(captureError).toHaveBeenCalledWith(failure, { source: 'job', job: greet.name });
+  });
 
   it('runs a job enqueued in a committed transaction, with its validated payload', async () => {
     const greet = freshGreet();

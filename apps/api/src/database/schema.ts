@@ -88,6 +88,22 @@ const id = () => uuid().primaryKey().default(sql`uuidv7()`);
 
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 
+/** The write time of the transaction as text, or null while it has inserted nothing with `writeTime`. */
+export const writeTimeSoFar = sql<string | null>`nullif(current_setting('thrustq.written_at', true), '')`;
+
+/**
+ * The time of `created_at` for what a person reads in order: an issue's comments, its Activity and the notifications of
+ * both. Not `now()`, the start of the transaction: the clock is read at the transaction's first insert of one of them,
+ * and the rest of the transaction gets the same time (the webhooks take entries with one `created_at` to be of one
+ * write). Every such write holds the issue's row lock by then, so for one issue these times follow the order in which
+ * the writes were applied. Drizzle adds it to its own inserts; an `insert` written in SQL names it itself.
+ */
+export const writeTime = sql`coalesce(
+  ${writeTimeSoFar},
+  set_config('thrustq.written_at', clock_timestamp()::text, true))::timestamptz`;
+
+const writtenAt = () => createdAt().$defaultFn(() => writeTime);
+
 /** Set on insert by the default, and by Drizzle on every `update()`. */
 const updatedAt = () =>
   timestamp({ withTimezone: true })
@@ -578,7 +594,7 @@ export const comment = pgTable(
     /** Markdown, not empty. */
     body: text().notNull(),
     editedAt: timestamp({ withTimezone: true }),
-    createdAt: createdAt(),
+    createdAt: writtenAt(),
   },
   (t) => [
     index('comment_issue_id_created_at_idx').on(t.issueId, t.createdAt),
@@ -640,7 +656,7 @@ export const activityEvent = pgTable(
     data: jsonb().$type<Record<string, unknown>>().notNull(),
     /** For the comment kinds. No foreign key, so it survives the comment's deletion. */
     commentId: uuid(),
-    createdAt: createdAt(),
+    createdAt: writtenAt(),
   },
   (t) => [
     index('activity_event_issue_id_created_at_idx').on(t.issueId, t.createdAt),
@@ -792,7 +808,7 @@ export const notification = pgTable(
     readAt: timestamp({ withTimezone: true }),
     /** When the email digest took it in. Server only. */
     emailedAt: timestamp({ withTimezone: true }),
-    createdAt: createdAt(),
+    createdAt: writtenAt(),
   },
   (t) => [
     // The Inbox's page order before #608. Kept for now: dropping it in that migration would deadlock with open writes.

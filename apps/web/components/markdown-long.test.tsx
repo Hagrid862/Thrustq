@@ -148,6 +148,15 @@ describe('Markdown of a long text', () => {
     expect(container.textContent).toContain('@Ana Smith');
   });
 
+  it('names the person a link goes to in a text the worker parsed', async () => {
+    const id = '0193f800-0000-7000-8000-00000000000a';
+    const text = `[typed][1] ${'word '.repeat(1_000)}\n\n[1]: mention:${id}\n[1]: https://example.com/`;
+    const { container } = render(<Markdown mentions={{ [id]: 'Ana' }}>{text}</Markdown>);
+    await parsed();
+    expect(container.querySelector('p')?.textContent).toMatch(/^@Ana word/);
+    expect(container.querySelector('a')).toBeNull();
+  });
+
   it('is formatted by the page when the worker cannot be loaded', async () => {
     const { container } = render(<Markdown>{long('a')}</Markdown>);
     await act(async () => FakeParser.last.onerror?.());

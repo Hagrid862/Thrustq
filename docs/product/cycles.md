@@ -113,4 +113,4 @@ Decided in [#705](https://github.com/Hagrid862/Thrustq/issues/705) (parity with 
 ## Related
 
 - Data: [`cycle`, `team` columns and `issue.cycle_id`](../architecture/data-model.md#cycle).
-- Sync: decisions [47](../architecture/sync-protocol.md#decisions-made-here) and 49, vectors `18-cycles`, `20-issue-cycles` and `28-cycle-parity`; decision [64](../architecture/sync-protocol.md#decisions-made-here).
+- Sync: decisions [47](../architecture/sync-protocol.md#decisions-made-here) and 49, vectors `18-cycles`, `20-issue-cycles` and `29-cycle-parity`; decision [65](../architecture/sync-protocol.md#decisions-made-here).

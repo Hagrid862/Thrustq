@@ -1,5 +1,5 @@
 {
-  "id": "850abd20-4397-4ffa-b3a7-301cf64322c4",
+  "id": "d8cd0158-55cc-4c41-9377-72b594334bdd",
   "prevId": "820b70ae-c85f-4cae-af03-3f3540d38db3",
   "version": "7",
   "dialect": "postgresql",
@@ -126,7 +126,7 @@
       "checkConstraints": {
         "activity_event_kind_check": {
           "name": "activity_event_kind_check",
-          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'relation_added', 'relation_removed', 'milestone_changed')"
+          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'comment_resolved', 'comment_unresolved', 'relation_added', 'relation_removed', 'milestone_changed')"
         }
       },
       "isRLSEnabled": false
@@ -601,7 +601,7 @@
         },
         "change_entity_check": {
           "name": "change_entity_check",
-          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse')"
+          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse')"
         },
         "change_op_check": {
           "name": "change_op_check",
@@ -771,6 +771,24 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "parent_id": {
+          "name": "parent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_by": {
+          "name": "resolved_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -822,6 +840,19 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "comment_resolved_by_user_id_fk": {
+          "name": "comment_resolved_by_user_id_fk",
+          "tableFrom": "comment",
+          "tableTo": "user",
+          "columnsFrom": [
+            "resolved_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -831,6 +862,14 @@
         "comment_body_check": {
           "name": "comment_body_check",
           "value": "btrim(\"comment\".\"body\", E' \\t\\n\\r') <> '' and char_length(\"comment\".\"body\") <= 100000"
+        },
+        "comment_resolved_check": {
+          "name": "comment_resolved_check",
+          "value": "(\"comment\".\"resolved_at\" is null) = (\"comment\".\"resolved_by\" is null)"
+        },
+        "comment_resolved_root_check": {
+          "name": "comment_resolved_root_check",
+          "value": "\"comment\".\"resolved_at\" is null or \"comment\".\"parent_id\" is null"
         }
       },
       "isRLSEnabled": false
@@ -964,20 +1003,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "dates_manual": {
-          "name": "dates_manual",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1059,10 +1084,6 @@
         "cycle_dates_check": {
           "name": "cycle_dates_check",
           "value": "\"cycle\".\"ends_on\" >= \"cycle\".\"starts_on\""
-        },
-        "cycle_description_check": {
-          "name": "cycle_description_check",
-          "value": "char_length(\"cycle\".\"description\") <= 100000"
         }
       },
       "isRLSEnabled": false
@@ -2814,7 +2835,7 @@
       "checkConstraints": {
         "notification_type_check": {
           "name": "notification_type_check",
-          "value": "\"notification\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed')"
+          "value": "\"notification\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed', 'reacted')"
         },
         "notification_data_check": {
           "name": "notification_data_check",
@@ -2910,7 +2931,7 @@
       "checkConstraints": {
         "notification_preference_type_check": {
           "name": "notification_preference_type_check",
-          "value": "\"notification_preference\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed')"
+          "value": "\"notification_preference\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed', 'reacted')"
         }
       },
       "isRLSEnabled": false
@@ -3411,6 +3432,174 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.reaction": {
+      "name": "reaction",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "issue_id": {
+          "name": "issue_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "comment_id": {
+          "name": "comment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "emoji": {
+          "name": "emoji",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "reaction_issue_id_idx": {
+          "name": "reaction_issue_id_idx",
+          "columns": [
+            {
+              "expression": "issue_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "reaction_comment_id_user_id_emoji_unique": {
+          "name": "reaction_comment_id_user_id_emoji_unique",
+          "columns": [
+            {
+              "expression": "comment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "emoji",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"reaction\".\"comment_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "reaction_description_user_id_emoji_unique": {
+          "name": "reaction_description_user_id_emoji_unique",
+          "columns": [
+            {
+              "expression": "issue_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "emoji",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"reaction\".\"comment_id\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "reaction_issue_id_issue_id_fk": {
+          "name": "reaction_issue_id_issue_id_fk",
+          "tableFrom": "reaction",
+          "tableTo": "issue",
+          "columnsFrom": [
+            "issue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "reaction_comment_id_comment_id_fk": {
+          "name": "reaction_comment_id_comment_id_fk",
+          "tableFrom": "reaction",
+          "tableTo": "comment",
+          "columnsFrom": [
+            "comment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "reaction_user_id_user_id_fk": {
+          "name": "reaction_user_id_user_id_fk",
+          "tableFrom": "reaction",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "reaction_emoji_check": {
+          "name": "reaction_emoji_check",
+          "value": "char_length(\"reaction\".\"emoji\") between 1 and 32"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.saved_view": {
@@ -3940,20 +4129,6 @@
           "notNull": true,
           "default": 1
         },
-        "cycle_cooldown_weeks": {
-          "name": "cycle_cooldown_weeks",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "cycle_auto_add": {
-          "name": "cycle_auto_add",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "cycle_settings_by": {
           "name": "cycle_settings_by",
           "type": "uuid",
@@ -4057,15 +4232,11 @@
       "checkConstraints": {
         "team_cycle_length_weeks_check": {
           "name": "team_cycle_length_weeks_check",
-          "value": "\"team\".\"cycle_length_weeks\" between 1 and 8"
+          "value": "\"team\".\"cycle_length_weeks\" between 1 and 4"
         },
         "team_cycle_start_weekday_check": {
           "name": "team_cycle_start_weekday_check",
           "value": "\"team\".\"cycle_start_weekday\" between 0 and 6"
-        },
-        "team_cycle_cooldown_weeks_check": {
-          "name": "team_cycle_cooldown_weeks_check",
-          "value": "\"team\".\"cycle_cooldown_weeks\" between 0 and 4"
         },
         "team_name_check": {
           "name": "team_name_check",

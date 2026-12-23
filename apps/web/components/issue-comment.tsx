@@ -1,10 +1,20 @@
 'use client';
 
+import {
+  IconArrowBackUp,
+  IconCircleCheck,
+  IconDots,
+  IconLink,
+  IconQuote,
+  IconRotateClockwise,
+} from '@tabler/icons-react';
 import { bodySchema, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { useFindIssues } from '../lib/editor/issue-options';
+import { commentElementId, commentHash, quoteOf } from '../lib/issue/comment-anchor';
 import { takePendingPost } from '../lib/issue/comment-drafts';
+import { copyWithToast } from '../lib/issue/copy';
 import { useIssueMutate } from '../lib/issue/use-issue-mutation';
 import { useRelativeTime } from '../lib/issue/use-now';
 import { forgetKeptForm, readKeptForm } from '../lib/kept-forms';
@@ -17,9 +27,13 @@ import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { IconButton } from './icon-button';
 import { useParseAhead } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { MentionMarkdown } from './mention-markdown';
+import { DropdownMenu, type MenuItem } from './menu';
+import { OnFirstPress } from './on-first-press';
+import { ReactionPicker, Reactions } from './reactions';
 
 type Props = {
   comment: SyncRow<'comment'>;
@@ -27,7 +41,18 @@ type Props = {
   myId: string | null;
   /** The comment may be changed: the project isn't archived. */
   open: boolean;
+  /** Opens the reply box of the thread, with `quote` in it. Absent when the thread takes no replies. */
+  onReply?: (quote?: string) => void;
+  /** Resolves the thread. Given to its first comment only. */
+  onResolve?: (resolved: boolean) => void;
+  /** How many replies stay behind when this first comment of a thread is deleted. */
+  replies?: number;
+  /** The page's address points at this comment: it is scrolled to and marked. */
+  highlighted?: boolean;
 };
+
+/** The element of the thread an article is in: what a menu action gives focus to is looked up there. */
+const threadOf = (article: HTMLElement | null) => article?.closest<HTMLElement>('[data-thread]');
 
 /** The editor of a comment being edited. Looks up who the `@` picker lists only now, not for every comment on the page. */
 function CommentEditor({
@@ -55,8 +80,11 @@ function CommentEditor({
  * Both work offline: they queue as `comment.edit` and `comment.delete`.
  *
  * A comment by someone who has left the workspace stays, with "(former member)" after the name (D9).
+ *
+ * With threads (#695) it also has "Add reaction", "Reply in thread" and a menu with Quote reply, Copy link and, on the
+ * first comment of a thread, Resolve thread.
  */
-export function IssueComment({ comment, myId, open }: Props) {
+export function IssueComment({ comment, myId, open, onReply, onResolve, replies = 0, highlighted = false }: Props) {
   const author = useCommentAuthor(comment.author_id);
   const canEdit = useCanEdit();
   const mutate = useIssueMutate();
@@ -69,7 +97,13 @@ export function IssueComment({ comment, myId, open }: Props) {
   const editButton = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const own = myId !== null && comment.author_id === myId;
-  const actions = own && open && canEdit;
+  const writable = open && canEdit;
+  const actions = own && writable;
+  const article = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  /** What was selected in the body when the actions were pressed: opening the menu may lose the selection. */
+  const selected = useRef('');
+  const focusNext = useRef<(() => HTMLElement | null | undefined) | null>(null);
   const name = author?.name ?? 'Unknown member';
   const keptName = `comment:${comment.id}`;
   const forgetKept = useKeptForm(keptName, () => (editing && draft !== comment.body ? { body: draft } : null));
@@ -109,6 +143,64 @@ export function IssueComment({ comment, myId, open }: Props) {
     queueMicrotask(() => editButton.current?.focus());
   };
 
+  useEffect(() => {
+    if (!highlighted) return;
+    const frame = requestAnimationFrame(() => article.current?.scrollIntoView?.({ block: 'center' }));
+    return () => cancelAnimationFrame(frame);
+  }, [highlighted]);
+
+  const noteSelection = () => {
+    const selection = window.getSelection();
+    const within = (node: Node | null) => node !== null && body.current?.contains(node) === true;
+    selected.current =
+      selection && !selection.isCollapsed && within(selection.anchorNode) && within(selection.focusNode)
+        ? selection.toString().trim()
+        : '';
+  };
+
+  const menu: MenuItem[] = [
+    ...(writable && onReply
+      ? [
+          {
+            id: 'quote',
+            label: 'Quote reply',
+            icon: IconQuote,
+            onSelect: () => {
+              focusNext.current = () => threadOf(article.current)?.querySelector('textarea[aria-label="Reply"]');
+              onReply(quoteOf(selected.current || comment.body));
+              selected.current = '';
+            },
+          },
+        ]
+      : []),
+    {
+      id: 'link',
+      label: 'Copy link',
+      icon: IconLink,
+      onSelect: () => {
+        const { origin, pathname } = window.location;
+        void copyWithToast(`${origin}${pathname}${commentHash(comment.id)}`, 'Link copied');
+      },
+    },
+    ...(writable && onResolve
+      ? [
+          {
+            id: 'resolve',
+            label: comment.resolved_at === null ? 'Resolve thread' : 'Reopen thread',
+            icon: comment.resolved_at === null ? IconCircleCheck : IconRotateClockwise,
+            onSelect: () => {
+              // Resolving folds the thread away, this menu's button with it: focus goes to what is left of it.
+              if (comment.resolved_at === null) {
+                const thread = threadOf(article.current);
+                focusNext.current = () => thread?.querySelector('[data-thread-toggle]');
+              }
+              onResolve(comment.resolved_at === null);
+            },
+          },
+        ]
+      : []),
+  ];
+
   const unchanged = draft === comment.body;
   const valid = bodySchema.safeParse(draft).success;
   const save = () => {
@@ -128,9 +220,13 @@ export function IssueComment({ comment, myId, open }: Props) {
     // containment costs a layout of the whole list. It makes each comment a layer of its own, so the edited one is raised:
     // the `@` picker of its editor reaches over the comments below, also over one that is edited too.
     <article
-      aria-label={`Comment by ${name}`}
+      ref={article}
+      id={commentElementId(comment.id)}
+      aria-label={`${comment.parent_id === null ? 'Comment' : 'Reply'} by ${name}`}
+      data-highlighted={highlighted || undefined}
       className={cx(
         'group/comment flex items-start gap-12 rounded-6 p-8 [contain:layout_style]',
+        highlighted && 'bg-surface-selected',
         editing && 'relative z-10 focus-within:z-20',
       )}
     >
@@ -155,14 +251,47 @@ export function IssueComment({ comment, myId, open }: Props) {
               edited
             </span>
           )}
-          {actions && !editing && (
-            <div className="ml-auto flex shrink-0 items-center gap-4 opacity-0 transition-opacity group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 pointer-coarse:opacity-100">
-              <Button ref={editButton} variant="text" size="small" onClick={startEditing}>
-                Edit
-              </Button>
-              <Button variant="danger-text" size="small" onClick={() => setDeleting(true)}>
-                Delete
-              </Button>
+          {!editing && (
+            // Also while a menu or the picker of these is open, when focus is in it and not in the comment.
+            <div
+              onPointerDownCapture={noteSelection}
+              className="ml-auto flex shrink-0 items-center gap-4 opacity-0 transition-opacity group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100"
+            >
+              {actions && (
+                <>
+                  <Button ref={editButton} variant="text" size="small" onClick={startEditing}>
+                    Edit
+                  </Button>
+                  <Button variant="danger-text" size="small" onClick={() => setDeleting(true)}>
+                    Delete
+                  </Button>
+                </>
+              )}
+              {writable && <ReactionPicker issueId={comment.issue_id} commentId={comment.id} />}
+              {writable && onReply && (
+                <IconButton
+                  plain
+                  icon={IconArrowBackUp}
+                  label="Reply in thread"
+                  size="small"
+                  onClick={() => onReply()}
+                />
+              )}
+              <OnFirstPress icon={IconDots} label="Comment actions" popup="menu">
+                {(trigger) => (
+                  <DropdownMenu
+                    label="Comment actions"
+                    align="end"
+                    items={menu}
+                    finalFocus={() => {
+                      const next = focusNext.current?.();
+                      focusNext.current = null;
+                      return next ?? true;
+                    }}
+                    trigger={trigger}
+                  />
+                )}
+              </OnFirstPress>
             </div>
           )}
         </header>
@@ -179,15 +308,20 @@ export function IssueComment({ comment, myId, open }: Props) {
             </div>
           </div>
         ) : (
-          <MentionMarkdown
-            headingLevel={3}
-            className="text-reading text-text-primary"
-            // Ticking a box of one's own comment is an edit of it.
-            onToggleTask={actions ? (body) => void mutate('comment.edit', { comment_id: comment.id, body }) : undefined}
-          >
-            {comment.body}
-          </MentionMarkdown>
+          <div ref={body}>
+            <MentionMarkdown
+              headingLevel={3}
+              className="text-reading text-text-primary"
+              // Ticking a box of one's own comment is an edit of it.
+              onToggleTask={
+                actions ? (body) => void mutate('comment.edit', { comment_id: comment.id, body }) : undefined
+              }
+            >
+              {comment.body}
+            </MentionMarkdown>
+          </div>
         )}
+        <Reactions issueId={comment.issue_id} commentId={comment.id} open={open} />
       </div>
       {own && (
         <ConfirmDialog
@@ -198,12 +332,17 @@ export function IssueComment({ comment, myId, open }: Props) {
           confirmLabel="Delete comment"
           onConfirm={async () => {
             // A deleted comment that was still waiting for the server must not come back as a refused post.
-            if (identity) takePendingPost({ ...identity, issueId: comment.issue_id }, comment.id);
+            if (identity) {
+              const threadId = comment.parent_id ?? undefined;
+              takePendingPost({ ...identity, issueId: comment.issue_id, threadId }, comment.id);
+            }
             forgetKept();
             await mutate('comment.delete', { comment_id: comment.id });
           }}
         >
-          It will be removed for everyone. This can’t be undone.
+          {replies > 0
+            ? 'It will be removed for everyone, and the replies stay. This can’t be undone.'
+            : 'It will be removed for everyone. This can’t be undone.'}
         </ConfirmDialog>
       )}
     </article>

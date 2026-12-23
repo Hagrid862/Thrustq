@@ -20,6 +20,8 @@ type Props = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-label'> & 
   tooltip?: string;
   variant?: IconButtonVariant;
   size?: ButtonSize;
+  /** No tooltip of its own, only the browser's `title`: for a button drawn thousands of times (#610). */
+  plain?: boolean;
 };
 
 /**
@@ -35,6 +37,7 @@ export function IconButton({
   tooltip,
   variant = 'default',
   size = 'default',
+  plain = false,
   className,
   type,
   disabled,
@@ -48,24 +51,30 @@ export function IconButton({
   // With a shortcut, the button that leaves it out of `aria-keyshortcuts` when single keys are off.
   const Trigger = (shortcut ? ShortcutButton : 'button') as 'button';
 
+  const button = (
+    <Trigger
+      {...props}
+      {...(shortcut ? { shortcut } : {})}
+      title={plain ? (tooltip ?? label) : undefined}
+      aria-label={label}
+      aria-keyshortcuts={keyShortcuts}
+      className={cx(
+        'touch-target',
+        buttonBase,
+        size === 'default' ? 'size-button' : 'size-button-sm',
+        inert ? tone.disabled : tone.enabled,
+        className,
+      )}
+      {...rest}
+    >
+      <Icon as={icon} />
+    </Trigger>
+  );
+
+  if (plain) return button;
   return (
     <Tooltip label={tooltip ?? label} shortcut={shortcut}>
-      <Trigger
-        {...props}
-        {...(shortcut ? { shortcut } : {})}
-        aria-label={label}
-        aria-keyshortcuts={keyShortcuts}
-        className={cx(
-          'touch-target',
-          buttonBase,
-          size === 'default' ? 'size-button' : 'size-button-sm',
-          inert ? tone.disabled : tone.enabled,
-          className,
-        )}
-        {...rest}
-      >
-        <Icon as={icon} />
-      </Trigger>
+      {button}
     </Tooltip>
   );
 }

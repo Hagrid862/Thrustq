@@ -3,7 +3,7 @@
 import type { UserSession } from '@thrustq/shared';
 import { useEffect, useId, useState } from 'react';
 import { dateText, lastUsedText } from '../lib/api-token/tokens';
-import { holdSignInRedirect } from '../lib/auth/redirect';
+import { holdSignInRedirect, redirectToSignIn } from '../lib/auth/redirect';
 import { prepareSignOut, signOut } from '../lib/auth/sign-out';
 import { countUnsentDrafts } from '../lib/local-db';
 import { safeReportError } from '../lib/report-error';
@@ -217,6 +217,11 @@ function SignOutEverywhere({
     const answer = await endAllSessions();
     if (!answer.ok) {
       release();
+      // This session is over already, so nothing more can be ended from here. The hold kept the redirect back: go now.
+      if (answer.trouble === 'signed-out') {
+        redirectToSignIn();
+        return;
+      }
       toast(sessionTroubleText(answer.trouble, 'sign out everywhere'));
       throw new Error('sign out everywhere failed');
     }
@@ -225,7 +230,10 @@ function SignOutEverywhere({
     } catch (error) {
       release();
       safeReportError(error);
-      toast('You are signed out, but this browser’s copy could not be deleted. Reload the page.');
+      // A reload only leads to sign-in, which deletes nothing: the browser's own settings are what is left.
+      toast(
+        'You are signed out everywhere, but this browser’s copy could not be deleted. Clear this site’s data in the browser settings.',
+      );
       throw error;
     }
   };
@@ -239,7 +247,8 @@ function SignOutEverywhere({
         Sign out everywhere
       </h2>
       <p className="m-0 max-w-480 text-small text-text-secondary">
-        Ends every session, this one too. Use it when a device is lost or someone else may be signed in as you.
+        Ends every session, this one too. Use it when a device is lost or someone else may be signed in as you. What
+        another device has already downloaded stays on it, and API tokens keep working.
       </p>
       <Button
         type="button"

@@ -362,6 +362,23 @@ describe('the first sync gate', () => {
     expect(granted.at(-1)).toBe('nora');
   });
 
+  it('starts the other requests of a person over once one of them has had the turn', async () => {
+    vi.useFakeTimers();
+    const { granted, enter, at } = queue(gate(1, 2 * (FIRST_SYNC_BEHIND_MS / 1000)));
+    void enter('holder');
+    void enter('ana 1', 'ana');
+    void enter('ana 2', 'ana');
+    // Long enough for an earlier turn to stop counting for these two.
+    await vi.advanceTimersByTimeAsync(FIRST_SYNC_BEHIND_MS);
+    void enter('nora');
+    await vi.advanceTimersByTimeAsync(1000);
+    at('holder').done();
+    await vi.advanceTimersByTimeAsync(0);
+    at('ana 1').done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(granted).toEqual(['holder', 'ana 1', 'nora']);
+  });
+
   it('puts nobody behind later arrivals for longer than a while, whatever turns they had', async () => {
     vi.useFakeTimers();
     const { granted, enter, at } = queue(gate(1, 2 * (FIRST_SYNC_BEHIND_MS / 1000)));

@@ -34,6 +34,16 @@ export function warmMessage(url: string, resources: readonly string[], origin: s
   return { type: 'warm', url, assets: [...new Set(assets)], board };
 }
 
+/** Built files the page's own list doesn't hold, such as what a web worker of it loaded. */
+const otherFiles = new Set<string>();
+let tellOtherFiles: ((names: readonly string[]) => void) | undefined;
+
+/** Has the shell worker keep these too: now, if it was told about this page already, else together with the page. */
+export function keepFiles(names: readonly string[]) {
+  for (const name of names) otherFiles.add(name);
+  tellOtherFiles?.(names);
+}
+
 const browserPage = () => ({
   url: window.location.href,
   resources: performance.getEntriesByType('resource').map((entry) => entry.name),
@@ -79,7 +89,8 @@ export async function registerShellWorker({
     told = worker;
     const { url, resources } = page();
     const { origin } = new URL(url);
-    worker.postMessage(warmMessage(url, resources, origin, board()));
+    worker.postMessage(warmMessage(url, [...resources, ...otherFiles], origin, board()));
+    tellOtherFiles = tellLate(origin);
     if (!watching) {
       watching = true;
       watch(tellLate(origin));

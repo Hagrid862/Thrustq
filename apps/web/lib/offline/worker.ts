@@ -16,6 +16,8 @@ export type ShellConfig = {
   notWorkspaces: readonly string[];
   /** The built files that hold the board's code, as the bundler's loader names them (`static/chunks/…`). */
   boardChunks: readonly string[];
+  /** The built files the app's web worker loads (the parser of long texts), named the same way. */
+  workerFiles: readonly string[];
 };
 
 type WorkerCache = {
@@ -167,6 +169,15 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     return response;
   }
 
+  /**
+   * A web worker reads its settings from the `#…` of its own address (the bundler's loader), and the browser takes that
+   * address from the answer: an answer from the cache has lost the `#…`, one without an address leaves the request's.
+   */
+  async function workerEntry(event: FetchEvent): Promise<Response> {
+    const { body, status, statusText, headers } = await asset(event);
+    return new Response(body, { status, statusText, headers });
+  }
+
   function onFetch(event: FetchEvent) {
     const { request } = event;
     if (request.method !== 'GET') return;
@@ -175,7 +186,7 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     if (request.mode === 'navigate') {
       if (isShellPage(url)) event.respondWith(page(event, url));
     } else if (isStaticAsset(url)) {
-      event.respondWith(asset(event));
+      event.respondWith(request.destination === 'worker' ? workerEntry(event) : asset(event));
     }
   }
 
@@ -212,7 +223,7 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
 
   /**
    * Keeps a page, unless it is kept already, the built files its HTML names, those of the board when `board` is set and
-   * a script of the page lists them, and the files given. `false` when the server failed (a `5xx`) instead of answering
+   * a script of the page lists them, those of the web worker, and the files given. `false` when the server failed (a `5xx`) instead of answering
    * for the page, or did not answer with a file of the page. The files given don't count: a tab of an older build lists
    * files the server may no longer have.
    */
@@ -243,6 +254,10 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
       for (const later of script ? boardFilesIn(await script.text()) : []) {
         if (!(await keepFile(cache, later))) complete = false;
       }
+    }
+    // The parser's web worker is loaded on demand too, and any page with a long text may need it.
+    if (named.length > 0) {
+      for (const file of config.workerFiles) if (!(await keepFile(cache, `/_next/${file}`))) complete = false;
     }
     return complete;
   }

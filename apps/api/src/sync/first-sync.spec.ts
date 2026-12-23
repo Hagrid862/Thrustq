@@ -244,9 +244,9 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
     });
     // More than a connection that nobody reads takes in.
     const filler = 'x'.repeat(1024 * 1024);
-    const internals = app.get(PullService) as unknown as { snapshotBatches: () => AsyncGenerator<unknown[]> };
+    const internals = app.get(PullService) as unknown as { snapshotBatches: () => AsyncGenerator<string[]> };
     const batches = vi.spyOn(internals, 'snapshotBatches').mockImplementationOnce(async function* () {
-      for (let i = 0; i < 32; i++) yield [{ entity: 'issue', op: 'upsert', row: { filler } }];
+      for (let i = 0; i < 32; i++) yield [JSON.stringify({ entity: 'issue', op: 'upsert', row: { filler } })];
     });
     const socket = await open();
     const closed = once(socket, 'close');
@@ -455,8 +455,9 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
     Object.assign(ANSWER_PACE, { quietAfterMs: 50, padEveryMs: 20 });
     let release: () => void = () => {};
     const released = new Promise<void>((resolve) => (release = resolve));
-    const internals = app.get(PullService) as unknown as { snapshotBatches: () => AsyncGenerator<unknown[]> };
-    const change = (size: number) => ({ entity: 'issue', op: 'upsert', row: { filler: 'x'.repeat(size) } });
+    const internals = app.get(PullService) as unknown as { snapshotBatches: () => AsyncGenerator<string[]> };
+    const change = (size: number) =>
+      JSON.stringify({ entity: 'issue', op: 'upsert', row: { filler: 'x'.repeat(size) } });
     const batches = vi.spyOn(internals, 'snapshotBatches').mockImplementationOnce(async function* () {
       // Long enough to be handed on at once, so bytes follow between two changes too.
       yield [change(300 * 1024)];
@@ -464,6 +465,8 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
       yield [change(1)];
     });
     const taken = why === 'held' ? await takePlace() : null;
+    // So a failure names its cause: the app's log is off in tests.
+    const errors = vi.spyOn(Logger.prototype, 'error');
     try {
       const server = app.getHttpServer();
       if (!server.listening) await new Promise<void>((done) => server.listen(0, done));
@@ -479,7 +482,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
         body: JSON.stringify({ protocol_version: 1, workspace_id: workspaceId, cursor: null, held: nothing }),
       });
       // The status is here before the answer is built.
-      expect(response.status).toBe(200);
+      expect({ status: response.status, errors: errors.mock.calls }).toEqual({ status: 200, errors: [] });
       taken?.done();
       const reader = (response.body as ReadableStream<Uint8Array>).getReader();
       const decoder = new TextDecoder();
@@ -507,6 +510,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
       release();
       taken?.done();
       batches.mockRestore();
+      errors.mockRestore();
       Object.assign(ANSWER_PACE, pace);
     }
   });
@@ -535,10 +539,11 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
 
   /** A first sync of `changes` that don't compress away. */
   const large = (changes: number) => {
-    const internals = app.get(PullService) as unknown as { snapshotBatches: () => AsyncGenerator<unknown[]> };
+    const internals = app.get(PullService) as unknown as { snapshotBatches: () => AsyncGenerator<string[]> };
     return vi.spyOn(internals, 'snapshotBatches').mockImplementationOnce(async function* () {
       for (let i = 0; i < changes; i++) {
-        yield [{ entity: 'issue', op: 'upsert', row: { filler: randomBytes(768 * 1024).toString('base64') } }];
+        const filler = randomBytes(768 * 1024).toString('base64');
+        yield [JSON.stringify({ entity: 'issue', op: 'upsert', row: { filler } })];
       }
     });
   };

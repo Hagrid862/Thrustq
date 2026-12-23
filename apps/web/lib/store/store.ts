@@ -199,14 +199,24 @@ export class Store {
       replaceConfirmed: (rows) => {
         for (const entity of Object.keys(this.confirmedTables) as SyncEntity[]) {
           const table = tableOf(this.confirmedTables, entity);
-          for (const id of table.keys()) touch(entity, id);
-          table.clear();
+          const kept = new Set<string>();
           for (const row of (rows[entity] ?? []) as Iterable<AnyRow>) {
+            kept.add(row.id);
+            const held = table.get(row.id);
+            // A row that is as it was stays the object it was: the visible rows hold that one too, and a second copy
+            // of every row would double what the store takes (#610).
+            if (held && sameRow(held, row)) continue;
             table.set(row.id, row);
             touch(entity, row.id);
+            state.confirmedChanged = true;
+          }
+          for (const id of table.keys()) {
+            if (kept.has(id)) continue;
+            table.delete(id);
+            touch(entity, id);
+            state.confirmedChanged = true;
           }
         }
-        state.confirmedChanged = true;
       },
       applyPull: (response) => applyPullToStore(tx, response),
       addLayers: (layers) => {

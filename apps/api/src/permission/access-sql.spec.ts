@@ -57,6 +57,8 @@ const allowed: Record<string, string> = {
     "names the leak fixture's people, and adds project members to test assigning someone who loses access",
   'sync/handlers/issue-move.spec.ts':
     "names the leak fixture's people (`teamMember`, `projectMember`) as the viewers who see one project or both",
+  'sync/handlers/activity-order.spec.ts':
+    "names the leak fixture's people (`teamMember`) as who comments and who is assigned",
   'sync/handlers/assignment.spec.ts':
     "names the leak fixture's people (`teamMember`, `projectMember`) as the assignees and the viewers who see one project or both",
   'sync/handlers/issue-set-cycle.spec.ts':

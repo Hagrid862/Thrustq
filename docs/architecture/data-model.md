@@ -23,7 +23,7 @@ Every table of the MVP, the one permission rule as SQL, the read paths that must
 - **PostgreSQL 18, Drizzle.** Table and column names are the glossary's code names in `snake_case`, singular (`team_member`, not `team_members`). `user` is a reserved word in SQL, so Drizzle quotes it. The name stays.
 - **Primary keys** are `id uuid`, UUID v7 (ADR 0001 rule 4). Rows created by a named mutation get their `id` from the client. The server checks it is a UUID v7 and not used yet. Other rows get a UUID v7 from the server. Exceptions: `workspace_counter`, `rate_limit_counter` and `client_mutation_result`, which are server-only and keyed by what they count or remember.
 - **Every table that syncs has `id` as its primary key**, also join tables like `team_member`. The change log and the client store then name every row by one UUID. The natural key gets a unique constraint.
-- **Timestamps** are `timestamptz`, always written in UTC, sent as ISO 8601 (ADR 0001 rule 8). `created_at` is `not null default now()`. `updated_at` is set by the server on every write to the row.
+- **Timestamps** are `timestamptz`, always written in UTC, sent as ISO 8601 (ADR 0001 rule 8). `created_at` is `not null default now()`; in `comment`, `activity_event` and `notification` the server writes the [time of the insert](#order-of-an-issues-activity) instead. `updated_at` is set by the server on every write to the row.
 - **Enums** are `text` with a `CHECK (col IN (...))` constraint. Values are the glossary's code names, and the shared zod enums in `packages/shared` are the source the check is written from (like `issueStatusSchema`). Text instead of a PostgreSQL enum type, because a check is easy to change in an expand, then contract migration (ADR 0002).
 - **Emails** are stored trimmed and lowercased. Every lookup lowercases first.
 - **Secrets are never stored.** Tokens are stored as a SHA-256 hash, the sign-in code as an HMAC with a server secret (ADR 0003). Both are `bytea`.
@@ -331,6 +331,8 @@ The issue's Activity: one row per change, never edited (glossary N4). Recorded f
 | `created_at` | `timestamptz` | |
 
 Index `(issue_id, created_at)`, and `(comment_id)` where it isn't null: a deleted comment is found by its entry.
+
+<a id="order-of-an-issues-activity"></a>**Order.** People, the API, the export and the webhooks read an issue's comments and Activity by `created_at`, and the Inbox and the digest read notifications the same way. So that this is the order in which the writes were applied, the `created_at` of the three tables is not `now()`, which is the start of the transaction: it is the clock read at the transaction's first insert of one of them, when it already holds the issue's row lock. All such rows of one transaction share that time, and ties are broken by `id`. A new writer of these tables takes the issue's row lock first, and an `insert` written in SQL names the time itself (`writeTime` in `schema.ts`; `write-time.spec.ts` checks it). The change writer gives every `change` row of an `activity_event` the writing transaction's time, so the row that records the writing of an entry has the entry's `created_at`, and a later one, such as a move's, does not. That is how the webhooks tell them apart.
 
 | `kind` | `data` |
 | --- | --- |

@@ -16,6 +16,7 @@ import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { useParseAhead } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { MentionMarkdown } from './mention-markdown';
 
@@ -59,6 +60,7 @@ export function IssueComment({ comment, myId, open }: Props) {
   const identity = useSyncIdentity();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
+  useParseAhead(editing ? draft : null);
   const [deleting, setDeleting] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);

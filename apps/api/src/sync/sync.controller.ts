@@ -256,7 +256,7 @@ export class SyncController {
       const { changes, ...head } = result;
       await writer.head(head);
       for (let at = 0; at < changes.length; at += CHANGES_AT_ONCE) {
-        await writer.changes(changes.slice(at, at + CHANGES_AT_ONCE));
+        await writer.changes(changes.slice(at, at + CHANGES_AT_ONCE).map((change) => JSON.stringify(change)));
         goOn();
       }
     });

@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { dropOtherPages, registerShellWorker, removeShell, SHELL_CACHE_PREFIX, warmMessage } from './register';
+import {
+  dropOtherPages,
+  keepFiles,
+  registerShellWorker,
+  removeShell,
+  SHELL_CACHE_PREFIX,
+  warmMessage,
+} from './register';
 
 const ORIGIN = 'https://thrustq.test';
 
@@ -103,6 +110,25 @@ describe('registerShellWorker', () => {
       assets: [`${ORIGIN}/_next/static/chunks/board.js`],
       board: true,
     });
+  });
+
+  it('tells the worker about the files of a web worker, whether they arrive before or after it hears of the page', async () => {
+    const postMessage = vi.fn();
+    const container = {
+      register: vi.fn(async () => ({}) as ServiceWorkerRegistration),
+      ready: Promise.resolve({ active: { postMessage } } as unknown as ServiceWorkerRegistration),
+      controller: null,
+      oncontrollerchange: null,
+    };
+    const early = `${ORIGIN}/_next/static/chunks/early.js`;
+    const later = `${ORIGIN}/_next/static/chunks/later.js`;
+    keepFiles([early]);
+    await registerShellWorker({ enabled: true, container, page, watch: () => {} });
+    expect(postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ assets: expect.arrayContaining([early, ...page().resources]) }),
+    );
+    keepFiles([later]);
+    expect(postMessage).toHaveBeenLastCalledWith(warmMessage(`${ORIGIN}/`, [later], ORIGIN));
   });
 
   it('does nothing outside production, or where the browser has no service workers', async () => {

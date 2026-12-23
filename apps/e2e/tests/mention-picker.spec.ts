@@ -34,12 +34,19 @@ test('@ lists only who can see the issue, writes the mention with the keyboard a
 
   const list = ada.getByRole('listbox', { name: 'People' });
   const options = list.getByRole('option');
+  const text = ada.getByRole('textbox', { name: 'Add a comment' });
+  // A page that has just loaded shows the copy kept on the device, read-only until the session is confirmed: a key
+  // typed before that goes nowhere, so wait for the field before typing.
+  const focusComment = async () => {
+    await expect(text).toBeEditable();
+    await text.focus();
+  };
 
   // The public issue: both of them are offered.
   await ada.goto('/acme-rockets/issue/ACM-1');
   await expect(ada.getByRole('heading', { level: 1, name: 'Fix the login page' })).toBeVisible();
   await guardAgainstMouse(ada);
-  await ada.getByRole('textbox', { name: 'Add a comment' }).focus();
+  await focusComment();
   await ada.keyboard.type('Hi @');
   await expect(list).toBeVisible();
   await expect(options).toHaveCount(2);
@@ -56,7 +63,6 @@ test('@ lists only who can see the issue, writes the mention with the keyboard a
   await expect(options).toHaveCount(1);
   await ada.keyboard.press('Enter');
   await expect(list).toBeHidden();
-  const text = ada.getByRole('textbox', { name: 'Add a comment' });
   await expect(text).toHaveValue(
     new RegExp(`^Hi \\[@${member.address.replace(/[.+]/g, '\\$&')}\\]\\(mention:[0-9a-f-]{36}\\) $`),
   );
@@ -81,12 +87,12 @@ test('@ lists only who can see the issue, writes the mention with the keyboard a
   await ada.goto('/acme-rockets/issue/MAP-1');
   await expect(ada.getByRole('heading', { level: 1, name: 'Plan the launch' })).toBeVisible();
   await guardAgainstMouse(ada);
-  await ada.getByRole('textbox', { name: 'Add a comment' }).focus();
+  await focusComment();
   await ada.keyboard.type('@');
   await expect(options).toHaveCount(1);
   await ada.keyboard.type('ben');
   await expect(list).toBeHidden();
-  await expect(ada.getByRole('textbox', { name: 'Add a comment' })).toBeVisible();
+  await expect(text).toHaveValue('@ben');
 
   // The create dialog: `Esc` closes the list only; the next `Esc` is the dialog's own question.
   await ada.goto('/acme-rockets/project/ACM');

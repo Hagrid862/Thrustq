@@ -136,6 +136,9 @@ export class FirstSyncGate {
           clearTimeout(timer);
           signal.removeEventListener('abort', give);
           this.left.delete(userId);
+          // This turn answers their wait: whatever else of theirs is in the line starts over, or one person with
+          // several requests would stay ahead of everyone who came after the first of them.
+          for (const other of this.waiting) if (other.userId === userId) other.since = Date.now();
           resolve(this.take(userId, waiter.since));
         },
       };

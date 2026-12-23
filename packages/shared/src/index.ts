@@ -22,6 +22,7 @@ export * from './notification-api.js';
 export * from './notification-unsubscribe.js';
 export * from './organization.js';
 export * from './project.js';
+export * from './session.js';
 export * from './sync/index.js';
 export * from './team.js';
 export * from './webhook.js';

@@ -585,6 +585,8 @@ One row per sign-in email: the magic link and the sign-in code share it (D16, AD
 
 Indexes `(user_id)` and `(expires_at)` (the cleanup job's lookup). A session is valid when `revoked_at IS NULL AND expires_at > now() AND created_at > now() - 90 days`: a use extends `expires_at` by 30 days but never past `created_at` plus 90 days (P19). The token path for native clients (ADR 0003) adds its columns later, expand-only.
 
+A person sees and ends their own sessions (#700, "Sessions" in the web app), through plain endpoints for a browser session only: `GET /api/auth/sessions` lists the valid ones (when it started, when it was last used, its `user_agent`, and which is the request's own; never a token or its hash), `DELETE /api/auth/sessions/{sessionId}` ends one (another person's is `404`) and `DELETE /api/auth/sessions` ends all of them, the request's too. Ending a session sets `revoked_at`, so it stops working with its next request. API tokens are not sessions and stay.
+
 #### `api_token`
 
 A personal access token (epic #403, #404): a credential of its own for a script, an AI agent or the MCP server. The secret is `tq_pat_` and 32 random bytes as base64url (50 characters), shown once; only its SHA-256 is stored. **Not synced**, like `session`. Guide: [API tokens](../guides/api-tokens.md).
@@ -999,6 +1001,7 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 | Request sign-in | Anyone | `sign_in_request`, `rate_limit_counter` |
 | Confirm sign-in (link button or code) | Anyone | `sign_in_request`, `user` (first time), `session` |
 | Sign out | Signed in | `session.revoked_at` |
+| List one's sessions, end one, end all (#700) | Signed in, browser session only, one's own | `session.revoked_at` |
 | Create workspace (F1) | First user or allowlisted (D17), not in a workspace | `workspace`, `workspace_counter`, `workspace_member` (owner), first `team` with its Triage project, `team_member` |
 | Create invitation, resend, revoke; list pending | Owners | `invitation`. Inviting someone already in the workspace adds them to the team or project directly (F2) |
 | Accept invitation | The invitee | `invitation`, memberships |

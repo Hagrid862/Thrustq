@@ -10,7 +10,7 @@ import {
   apiTokenSchema,
   createApiTokenResultSchema,
 } from '@thrustq/shared';
-import { eq, like, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AllowApiToken } from '../actor/actor.guard.js';
@@ -21,9 +21,9 @@ import { AppModule } from '../app.module.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import { transaction } from '../database/database.js';
 import { apiToken, rateLimitCounter } from '../database/schema.js';
-import type { RateLimit } from '../rate-limit/rate-limiter.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createUser } from '../test/factories.js';
+import { setCounts } from '../test/rate-limit.js';
 import { API_TOKEN_CREATE_LIMIT, ApiTokenService, createApiTokenSecret, hashApiToken } from './api-token.service.js';
 import { SessionService } from './session.service.js';
 import { SessionCookie } from './session-cookie.js';
@@ -140,24 +140,6 @@ describe.runIf(hasTestDatabase)('API tokens on the API', () => {
   /** The failed lookups counted so far (the creation limit's counter is not one). */
   const failures = async () =>
     (await database.db.select().from(rateLimitCounter)).filter((row) => row.key.startsWith('api_token_failure:'));
-  /**
-   * Writes the count of the one subject counted so far under a limit, for the running window and the next. The windows
-   * are fixed and follow the database's clock, so a limit filled request by request can straddle two and be reached in
-   * neither. This way the next request finds that many hits, whichever of the two it lands in.
-   */
-  const alreadyCounted = async (limit: RateLimit, count: number) => {
-    const [counter] = await database.db
-      .select({ key: rateLimitCounter.key })
-      .from(rateLimitCounter)
-      .where(like(rateLimitCounter.key, `${limit.name}:%`));
-    if (!counter) throw new Error(`Nothing was counted for ${limit.name}`);
-    const window = sql`make_interval(secs => ${limit.windowSeconds})`;
-    await database.db.execute(sql`
-      insert into ${rateLimitCounter} (key, window_start, count)
-      select ${counter.key}, date_bin(${window}, now(), timestamptz '2000-01-01 00:00:00+00') + n * ${window}, ${count}
-      from generate_series(0, 1) as n
-      on conflict (key, window_start) do update set count = excluded.count`);
-  };
 
   describe('creating and listing', () => {
     it('makes a token whose secret matches the pattern, and stores only a 32-byte hash that is not the secret', async () => {
@@ -310,9 +292,9 @@ describe.runIf(hasTestDatabase)('API tokens on the API', () => {
       const { browser } = await person();
       const create = () => http().post('/api/tokens').set(browser).send({ name: 'x', scope: 'read', expiresInDays: 1 });
       expect((await create()).status).toBe(201);
-      await alreadyCounted(API_TOKEN_CREATE_LIMIT, API_TOKEN_CREATE_LIMIT.limit - 1);
+      await setCounts(database.db, API_TOKEN_CREATE_LIMIT, API_TOKEN_CREATE_LIMIT.limit - 1);
       expect((await create()).status).toBe(201);
-      await alreadyCounted(API_TOKEN_CREATE_LIMIT, API_TOKEN_CREATE_LIMIT.limit);
+      await setCounts(database.db, API_TOKEN_CREATE_LIMIT, API_TOKEN_CREATE_LIMIT.limit);
       const response = await create();
       expect(response.status).toBe(429);
       expect(Number(response.headers['retry-after'])).toBeGreaterThan(0);
@@ -535,9 +517,9 @@ describe.runIf(hasTestDatabase)('API tokens on the API', () => {
       const { secret } = await make('read');
       const guess = () => http().get('/api/auth/me').set(bearer(createApiTokenSecret()));
       expect((await guess()).status).toBe(401);
-      await alreadyCounted(API_TOKEN_FAILURE_IP_LIMIT, API_TOKEN_FAILURE_IP_LIMIT.limit - 1);
+      await setCounts(database.db, API_TOKEN_FAILURE_IP_LIMIT, API_TOKEN_FAILURE_IP_LIMIT.limit - 1);
       expect((await guess()).status).toBe(401);
-      await alreadyCounted(API_TOKEN_FAILURE_IP_LIMIT, API_TOKEN_FAILURE_IP_LIMIT.limit);
+      await setCounts(database.db, API_TOKEN_FAILURE_IP_LIMIT, API_TOKEN_FAILURE_IP_LIMIT.limit);
       const limited = await guess();
       expect(limited.status).toBe(429);
       expect(apiErrorSchema.parse(limited.body).code).toBe('rate_limited');
@@ -549,9 +531,9 @@ describe.runIf(hasTestDatabase)('API tokens on the API', () => {
       const guess = createApiTokenSecret();
       const attempt = () => http().get('/api/auth/me').set(bearer(guess));
       expect((await attempt()).status).toBe(401);
-      await alreadyCounted(API_TOKEN_FAILURE_TOKEN_LIMIT, API_TOKEN_FAILURE_TOKEN_LIMIT.limit - 1);
+      await setCounts(database.db, API_TOKEN_FAILURE_TOKEN_LIMIT, API_TOKEN_FAILURE_TOKEN_LIMIT.limit - 1);
       expect((await attempt()).status).toBe(401);
-      await alreadyCounted(API_TOKEN_FAILURE_TOKEN_LIMIT, API_TOKEN_FAILURE_TOKEN_LIMIT.limit);
+      await setCounts(database.db, API_TOKEN_FAILURE_TOKEN_LIMIT, API_TOKEN_FAILURE_TOKEN_LIMIT.limit);
       const limited = await attempt();
       expect(limited.status).toBe(429);
       expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
@@ -628,7 +610,7 @@ describe.runIf(hasTestDatabase)('API tokens on the API', () => {
       responses.push(await http().delete(`/api/tokens/${token.id}`).set(browser));
       // Failed use of the now revoked canary, then again with the limit on the presented value already reached.
       responses.push(await http().get('/api/auth/me').set(bearer(secret)));
-      await alreadyCounted(API_TOKEN_FAILURE_TOKEN_LIMIT, API_TOKEN_FAILURE_TOKEN_LIMIT.limit);
+      await setCounts(database.db, API_TOKEN_FAILURE_TOKEN_LIMIT, API_TOKEN_FAILURE_TOKEN_LIMIT.limit);
       responses.push(await http().get('/api/auth/me').set(bearer(secret)));
       expect(responses.at(-1)?.status).toBe(429);
 

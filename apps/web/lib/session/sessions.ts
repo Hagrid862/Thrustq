@@ -8,7 +8,8 @@ import { NEEDS_CONNECTION_TEXT } from '../sync/connection-guard';
  * endpoints, online only. Plain TypeScript with no React.
  */
 
-export type SessionTrouble = 'offline' | 'rate-limited' | 'failed';
+/** `signed-out`: the API answered `401`, so this session is over already. */
+export type SessionTrouble = 'offline' | 'rate-limited' | 'signed-out' | 'failed';
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; trouble: SessionTrouble };
 
@@ -17,10 +18,15 @@ async function attempt<T>(run: () => Promise<T>): Promise<Answer<T>> {
     return { ok: true, value: await run() };
   } catch (error) {
     const code = error instanceof ApiRequestError ? error.code : undefined;
-    return {
-      ok: false,
-      trouble: code === 'network_error' ? 'offline' : code === 'rate_limited' ? 'rate-limited' : 'failed',
-    };
+    const trouble =
+      code === 'network_error'
+        ? 'offline'
+        : code === 'rate_limited'
+          ? 'rate-limited'
+          : code === 'unauthorized'
+            ? 'signed-out'
+            : 'failed';
+    return { ok: false, trouble };
   }
 }
 

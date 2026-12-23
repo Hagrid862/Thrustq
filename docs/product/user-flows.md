@@ -81,6 +81,7 @@ On a phone, see [phone web](#phone-web).
    - **Workspace:** joins the workspace only, sees nothing until added to a team.
    - **Team:** joins the workspace and the team, sees the team's public projects.
    - **Project:** joins the workspace, the project's team and the project, sees that project (and the team's public projects).
+   An email invitation can make the person an **owner** of the workspace (#700); a link always invites a member. Someone already in the workspace keeps their role.
 4. Owner sends. The invitation appears as **Pending** in the member list of that scope, with Revoke, Resend and its expiry date.
 
 **Alternatives and errors**

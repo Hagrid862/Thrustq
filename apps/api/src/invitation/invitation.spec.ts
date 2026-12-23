@@ -492,6 +492,25 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
         .expect(400);
     });
 
+    it('keeps the role of an expired invitation that is sent again', async () => {
+      const { owner, workspaceId } = await setup();
+      const email = address();
+      await createInvitation(database.db, {
+        workspaceId,
+        email,
+        role: 'owner',
+        invitedById: owner,
+        expiresAt: sql`now() - interval '1 minute'` as never,
+      });
+      const again = (
+        await as(owner)
+          .invite({ emails: [email] })
+          .expect(201)
+      ).body.results[0];
+      expect(again).toMatchObject({ status: 'invited', invitation: { role: 'owner' } });
+      await emailTo(email);
+    });
+
     it('lets no member invite an owner, and no link carry a role', async () => {
       const { owner, member, workspaceId } = await setup();
       await as(member)

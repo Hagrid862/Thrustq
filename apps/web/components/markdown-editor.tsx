@@ -188,8 +188,9 @@ export function MarkdownEditor({
   const mentionStart = mention?.start;
 
   const refreshMention = (element: HTMLTextAreaElement) => {
+    // An empty list counts: the people may arrive after the `@` was typed, and the picker opens then.
     const next =
-      mentionPeople?.length && !element.readOnly && !composing.current
+      mentionPeople && !element.readOnly && !composing.current
         ? mentionQueryAt(element.value, { start: element.selectionStart, end: element.selectionEnd })
         : null;
     const before = mentionRef.current;

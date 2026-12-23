@@ -138,6 +138,8 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/notification-settings` | Notifications (workspace menu) | `bell-cog` (`IconBellCog`) | `bell.badge` | A bell with a cog, to tell it from the Inbox. Not in Figma (#442), SF Symbol to verify |
 | `icon/profile` | Profile (workspace menu) | `user-edit` (`IconUserEdit`) | `person.text.rectangle` | A person with a pencil, to tell it from My issues and Members. Not in Figma (#585), SF Symbol to verify |
 | `icon/webhook` | Webhooks (workspace menu, owners) | `webhook` (`IconWebhook`) | `point.3.connected.trianglepath.dotted` | Not in Figma (#446), SF Symbol to verify |
+| `icon/theme` | Theme (workspace menu), "Change theme…" (`⌘K`) | `sun-moon` (`IconSunMoon`) | `circle.lefthalf.filled` | Not in Figma (#699), SF Symbol to verify |
+| `icon/theme/*` (3) | The choices Light, Dark and System | `sun`, `moon`, `device-desktop` (`IconSun`, `IconMoon`, `IconDeviceDesktop`) | `sun.max`, `moon`, `desktopcomputer` | Not in Figma (#699), SF Symbol to verify |
 | `icon/invite` | Invite people | `user-plus` (`IconUserPlus`) | `person.badge.plus` | |
 | `icon/more` | More menu, the issue view's "⋯" | `dots` (`IconDots`) | `ellipsis` | |
 | `icon/sync` | "Syncing…" indicator | `refresh` (`IconRefresh`) | `arrow.triangle.2.circlepath` | Spins only without reduced motion |

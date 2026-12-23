@@ -60,9 +60,9 @@ import { CreateTeamDialog } from './create-team-dialog';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { InviteDialog } from './invite-dialog';
-import { KeyboardSettingsDialog } from './keyboard-settings-dialog';
 import { DropdownMenu, type MenuItems } from './menu';
 import { projectIconColors, projectIconOf } from './project-icon';
+import { ShortcutSheet } from './shortcut-sheet';
 import { SidebarItem, sidebarRow } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
 import { SyncIndicator } from './sync-indicator';
@@ -126,7 +126,13 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
         { id: 'sessions', label: 'Sessions', icon: IconDevices, onSelect: open(routes.sessions(workspace)) },
         { id: 'tokens', label: 'API tokens', icon: IconKey, onSelect: open(routes.tokens(workspace)) },
         { id: 'theme', label: 'Theme', icon: IconSunMoon, onSelect: () => setThemeOpen(true) },
-        { id: 'keyboard', label: 'Keyboard shortcuts', icon: IconKeyboard, onSelect: () => setKeyboardOpen(true) },
+        {
+          id: 'keyboard',
+          label: 'Keyboard shortcuts',
+          icon: IconKeyboard,
+          shortcut: 'help',
+          onSelect: () => setKeyboardOpen(true),
+        },
       ],
     },
     {
@@ -153,7 +159,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
         }
       />
       {dialog}
-      <KeyboardSettingsDialog open={keyboardOpen} onOpenChange={setKeyboardOpen} returnFocus={trigger} />
+      <ShortcutSheet open={keyboardOpen} onOpenChange={setKeyboardOpen} returnFocus={trigger} />
       <AppearanceDialog open={themeOpen} onOpenChange={setThemeOpen} returnFocus={trigger} />
     </>
   );

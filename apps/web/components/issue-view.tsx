@@ -2,12 +2,15 @@
 
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
+import { useEffect } from 'react';
 import { useMarkSeenOnOpen } from '../lib/assignment/use-mark-seen';
 import { issueKey } from '../lib/issue/issue-key';
+import { recordRecentIssue } from '../lib/issue/recent';
 import { useCanonicalIssueAddress } from '../lib/issue/use-canonical-issue-address';
 import { useIssuePage } from '../lib/issue/use-issue-page';
 import { routes } from '../lib/routes';
 import { useRow } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
 import { Delayed } from './delayed';
 import { IssueCommands } from './issue-commands';
 import { IssueComments } from './issue-comments';
@@ -19,6 +22,7 @@ import { IssueProperties } from './issue-properties';
 import { IssueRelations } from './issue-relations';
 import { IssueSubIssues } from './issue-sub-issues';
 import { IssueTitle } from './issue-title';
+import { IssueTrailNav } from './issue-trail-nav';
 import { DescriptionReactions } from './reactions';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -60,12 +64,18 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
   const project = useRow('project', issue.project_id);
   const team = useRow('team', project?.team_id);
   useMarkSeenOnOpen(issue.id);
+  // For "Recently viewed" in the command menu (#699).
+  const identity = useSyncIdentity();
+  useEffect(() => {
+    if (identity) recordRecentIssue(identity.workspaceId, identity.userId, issue.id);
+  }, [identity, issue.id]);
   const key = project ? issueKey(project.prefix, issue) : 'Issue';
 
   return (
     <>
       <IssueCommands issueId={issue.id} workspace={workspace} />
       <ShellHeader
+        actions={<IssueTrailNav workspace={workspace} issueId={issue.id} />}
         breadcrumb={
           <nav aria-label="Breadcrumb">
             <ol className="flex min-w-0 items-center gap-4 text-body text-text-secondary">
@@ -84,7 +94,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
                 <li className="min-w-0">
                   <Link
                     href={routes.project(workspace, project.prefix)}
-                    className="truncate rounded-4 px-4 hover:bg-surface-hover max-md:-mx-4 max-md:-my-14 max-md:px-8 max-md:py-14"
+                    className="block truncate rounded-4 px-4 hover:bg-surface-hover max-md:-mx-4 max-md:-my-14 max-md:px-8 max-md:py-14"
                   >
                     {project.name}
                   </Link>

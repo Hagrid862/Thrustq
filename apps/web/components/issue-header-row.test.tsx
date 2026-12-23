@@ -75,6 +75,7 @@ describe('the issue menu: relations (P15)', () => {
       'Copy issue ID',
       'Copy link',
       'Copy git branch nameCtrl Shift .',
+      'Copy as Markdown',
       'Copy prompt',
     ]);
   });
@@ -101,6 +102,7 @@ describe('the issue menu: relations (P15)', () => {
       'Copy issue ID',
       'Copy link',
       'Copy git branch nameCtrl Shift .',
+      'Copy as Markdown',
       'Copy prompt',
     ]);
   });

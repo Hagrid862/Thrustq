@@ -136,6 +136,7 @@ describe('Subscribe and Unsubscribe in the command menu (#442)', () => {
       'WEB-42Copy issue ID',
       'WEB-42Copy link',
       'WEB-42Copy git branch name',
+      'WEB-42Copy as Markdown',
       'WEB-42Copy prompt',
     ]);
   });

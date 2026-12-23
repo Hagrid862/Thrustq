@@ -7,7 +7,7 @@ import { branchCopyDoes } from '../git/preference';
 import { Query, useIssue, useRow, useStore } from '../store';
 import { useConnectionGuard, useSyncIdentity } from '../sync/provider';
 import { toast } from '../toast';
-import { copyWithToast, issueLink } from './copy';
+import { copyWithToast, issueLink, issueMarkdown } from './copy';
 import { issueKey } from './issue-key';
 import { buildIssuePrompt } from './prompt';
 import { useIssueArchived } from './use-archived';
@@ -18,13 +18,14 @@ export type IssueCopy = {
   id: string | null;
   copyId: () => void;
   copyLink: () => void;
+  copyMarkdown: () => void;
   copyPrompt: () => void;
   /** Copies the git branch name (#693), and does what the person chose to do with it (`lib/git/preference.ts`). */
   copyBranch: () => void;
 };
 
 /**
- * Copy issue ID, Copy link, Copy prompt and Copy git branch name for one issue (F18, #127), for the issue menu, the header button and the
+ * Copy issue ID, Copy link, Copy git branch name, Copy as Markdown (#699) and Copy prompt for one issue (F18, #127), for the issue menu, the header button and the
  * command menu. They read the local copy, so they work offline and with sync stopped. `null` while the copy doesn't
  * hold the issue or its project. The prompt is built when asked, from the store as it is then.
  */
@@ -74,6 +75,11 @@ export function useIssueCopy(issueId: string | null, workspace: string): IssueCo
       id: numbered ? key : null,
       copyId: () => void copyWithToast(key, 'Issue ID copied'),
       copyLink: () => void copyWithToast(link(), 'Link copied'),
+      copyMarkdown: () => {
+        // Read from the store now: the description may have changed since this object was made.
+        const current = new Query(store).row('issue', id);
+        if (current) void copyWithToast(issueMarkdown(key, current.title, current.description), 'Markdown copied');
+      },
       copyPrompt: () => {
         // The prompt holds the comments: without them it would be silently short.
         if (store.partial) {

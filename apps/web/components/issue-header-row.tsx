@@ -9,6 +9,7 @@ import {
   IconGitBranch,
   IconInbox,
   IconLink,
+  IconMarkdown,
   IconSparkles,
   IconSquareRounded,
 } from '@tabler/icons-react';
@@ -123,6 +124,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
       disabledReason: 'The ID comes when the issue has synced',
       onSelect: () => copy?.copyBranch(),
     },
+    { id: 'copy-markdown', label: 'Copy as Markdown', icon: IconMarkdown, onSelect: () => copy?.copyMarkdown() },
     { id: 'copy-prompt', label: 'Copy prompt', icon: IconSparkles, onSelect: () => copy?.copyPrompt() },
   ];
   const groups = [

@@ -10,6 +10,7 @@ import {
   IconGitBranch,
   IconInbox,
   IconLink,
+  IconMarkdown,
   IconRefresh,
   IconSparkles,
   IconSquareRounded,
@@ -464,6 +465,7 @@ export function copyCommands({ copy, displayId }: { copy: IssueCopy; displayId: 
             shortcut: 'issue.copy-branch' as const,
           },
         ]),
+    command('copy-markdown', 'Copy as Markdown', IconMarkdown, copy.copyMarkdown),
     command('copy-prompt', 'Copy prompt', IconSparkles, copy.copyPrompt),
   ];
 }

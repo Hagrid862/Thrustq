@@ -23,6 +23,7 @@ describe('warmMessage', () => {
       type: 'warm',
       url: `${ORIGIN}/acme/my-issues`,
       assets: [`${ORIGIN}/_next/static/chunks/a.js`, `${ORIGIN}/_next/static/media/inter.woff2`],
+      board: true,
     });
   });
 });
@@ -44,7 +45,20 @@ describe('registerShellWorker', () => {
       type: 'warm',
       url: `${ORIGIN}/acme/my-issues`,
       assets: [`${ORIGIN}/_next/static/chunks/a.js`],
+      board: true,
     });
+  });
+
+  it('tells the worker that phone web has no board, so it fetches none', async () => {
+    const postMessage = vi.fn();
+    const container = {
+      register: vi.fn(async () => ({}) as ServiceWorkerRegistration),
+      ready: Promise.resolve({ active: { postMessage } } as unknown as ServiceWorkerRegistration),
+      controller: null,
+      oncontrollerchange: null,
+    };
+    await registerShellWorker({ enabled: true, container, page, board: () => false });
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ board: false }));
   });
 
   it('tells a worker that takes the tab over too, each worker once', async () => {
@@ -87,6 +101,7 @@ describe('registerShellWorker', () => {
       type: 'warm',
       url: `${ORIGIN}/`,
       assets: [`${ORIGIN}/_next/static/chunks/board.js`],
+      board: true,
     });
   });
 

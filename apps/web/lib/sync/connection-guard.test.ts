@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectionGuard, NEEDS_CONNECTION_TEXT, RELOAD_TEXT } from './connection-guard';
+import { connectionGuard, NEEDS_CONNECTION_TEXT, REFUSED_TEXT, RELOAD_TEXT } from './connection-guard';
 import type { SyncStopReason } from './status';
 
 const status = (state: 'idle' | 'syncing' | 'offline' | 'error', stopped: SyncStopReason | null = null) => ({
@@ -33,6 +33,10 @@ describe('connectionGuard', () => {
       unavailable: NEEDS_CONNECTION_TEXT,
     });
     expect(connectionGuard(true, status('error', 'unauthorized'))).toMatchObject({ canEdit: false, online: false });
+  });
+
+  it('says that a change couldn’t be sent while the server refuses one', () => {
+    expect(connectionGuard(true, status('error', 'refused')).unavailable).toBe(REFUSED_TEXT);
   });
 
   it('asks for a reload once only a reload starts sync again', () => {

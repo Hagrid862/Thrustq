@@ -48,7 +48,9 @@ export function useIssueMutation(): IssueMutation {
       announcement?: string,
       options?: { over?: string },
     ): Promise<MutationHandle | null> => {
-      if (!engine) return null;
+      // Closed: the copy went from under the page (a sign-out in another tab), and a field may still hand its text over
+      // as it leaves. Nothing is saved, and there is nothing to report.
+      if (!engine || engine.isClosed) return null;
       if (changesArchived(new Query(store), name, args)) {
         toast(ARCHIVED_TEXT);
         return null;
@@ -60,6 +62,8 @@ export function useIssueMutation(): IssueMutation {
         if (announcement && handle) announce(announcement);
         return handle;
       } catch (error) {
+        // Closed while the change was being written.
+        if (engine.isClosed) return null;
         safeReportError(error);
         toast('Couldn’t save your change.', { kind: 'rollback' });
         return null;

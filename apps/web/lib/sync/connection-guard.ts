@@ -33,7 +33,8 @@ export type ConnectionGuard = {
 export function connectionGuard(hasEngine: boolean, status: Pick<SyncStatus, 'state' | 'stopped'>): ConnectionGuard {
   const canEdit = hasEngine && status.stopped === null;
   const online = canEdit && status.state !== 'offline' && status.state !== 'error';
-  // Once only a reload starts sync again, a connection would not help (#671).
-  const reason = needsReload(status.stopped) ? RELOAD_TEXT : NEEDS_CONNECTION_TEXT;
+  // Once only a reload, or a discard, starts sync again, a connection would not help (#671, #678).
+  const stoppedText = needsReload(status.stopped) ? RELOAD_TEXT : null;
+  const reason = status.stopped === 'refused' ? REFUSED_TEXT : (stoppedText ?? NEEDS_CONNECTION_TEXT);
   return { canEdit, online, unavailable: online ? undefined : reason };
 }

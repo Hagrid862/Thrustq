@@ -914,6 +914,11 @@ export class SyncEngine {
     return this.lock(this.lockName, run);
   }
 
+  /** `close()` was called: nothing more is queued, and nothing is left to report about what was not. */
+  get isClosed(): boolean {
+    return this.closed;
+  }
+
   /**
    * Stops pushing and pulling: aborts a request in flight (its answer is not stored; the queue keeps the entries) and
    * stops the loop.

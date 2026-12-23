@@ -19,6 +19,9 @@ export async function preparePicture(file: Blob): Promise<Blob> {
     canvas.height = PICTURE_SIDE;
     const context = canvas.getContext('2d');
     if (!context || side === 0) throw new Error('The picture could not be drawn');
+    // A transparent picture would let the initials drawn under it show through.
+    context.fillStyle = 'white';
+    context.fillRect(0, 0, PICTURE_SIDE, PICTURE_SIDE);
     context.imageSmoothingQuality = 'high';
     context.drawImage(
       bitmap,

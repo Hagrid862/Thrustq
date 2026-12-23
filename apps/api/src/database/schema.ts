@@ -1026,7 +1026,7 @@ export const clientMutationResult = pgTable(
 const NIL_UUID = sql`'00000000-0000-0000-0000-000000000000'::uuid`;
 
 /**
- * An offer to join a workspace, team or project, always as a Member (D18). By email it works only for the invited
+ * An offer to join a workspace, team or project (D18), as a Member or, by email only, as an owner (#700). By email it works only for the invited
  * address; by link it is single-use. Only a hash of the token is stored (ADR 0003): a link invitation gets it at
  * creation, an email invitation when the worker makes the token and sends the email. Server-only: it doesn't sync.
  * Pending means not accepted, not revoked and not expired.

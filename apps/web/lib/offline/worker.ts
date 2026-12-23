@@ -348,14 +348,24 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     }
   }
 
+  /** `root` opens the start page kept last: a tab that reports moves that of its own workspace there. */
+  async function startPageLast(cache: WorkerCache, pageUrl: URL) {
+    if (!isShellPage(pageUrl)) return;
+    const start = startPageOf(pageUrl);
+    const kept = await cache.match(start, { ignoreVary: true });
+    if (kept) await cache.put(start, kept);
+  }
+
   // One round at a time: two at once would open caches the other just deleted, which makes them anew.
   let round: Promise<unknown> = Promise.resolve();
 
   async function warm(message: WarmMessage) {
     const cache = await scope.caches.open(cacheName);
     const board = message.board !== false;
-    await keep(cache, new URL(message.url, scope.location.origin), [...message.assets], board);
-    const next = round.then(() => keepAgain(cache, board));
+    const pageUrl = new URL(message.url, scope.location.origin);
+    await keep(cache, pageUrl, [...message.assets], board);
+    // After the round, which adds the start pages of the other workspaces.
+    const next = round.then(() => keepAgain(cache, board)).then(() => startPageLast(cache, pageUrl));
     round = next.catch(() => {});
     await next;
   }

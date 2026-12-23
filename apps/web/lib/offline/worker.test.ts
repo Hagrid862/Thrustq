@@ -296,6 +296,34 @@ describe('the installed app’s start, `/`', () => {
     expect(redirect.status).toBe(302);
     expect(redirect.headers.get('location')).toBe(`${ORIGIN}/acme/my-issues`);
   });
+
+  it('opens the workspace whose tab reported last, also after a deploy', async () => {
+    let online = true;
+    const stores = new Map<string, ReturnType<typeof fakeCache>>();
+    const answer = async () => {
+      if (!online) throw new TypeError('Failed to fetch');
+      return html();
+    };
+    const old = setup(answer, { stores });
+    for (const path of ['/beta/inbox', '/beta/my-issues', '/acme/my-issues']) {
+      const visit = fetchEvent(`${ORIGIN}${path}`);
+      old.worker.onFetch(visit.event);
+      await visit.response();
+    }
+
+    const { worker } = setup(answer, { stores, buildId: 'build-2' });
+    const pending: Promise<unknown>[] = [];
+    worker.onMessage({
+      data: { type: 'warm', url: `${ORIGIN}/acme/inbox`, assets: [] },
+      waitUntil: (p) => pending.push(p),
+    });
+    await Promise.all(pending);
+
+    online = false;
+    const offline = fetchEvent(`${ORIGIN}/`);
+    worker.onFetch(offline.event);
+    expect((await offline.response()).headers.get('location')).toBe(`${ORIGIN}/acme/my-issues`);
+  });
 });
 
 describe('everything else', () => {
@@ -390,7 +418,8 @@ describe('what a page tells the worker', () => {
     worker.onMessage(event);
     await event.done();
     const keys = [...(await cache()).entries.keys()];
-    expect(keys).toEqual([PAGE, `${ORIGIN}/_next/static/chunks/a.js`, `${ORIGIN}/_next/static/media/inter.woff2`]);
+    // The start page moves to the end of the order once its files are kept (`startPageLast`).
+    expect(keys).toEqual([`${ORIGIN}/_next/static/chunks/a.js`, `${ORIGIN}/_next/static/media/inter.woff2`, PAGE]);
     // The page and its two files.
     expect(fetch).toHaveBeenCalledTimes(3);
 

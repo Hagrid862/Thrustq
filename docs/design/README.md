@@ -85,7 +85,7 @@ The token values live in one generated file per platform; nobody types hex value
 
 > [#699](https://github.com/Hagrid862/Thrustq/issues/699).
 
-System (the default), Light or Dark, from **Theme** in the workspace menu or "Change theme…" in the command menu. Kept **per browser** in the `thrustq-theme` cookie, so the server renders the page in it (`data-theme` on `<html>`): no flash and no inline script, which the Content Security Policy would refuse. The generated `tokens.css` has the dark values on `:root`, the light ones under `prefers-color-scheme: light` for a page without a chosen dark theme, and again for `data-theme="light"`. Code that needs the mode reads the CSS variables, never the media query.
+System (the default), Light or Dark, from **Theme** in the workspace menu or "Change theme…" in the command menu. Kept **per browser** in the `thrustq-theme` cookie, so the server renders the page in it (`data-theme` on `<html>`): no flash and no inline script, which the Content Security Policy would refuse. A page load sends the cookie again from the server (`proxy.ts`), since Safari keeps one that a script set for 7 days only. The generated `tokens.css` has the dark values on `:root`, the light ones under `prefers-color-scheme: light` for a page without a chosen dark theme, and again for `data-theme="light"`. Code that needs the mode reads the CSS variables, never the media query.
 
 ## Headless primitives (web)
 

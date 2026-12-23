@@ -429,6 +429,21 @@ Pages and their order are the same before and after: the page and the next curso
 
 `page-order.spec.ts` reads the plans of the real statements and fails when they stop using the indexes or read deep pages by scanning.
 
+## Formatting a description or a comment
+
+A description or a comment holds up to 100,000 characters of Markdown, and how long the parser takes depends on what is in it, not only on its length. So the page only parses what is sure to be quick ([#628](https://github.com/Hagrid862/Thrustq/issues/628), `apps/web/lib/markdown/`):
+
+- **A text of up to 2,000 characters** is parsed on the page, and is formatted in its first draw. So is a longer one the parser was done with within 200 ms before, also after a reload: the browser keeps a hash of such texts (`quick.ts`), never the text, for the person signed in only; sign-out and another account delete them.
+- **Any other text** goes to a web worker (`parse.worker.ts`), the shortest first, with 5 seconds for each. When one has kept a worker busy for 500 ms, a second worker takes the others. The text takes its place unseen for up to 300 ms; then it shows as it was typed until the tree is back. When the parser runs out of time, the worker is ended and the text stays as typed.
+- **A long text being written** is parsed by the worker when the typing pauses, so it is formatted in the first draw once saved.
+- **A tree the page would be slow to build** is not built: more than 300 levels, 60,000 elements, more table cells nobody wrote than the text has characters (and 2,000), 10,000 items in one list, or 500,000 characters of text and addresses (`parse.ts`). The text shows as typed. A text whose tables would need more than 2,000 such cells, within that, is formatted without them.
+- **One go of the page is bounded too**: past 100 ms of parsing or about 10,000 elements to draw, the remaining texts come in the turns after.
+- **When the worker cannot be loaded** (offline without it, or a tab whose files a deploy replaced), the page parses texts of up to 20,000 characters itself and tries the worker again after 1, 5 and 30 seconds and when the connection returns. A longer text shows as typed until then.
+
+The shell worker keeps the parser's worker for [offline](offline-shell.md) use: it is started with the first text on the page and reports the files it loaded, and after a deploy the shell worker fetches them ahead.
+
+Measured on 2026-12-23 in Chromium (production build, Apple Silicon): a 58,000-character document with headings, lists and tables shows formatted 0.2 s after its place appears, and in the first draw after a reload or a save. With 60 comments on one issue, including ones that make large tables, the longest task of the page is under 150 ms.
+
 ## Bundle budget
 
 The web app is a client for a local database, so the JavaScript people download is most of its start-up cost. CI checks it on every pull request and fails when it grows past the budget, so growth is seen when it happens and not at the end.
@@ -484,8 +499,10 @@ A route without the issue view stays under 470 kB ([#609](https://github.com/Hag
 
 | What | Who gets it | How |
 | --- | --- | --- |
-| The Markdown renderer (`react-markdown`, `remark-gfm`; 46 kB) | The issue view, in its first load | `MarkdownEditor` does not import it: a host that wants Write / Preview passes `preview={MentionMarkdown}`. The editor itself (the text field) stays in quick create's first load, so typing works at once and offline |
+| The Markdown renderer (`react-markdown`, `remark-gfm`) | The issue view, in its first load | `MarkdownEditor` does not import it: a host that wants Write / Preview passes `preview={MentionMarkdown}`. The editor itself (the text field) stays in quick create's first load, so typing works at once and offline |
 | The board and its drag library (`IssueBoard`, `@dnd-kit`; 38 kB) | Whoever opens a page with the List / Board switch, right after it is drawn (phone web has no board and fetches none) | `components/lazy-issue-board.tsx`. The switch fetches it at once, so the shell worker has it for offline ([offline-shell.md](offline-shell.md)). A load that fails is tried again after 1, 5 and 30 seconds and when the connection returns. The board's place says so and offers Try again. It never reloads the page, which could take text typed in a dialog over it; where only a reload helps (a new build), the message asks the person for one |
+
+The parser's worker ([below](#formatting-a-description-or-a-comment)) has a copy of the parser and the table of named characters of its own, in chunks no route loads: about 27 kB of `total`.
 
 ### When it fails
 

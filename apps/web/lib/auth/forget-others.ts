@@ -1,11 +1,13 @@
 /**
  * What this browser keeps of anyone but the person the session names (sync-protocol.md, decision 57): their local
- * databases with the queues and description drafts, their identity hints, comment drafts and kept forms. The same for a workspace
+ * databases with the queues and description drafts, their identity hints, comment drafts, kept forms and the hashes of
+ * quick texts. The same for a workspace
  * the person is no longer in. Call it only with what `GET /api/auth/me` answered.
  */
 import { clearCommentDrafts } from '../issue/comment-drafts';
 import { clearKeptForms } from '../kept-forms';
 import { countUnsentChanges, deleteAllLocalDatabases } from '../local-db';
+import { forgetQuick } from '../markdown/quick';
 import { safeReportError } from '../report-error';
 import { clearIdentityHints, identityHints, signInMark, whileNobodySignsIn } from '../sync/identity-hint';
 import { toast } from '../toast';
@@ -32,6 +34,7 @@ async function forget({ userId, workspaceId }: Confirmed, stale: () => boolean):
   const own = workspaceId === null ? undefined : { userId, workspaceId };
   clearCommentDrafts(own);
   clearKeptForms(own);
+  forgetQuick(own);
   if (typeof indexedDB === 'undefined') return;
   // Only the person's own: they are told. Nothing about someone else's is shown to them.
   // A count that fails must not keep the data on disk.

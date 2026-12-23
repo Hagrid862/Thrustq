@@ -102,12 +102,39 @@ test('an address never opened goes to the kept start page while offline, so the 
   await member.context.close();
 });
 
+test('a long text is formatted by the parser worker the shell kept, offline too', async ({ page, context }) => {
+  await firstRun(page, newAddress('ada'), 'Acme Rockets');
+  await createIssue(page, 'Fix the login page');
+  await page.goto('/acme-rockets/issue/ACM-1');
+  await page.getByText('Add a description…').click();
+  // Too long for the page to parse for want of a worker (`lib/markdown/trees.ts`), so only the worker can format it.
+  await page.getByRole('textbox', { name: 'Description' }).fill(`**marker** ${'word '.repeat(5_000)}`);
+  // Leaving the field saves it.
+  await page.keyboard.press('Escape');
+  const marker = page.getByRole('main').locator('strong', { hasText: 'marker' });
+  await expect(marker).toBeVisible();
+  await expectSynced(page);
+  await expectShellKept(page);
+
+  // The worker controls this load, so the parser's script is answered from what it kept. The hashes go first: a text
+  // the page knows as quick it parses itself.
+  await goOffline(context);
+  await page.evaluate(() => localStorage.removeItem('thrustq-quick-markdown'));
+  await page.reload();
+  await expect(marker).toBeVisible({ timeout: 20_000 });
+  await goOnline(context);
+});
+
 test('the worker keeps pages and built files, never an answer of the API', async ({ page }) => {
   await firstRun(page, newAddress('ada'), 'Acme Rockets');
   await createIssue(page, 'Fix the login page');
   await expectShellKept(page);
   await page.reload();
   await expectShellKept(page);
+
+  // The worker is told which files the parser of long texts loads, as the bundler of this build names them.
+  const script = await (await page.request.get('/sw.js')).text();
+  expect(script).toMatch(/"workerFiles":\["static\/chunks\/turbopack-worker-/);
 
   const shell = await readShell(page);
   // One cache, named after the build.

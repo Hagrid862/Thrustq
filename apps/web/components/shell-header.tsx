@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
 import { HeaderSearchButton } from './header-search-button';
-import { ShellSyncIndicator } from './shell-sync-indicator';
+import { ShellSyncIndicator, ShellSyncNotice } from './shell-sync-indicator';
 import { SidebarToggle } from './sidebar-toggle';
 
 type Props = {
@@ -31,7 +31,8 @@ export const shellCard =
 
 /**
  * The header card (layout.md): 44 high (`size/header`), the sidebar button and the page title on the left, its
- * actions on the right, and the sync indicator before them while the sidebar is out of sight (`ShellSyncIndicator`).
+ * actions on the right, and the sync indicator before them while the sidebar is out of sight (`ShellSyncIndicator`;
+ * a stopped sync has its own line under the card, `ShellSyncNotice`).
  * On phones it is the 48 px `mobile/header` with the menu button and the search button (the command menu), divided from the list by a 1 px `border/default`
  * line.
  * A `header` outside `main`, so it is the page's banner landmark. With neither title nor actions (Not found)
@@ -39,7 +40,7 @@ export const shellCard =
  */
 export function ShellHeader({ title, breadcrumb, views, actions, className }: Props) {
   const Root = title || breadcrumb || actions ? 'header' : 'div';
-  return (
+  const header = (
     <Root
       className={cx(
         shellCard,
@@ -63,5 +64,11 @@ export function ShellHeader({ title, breadcrumb, views, actions, className }: Pr
       {Root === 'header' && <HeaderSearchButton />}
       {actions && <div className="flex shrink-0 items-center gap-12 max-md:gap-4">{actions}</div>}
     </Root>
+  );
+  return (
+    <>
+      {header}
+      <ShellSyncNotice className={cx(shellCard, 'shrink-0 px-8 py-4 max-md:border-b')} />
+    </>
   );
 }

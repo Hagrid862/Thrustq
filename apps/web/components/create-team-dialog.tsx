@@ -4,8 +4,8 @@ import { Dialog } from '@base-ui/react/dialog';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { usePrefixHolder } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import {
   type CreateTeamOutcome,
   createTeam,
@@ -122,6 +122,7 @@ function CreateTeamForm({
   onClose: () => void;
   onCreated: (prefix: string) => void;
 }) {
+  const needsConnection = useNeedsConnectionText();
   const engine = useSyncEngine();
   const holder = usePrefixHolder();
   const { online: canCreate } = useConnectionGuard();
@@ -226,7 +227,7 @@ function CreateTeamForm({
 
   const note = lostConnection
     ? "Connection lost. The team is created when you're back online."
-    : unavailable && NEEDS_CONNECTION_TEXT;
+    : unavailable && needsConnection;
 
   return (
     <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col">

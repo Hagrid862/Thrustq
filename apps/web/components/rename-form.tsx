@@ -1,8 +1,8 @@
 'use client';
 
 import { type FormEvent, useId, useRef, useState } from 'react';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import type { RenameOutcome } from '../lib/workspace/rename-workspace';
 import { Button } from './button';
@@ -33,6 +33,7 @@ type Props = {
  * The new name shows elsewhere with the pull that follows the save.
  */
 export function RenameForm({ label, hint, name, rename, message, renamedToast, autoComplete }: Props) {
+  const needsConnection = useNeedsConnectionText();
   const engine = useSyncEngine();
   const { canEdit, online: connected } = useConnectionGuard();
   const offline = canEdit && !connected;
@@ -102,10 +103,10 @@ export function RenameForm({ label, hint, name, rename, message, renamedToast, a
         />
       </Field>
       <div className="flex items-center gap-12">
-        {offline ? <Tooltip label={NEEDS_CONNECTION_TEXT}>{save}</Tooltip> : save}
+        {offline ? <Tooltip label={needsConnection}>{save}</Tooltip> : save}
         {offline && (
           <p id={noteId} className="text-small text-text-tertiary">
-            {NEEDS_CONNECTION_TEXT}
+            {needsConnection}
           </p>
         )}
       </div>

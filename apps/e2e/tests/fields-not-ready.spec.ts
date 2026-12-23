@@ -1,8 +1,9 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expectSynced } from '../support/connection';
 import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun } from '../support/flows';
 import { createIssue } from '../support/issue-ui';
+import { overlap, scrolledHeight } from '../support/layout';
 
 // The fields of an issue after a page load, before the session is confirmed (#659): they say they are not ready, and
 // the line that says it never moves the page, so whatever is pressed next is what gets pressed. The session answer is
@@ -132,20 +133,6 @@ test('the line of a field that is not ready lies on nothing, at any width', asyn
   const comment = page.getByRole('textbox', { name: 'Add a comment' });
   const notReady = main.getByText(/Not ready yet\./);
   const elsewhere = main.getByRole('heading', { name: 'Activity' });
-  /** How far the line reaches into what comes after its field. */
-  const overlap = async (next: Locator) => {
-    const [line, block] = await Promise.all([notReady.boundingBox(), next.boundingBox()]);
-    if (!line || !block) throw new Error('Nothing to measure');
-    return Math.max(0, line.y + line.height - block.y);
-  };
-  /** How tall the page is inside whatever scrolls it. */
-  const height = () =>
-    comment.evaluate((field) => {
-      let box = field.parentElement;
-      while (box && getComputedStyle(box).overflowY !== 'auto') box = box.parentElement;
-      return box?.scrollHeight;
-    });
-
   await holdSession(page);
   await page.reload();
   await expect(subIssues).toBeVisible();
@@ -153,20 +140,20 @@ test('the line of a field that is not ready lies on nothing, at any width', asyn
     await page.setViewportSize({ width, height: 800 });
     await page.getByText('Step 3.').click();
     await expect(notReady).toHaveCount(1);
-    expect(await overlap(subIssues), `description at ${width}`).toBe(0);
+    expect(await overlap(notReady, subIssues), `description at ${width}`).toBe(0);
     await elsewhere.click();
     await expect(notReady).toHaveCount(0);
 
     await title.click();
     // Below the title: the description beside the properties from 1024 px, the properties themselves under that.
     const next = page.getByRole('region', { name: width >= 1024 ? 'Description' : 'Properties' });
-    expect(await overlap(next), `title at ${width}`).toBe(0);
+    expect(await overlap(notReady, next), `title at ${width}`).toBe(0);
     await elsewhere.click();
 
-    const before = await height();
+    const before = await scrolledHeight(comment);
     await comment.click();
     await expect(notReady).toHaveCount(1);
-    expect(await height(), `comment box at ${width}`).toBe(before);
+    expect(await scrolledHeight(comment), `comment box at ${width}`).toBe(before);
     await elsewhere.click();
   }
 

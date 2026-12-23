@@ -24,8 +24,8 @@ import {
 } from '../lib/invitation/invite';
 import { safeReportError } from '../lib/report-error';
 import { useWorkspace, useWorkspaceMembers } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
@@ -96,6 +96,7 @@ function InviteForm({
   locked: RefObject<boolean>;
   onClose: () => void;
 }) {
+  const needsConnection = useNeedsConnectionText();
   const engine = useSyncEngine();
   const identity = useSyncIdentity();
   const workspace = useWorkspace(identity?.workspaceId ?? '');
@@ -238,7 +239,7 @@ function InviteForm({
 
   const note = lostConnection
     ? 'Connection lost. Check the invitations list before you send again.'
-    : unavailable && NEEDS_CONNECTION_TEXT;
+    : unavailable && needsConnection;
   const count = emails.length;
 
   return (

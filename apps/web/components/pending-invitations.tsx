@@ -13,8 +13,8 @@ import {
   troubleText,
 } from '../lib/invitation/invite';
 import { useRow } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Avatar } from './avatar';
@@ -144,6 +144,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
  * the owner just invites again. Offline the last list stays and both actions say "Needs a connection".
  */
 export function PendingInvitations({ owner }: Props) {
+  const needsConnection = useNeedsConnectionText();
   const { online } = useConnectionGuard();
   const version = useInvitationsVersion();
   const headingId = useId();
@@ -174,7 +175,7 @@ export function PendingInvitations({ owner }: Props) {
   if (!owner) return null;
   if (state.status === 'ready' && state.invitations.length === 0) return null;
 
-  const unavailable = online ? null : NEEDS_CONNECTION_TEXT;
+  const unavailable = online ? null : needsConnection;
   return (
     <section aria-labelledby={headingId} className="flex max-w-760 flex-col px-16 pb-16">
       <h2

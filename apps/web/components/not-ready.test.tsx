@@ -14,10 +14,11 @@ import { ISSUE, issueRows, issueStore } from '../lib/store/issue-fixture';
 import { ANA } from '../lib/store/sidebar-fixture';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
-import { NOT_READY_OFFLINE_TEXT, NOT_READY_TEXT, TYPE_AGAIN_TEXT } from '../lib/sync/use-not-ready';
+import type { SyncStopReason } from '../lib/sync/status';
+import { NOT_READY_OFFLINE_TEXT, NOT_READY_TEXT, STOPPED_FIELD_TEXT, TYPE_AGAIN_TEXT } from '../lib/sync/use-not-ready';
 import { CommentComposer } from './comment-composer';
 import { IssueDescription } from './issue-description';
-import { fakeEngine } from './issue-picker-testing';
+import { fakeEngine, IDLE } from './issue-picker-testing';
 import { IssueTitle } from './issue-title';
 
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
@@ -48,13 +49,17 @@ function setup({ description = '', archived = false } = {}) {
     </StoreProvider>
   );
   const view = render(tree(null));
-  return { user: userEvent.setup(), confirm: () => act(() => view.rerender(tree(fake.engine))), ...fake };
+  const stop = (stopped: SyncStopReason) =>
+    act(() => view.rerender(tree(fakeEngine(undefined, { ...IDLE, state: 'error', stopped }).engine)));
+  return { user: userEvent.setup(), confirm: () => act(() => view.rerender(tree(fake.engine))), stop, ...fake };
 }
 
 const field = (name: string) => screen.getByRole('textbox', { name }) as HTMLTextAreaElement;
 const elsewhere = () => screen.getByRole('button', { name: 'Elsewhere' });
 const lines = () =>
-  [NOT_READY_TEXT, NOT_READY_OFFLINE_TEXT, TYPE_AGAIN_TEXT].flatMap((text) => screen.queryAllByText(text));
+  [NOT_READY_TEXT, NOT_READY_OFFLINE_TEXT, TYPE_AGAIN_TEXT, STOPPED_FIELD_TEXT].flatMap((text) =>
+    screen.queryAllByText(text),
+  );
 const line = () => lines().map((element) => element.textContent);
 
 describe('a field before the session is confirmed', () => {
@@ -212,6 +217,75 @@ describe('a field before the session is confirmed', () => {
     await user.click(field('Title'));
     await user.keyboard('x');
     await user.click(screen.getByText('Add a description…'));
+    expect(line()).toEqual([]);
+  });
+});
+
+describe('a field once sync has stopped for good', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    resetAnnouncements();
+  });
+  afterEach(cleanup);
+
+  for (const reason of ['client_error', 'upgrade_required'] as const) {
+    it(`says to reload while the person is in the title or the comment box (${reason})`, async () => {
+      const { user, stop } = setup();
+      stop(reason);
+      expect(line()).toEqual([]);
+      for (const name of ['Title', 'Add a comment']) {
+        await user.click(field(name));
+        expect(line()).toEqual([STOPPED_FIELD_TEXT]);
+        expect(field(name).readOnly).toBe(true);
+        await user.click(elsewhere());
+        expect(line()).toEqual([]);
+      }
+    });
+  }
+
+  for (const [kind, description, text] of [
+    ['an empty', '', 'Add a description…'],
+    ['a written', 'Some text', 'Some text'],
+  ] as const) {
+    it(`answers a click on ${kind} description`, async () => {
+      const { user, stop } = setup({ description });
+      stop('client_error');
+      await user.click(screen.getByText(text));
+      expect(line()).toEqual([STOPPED_FIELD_TEXT]);
+      expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull();
+      await user.click(elsewhere());
+      expect(line()).toEqual([]);
+    });
+  }
+
+  it('does not talk over the shell when sync stops with the person in the field', async () => {
+    const { user, confirm, stop } = setup();
+    confirm();
+    await user.click(field('Title'));
+    stop('client_error');
+    expect(line()).toEqual([STOPPED_FIELD_TEXT]);
+    expect(getAnnouncements()).toEqual([]);
+    await user.click(elsewhere());
+    await user.click(field('Title'));
+    expect(getAnnouncements().map((entry) => entry.text)).toEqual([STOPPED_FIELD_TEXT]);
+  });
+
+  it('says why a description that was open turned read-only', async () => {
+    const { user, confirm, stop } = setup({ description: 'Some text' });
+    confirm();
+    await user.click(screen.getByText('Some text'));
+    expect(line()).toEqual([]);
+    stop('client_error');
+    expect(field('Description').readOnly).toBe(true);
+    expect(line()).toEqual([STOPPED_FIELD_TEXT]);
+    await user.click(elsewhere());
+    expect(line()).toEqual([]);
+  });
+
+  it('says nothing about a stop that takes the person on by itself', async () => {
+    const { user, stop } = setup();
+    stop('unauthorized');
+    await user.click(field('Title'));
     expect(line()).toEqual([]);
   });
 });

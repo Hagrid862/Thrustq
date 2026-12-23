@@ -30,8 +30,8 @@ import {
   useStore,
   useUser,
 } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { useKeptForm } from '../lib/use-kept-form';
 import { mentionPeopleOf } from '../lib/use-mention-people';
@@ -81,6 +81,7 @@ const chipName = (kind: string, value: string) => `${kind}: ${value}`;
  * Mount a new one (a new `key`) for every opening: the form starts from `initial` each time, or from `restored`.
  */
 export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpenIssue }: Props) {
+  const needsConnection = useNeedsConnectionText();
   const store = useStore();
   const identity = useSyncIdentity();
   const myId = identity?.userId;
@@ -431,7 +432,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                     create={{
                       label: (query) => `Create label “${query}”`,
                       onCreate: (query) => void createLabel(query),
-                      unavailable: online ? undefined : NEEDS_CONNECTION_TEXT,
+                      unavailable: online ? undefined : needsConnection,
                     }}
                     trigger={
                       <Button

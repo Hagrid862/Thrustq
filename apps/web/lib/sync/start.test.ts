@@ -3,6 +3,7 @@
  * text still in a field when the page is about to reload, and a copy another build has taken.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiRequestError } from '../api/error';
 import { LOCAL_SCHEMA_VERSION, openLocalDatabase } from '../local-db';
 import { ANA, memoryStorage, pull, useFreshIndexedDb, WORKSPACE } from '../local-db/testing';
 import { SHELL_CACHE_PREFIX } from '../offline/register';
@@ -109,5 +110,28 @@ describe('a server that needs a newer protocol', () => {
     await copy.engine.pull();
     expect(steps).toEqual(['hand over', 'reload']);
     expect(storage.getItem(UPGRADE_RELOAD_KEY)).toBe('99');
+  });
+});
+
+describe('sync stopped by a client error', () => {
+  it('asks for what is in a field or a form at once, and again as the page goes, until the copy stops', async () => {
+    const window = new EventTarget();
+    const handOver = vi.fn();
+    window.addEventListener(HAND_OVER_EVENT, handOver);
+    vi.stubGlobal('window', window);
+    const copy = await open({
+      sendPull: async () => {
+        throw new ApiRequestError('No.', { status: 400, code: 'validation_failed' });
+      },
+    });
+
+    await copy.engine.pull();
+    expect(copy.engine.getStatus().stopped).toBe('client_error');
+    expect(handOver).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(handOver).toHaveBeenCalledTimes(2);
+    copy.stop();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(handOver).toHaveBeenCalledTimes(2);
   });
 });

@@ -4,7 +4,7 @@ import type { TeamMemberRemovalImpact } from '@thrustq/shared';
 import { type RefObject, useEffect, useState } from 'react';
 import { api } from '../lib/api/client';
 import { safeReportError } from '../lib/report-error';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { teamRemovalImpactText } from '../lib/team/team-settings';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
@@ -32,6 +32,7 @@ type Props = {
  * (destructive), `Esc` cancels and focus returns to the "⋯" button.
  */
 export function RemoveTeamMemberDialog({ teamId, userId, name, online, onConfirm, onClose, returnFocus }: Props) {
+  const needsConnection = useNeedsConnectionText();
   const [state, setState] = useState<Impact>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -57,7 +58,7 @@ export function RemoveTeamMemberDialog({ teamId, userId, name, online, onConfirm
   }, [teamId, userId, online, attempt]);
 
   const unavailable = !online
-    ? NEEDS_CONNECTION_TEXT
+    ? needsConnection
     : state.status === 'loading'
       ? 'Checking what they will lose…'
       : state.status === 'failed'

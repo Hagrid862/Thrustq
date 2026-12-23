@@ -13,8 +13,8 @@ import {
 } from '../lib/cycle/settings';
 import { useNow } from '../lib/issue/use-now';
 import { useCyclesOf, useRow } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { nameProblem } from '../lib/workspace/rename-workspace';
 import { Button } from './button';
@@ -41,6 +41,7 @@ const settingsKey = (team: SyncRow<'team'>) =>
  * While a change is pending, or offline, the controls are `aria-disabled` and ignore input, so focus stays where it was.
  */
 export function TeamCycleSettings({ teamId }: { teamId: string }) {
+  const needsConnection = useNeedsConnectionText();
   const engine = useSyncEngine();
   const { online } = useConnectionGuard();
   const team = useRow('team', teamId);
@@ -135,7 +136,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
       </div>
       {!online && (
         <p id={noteId} className="text-small text-text-tertiary">
-          {NEEDS_CONNECTION_TEXT}
+          {needsConnection}
         </p>
       )}
       {/* Only while there is something to say: the page also holds the rename form's own alert. */}
@@ -156,6 +157,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
 }
 
 function CycleListRow({ cycle, today, online }: { cycle: SyncRow<'cycle'>; today: string; online: boolean }) {
+  const needsConnection = useNeedsConnectionText();
   const engine = useSyncEngine();
   const [editing, setEditing] = useState(false);
   const renameButton = useRef<HTMLButtonElement>(null);
@@ -194,7 +196,7 @@ function CycleListRow({ cycle, today, online }: { cycle: SyncRow<'cycle'>; today
             aria-disabled={online ? undefined : true}
             onClick={() => {
               if (online) setEditing(true);
-              else toast(NEEDS_CONNECTION_TEXT);
+              else toast(needsConnection);
             }}
           >
             Rename

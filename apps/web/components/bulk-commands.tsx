@@ -2,9 +2,13 @@
 
 import {
   IconArrowsExchange,
+  IconBell,
+  IconBellOff,
+  IconCalendar,
   IconCircleDashed,
   IconFlag,
   IconInbox,
+  IconRefresh,
   IconSquareRounded,
   IconTag,
   IconUser,
@@ -12,23 +16,33 @@ import {
 } from '@tabler/icons-react';
 import { issuePrioritySchema, issueStatusSchema } from '@thrustq/shared';
 import { useCallback, useMemo, useState } from 'react';
+import { dueLabel } from '../lib/board/format-due';
 import type { Command, CommandRunContext, CommandSource, CommandStep } from '../lib/command-menu/commands';
+import { cycleChangeText, cycleOptionLabel, cycleRange, cycleStage } from '../lib/cycle/cycles';
 import { skippedText } from '../lib/issue/archived';
 import {
   assigneeRequests,
   bulkAnnouncement,
   commonValue,
+  cycleRequests,
+  dueDateRequests,
   issuesText,
   labelOnAll,
   labelRequests,
+  parentRequests,
   priorityRequests,
   statusRequests,
+  subscribeRequests,
 } from '../lib/issue/bulk';
 import { moveRequests } from '../lib/issue/bulk-move';
 import { assigneeChangeText, priorityChangeText, statusChangeText } from '../lib/issue/change-announcement';
+import { dueDateChangeText } from '../lib/issue/due-date';
+import { ISSUE_JUMP_LIMIT, searchIssues } from '../lib/issue/search';
+import { parentRemovedText, parentSetText } from '../lib/issue/sub-issues';
 import { useEditableIssueIds } from '../lib/issue/use-archived';
 import { useBulkChange } from '../lib/issue/use-bulk-change';
-import { personLabel, Query, selectProjectViewers, useLabels, useMoveTargets, useStore } from '../lib/store';
+import { selectSubscribed } from '../lib/notification/subscription';
+import { personLabel, Query, selectProjectViewers, useLabels, useMoveTargets, useQuery, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
@@ -36,11 +50,15 @@ import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
 import { useCommonViewers, useIssues, useLabelsOf } from './bulk-pickers';
 import { useRegisterCommands } from './command-menu-provider';
 import { ConfirmDialog } from './confirm-dialog';
+import { useCycleChoices } from './cycle-picker';
+import { dueDateStep, useToday } from './due-date-picker';
 import { Icon } from './icon';
+import { parentIcons } from './issue-parent-commands';
 import { labelItems } from './labels-picker';
 import type { PickerItem, PickerSection } from './picker';
 import { priorityItems } from './priority-picker';
 import { projectSections } from './project-picker';
+import { StatusIcon } from './status-icon';
 import { statusItems } from './status-picker';
 
 const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): PickerItem[] =>
@@ -50,8 +68,9 @@ type MoveTarget = { id: string; name: string; prefix: string };
 
 /**
  * The commands of the marked issues of a list or board (bulk edit, #453, P16), in the command menu while they are
- * mounted: Set status…, Set priority…, Assign to…, Assign to me, Add labels… and Move to project…, the commands of one
- * issue (`IssueCommands`) with the same steps, rows and keys, each naming how many issues it acts on ("3 issues").
+ * mounted: Set status…, Set priority…, Assign to…, Assign to me, Add labels…, Set due date…, the cycle, parent and
+ * subscription commands (#702) and Move to project…, the commands of one issue (`IssueCommands`) with the same steps,
+ * rows and keys, each naming how many issues it acts on ("3 issues").
  * Picking sends the normal mutation of each issue as one push (`useBulkChange`), also offline; Move to project needs
  * the server (the new numbers) and asks once. Nothing is listed for no marked issue or while the person can't change
  * anything. Renders the move's confirmation dialog, nothing else. At most one of this and `IssueCommands` is mounted
@@ -99,6 +118,22 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
   const projectIds = useMemo(() => [...new Set(issues.map((issue) => issue.project_id))], [issues]);
   const viewers = useCommonViewers(projectIds);
   const moveTargets = useMoveTargets(myId, commonValue(issues, (issue) => issue.project_id) ?? '');
+  const today = useToday();
+  /** Cycles belong to a team: they are offered while every issue is in one team's projects. */
+  const sameTeam = useQuery(`same-team:${projectIds.join(',')}`, (query) => {
+    const [first, ...others] = projectIds.map((id) => query.row('project', id)?.team_id);
+    return first !== undefined && others.every((team) => team === first);
+  });
+  const choices = useCycleChoices(
+    sameTeam ? projectIds[0] : null,
+    commonValue(issues, (issue) => issue.cycle_id) ?? null,
+  );
+  const withSubIssues = useQuery(`with-sub-issues:${issueIds.join(',')}`, (query) =>
+    issueIds.filter((id) => query.ids('issuesByParent', id).length > 0),
+  );
+  const subscribed = useQuery(`subscribed-of:${myId}:${issueIds.join(',')}`, (query) =>
+    myId ? issueIds.filter((id) => selectSubscribed(query, myId, id)) : [],
+  );
   const [target, setTarget] = useState<(MoveTarget & { moving: number; unassigned: number }) | null>(null);
 
   const requestMove = useCallback(
@@ -292,6 +327,128 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
       });
     }
 
+    result.push({
+      id: 'bulk-actions:set-due-date',
+      title: 'Set due date…',
+      group: 'issue',
+      icon: IconCalendar,
+      reference,
+      keywords: ['deadline'],
+      opensStep: true,
+      run: () =>
+        dueDateStep({
+          id: 'bulk-actions:due',
+          today,
+          current: commonValue(issues, (issue) => issue.due_date),
+          pick: (date) => sent(dueDateRequests(issues, date), dueDateChangeText(date && dueLabel(date))),
+        }),
+    });
+
+    // A cycle every issue is in already would change nothing.
+    const cycles = sameTeam
+      ? choices.cycles.filter((cycle) => issues.some((issue) => issue.cycle_id !== cycle.id))
+      : [];
+    if (cycles.length > 0) {
+      result.push({
+        id: 'bulk-actions:add-to-cycle',
+        title: 'Add to cycle…',
+        group: 'issue',
+        icon: IconRefresh,
+        reference,
+        keywords: ['sprint', 'cycle'],
+        opensStep: true,
+        run: () =>
+          step(
+            'Add to cycle',
+            'Find a cycle…',
+            cycles.map((cycle) => ({
+              id: `bulk-actions:cycle:${cycle.id}`,
+              title: cycleOptionLabel(cycle, choices.today),
+              group: 'cycles' as const,
+              leading: (
+                <span aria-hidden>
+                  <Icon as={IconRefresh} size={16} />
+                </span>
+              ),
+              keywords: [cycleStage(cycle, choices.today), cycleRange(cycle, choices.today)],
+              run: (menu: CommandRunContext) => {
+                menu.close();
+                sent(cycleRequests(issues, cycle.id), cycleChangeText(cycle));
+              },
+            })),
+          ),
+      });
+    }
+    if (issues.some((issue) => issue.cycle_id !== null)) {
+      result.push({
+        id: 'bulk-actions:remove-from-cycle',
+        title: 'Remove from cycle',
+        group: 'issue',
+        icon: IconRefresh,
+        reference,
+        titleStartOnly: true,
+        run: (menu) => {
+          menu.close();
+          sent(cycleRequests(issues, null), cycleChangeText(null));
+        },
+      });
+    }
+
+    // A parent is in the same project, so there is one to find only while the issues are in one project.
+    const projectId = commonValue(issues, (issue) => issue.project_id);
+    const nested = new Set(withSubIssues);
+    if (myId && projectId !== undefined && issues.some((issue) => !nested.has(issue.id))) {
+      const selected = new Set(issues.map((issue) => issue.id));
+      const parentId = commonValue(issues, (issue) => issue.parent_id);
+      const search = (text: string): Command[] =>
+        searchIssues(new Query(store), myId, text, { limit: Number.MAX_SAFE_INTEGER })
+          .filter(({ issue }) => issue.project_id === projectId && issue.parent_id === null && !selected.has(issue.id))
+          .slice(0, ISSUE_JUMP_LIMIT)
+          .map(({ issue: parent, key }) => ({
+            id: `bulk-actions:parent:${parent.id}`,
+            title: parent.title,
+            reference: key,
+            description: parent.id === parentId ? 'Current' : undefined,
+            group: 'issues' as const,
+            leading: <StatusIcon status={parent.status} />,
+            run: (menu: CommandRunContext) => {
+              menu.close();
+              const requests = parentRequests(issues, parent.id, (id) => nested.has(id));
+              sent(requests, parentSetText(key));
+              const left = issues.filter((issue) => nested.has(issue.id)).length;
+              if (left > 0)
+                toast(`${issuesText(left)} with sub-issues left as ${left === 1 ? 'it was' : 'they were'}.`);
+            },
+          }));
+      result.push({
+        id: 'bulk-actions:set-parent',
+        title: 'Set parent…',
+        group: 'issue',
+        icon: parentIcons.setParent,
+        reference,
+        titleStartOnly: true,
+        opensStep: true,
+        run: () => ({ title: 'Parent', placeholder: 'Find the parent issue…', commands: [], search }),
+      });
+    }
+    if (issues.some((issue) => issue.parent_id !== null)) {
+      result.push({
+        id: 'bulk-actions:remove-parent',
+        title: 'Remove parent',
+        group: 'issue',
+        icon: parentIcons.removeParent,
+        reference,
+        titleStartOnly: true,
+        run: (menu) => {
+          menu.close();
+          sent(
+            parentRequests(issues, null, () => false),
+            parentRemovedText,
+          );
+        },
+      });
+    }
+
     if (moveTargets.length > 0) {
       const names = new Map(flatten(projectSections(moveTargets, true)).map((item) => [item.value, item.label]));
       result.push({
@@ -328,8 +485,47 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
           ),
       });
     }
+    // Both while the issues differ. Only the start of the title finds them: they change data on `Enter`.
+    if (myId) {
+      const following = new Set(subscribed);
+      for (const wanted of [true, false]) {
+        const requests = subscribeRequests(issues, wanted, (id) => following.has(id));
+        if (requests.length === 0) continue;
+        const title = wanted ? 'Subscribe' : 'Unsubscribe';
+        result.push({
+          id: `bulk-actions:${title.toLowerCase()}`,
+          title,
+          group: 'issue',
+          icon: wanted ? IconBell : IconBellOff,
+          reference,
+          titleStartOnly: true,
+          run: (menu) => {
+            menu.close();
+            void run(requests, bulkAnnouncement(wanted ? 'Subscribed' : 'Unsubscribed', requests.length));
+          },
+        });
+      }
+    }
     return { id: 'bulk-actions', commands: result };
-  }, [canEdit, online, issues, labels, labelsOf, myId, viewers, moveTargets, run, requestMove, needsConnection]);
+  }, [
+    canEdit,
+    online,
+    issues,
+    labels,
+    labelsOf,
+    myId,
+    viewers,
+    moveTargets,
+    today,
+    sameTeam,
+    choices,
+    withSubIssues,
+    subscribed,
+    store,
+    run,
+    requestMove,
+    needsConnection,
+  ]);
 
   const move = async () => {
     if (!target) return;

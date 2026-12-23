@@ -26,6 +26,7 @@ export const commandGroups = {
   assignee: { label: 'Assignee' },
   labels: { label: 'Labels' },
   cycles: { label: 'Cycles' },
+  due: { label: 'Due date' },
 } as const;
 
 export type CommandGroupId = keyof typeof commandGroups;
@@ -55,7 +56,7 @@ export type CommandStep = {
   commands: readonly Command[];
   /**
    * A step that searches instead of listing (`/`, F11): called with the trimmed, non-empty query, and its commands are
-   * listed as they are, not filtered again, so `commands` is empty. With nothing typed the step lists nothing.
+   * listed as they are, not filtered again. With nothing typed the step lists `commands`, which most leave empty.
    */
   search?: (query: string) => readonly Command[];
 };

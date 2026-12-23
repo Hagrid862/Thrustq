@@ -33,12 +33,14 @@ const SECTIONS = [
       'assign',
       'assign-to-me',
       'labels',
+      'set-due-date',
       'add-to-cycle',
       'remove-from-cycle',
       'move',
     ],
   },
-  { id: 'follow', names: ['subscribe'] },
+  // One issue has one command under `subscribe`; marked issues have both (#702).
+  { id: 'follow', names: ['subscribe', 'unsubscribe'] },
   { id: 'copy', names: ['copy-id', 'copy-link', 'copy-prompt'] },
 ] as const;
 

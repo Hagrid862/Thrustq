@@ -4,6 +4,7 @@ import {
   IconArrowsExchange,
   IconBell,
   IconBellOff,
+  IconCalendar,
   IconCircleDashed,
   IconCopy,
   IconFlag,
@@ -25,6 +26,7 @@ import {
   type SyncRow,
 } from '@thrustq/shared';
 import { useMemo } from 'react';
+import { dueLabel } from '../lib/board/format-due';
 import type {
   Command,
   CommandGroupId,
@@ -39,6 +41,7 @@ import {
   priorityChangeText,
   statusChangeText,
 } from '../lib/issue/change-announcement';
+import { dueDateChangeText } from '../lib/issue/due-date';
 import { issueKey } from '../lib/issue/issue-key';
 import { useIssueArchived } from '../lib/issue/use-archived';
 import { type IssueCopy, useIssueCopy } from '../lib/issue/use-issue-copy';
@@ -58,6 +61,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
 import { useRegisterCommands } from './command-menu-provider';
 import { useCycleChoices } from './cycle-picker';
+import { dueDateStep, useToday } from './due-date-picker';
 import { Icon } from './icon';
 import { parentCommands, useParentSteps } from './issue-parent-commands';
 import { relationCommands, useRelationSteps } from './issue-relation-commands';
@@ -92,6 +96,8 @@ type Options = {
    * to add the issue to; "Remove from cycle" is listed whenever the issue is in one.
    */
   cycleChoices?: { cycles: readonly SyncRow<'cycle'>[]; today: string };
+  /** The person's day (`useToday`), for the dates "Set due date…" offers. Without it the command isn't listed. */
+  today?: string;
   /**
    * Move to project (F14, #116): the projects the issue can go to, by team, whether the server is reachable (the new
    * number comes from it, so the command is disabled offline) and what picking a project does (open the confirmation).
@@ -113,7 +119,7 @@ const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): Picke
 const SUBSCRIBE_COMMAND_ID = 'issue-actions:subscribe';
 
 /**
- * The commands of one issue (F12, #194): set status, set priority, assign to… and add labels as nested steps, and
+ * The commands of one issue (F12, #194): set status, set priority, assign to…, add labels and set due date as nested steps, and
  * "Assign to me". The steps are built from the pickers' own rows (`statusItems`, `priorityItems`, `assigneeSections`,
  * `labelItems`), so the menu and the pickers say the same words in the same order. What doesn't apply isn't listed:
  * "Assign to me" when it is already you or you can't see the project, labels when the workspace has none, and a row
@@ -129,6 +135,7 @@ export function issueCommands({
   send,
   subscribed = null,
   cycleChoices,
+  today,
   move,
 }: Options): Command[] {
   const stepOf = (
@@ -316,6 +323,30 @@ export function issueCommands({
     });
   }
 
+  if (today) {
+    result.push({
+      id: 'issue-actions:set-due-date',
+      title: 'Set due date…',
+      group: 'issue',
+      icon: IconCalendar,
+      reference: displayId,
+      keywords: ['deadline'],
+      opensStep: true,
+      run: () =>
+        dueDateStep({
+          id: 'issue-actions:due',
+          today,
+          current: issue.due_date,
+          pick: (date) =>
+            send(
+              'issue.set_due_date',
+              { issue_id: issue.id, due_date: date },
+              dueDateChangeText(date && dueLabel(date)),
+            ),
+        }),
+    });
+  }
+
   if (cycleChoices) {
     const { cycles, today } = cycleChoices;
     // An issue is in at most one cycle (P2): the rows are the cycles it isn't in, so every pick changes something.
@@ -487,6 +518,7 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
   const archived = useIssueArchived(issueId);
   const moving = useMoveIssue(issueId ?? '');
   const choices = useCycleChoices(issue?.project_id, issue?.cycle_id ?? null);
+  const today = useToday();
 
   const copy = useIssueCopy(issueId, workspace);
   const relationSteps = useRelationSteps(issueId);
@@ -511,6 +543,7 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
             send,
             subscribed,
             cycleChoices: choices,
+            today,
             move,
           }),
           ...(relationSteps ? relationCommands({ displayId, steps: relationSteps }) : []),
@@ -532,6 +565,7 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
     applied,
     subscribed,
     choices,
+    today,
     copy,
     moving.targets,
     moving.online,

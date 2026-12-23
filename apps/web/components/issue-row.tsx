@@ -12,9 +12,17 @@ import { personLabel, useIsBlocked, useIssue, useRow, useUser } from '../lib/sto
 import { useSyncIdentity } from '../lib/sync/provider';
 import type { SelectionItemProps } from '../lib/use-selection';
 import { BlockedMark } from './blocked-mark';
-import { AnchoredPicker, AssigneeCell, cellPicker, LabelsCell, PriorityCell, StatusCell } from './issue-row-cells';
+import {
+  AnchoredPicker,
+  AssigneeCell,
+  cellPicker,
+  DueDateCell,
+  LabelsCell,
+  PriorityCell,
+  StatusCell,
+} from './issue-row-cells';
 import { priorityNames } from './priority-icon';
-import { CommentsDetail, CycleDetail, DateDetail, DueDateDetail, SubIssuesDetail } from './row-details';
+import { CommentsDetail, CycleDetail, DateDetail, SubIssuesDetail } from './row-details';
 import { statusNames } from './status-icon';
 
 type Props = {
@@ -151,6 +159,10 @@ export const IssueRow = memo(function IssueRow({
         </span>
       )}
       {properties.labels && <LabelsCell issue={issue} picker={cellPicker(picker, 'labels', change, row, targets)} />}
+      {/* Only on a row that has a date, left of the columns of a fixed width, so those stay in line (#702). */}
+      {properties.due_date && (issue.due_date !== null || picker === 'due_date') && (
+        <DueDateCell issue={issue} picker={cellPicker(picker, 'due_date', change, row, targets)} />
+      )}
       {properties.project && (
         <span className="w-72 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{project.name}</span>
       )}
@@ -158,11 +170,6 @@ export const IssueRow = memo(function IssueRow({
         // The column keeps its width without a cycle, so the ones after it line up.
         <span className="w-72 shrink-0 truncate text-small text-text-tertiary max-md:hidden">
           <CycleDetail cycleId={issue.cycle_id} />
-        </span>
-      )}
-      {properties.due_date && (
-        <span className="flex w-72 shrink-0 justify-end max-md:hidden">
-          <DueDateDetail dueDate={issue.due_date} />
         </span>
       )}
       {properties.assignee && (

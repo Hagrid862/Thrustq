@@ -3,6 +3,7 @@
 import { IconUser } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { Fragment, type ReactNode } from 'react';
+import { dueLabel } from '../lib/board/format-due';
 import { cx } from '../lib/cx';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
@@ -10,7 +11,14 @@ import { useAriaKeyShortcuts } from '../lib/shortcuts/hooks';
 import { personLabel, useIssueLabels, useUser } from '../lib/store';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
-import { BulkAssigneePicker, BulkLabelsPicker, BulkPriorityPicker, BulkStatusPicker } from './bulk-pickers';
+import {
+  BulkAssigneePicker,
+  BulkDueDatePicker,
+  BulkLabelsPicker,
+  BulkPriorityPicker,
+  BulkStatusPicker,
+} from './bulk-pickers';
+import { DueDatePicker } from './due-date-picker';
 import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';
 import { LabelChip } from './label-chip';
@@ -18,6 +26,7 @@ import { LabelsPicker } from './labels-picker';
 import { MoreChip } from './more-chip';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { PriorityPicker } from './priority-picker';
+import { DueDateDetail } from './row-details';
 import { StatusIcon, statusNames } from './status-icon';
 import { StatusPicker } from './status-picker';
 import { Tooltip } from './tooltip';
@@ -33,7 +42,7 @@ type CellButtonProps = {
   name: string;
   /** The tooltip's words, "Set status" with its keycap. */
   action: string;
-  shortcut: ShortcutId;
+  shortcut?: ShortcutId;
   children: ReactNode;
   className?: string;
 };
@@ -169,6 +178,31 @@ export function LabelsCell({ issue, picker }: { issue: SyncRow<'issue'>; picker:
   );
 }
 
+function DueDateButton({ issue, ...rest }: { issue: SyncRow<'issue'> }) {
+  const label = issue.due_date === null ? 'No due date' : dueLabel(issue.due_date);
+  return (
+    <CellButton name={`Due date: ${label}`} action="Set due date" {...rest}>
+      <span className="flex min-h-18 min-w-16 items-center">
+        <DueDateDetail dueDate={issue.due_date} status={issue.status} />
+      </span>
+    </CellButton>
+  );
+}
+
+export function DueDateCell({ issue, picker }: { issue: SyncRow<'issue'>; picker: CellPicker }) {
+  const { applyTo, ...open } = picker;
+  const trigger = <DueDateButton issue={issue} />;
+  return (
+    <span className="shrink-0 max-md:hidden">
+      {applyTo ? (
+        <BulkDueDatePicker issueIds={applyTo} {...open} trigger={trigger} />
+      ) : (
+        <DueDatePicker issueId={issue.id} {...open} trigger={trigger} />
+      )}
+    </span>
+  );
+}
+
 /**
  * A picker with no cell to hang from: a card, or a row whose property is not shown (#694). Its anchor is an invisible
  * button over the whole card or row, and it opens below it.
@@ -202,6 +236,12 @@ export function AnchoredPicker({ issueId, name, picker }: { issueId: string; nam
         <BulkLabelsPicker issueIds={applyTo} {...open} trigger={anchor} />
       ) : (
         <LabelsPicker issueId={issueId} {...open} trigger={anchor} />
+      );
+    case 'due_date':
+      return applyTo ? (
+        <BulkDueDatePicker issueIds={applyTo} {...open} trigger={anchor} />
+      ) : (
+        <DueDatePicker issueId={issueId} {...open} trigger={anchor} />
       );
   }
 }

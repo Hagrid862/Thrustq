@@ -16,6 +16,7 @@ import { type Query, selectMoveTargets, selectProjectViewers, selectSidebarTeams
 import type { MutationHandle } from '../sync';
 import { toast } from '../toast';
 import { issueKey } from './issue-key';
+import type { RelationAction } from './relations';
 
 export const NO_TEAM_NOTICE = "You're not in a team yet. Ask an owner to add you.";
 
@@ -33,7 +34,15 @@ export type Draft = {
   labelIds: readonly string[];
   /** A cycle of the project's team (#426, P2), or `null` for none. */
   cycleId: string | null;
+  /** `YYYY-MM-DD`, or `null` for none. */
+  dueDate: string | null;
+  /** A top-level issue of the project the new one goes under, or `null` (#702). */
+  parentId: string | null;
+  /** Relations made once the issue exists (#702): `issue_relation.add` needs both issues. */
+  relations: readonly DraftRelation[];
 };
+
+export type DraftRelation = { action: RelationAction; issueId: string };
 
 /**
  * A draft with only what the opener decided: the project, a status when a board column's "+" set one and a cycle when
@@ -49,7 +58,18 @@ export function emptyDraft(projectId: string, status: IssueStatus = 'backlog', c
     assigneeId: null,
     labelIds: [],
     cycleId,
+    dueDate: null,
+    parentId: null,
+    relations: [],
   };
+}
+
+/**
+ * The form after "Create more" made an issue (#702): the title, the description and the relations are that issue's, the
+ * rest stays for the next one.
+ */
+export function nextDraft(draft: Draft): Draft {
+  return { ...draft, title: '', description: '', relations: [] };
 }
 
 /**
@@ -64,6 +84,9 @@ export function hasContent(draft: Draft, initial: Draft): boolean {
     draft.priority !== initial.priority ||
     draft.assigneeId !== initial.assigneeId ||
     draft.cycleId !== initial.cycleId ||
+    draft.dueDate !== initial.dueDate ||
+    draft.parentId !== initial.parentId ||
+    draft.relations.length !== initial.relations.length ||
     draft.labelIds.length !== initial.labelIds.length ||
     draft.labelIds.some((labelId) => !initial.labelIds.includes(labelId))
   );
@@ -93,6 +116,8 @@ export function createArgs(draft: Draft, id: string): MutationArgs<'issue.create
     ...(draft.assigneeId === null ? {} : { assignee_id: draft.assigneeId }),
     ...(draft.labelIds.length === 0 ? {} : { label_ids: [...draft.labelIds] }),
     ...(draft.cycleId === null ? {} : { cycle_id: draft.cycleId }),
+    ...(draft.dueDate === null ? {} : { due_date: draft.dueDate }),
+    ...(draft.parentId === null ? {} : { parent_id: draft.parentId }),
   };
 }
 
@@ -168,6 +193,7 @@ export function readKeptCreateDraft(owner: FormOwner): Draft | null {
   const value = readKeptForm(owner, KEPT_FORM) as Partial<Draft> | null;
   if (typeof value?.title !== 'string' || typeof value.description !== 'string') return null;
   if (typeof value.projectId !== 'string' || !Array.isArray(value.labelIds)) return null;
+  if (value.relations !== undefined && !Array.isArray(value.relations)) return null;
   // Kept by the build before: what it did not know is as a new form has it.
   return { ...emptyDraft(value.projectId), ...value } as Draft;
 }

@@ -62,6 +62,11 @@ type BaseProps = {
   items: readonly PickerItem[] | readonly PickerSection[];
   create?: PickerCreate;
   /**
+   * For a list that can't be filtered in place (a date that is typed, a search of every issue): what a typed query
+   * lists, in place of the filtered `items`. Called with the trimmed, non-empty query.
+   */
+  search?: (query: string) => readonly PickerItem[] | readonly PickerSection[];
+  /**
    * A line under the list, `text/tertiary`: why every option is disabled ("Needs a connection" on the project picker
    * offline). The options carry `disabled` themselves.
    */
@@ -230,10 +235,12 @@ export function Picker(props: PickerProps) {
     props.multiple ? (props.defaultValue ?? []) : [],
   );
 
-  const sections = toSections(items)
-    .map((section) => ({ ...section, items: section.items.filter((item) => matches(item, query)) }))
-    .filter((section) => section.items.length > 0);
   const trimmed = query.trim();
+  const searched = props.search && trimmed !== '' ? toSections(props.search(trimmed)) : null;
+  const sections = (
+    searched ??
+    toSections(items).map((section) => ({ ...section, items: section.items.filter((item) => matches(item, query)) }))
+  ).filter((section) => section.items.length > 0);
   const showCreate = create !== undefined && trimmed !== '' && sections.length === 0;
   const empty = sections.length === 0 && !showCreate;
 

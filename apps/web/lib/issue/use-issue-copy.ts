@@ -43,6 +43,11 @@ export function useIssueCopy(issueId: string | null, workspace: string): IssueCo
       copyId: () => void copyWithToast(key, 'Issue ID copied'),
       copyLink: () => void copyWithToast(link(), 'Link copied'),
       copyPrompt: () => {
+        // The prompt holds the comments: without them it would be silently short.
+        if (store.partial) {
+          toast('The issue is still loading. Try again in a moment.', { kind: 'rollback' });
+          return;
+        }
         // Without a person there is no permission rule to apply, so nothing is built.
         const prompt = userId ? buildIssuePrompt(new Query(store), { issueId: id, userId, link: link() }) : null;
         if (prompt === null) toast('Couldn’t build the prompt for this issue.', { kind: 'rollback' });

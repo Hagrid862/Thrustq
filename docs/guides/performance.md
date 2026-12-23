@@ -444,6 +444,35 @@ The shell worker keeps the parser's worker for [offline](offline-shell.md) use: 
 
 Measured on 2026-12-23 in Chromium (production build, Apple Silicon): a 58,000-character document with headings, lists and tables shows formatted 0.2 s after its place appears, and in the first draw after a reload or a save. With 60 comments on one issue, including ones that make large tables, the longest task of the page is under 150 ms.
 
+## A long Activity
+
+An issue's Activity has no paging: a comment or an entry that was never drawn could not be found with the browser's search or read by a screen reader. What keeps a thread of thousands usable ([#610](https://github.com/Hagrid862/Thrustq/issues/610), `apps/web/components/issue-comments.tsx`):
+
+- **Rows are kept in chunks of 50**, and only a chunk whose rows differ is drawn again. A row stays in its chunk when others are added or removed above it (`lib/issue/thread-chunks.ts`), so an open edit is not made anew.
+- **A row follows neither the clock nor the sync status as a whole**: it is drawn again when the words of its time change, or when sync stops.
+- **The chunks off screen are left alone by the browser** (`content-visibility: auto`), which keeps them findable and focusable. Each is laid out once as it arrives, so scrolling up into it moves nothing, also in a browser without scroll anchoring.
+- **A long thread goes into the page in steps**: 100 rows at once, then 200 at a time, with `aria-busy` on the list until the last is in.
+
+Measured on 2026-12-23 in headless Chromium against the production build, one issue with 1,000 comments and 3,000 other entries (about 4,000 rows, 54,000 DOM nodes), on an Apple M3 Ultra that was busy with other work (load average 18 to 40), so read the times as approximate. `4x` is the CPU slowed 4 times. Medians of 3 to 5 samples, in milliseconds.
+
+| What | Before | After | Before, 4x | After, 4x |
+| --- | --- | --- | --- | --- |
+| Add a comment (`⌘Enter`) to the next paint | 85 | 19 | 461 | 54 |
+| Its longest task | 70 | under 50 | 346 | under 50 |
+| Save an edited comment | 31 | 12 | 610 | 58 |
+| Open the editor of a comment | 31 | 9 | 171 | 26 |
+| A key in the comment box to the next paint | 14 | 14 | 36 | 9 |
+| Reload: the first rows in the document | 650 | 325 | 1,330 | 910 |
+| Reload: every row in and painted | 900 | 825 | 2,560 | 3,370 |
+| Reload: the longest task | 215 | under 50 | 700 | 215 |
+| Open the issue from the project list, every row painted | 390 | 470 | 2,140 | 2,890 |
+| A fast scroll with the wheel, 95th percentile frame | 12 (headed) | 8 (headed) | 49 | 20 |
+| JavaScript heap, MB | 68 | 52 | 69 | 53 |
+
+**The one cost is the time until the last row is in**: the steps let the page answer in between, and on a slow CPU they take about 0.8 s longer in total. Until then the browser's search does not find the rows still to come.
+
+In Chromium and WebKit, driven by Playwright: the browser's `find` reaches a comment off screen, scrolling up from the bottom moves the rows by what was scrolled and no more, "Comment" from `⌘K` focuses the box, and an open edit keeps its text while comments are added and removed. With Chromium's accessibility tree on (`--force-renderer-accessibility`), it lists every row. The find bar itself, a real screen reader, Safari and Firefox were not tried.
+
 ## Bundle budget
 
 The web app is a client for a local database, so the JavaScript people download is most of its start-up cost. CI checks it on every pull request and fails when it grows past the budget, so growth is seen when it happens and not at the end.

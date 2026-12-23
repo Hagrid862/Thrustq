@@ -16,12 +16,14 @@ import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { useCommentIds, useStore } from '../lib/store';
 import { useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
+import { useNotReady } from '../lib/sync/use-not-ready';
 import { toast } from '../lib/toast';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { Button } from './button';
 import { useParseAhead } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { MentionMarkdown } from './mention-markdown';
+import { NotReadyLine } from './not-ready-line';
 
 const NOT_POSTED = 'Your comment wasn’t posted. The text is still here.';
 
@@ -81,6 +83,7 @@ export function CommentComposer({ issueId, archived = false }: Props) {
   };
 
   const writable = canEdit && !archived;
+  const notReady = useNotReady(archived, 'Comment');
   const empty = text.trim() === '';
 
   /**
@@ -190,15 +193,24 @@ export function CommentComposer({ issueId, archived = false }: Props) {
         aria-label="Add a comment"
         placeholder={archived ? 'This project is archived.' : 'Add a comment…'}
         value={text}
-        onChange={change}
+        onChange={(value) => {
+          notReady.typed();
+          change(value);
+        }}
         onSubmit={() => void post()}
         readOnly={!writable}
+        onFocus={notReady.enter}
+        onBlur={notReady.leave}
+        onKeyDown={notReady.keyDown}
+        onPaste={notReady.paste}
         mentionPeople={mentionPeople}
         preview={MentionMarkdown}
         headingLevel={3}
       />
       <div className="flex items-center justify-end gap-12">
-        {notice && (
+        {/* Two lines on a narrow screen: the negative margin keeps the row as tall as its button, so nothing moves. */}
+        <NotReadyLine message={notReady.message} className="-my-2 min-w-0 flex-1" />
+        {notice && !notReady.message && (
           <p role="status" className="min-w-0 flex-1 text-small text-text-secondary">
             {notice}
           </p>

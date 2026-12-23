@@ -605,6 +605,14 @@ export const comment = pgTable(
 // The searched texts, folded (`thrustq_fold`, migration 0031), so a search and a list with `q` don't fold the text of
 // every issue on each request (#615). Only triggers on `issue` and `comment` write them, in the transaction of the
 // write, and `migrate.ts` fills in the rows that were there before. Nothing else may write them.
+//
+// Each row has its `workspace_id` (set by a trigger on insert; an issue never leaves its workspace). The indexes hold
+// each trigram hashed with it (`trigramKeys`): a word few texts of a workspace have is found without reading them all,
+// and from the entries of that workspace only (migration 0035, #636).
+
+/** The keys the search's indexes hold for a folded text of a workspace: a query writes it the same way to use them. */
+export const trigramKeys = (workspaceId: SQLWrapper, text: SQLWrapper): SQL =>
+  sql`"public"."thrustq_trigram_keys"(${workspaceId}, ${text})`;
 
 /** One row per issue: its title, and the searched part (the first 50,000 characters) of its description. */
 export const issueSearch = pgTable(
@@ -613,13 +621,13 @@ export const issueSearch = pgTable(
     issueId: uuid()
       .primaryKey()
       .references(() => issue.id, { onDelete: 'cascade' }),
+    workspaceId: uuid().notNull(),
     title: text().notNull(),
     description: text().notNull(),
   },
-  // Trigrams (`pg_trgm`), so a word few texts have is found without reading them all.
   (t) => [
-    index('issue_search_title_idx').using('gin', t.title.op('gin_trgm_ops')),
-    index('issue_search_description_idx').using('gin', t.description.op('gin_trgm_ops')),
+    index('issue_search_title_idx').using('gin', trigramKeys(t.workspaceId, t.title)),
+    index('issue_search_description_idx').using('gin', trigramKeys(t.workspaceId, t.description)),
   ],
 );
 
@@ -632,11 +640,12 @@ export const commentSearch = pgTable(
       .references(() => comment.id, { onDelete: 'cascade' }),
     /** The comment's issue: a comment never moves. */
     issueId: uuid().notNull(),
+    workspaceId: uuid().notNull(),
     body: text().notNull(),
   },
   (t) => [
     index('comment_search_issue_id_idx').on(t.issueId),
-    index('comment_search_body_idx').using('gin', t.body.op('gin_trgm_ops')),
+    index('comment_search_body_idx').using('gin', trigramKeys(t.workspaceId, t.body)),
   ],
 );
 

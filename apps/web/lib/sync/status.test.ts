@@ -16,6 +16,19 @@ describe('sync status', () => {
     expect(computeSyncStatus(base).state).toBe('idle');
   });
 
+  it('says it waits only on a new device that is catching up, and tells its listeners when that changes', () => {
+    const device = { ...base, catchingUp: true, hasCopy: false, waiting: true };
+    expect(computeSyncStatus(device).waiting).toBe(true);
+    for (const other of [{ hasCopy: true }, { failing: true }, { online: false }, { waiting: false }]) {
+      expect(computeSyncStatus({ ...device, ...other }).waiting).toBeUndefined();
+    }
+    const tracker = new SyncStatusTracker(device);
+    const listener = vi.fn();
+    tracker.subscribe(listener);
+    tracker.update({ waiting: false });
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the same object and stays quiet until something the UI reads changes', () => {
     const tracker = new SyncStatusTracker(base);
     const listener = vi.fn();

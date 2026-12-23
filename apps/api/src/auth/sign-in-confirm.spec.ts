@@ -13,6 +13,7 @@ import { session, signInRequest, user } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase, type TestDatabase } from '../test/database.js';
 import { createUser } from '../test/factories.js';
 import { lastSignInEmail } from '../test/mail.js';
+import { carryCounts } from '../test/rate-limit.js';
 import { SessionService } from './session.service.js';
 
 const appUrl = 'https://app.thrustq.test';
@@ -243,6 +244,8 @@ describe.runIf(hasTestDatabase)('POST /api/auth/sign-in/confirm', () => {
       for (let sent = 0; sent < count; sent++) {
         if (sent % 5 === 0) code = (await emailFor(email)).code;
         await confirm({ email, code: wrong(code) }).expect(200);
+        // The window is a day: a run over midnight must not split the count.
+        await carryCounts(database.db, { name: 'sign_in_code:email', windowSeconds: 86_400 });
       }
     };
 
@@ -471,7 +474,10 @@ describe.runIf(hasTestDatabase)('confirmation rate limit', () => {
         .post('/api/auth/sign-in/confirm')
         .set('X-Forwarded-For', ip)
         .send({ email: 'person@example.test', code: '123456' });
-    for (let i = 0; i < 3; i++) await from('203.0.113.5').expect(200, { status: 'expired' });
+    for (let i = 0; i < 3; i++) {
+      await from('203.0.113.5').expect(200, { status: 'expired' });
+      await carryCounts(database.db, { name: 'sign_in_confirm:ip', windowSeconds: 3600 });
+    }
 
     const limited = await from('203.0.113.5').expect(429);
     expect(apiErrorSchema.parse(limited.body).code).toBe('rate_limited');

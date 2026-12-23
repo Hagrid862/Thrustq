@@ -311,10 +311,12 @@ The texts the search and `q=` read (#615), folded like `fold()` in `packages/sha
 
 | Table | Columns |
 | --- | --- |
-| `issue_search` | `issue_id` (PK, FK `issue`), `title`, `description` (of the first 50,000 characters) |
-| `comment_search` | `comment_id` (PK, FK `comment`), `issue_id`, `body` |
+| `issue_search` | `issue_id` (PK, FK `issue`), `workspace_id`, `title`, `description` (of the first 50,000 characters) |
+| `comment_search` | `comment_id` (PK, FK `comment`), `issue_id`, `workspace_id`, `body` |
 
-Both foreign keys are `ON DELETE CASCADE`. Trigram (`pg_trgm`, GIN) indexes on `title`, `description` and `body`, and `comment_search (issue_id)`.
+Both foreign keys are `ON DELETE CASCADE`. A trigger of each table sets `workspace_id` on insert (an issue never leaves its workspace).
+
+Indexes: the primary keys, `comment_search (issue_id)`, and GIN indexes on `title`, `description` and `body` (migration 0035, #636). Their keys are the trigrams of a text (`pg_trgm`'s), each hashed with the workspace (`thrustq_trigram_keys`), so looking a word up reads the entries of that workspace only. A query asks for the keys every text with the word has (`thrustq_word_keys`) and then checks the text with `like` (`textsWith` in `fold-sql.ts`). The indexes collect no statistics: making the keys of a sample takes `analyze` seconds, and a lookup has one index to use.
 
 #### `activity_event`
 

@@ -19,6 +19,7 @@ describe.runIf(config).each([
   ['every migration from 0029 on', 29],
   ['every migration from 0030 on', 30],
   ['every migration from 0031 on', 31],
+  ['every migration from 0035 on', 35],
 ])('%s, beside open writes', { timeout: 60_000 }, (_name, firstPending) => {
   const adminUrl = config?.adminUrl ?? '';
   const prefix = `thrustq_test_${randomBytes(6).toString('hex')}`;
@@ -99,6 +100,8 @@ describe.runIf(config).each([
   const storeResult = `insert into client_mutation_result (client_id, mutation_id, user_id, name, outcome, result)
     values (gen_random_uuid(), gen_random_uuid(), '${user}', 'api.request', 'applied', '{}')`;
   const writeIssue = `update issue set title = title where id = '${issue}'`;
+  // A new title, unlike an unchanged one, is written to the search's folded texts too.
+  const renameIssue = `update issue set title = 'Renamed' where id = '${issue}'`;
   // A push reads the stored results before it writes anything.
   const readResults = 'select 1 from client_mutation_result';
   const addComment = `insert into comment (id, issue_id, author_id, body)
@@ -127,6 +130,8 @@ describe.runIf(config).each([
     ['a delivery result, the delivery first and then its webhook', [writeDelivery], [writeWebhook]],
     ['a new delivery, the webhook first and then the delivery', [writeWebhook], [addDelivery]],
     ['a profile change, the user first and then a webhook', [writeUser], [writeWebhook]],
+    ['a new title and then a comment', [renameIssue], [addComment]],
+    ['a comment and then a new title', [editComment], [renameIssue]],
   ])('lets both through: %s', async (_case, before, after) => {
     const name = `${prefix}_${made.length}`;
     const url = await create(name, `${prefix}_base`);

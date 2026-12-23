@@ -107,13 +107,15 @@ How that was checked (#142), by reading the code: `clientIp` (`apps/api/src/comm
 
 ### First syncs at once
 
-A first sync (a pull with no cursor) reads the whole workspace into memory and holds a database connection, so the API builds only a few at a time ([decision 58](../architecture/sync-protocol.md#decisions-made-here); figures in the [performance guide](performance.md#first-syncs-at-once)). The counts are per API instance. No variable is needed in production.
+A first sync (a pull with no cursor) reads the whole workspace and holds a database connection, so the API builds only a few at a time, and a pull with a cursor that reads about as much waits with them ([decisions 58 and 60](../architecture/sync-protocol.md#decisions-made-here); figures in the [performance guide](performance.md#first-syncs-at-once)). The counts are per API instance. No variable is needed in production.
+
+A finished answer waits for its reader compressed, and past 128 kB in a temporary file (`os.tmpdir()`, so `TMPDIR`), up to 1 GB for all of them. The files have no name once open and go with the process. Give the API a writable temporary directory with that much room. When a file can't be written (a full or read-only disk), the answer waits in memory instead and the error is reported once for it; no other answer is built while 256 MB wait that way.
 
 A `first_sync_cut` warning in the log is an answer cut off because its reader was too slow while others waited for room ([decision 58](../architecture/sync-protocol.md#decisions-made-here)). The client asks again.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `FIRST_SYNC_CONCURRENCY` | `2` | First syncs built at once, 1 to 20. A higher number answers a crowd sooner and takes more memory: about 0.2 GB for each with browsers, which take the answer compressed. An answer is held until its reader has taken it, so memory still grows with the size of the workspace, and more for a client that asks for no compression. |
+| `FIRST_SYNC_CONCURRENCY` | `2` | First syncs built at once, 1 to 20. A higher number answers a crowd sooner and takes more memory: about 0.2 GB for each while it is built. |
 | `FIRST_SYNC_WAIT_SECONDS` | `15` | How long one waits for its turn before `503` with `Retry-After`, 0 to 25. |
 
 ## Security headers
@@ -181,7 +183,7 @@ Each of these also creates or upgrades pg-boss's schema ([Background jobs](#back
 
 Each pending migration runs in a transaction of its own, oldest first, and is recorded with it. A migration that fails leaves the ones before it applied, and the next run goes on from there. A migration waits at most 2 s for a lock, then lets go of everything and is run again, for up to a minute. So every migration must work with the running API [on its own](#expand-then-contract), not only together with the others of its release.
 
-After the migrations, `migrate.js` fills in the [search's folded texts](../architecture/data-model.md#issue_search-comment_search) (#615) of the rows that are older than their triggers, 200 rows per transaction, while the running API keeps writing. Only the first run after that migration has anything to do: about a minute, and 250 MB of disk, for 50,000 issues with 2 KB descriptions and 65,000 comments. If it stops, the deploy stops, and the next run takes up what is left. It records that it has finished, and [`health`](#smoke-test) answers `pending` until then. The migration needs the `pg_trgm` extension, which a database owner may create.
+After the migrations, `migrate.js` fills in the [search's folded texts](../architecture/data-model.md#issue_search-comment_search) (#615) of the rows that are older than their triggers, 50 rows per transaction, while the running API keeps writing. Only the first run after that migration has anything to do: one to four minutes, and 250 MB of disk, for 50,000 issues with 2 KB descriptions and 65,000 comments. If it stops, the deploy stops, and the next run takes up what is left. It records that it has finished, and [`health`](#smoke-test) answers `pending` until then. The migration needs the `pg_trgm` extension, which a database owner may create. On a database that already holds these texts, migration 0035 gives them their workspace and indexes them in one transaction, and writes of issues and comments wait for it: 15 to 40 seconds for 50,000 issues and 70,000 comments, by the machine and the length of the texts. With many writers, requests can fail meanwhile for want of a database connection, so deploy it when few people write.
 
 ### Tests
 

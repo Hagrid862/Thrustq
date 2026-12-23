@@ -1,18 +1,20 @@
 'use client';
 
 import { MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
-import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FocusEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
-import { useIssueEditing } from '../lib/issue/use-archived';
+import { useIssueArchived, useIssueEditing } from '../lib/issue/use-archived';
 import { useDescriptionDraft } from '../lib/issue/use-description-draft';
 import { safeReportError } from '../lib/report-error';
 import { useSyncEngine } from '../lib/sync/provider';
 import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
+import { useNotReady } from '../lib/sync/use-not-ready';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { IssueDescriptionConflict } from './issue-description-conflict';
 import { useParseAhead } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { MentionMarkdown } from './mention-markdown';
+import { NotReadyLine } from './not-ready-line';
 
 type Props = { issue: Pick<SyncRow<'issue'>, 'id' | 'description' | 'description_version'> };
 
@@ -45,6 +47,7 @@ type Session = { base: number; saved: string };
  */
 export function IssueDescription({ issue }: Props) {
   const { canEdit, mutate } = useIssueEditing(issue.id);
+  const notReady = useNotReady(useIssueArchived(issue.id));
   const engine = useSyncEngine();
   const draft = useDescriptionDraft(issue.id);
   const mentionPeople = useIssueMentionPeople(issue.id);
@@ -148,12 +151,27 @@ export function IssueDescription({ issue }: Props) {
     // A link opens, selected text is copied: neither starts an edit.
     if ((event.target as Element).closest('a')) return;
     if (window.getSelection()?.toString()) return;
-    start();
+    // Too early for an edit: the line says so.
+    if (notReady.waiting) notReady.enter();
+    else start();
   };
+
+  // Until the description can be edited, a click focuses it, so that going on anywhere else takes the line away.
+  const early = notReady.waiting
+    ? {
+        tabIndex: -1,
+        // A code block or a table inside takes focus itself: the line goes when focus leaves the whole box.
+        onBlur: (event: FocusEvent) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) notReady.leave();
+        },
+      }
+    : {};
 
   const empty = issue.description.trim() === '';
   return (
-    <section aria-labelledby="issue-description-heading">
+    // The margin and the page's gap make room for what hangs under this box: "Edit description" (24 px) and the line
+    // of a field that is not ready (`NotReadyLine`, 16 px).
+    <section aria-labelledby="issue-description-heading" className="relative mb-8 max-md:mb-12">
       <h2 id="issue-description-heading" className="sr-only">
         Description
       </h2>
@@ -201,27 +219,42 @@ export function IssueDescription({ issue }: Props) {
             Add a description…
           </button>
         ) : (
-          <p className="px-8 text-reading text-text-tertiary">Add a description…</p>
+          // Not in the tab order and nothing to type into. A click too early is answered by the line below.
+          // biome-ignore lint/a11y/useKeyWithClickEvents: a key has nothing to open here.
+          <p
+            {...early}
+            onClick={notReady.waiting ? notReady.enter : undefined}
+            className="px-8 text-reading text-text-tertiary"
+          >
+            Add a description…
+          </p>
         )
       ) : (
         // biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the "Edit description" button is the keyboard way in.
         // biome-ignore lint/a11y/useKeyWithClickEvents: see above
-        <div onClick={canEdit ? open : undefined} className={cx('px-8', canEdit && 'cursor-text')}>
+        <div
+          {...early}
+          onClick={canEdit || notReady.waiting ? open : undefined}
+          className={cx('px-8', canEdit && 'cursor-text')}
+        >
           <MentionMarkdown headingLevel={3} className="text-reading text-text-primary">
             {issue.description}
           </MentionMarkdown>
           {canEdit && (
+            // Shows while it has focus, hanging under the box without taking room: nothing moves when focus leaves it,
+            // so a press further down lands (#682). Above the 44 px hit area of what stands below.
             <button
               ref={opener}
               type="button"
               onClick={start}
-              className="sr-only focus-visible:not-sr-only focus-visible:mt-8 focus-visible:rounded-6 focus-visible:px-8 focus-visible:py-4 focus-visible:text-body focus-visible:text-text-secondary"
+              className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-full focus-visible:left-8 focus-visible:z-10 focus-visible:rounded-6 focus-visible:px-8 focus-visible:py-2 focus-visible:text-body focus-visible:text-text-secondary"
             >
               Edit description
             </button>
           )}
         </div>
       )}
+      <NotReadyLine message={notReady.message} below />
     </section>
   );
 }

@@ -3,9 +3,12 @@
 -- and reads no row. `migrate.ts` fills in the rows that were there before, in short transactions of their own, after
 -- this transaction has committed and before the new version takes traffic.
 --
+-- Changed by #636: it made the `pg_trgm` extension and trigram indexes on the texts, which 0035 replaces with indexes
+-- of their own for each workspace. Without them it needs no extension, wherever one is already installed. The runner
+-- goes by the journal's times, not the file's content, so a database that applied it does not run it again.
+--
 -- The folding of the search (`fold` in `@thrustq/shared`: no case, no accents) for the Latin letters. It never decides
 -- a rank, it only has to find every issue the ranking could find. `search-text.spec.ts` compares the table with `fold`.
-CREATE EXTENSION IF NOT EXISTS pg_trgm;--> statement-breakpoint
 CREATE FUNCTION "public"."thrustq_fold"(value text) RETURNS text
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
 RETURN CASE WHEN value ~ '[^\u0001-\u007f]' THEN translate(lower(value), 'àáâãäåçèéêëìíîïñòóôõöøùúûüýÿāăąćĉċčďđēĕėęěĝğġģĥĩīĭįĵķĺļľłńņňōŏőŕŗřśŝşšţťũūŭůűųŵŷźżžơưǎǐǒǔǖǘǚǜǟǡǧǩǫǭǰǵǹǻǿȁȃȅȇȉȋȍȏȑȓȕȗșțȟȧȩȫȭȯȱȳ', 'aaaaaaceeeeiiiinoooooouuuuyyaaaccccddeeeeegggghiiiijkllllnnnooorrrssssttuuuuuuwyzzzouaiouuuuuaagkoojgnaoaaeeiioorruusthaeooooy') ELSE lower(value) END;--> statement-breakpoint
@@ -31,12 +34,11 @@ EXCEPTION WHEN feature_not_supported THEN
   NULL;
 END
 $$;--> statement-breakpoint
--- The foreign keys and triggers below lock `issue` and `comment` against writes until the transaction commits. All
--- pending migrations share it, and writes lock these tables in more than one order, so the locks are taken as in 0030:
--- the stored results first and exclusively (a push reads them before it writes anything, so new writes wait at their
--- first statement, holding nothing), then both tables without waiting, all or none. Reads of `issue` and `comment` go
--- on. After 60 seconds of tries the migration fails. A failed try releases only what it took itself: when 0030 is
--- pending too, its locks stay held while this waits, and writes can wait with it for those 60 seconds.
+-- The foreign keys and triggers below lock `issue` and `comment` against writes until the transaction commits, and
+-- writes lock these tables in more than one order, so the locks are taken as in 0030: the stored results first and
+-- exclusively (a push reads them before it writes anything, so new writes wait at their first statement, holding
+-- nothing), then both tables without waiting, all or none. Reads of `issue` and `comment` go on. After 60 seconds of
+-- tries the migration fails.
 DO $$
 DECLARE
   deadline timestamptz := clock_timestamp() + interval '60 seconds';
@@ -60,9 +62,6 @@ $$;--> statement-breakpoint
 ALTER TABLE "comment_search" ADD CONSTRAINT "comment_search_comment_id_comment_id_fk" FOREIGN KEY ("comment_id") REFERENCES "public"."comment"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "issue_search" ADD CONSTRAINT "issue_search_issue_id_issue_id_fk" FOREIGN KEY ("issue_id") REFERENCES "public"."issue"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "comment_search_issue_id_idx" ON "comment_search" USING btree ("issue_id");--> statement-breakpoint
-CREATE INDEX "comment_search_body_idx" ON "comment_search" USING gin ("body" gin_trgm_ops);--> statement-breakpoint
-CREATE INDEX "issue_search_title_idx" ON "issue_search" USING gin ("title" gin_trgm_ops);--> statement-breakpoint
-CREATE INDEX "issue_search_description_idx" ON "issue_search" USING gin ("description" gin_trgm_ops);--> statement-breakpoint
 -- A trigger writes the row in the transaction that writes the text, so the old version of the API, which knows nothing
 -- of these tables, keeps them current while it is still serving. A row is written only by who holds the lock of its
 -- issue or comment, so the triggers add no lock order of their own.

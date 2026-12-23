@@ -45,6 +45,16 @@ const BATCHED_ENTITIES: ReadonlySet<SyncEntity> = new Set([
   'activity_event_ref',
 ]);
 
+/**
+ * A pull with a cursor is large, and waits its turn like a first sync (#629), when this many changes came after the
+ * cursor, or the projects it bootstraps hold this many issues, comments and Activity entries.
+ */
+export const LARGE_PULL_CHANGES = 10_000;
+export const LARGE_PULL_ROWS = 10_000;
+
+/** Thrown inside the pull's transaction when the pull is large and the caller has no turn for it. */
+class PullIsLarge extends Error {}
+
 /** Takes a first sync as it is read: what comes ahead of the rows, then the rows, in the order of `changes`. */
 export interface FirstSyncSink {
   head(head: Omit<PullChanges, 'changes'>): Promise<void>;
@@ -104,10 +114,29 @@ export class PullService {
   ) {}
 
   /** Throws `NotFoundException` when the person is not a current member of the workspace. */
-  async pull(userId: string, request: PullRequest): Promise<PullResponse> {
+  pull(userId: string, request: PullRequest): Promise<PullResponse> {
+    return this.answer(userId, request, false);
+  }
+
+  /** `pull`, unless it is large: then `null`, and no rows were read. */
+  async pullIfSmall(userId: string, request: PullRequest): Promise<PullResponse | null> {
+    try {
+      return await this.answer(userId, request, true);
+    } catch (error) {
+      if (error instanceof PullIsLarge) return null;
+      throw error;
+    }
+  }
+
+  /** Throws `NotFoundException` when the person is not a current member of the workspace. */
+  async assertMember(userId: string, workspaceId: string): Promise<void> {
+    await this.database.snapshot((tx) => this.permissions.assertMember(tx, { userId, workspaceId }));
+  }
+
+  private async answer(userId: string, request: PullRequest, onlySmall: boolean): Promise<PullResponse> {
     const actor: Actor = { userId, workspaceId: request.workspace_id };
     try {
-      return await this.database.snapshot((tx) => this.read(tx, actor, request));
+      return await this.database.snapshot((tx) => this.read(tx, actor, request, onlySmall));
     } catch (error) {
       if (!(error instanceof PullReset)) throw error;
       const log = { reason: error.reason, detail: error.message, userId, workspaceId: actor.workspaceId };
@@ -137,7 +166,7 @@ export class PullService {
     });
   }
 
-  private async read(tx: Transaction, actor: Actor, request: PullRequest): Promise<PullResponse> {
+  private async read(tx: Transaction, actor: Actor, request: PullRequest, onlySmall: boolean): Promise<PullResponse> {
     await this.permissions.assertMember(tx, actor);
 
     // 1. The new cursor. Writers hold the counter row until they commit, so this snapshot has every change up to it.
@@ -173,6 +202,11 @@ export class PullService {
       projects: [...visible.projects].filter((id) => !heldProjects.has(id)),
     };
 
+    if (onlySmall && after !== null) {
+      const manyChanges = lastSeq - after > LARGE_PULL_CHANGES;
+      if (manyChanges || (await this.hasManyRows(tx, bootstrap.projects))) throw new PullIsLarge();
+    }
+
     // 6–7. The incremental changes, collapsed, with their current rows. 8. The snapshot of the bootstrap.
     const incremental = after === null ? [] : await this.incrementalChanges(tx, actor, after, lastSeq, bootstrap);
     const snapshot: SyncChange[] = [];
@@ -186,6 +220,21 @@ export class PullService {
     const changes = [...incremental.filter((entry) => !inSnapshot.has(key(entry))), ...snapshot];
 
     return { type: 'changes', cursor: String(lastSeq), purge, bootstrap, changes };
+  }
+
+  /** Whether these projects hold `LARGE_PULL_ROWS` rows or more. Stops counting there. */
+  private async hasManyRows(tx: Transaction, projects: readonly string[]): Promise<boolean> {
+    if (projects.length === 0) return false;
+    const inProjects = isAnyUuid(sql`issue.project_id`, projects);
+    const { rows } = await tx.execute<{ rows: number }>(sql`
+      select count(*)::int as rows from (
+        select 1 from issue where ${inProjects}
+        union all select 1 from comment join issue on issue.id = comment.issue_id where ${inProjects}
+        union all select 1 from activity_event join issue on issue.id = activity_event.issue_id where ${inProjects}
+        limit ${LARGE_PULL_ROWS}
+      ) as counted
+    `);
+    return (rows[0]?.rows ?? 0) >= LARGE_PULL_ROWS;
   }
 
   private async counter(tx: Transaction, workspaceId: string): Promise<{ lastSeq: number; expiredSeq: number }> {

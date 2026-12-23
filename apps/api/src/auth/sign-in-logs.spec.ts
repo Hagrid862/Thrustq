@@ -10,6 +10,7 @@ import { AppModule } from '../app.module.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createUser } from '../test/factories.js';
+import { setCounts } from '../test/rate-limit.js';
 
 const secrets = { apiKey: 'fake-api-key-7c1d', codeSecret: 'fake-sign-in-code-secret-for-the-log-test-93a1' };
 const email = 'person@example.test';
@@ -99,6 +100,8 @@ describe.runIf(hasTestDatabase)('sign-in in production logs and error bodies', (
   });
 
   it('answers a limited request with 429, and logs and answers nothing sensitive', async () => {
+    // The tests above sent this address its two emails, in a window that may have ended since.
+    await setCounts(database.db, { name: 'sign_in:email', windowSeconds: 3600 }, 2);
     output = '';
     const ip = '203.0.113.77';
     const response = await request(app.getHttpServer())

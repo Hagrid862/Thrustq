@@ -376,6 +376,16 @@ The others keep one read each on purpose. Their tables are the large ones (issue
 
 The peak follows `FIRST_SYNC_CONCURRENCY` (2 here), not how many ask.
 
+[#629](https://github.com/Hagrid862/Thrustq/issues/629): finished answers wait for their readers in temporary files. A workspace seeded with `--issues 45000` (32 MB compressed for an owner), two built at once, every reader held to 125 kB/s:
+
+| Readers, one answer each | Finished | The last one after | API memory, peak | Temporary files, peak |
+| --- | --- | --- | --- | --- |
+| 14 | 14 | 269 s | 0.54 GB | 0.43 GB |
+| 16 | 16 | 270 s | 0.53 GB | 0.49 GB |
+| 14 on the web build from before decision 58 | 14 | 268 s | 0.55 GB | 0.43 GB |
+
+One of them needs about 255 s on its line alone, so none waited long for a turn.
+
 ## A large first sync
 
 [#617](https://github.com/Hagrid862/Thrustq/issues/617). The same setup, with Activity added to 1,500,688 entries: 1.7 million rows and 630 MB of JSON.
@@ -458,7 +468,7 @@ Pages and their order are the same before and after: the page and the next curso
 - **The statement for a sort key can walk the primary key** when most issues have that key. If they are also the oldest ones, it reads through the newer issues: 670 buffers at 50,000 issues (1,730 before).
 - **Read notifications that are all older than the unread ones** mislead the estimate deep among them: one cursor read 1,800 buffers at 30,000 notifications (1,400 before), more than the table says.
 - **Writes cost more.** An update that moves `updated_at` writes every index of the issue: 5,000 single updates took 310 to 340 ms, and 235 to 245 ms without the five new ones. Marking a notification read writes its indexes too. The seven new indexes took 16 MB.
-- **A text search** (`q`) is not helped by these indexes. Since #615 it reads the stored folded texts, which have trigram indexes of their own ([`issue_search`](../architecture/data-model.md#issue_search-comment_search), [measurements](api.md#how-fast-it-is)).
+- **A text search** (`q`) is not helped by these indexes. Since #615 it reads the stored folded texts ([`issue_search`](../architecture/data-model.md#issue_search-comment_search)); since #636 their trigram indexes are kept apart for each workspace ([measurements](api.md#how-fast-it-is)).
 
 **Locks.** A migration runs in a transaction, so no `concurrently`, and every lock is held until the commit. Writes to `issue`, `notification` and the stored results wait while the indexes build; reads of the two tables go on. The writes lock these tables in different orders, and with plain `create index` statements the migration deadlocked with them. So it first takes all the locks or none: the stored results exclusively (every write by a push reads them before it writes, so new ones wait holding nothing), then the two tables without waiting, again every 50 ms for up to 60 seconds. It took under 1 s on 500,000 issues and 30,000 notifications with writers running. `migrate-locks.spec.ts` runs the migrations beside such writes.
 

@@ -380,9 +380,9 @@ The peak follows `FIRST_SYNC_CONCURRENCY` (2 here), not how many ask.
 
 | Readers, one answer each | Finished | The last one after | API memory, peak | Temporary files, peak |
 | --- | --- | --- | --- | --- |
-| 14 | 14 | 279 s | 0.54 GB | 0.43 GB |
-| 16 | 16 | 281 s | 0.57 GB | 0.49 GB |
-| 14 on the web build from before decision 58 | 14 | 270 s | 0.54 GB | 0.43 GB |
+| 14 | 14 | 269 s | 0.54 GB | 0.43 GB |
+| 16 | 16 | 270 s | 0.53 GB | 0.49 GB |
+| 14 on the web build from before decision 58 | 14 | 268 s | 0.55 GB | 0.43 GB |
 
 One of them needs about 255 s on its line alone, so none waited long for a turn.
 

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { memo } from 'react';
 import { cx } from '../lib/cx';
 import { inboxTime, notificationPhrase, notificationWhat } from '../lib/inbox/describe';
+import { commentHash } from '../lib/issue/comment-anchor';
 import { issueKey } from '../lib/issue/issue-key';
 import { fullDate } from '../lib/list/format-date';
 import { routes } from '../lib/routes';
@@ -85,7 +86,9 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, item
         {key}
       </span>
       <Link
-        href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
+        href={`${routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}${
+          notification.comment_id ? commentHash(notification.comment_id) : ''
+        }`}
         tabIndex={-1}
         onClick={() => onOpen(notificationId)}
         className={cx(

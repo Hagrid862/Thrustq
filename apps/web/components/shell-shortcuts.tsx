@@ -2,7 +2,7 @@
 
 import { IconKeyboard } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import type { CommandSource, CommandStep } from '../lib/command-menu/commands';
 import {
@@ -33,6 +33,8 @@ export function ShellShortcuts({ workspace }: { workspace: string }) {
   const store = useStore();
   const userId = useSyncIdentity()?.userId ?? null;
   const scope = useInviteScope();
+  // The invite scope names no team on a team's cycle pages; the address does.
+  const [, , area, addressTeam] = (usePathname() ?? '').split('/');
   const openStep = useOpenCommandStep();
   const openSearch = useOpenIssueSearch();
   const [sheet, setSheet] = useState(false);
@@ -64,7 +66,8 @@ export function ShellShortcuts({ workspace }: { workspace: string }) {
   const teamFor = (wanted: (team: SyncRow<'team'>) => boolean = () => true) => {
     if (!userId) return undefined;
     const { teams } = selectNavigationTargets(new Query(store), userId, workspace);
-    const shown = scope.kind === 'workspace' ? undefined : teams.find((team) => team.id === scope.teamId);
+    const teamId = area === 'team' ? addressTeam : scope.kind === 'workspace' ? undefined : scope.teamId;
+    const shown = teams.find((team) => team.id === teamId);
     return shown && wanted(shown) ? shown : teams.find(wanted);
   };
 

@@ -19,7 +19,9 @@ import {
   LIST_STATUS_ORDER,
   type MoveTargets,
   type Person,
+  type ProjectListRow,
   Query,
+  type ReactionGroup,
   Selection,
   selectCommentAuthor,
   selectCycleByNumber,
@@ -35,16 +37,22 @@ import {
   selectIssueRelations,
   selectLabels,
   selectMentionNames,
+  selectMilestoneProgress,
+  selectMilestonesOf,
   selectMoveTargets,
   selectNewAssignmentCount,
   selectNewAssignmentIssueIds,
   selectPrefixHolder,
   selectProjectByPrefix,
+  selectProjectHealth,
   selectProjectIssueCount,
+  selectProjectList,
   selectProjectMembers,
   selectProjectProgress,
   selectProjectsOf,
+  selectProjectUpdates,
   selectProjectViewers,
+  selectReactionGroups,
   selectSavedViews,
   selectScopeIssueCount,
   selectScopeMatchCount,
@@ -156,6 +164,29 @@ export function useProjectProgress(projectId: string | null | undefined): { done
   return useQuery(`project-progress:${projectId}`, (query) =>
     projectId ? selectProjectProgress(query, projectId) : { done: 0, total: 0 },
   );
+}
+
+export function useMilestonesOf(projectId: string | null | undefined): SyncRow<'milestone'>[] {
+  return useQuery(`milestones:${projectId}`, (query) => (projectId ? selectMilestonesOf(query, projectId) : []));
+}
+
+/** A milestone's progress: its issues in Done and its issues except the Canceled ones. */
+export function useMilestoneProgress(milestoneId: string): { done: number; total: number } {
+  return useQuery(`milestone-progress:${milestoneId}`, (query) => selectMilestoneProgress(query, milestoneId));
+}
+
+/** A project's updates, newest first. */
+export function useProjectUpdates(projectId: string): SyncRow<'project_update'>[] {
+  return useQuery(`updates:${projectId}`, (query) => selectProjectUpdates(query, projectId));
+}
+
+export function useProjectHealth(projectId: string): SyncRow<'project_update'>['health'] | null {
+  return useQuery(`health:${projectId}`, (query) => selectProjectHealth(query, projectId));
+}
+
+/** Every project the person can see, for the projects page. */
+export function useProjectList(userId: string | null | undefined): ProjectListRow[] {
+  return useQuery(`project-list:${userId}`, (query) => (userId ? selectProjectList(query, userId) : []));
 }
 
 /** How many issues a list scope (a project, a team or an assignee) holds, in every status. */
@@ -377,6 +408,16 @@ export function useCommentAuthor(userId: string): CommentAuthor | null {
 /** Comment IDs of an issue, oldest first. */
 export function useCommentIds(issueId: string): readonly string[] {
   return useQuery(`comments:${issueId}`, (query) => query.ids('commentsByIssue', issueId));
+}
+
+/** The replies of a thread, by its first comment's ID, oldest first. */
+export function useReplyIds(rootId: string): readonly string[] {
+  return useQuery(`replies:${rootId}`, (query) => query.ids('repliesByComment', rootId));
+}
+
+/** The reactions on a comment, or with the issue's ID on its description, grouped by emoji. */
+export function useReactionGroups(targetId: string, myId: string | null): readonly ReactionGroup[] {
+  return useQuery(`reactions:${targetId}:${myId}`, (query) => selectReactionGroups(query, targetId, myId));
 }
 
 /** The sub-issues of an issue, in list order (priority, then oldest first). */

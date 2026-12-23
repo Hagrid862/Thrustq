@@ -1,7 +1,7 @@
 {
   "format": 1,
   "protocol_version": 1,
-  "name": "26-favorites",
+  "name": "31-favorites",
   "title": "Favorites: only the person's own rows, added at the end, reordered and removed offline; a target they cannot see is refused",
   "source": "Linear parity (#699)",
   "actors": {

@@ -86,6 +86,7 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
   if (!issue || !project || !key) return null;
   return (
     <section
+      data-peek=""
       aria-label={`Peek: ${key}`}
       className={cx(
         levelThree,
@@ -107,7 +108,7 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
       </div>
       {/* A scrolling box of plain text needs the keyboard too. */}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: see above. */}
-      <div tabIndex={0} className="min-h-0 flex-1 overflow-y-auto p-16">
+      <div tabIndex={0} data-scroll-keys="" className="min-h-0 flex-1 overflow-y-auto p-16">
         <h2 className="text-section text-text-primary">{issue.title}</h2>
         <ul aria-label="Properties" className="mt-12 flex flex-wrap items-center gap-12 text-small text-text-secondary">
           <li className="flex items-center gap-6">

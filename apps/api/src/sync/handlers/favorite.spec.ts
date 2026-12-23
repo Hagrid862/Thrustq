@@ -23,7 +23,7 @@ import {
 } from '../../test/factories.js';
 import { createLeakFixture, type LeakFixture } from '../../test/leak.js';
 
-// `favorite.add`, `.remove` and `.move` (#699; sync-protocol.md decision 62) through the real endpoint: the person's own
+// `favorite.add`, `.remove` and `.move` (#699; sync-protocol.md decision 67) through the real endpoint: the person's own
 // rows in their user scope. Who receives a row is in the leak suite and `change-scope.spec.ts`.
 
 let counter = 0;

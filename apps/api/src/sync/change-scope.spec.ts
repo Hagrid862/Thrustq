@@ -10,6 +10,7 @@ import {
   comment,
   issue,
   issueAlias,
+  reaction,
   savedView,
   teamMember,
 } from '../database/schema.js';
@@ -28,10 +29,12 @@ import {
   createIssueRelation,
   createIssueSubscription,
   createLabel,
+  createMilestone,
   createNotification,
   createNotificationPreference,
   createProject,
   createProjectMember,
+  createProjectUpdate,
   createSavedView,
   createTeam,
   createTeamMember,
@@ -111,6 +114,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const theCycle = await createCycle(db, { teamId: team.id });
       const project = await createProject(db, { teamId: team.id, access: 'private' });
       const projectMember = await createProjectMember(db, { projectId: project.id, userId: member.userId });
+      const theMilestone = await createMilestone(db, { projectId: project.id });
+      const projectUpdate = await createProjectUpdate(db, { projectId: project.id, authorId: owner.userId });
       const theIssue = await createIssue(db, {
         projectId: project.id,
         creatorId: owner.userId,
@@ -142,6 +147,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         cycle: theCycle,
         project,
         projectMember,
+        milestone: theMilestone,
+        projectUpdate,
         issue: theIssue,
         currentAlias,
         oldAlias,
@@ -210,6 +217,16 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
           scope({ projectId: f.project.id }),
         );
       },
+      milestone: async () => {
+        expect(await upserted('milestone', f.milestone.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      project_update: async () => {
+        expect(await upserted('project_update', f.projectUpdate.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
       project_member: async () => {
         expect(await upserted('project_member', f.projectMember.id, f.workspaceId)).toMatchObject(
           scope({ projectId: f.project.id }),
@@ -250,6 +267,15 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       },
       comment: async () => {
         expect(await upserted('comment', f.comment.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      reaction: async () => {
+        const [made] = await database.db
+          .insert(reaction)
+          .values({ issueId: f.issue.id, commentId: f.comment.id, userId: f.owner.userId, emoji: '👍' })
+          .returning();
+        expect(await upserted('reaction', made?.id ?? '', f.workspaceId)).toMatchObject(
           scope({ projectId: f.project.id }),
         );
       },

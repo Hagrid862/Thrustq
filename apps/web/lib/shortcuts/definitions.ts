@@ -155,8 +155,8 @@ export const shortcuts = defineShortcuts({
   'issue.assign-to-me': letter('issue', 'i', 'Assign to me'),
   'issue.add-labels': letter('issue', 'l', 'Add labels'),
   /** On the issue page, through the list it was opened from (#699). */
-  'issue.next': letter('issue', 'j', 'Next issue'),
-  'issue.previous': letter('issue', 'k', 'Previous issue'),
+  'issue.next': letter('issue', 'j', 'Next issue (on an issue’s page)'),
+  'issue.previous': letter('issue', 'k', 'Previous issue (on an issue’s page)'),
 
   submit: {
     scope: 'dialog',

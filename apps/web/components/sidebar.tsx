@@ -5,6 +5,7 @@ import {
   IconBellCog,
   IconCalendarEvent,
   IconChevronDown,
+  IconDevices,
   IconEdit,
   IconFilter2,
   IconInbox,
@@ -16,7 +17,7 @@ import {
   IconRefresh,
   IconSearch,
   IconSettings,
-  IconSquareRounded,
+  IconStack2,
   IconSunMoon,
   IconUserCircle,
   IconUserEdit,
@@ -60,6 +61,7 @@ import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { InviteDialog } from './invite-dialog';
 import { DropdownMenu, type MenuItems } from './menu';
+import { projectIconColors, projectIconOf } from './project-icon';
 import { ShortcutSheet } from './shortcut-sheet';
 import { SidebarItem, sidebarRow } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
@@ -79,8 +81,8 @@ function isAt(pathname: string | null, href: string) {
 
 /**
  * The workspace menu (components.md, `menu` `workspace`): Members, Settings and Webhooks for an owner, then Profile,
- * Notifications, API tokens, Theme and Keyboard shortcuts (the person's own, #585, #442, #404, #699 and #590, in a group
- * of their own), then Sign out last behind a divider, in the danger tone. "Invite people" is not repeated here: it is at the
+ * Notifications, Sessions, API tokens, Theme and Keyboard shortcuts (the person's own, #585, #442, #700, #404, #699 and
+ * #590, in a group of their own), then Sign out last behind a divider, in the danger tone. "Invite people" is not repeated here: it is at the
  * bottom of the sidebar and in `⌘K`. Choosing an item that opens a page also closes the phone drawer, which a link
  * click does by itself (`SidebarDrawer`).
  */
@@ -120,6 +122,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
           icon: IconBellCog,
           onSelect: open(routes.notifications(workspace)),
         },
+        { id: 'sessions', label: 'Sessions', icon: IconDevices, onSelect: open(routes.sessions(workspace)) },
         { id: 'tokens', label: 'API tokens', icon: IconKey, onSelect: open(routes.tokens(workspace)) },
         { id: 'theme', label: 'Theme', icon: IconSunMoon, onSelect: () => setThemeOpen(true) },
         {
@@ -288,7 +291,8 @@ function ProjectRow({
   return (
     <>
       <SidebarItem
-        icon={triage ? IconInbox : IconSquareRounded}
+        icon={triage && !project.icon ? IconInbox : projectIconOf(project)}
+        iconClassName={project.color ? projectIconColors[project.color] : undefined}
         label={project.name}
         indent
         href={href}
@@ -565,6 +569,12 @@ export function Sidebar({ workspace, className }: Props) {
           href={routes.myIssues(workspace)}
           selected={isAt(pathname, routes.myIssues(workspace))}
           trailing={<CountBadge count={newAssignments} label="new" />}
+        />
+        <SidebarItem
+          icon={IconStack2}
+          label="Projects"
+          href={routes.projects(workspace)}
+          selected={isAt(pathname, routes.projects(workspace))}
         />
       </div>
 

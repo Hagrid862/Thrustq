@@ -58,6 +58,14 @@ describe('ShellShortcuts', () => {
     expect(navigation.push).toHaveBeenLastCalledWith('/acme/project/WEB');
   });
 
+  it('takes the team of a cycle page too', async () => {
+    // "Web" is not the first team of the sidebar, so the address is what names it.
+    navigation.pathname = `/acme/team/${TEAM}/cycle/3`;
+    const user = setup(ANA, sidebarStore({ team: sidebarRows.team.map((row) => ({ ...row, cycles_enabled: true })) }));
+    await user.keyboard('gc');
+    expect(navigation.push).toHaveBeenLastCalledWith(`/acme/team/${TEAM}/cycles`);
+  });
+
   it('sends an owner to Settings and a member to their profile', async () => {
     await setup(ANA).keyboard('gs');
     expect(navigation.push).toHaveBeenLastCalledWith('/acme/settings');

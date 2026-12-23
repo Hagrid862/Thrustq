@@ -4,6 +4,7 @@ import { issuePrioritySchema } from './issue-priority.js';
 import { issueRelationTypeSchema } from './issue-relation.js';
 import { issueStatusSchema } from './issue-status.js';
 import { projectAccessSchema, workspaceRoleSchema } from './organization.js';
+import { projectHealthSchema, projectStatusSchema } from './project.js';
 
 // The owner's export of a workspace (#133): `GET /api/workspaces/{workspaceId}/export`. One JSON file. The format is
 // documented in docs/guides/workspace-export.md; these schemas are what the tests and a reader of the file can check
@@ -61,7 +62,37 @@ export const exportedProjectSchema = z.object({
   archivedAt: timestamp.nullable(),
   /** The people listed on a private project. Empty for a public one, which everyone in the team sees. */
   memberIds: z.array(z.uuid()),
+  /** The overview (#696). A file made before it reads as a project nobody filled in, which is what it was. */
+  description: z.string().default(''),
+  icon: z.string().nullable().default(null),
+  color: labelColorSchema.nullable().default(null),
+  status: projectStatusSchema.default('backlog'),
+  priority: issuePrioritySchema.default('none'),
+  leadId: z.uuid().nullable().default(null),
+  /** `YYYY-MM-DD`. */
+  startDate: z.string().nullable().default(null),
+  targetDate: z.string().nullable().default(null),
   createdAt: timestamp,
+});
+
+export const exportedMilestoneSchema = z.object({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  name: z.string(),
+  /** `YYYY-MM-DD`. */
+  targetDate: z.string().nullable(),
+  createdAt: timestamp,
+});
+
+export const exportedProjectUpdateSchema = z.object({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  authorId: z.uuid(),
+  health: projectHealthSchema,
+  /** Markdown. */
+  body: z.string(),
+  createdAt: timestamp,
+  editedAt: timestamp.nullable(),
 });
 
 export const exportedLabelSchema = z.object({
@@ -85,6 +116,9 @@ export const exportedCycleSchema = z.object({
   createdAt: timestamp,
 });
 
+/** One person's reaction (#695), oldest first. */
+export const exportedReactionSchema = z.object({ userId: z.uuid(), emoji: z.string(), createdAt: timestamp });
+
 export const exportedCommentSchema = z.object({
   id: z.uuid(),
   authorId: z.uuid(),
@@ -92,6 +126,12 @@ export const exportedCommentSchema = z.object({
   body: z.string(),
   createdAt: timestamp,
   editedAt: timestamp.nullable(),
+  // Threads (#695); a file made before them has top-level, open comments with no reactions.
+  /** The first comment of the thread this one replies in. It may have been deleted since, and is then not listed. */
+  parentId: z.uuid().nullable().default(null),
+  resolvedAt: timestamp.nullable().default(null),
+  resolvedById: z.uuid().nullable().default(null),
+  reactions: z.array(exportedReactionSchema).default([]),
 });
 
 /** One side of a move: the issue's ID in that project then. */
@@ -138,10 +178,14 @@ export const exportedIssueSchema = z.object({
   labelIds: z.array(z.uuid()),
   /** The `id` of an entry of `cycles`. Version 2; a version 1 file has none: null, which there means "not carried". */
   cycleId: z.uuid().nullable().default(null),
+  /** The `id` of an entry of `milestones`. */
+  milestoneId: z.uuid().nullable().default(null),
   createdAt: timestamp,
   updatedAt: timestamp,
   comments: z.array(exportedCommentSchema),
   activity: z.array(exportedActivitySchema),
+  /** The reactions on the description (#695). */
+  reactions: z.array(exportedReactionSchema).default([]),
 });
 
 /**
@@ -170,6 +214,9 @@ export const workspaceExportSchema = z.object({
   labels: z.array(exportedLabelSchema),
   /** Version 2. Before `issues`, with the small lists. */
   cycles: z.array(exportedCycleSchema).default([]),
+  /** Before `issues`, with the small lists. A file made before milestones has none. */
+  milestones: z.array(exportedMilestoneSchema).default([]),
+  projectUpdates: z.array(exportedProjectUpdateSchema).default([]),
   issues: z.array(exportedIssueSchema),
   /** After `issues`, the one list that can be as long. */
   relations: z.array(exportedRelationSchema).default([]),

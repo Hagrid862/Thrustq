@@ -142,6 +142,20 @@ export const savedViewUpdate: MutationHandler<'saved_view.update'> = async (args
 };
 
 /**
+ * `saved_view.set_display` (offline, #694). How the view groups, orders and shows its issues; `null` is the default.
+ * Checks like `saved_view.update`: the creator's own view. Options the view already has are a no-op.
+ */
+export const savedViewSetDisplay: MutationHandler<'saved_view.set_display'> = async (args, context) => {
+  const { tx } = context;
+  const current = await lockOwnView(context, args.saved_view_id);
+  if (canonical(current.display) === canonical(args.display)) return {};
+
+  await tx.update(savedView).set({ display: args.display }).where(eq(savedView.id, current.id));
+  await changes.upsert(tx, 'saved_view', current.id);
+  return {};
+};
+
+/**
  * `saved_view.delete` (offline). The creator's own view (`not_found` for one the person may not name, or one already
  * deleted; `forbidden` for one shared with them), or, for an owner of the workspace, a shared view whose creator lost
  * access to it. A shared view's `delete` is in the team scope, so its team drops it.

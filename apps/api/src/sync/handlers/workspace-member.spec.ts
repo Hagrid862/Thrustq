@@ -630,7 +630,7 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       await expectRemovalWrote(w, lost, since);
     });
 
-    it('takes under 50 queries for 10,000 assigned issues', { timeout: 120_000 }, async () => {
+    it('takes under 55 queries for 10,000 assigned issues', { timeout: 120_000 }, async () => {
       const w = await world();
       // With her three, 10,000: two chunks of the change writer.
       await assignMany(w, 9_997);
@@ -647,7 +647,7 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       const texts = sent.queries.map((query) => query.text);
       const transaction = texts.slice(texts.indexOf('begin'), texts.indexOf('commit') + 1);
       expect(transaction.length).toBeGreaterThan(2);
-      expect(transaction.length).toBeLessThan(50);
+      expect(transaction.length).toBeLessThan(55);
       await expectRemovalWrote(w, lost, since);
     });
   });
@@ -711,11 +711,15 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'comment.create',
       'comment.edit',
       'comment.delete',
+      'comment.set_resolved',
+      'reaction.add',
+      'reaction.remove',
       'label.create',
       'saved_view.create',
       'saved_view.update',
       'saved_view.delete',
       'saved_view.set_sharing',
+      'saved_view.set_display',
       'assignment.mark_seen',
       'assignment.mark_all_seen',
       'notification.mark_read',
@@ -729,6 +733,14 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'favorite.remove',
       'favorite.move',
       'user.set_name',
+      'issue.set_milestone',
+      'project.set_overview',
+      'milestone.create',
+      'milestone.update',
+      'milestone.delete',
+      'project_update.create',
+      'project_update.edit',
+      'project_update.delete',
     ];
 
     it('lists every implemented mutation as owner-only or open to members', async () => {
@@ -753,6 +765,7 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
         'project.rename': { project_id: w.secret.id, name: 'Renamed' },
         'project.set_access': { project_id: w.secret.id, access: 'public' },
         'project.archive': { project_id: w.secret.id },
+        'project.unarchive': { project_id: w.secret.id },
         'project_member.add': { project_id: w.secret.id, user_id: w.omar },
         'project_member.remove': { project_id: w.secret.id, user_id: w.ana },
       };

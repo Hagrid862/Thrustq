@@ -69,7 +69,9 @@ describe('leak suite: nothing that reads or changes workspace data is left out',
     const issueRoutes = operations.filter((route) => /search|issue|comment|activity|alias/i.test(route));
     expect(issueRoutes.sort()).toEqual(
       [
+        'DELETE /api/issues/{idOrKey}/comments/{commentId}/resolution',
         'DELETE /api/issues/{idOrKey}/labels/{labelId}',
+        'DELETE /api/issues/{idOrKey}/reactions/{emoji}',
         'DELETE /api/issues/{idOrKey}/relations/{relationId}',
         'GET /api/issues/{idOrKey}',
         'GET /api/issues/{idOrKey}/activity',
@@ -81,6 +83,8 @@ describe('leak suite: nothing that reads or changes workspace data is left out',
         'POST /api/issues/{idOrKey}/labels',
         'POST /api/issues/{idOrKey}/relations',
         'POST /api/workspaces/{workspaceId}/issues',
+        'PUT /api/issues/{idOrKey}/comments/{commentId}/resolution',
+        'PUT /api/issues/{idOrKey}/reactions/{emoji}',
       ].sort(),
     );
     const reads = Object.entries(ROUTES)

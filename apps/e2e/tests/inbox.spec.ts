@@ -35,7 +35,7 @@ test('the Inbox lists what others did, marks it read from the keyboard and passe
     await ben.goto(`/acme-rockets/issue/${key}`);
     await expect(ben.getByRole('heading', { level: 1 })).toBeVisible();
     await ben.getByRole('textbox', { name: 'Add a comment' }).fill(text);
-    await ben.getByRole('button', { name: 'Comment' }).click();
+    await ben.getByRole('button', { name: 'Comment', exact: true }).click();
     await expect(ben.getByRole('article').getByText(text)).toBeVisible();
   }
 
@@ -75,7 +75,8 @@ test('the Inbox lists what others did, marks it read from the keyboard and passe
   await ada.keyboard.press('j');
   await expect(rows.nth(0)).toBeFocused();
   await ada.keyboard.press('Enter');
-  await expect(ada).toHaveURL(/\/acme-rockets\/issue\/ACM-2$/);
+  // At the comment it is about.
+  await expect(ada).toHaveURL(/\/acme-rockets\/issue\/ACM-2#comment-[0-9a-f-]+$/);
   await expect(inbox).toHaveAccessibleName(/^Inbox\s*, 1 unread$/);
   // ...and on the other device after it pulls (the acceptance criterion).
   await expectAfterPull(phone.page, async () => {

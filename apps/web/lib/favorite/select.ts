@@ -1,7 +1,7 @@
 /**
  * The favorites of a person as the app lists them (#699): in their order, each with the words and address of its
  * target. A favorite whose target is not in the local copy, that the person can't see, or that is an archived project
- * (F20: it leaves the navigation) is left out: the row holds only the kind and id of what they chose (sync-protocol.md, decision 62).
+ * (F20: it leaves the navigation) is left out: the row holds only the kind and id of what they chose (sync-protocol.md, decision 67).
  */
 import { compareFavorites, cycleLabel, type FavoriteKind, hasIssueNumber, type IssueStatus } from '@thrustq/shared';
 import { issueKey } from '../issue/issue-key';

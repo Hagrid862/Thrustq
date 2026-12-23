@@ -37,6 +37,14 @@ describe('recently viewed issues (#699)', () => {
     expect(recentIssueIds('w', 'u')).toEqual([]);
   });
 
+  it('forgets everyone but the person named', () => {
+    recordRecentIssue('w', 'ana', 'a');
+    recordRecentIssue('w', 'ben', 'b');
+    clearRecentIssues({ workspaceId: 'w', userId: 'ben' });
+    expect(recentIssueIds('w', 'ana')).toEqual([]);
+    expect(recentIssueIds('w', 'ben')).toEqual(['b']);
+  });
+
   it('reads stored text that is no list as empty', () => {
     window.localStorage.setItem('thrustq-recent-issues:w:u', '{');
     expect(recentIssueIds('w', 'u')).toEqual([]);

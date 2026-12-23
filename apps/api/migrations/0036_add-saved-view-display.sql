@@ -1,0 +1,2 @@
+ALTER TABLE "saved_view" ADD COLUMN "display" jsonb;--> statement-breakpoint
+ALTER TABLE "saved_view" ADD CONSTRAINT "saved_view_display_check" CHECK ("saved_view"."display" is null or jsonb_typeof("saved_view"."display") = 'object');

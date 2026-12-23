@@ -13,7 +13,8 @@ export const themeNames: Record<ThemeChoice, string> = { system: 'System', light
 /** `surface/bg` of each theme: the colour of the browser's own bars (`theme-color`). A test compares it with the tokens. */
 export const themeColors = { light: '#F4F6F5', dark: '#0B0D0D' } as const;
 
-const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
+/** How long the cookie of a choice lasts. A page load renews it (`proxy.ts`). */
+export const THEME_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
 
 /** Anything but `light` and `dark` (no cookie, a damaged one) is the system's. */
 export function parseThemeChoice(value: string | null | undefined): ThemeChoice {
@@ -46,7 +47,7 @@ const listeners = new Set<() => void>();
 
 export function setThemeChoice(choice: ThemeChoice) {
   const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-  const age = choice === 'system' ? 0 : ONE_YEAR_SECONDS;
+  const age = choice === 'system' ? 0 : THEME_MAX_AGE_SECONDS;
   // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is not in every supported browser.
   document.cookie = `${THEME_COOKIE}=${choice}; Path=/; Max-Age=${age}; SameSite=Lax${secure}`;
   applyTheme(choice);

@@ -13,6 +13,8 @@ type Common = {
   icon?: TablerIcon;
   /** In the icon's place, for one that isn't a Tabler icon: a favorite issue's status. */
   leading?: ReactNode;
+  /** The icon's color while the item isn't selected: a project's own. */
+  iconClassName?: string;
   label: string;
   /** Something after the label: a count or a chevron. */
   trailing?: ReactNode;
@@ -69,7 +71,18 @@ export const sidebarOnOverlay = '[&_[aria-current=page]]:bg-surface-overlay-hove
  * Icons are props, so this renders inside a client component (the `Sidebar`): Tabler icons can't cross the
  * server to client boundary.
  */
-export function SidebarItem({ icon, leading, label, trailing, shortcut, indent, className, ref, ...target }: Props) {
+export function SidebarItem({
+  icon,
+  iconClassName,
+  leading,
+  label,
+  trailing,
+  shortcut,
+  indent,
+  className,
+  ref,
+  ...target
+}: Props) {
   const keyShortcuts = useAriaKeyShortcuts(shortcut);
   const selected = 'href' in target && target.selected;
   const classes = cx(
@@ -82,7 +95,7 @@ export function SidebarItem({ icon, leading, label, trailing, shortcut, indent, 
   );
   const content = (
     <>
-      {icon && <Icon as={icon} className={selected ? 'text-accent-text' : undefined} />}
+      {icon && <Icon as={icon} className={selected ? 'text-accent-text' : iconClassName} />}
       {leading}
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
       {trailing}

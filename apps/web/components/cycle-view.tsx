@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { cycleStage, todayOf } from '../lib/cycle/cycles';
+import { useDisplayOptions } from '../lib/display/use-display-options';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { useNow } from '../lib/issue/use-now';
@@ -19,6 +20,7 @@ import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useNoBoard } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
 import { CycleBreadcrumb } from './cycle-header';
+import { DisplayButton } from './display-menu';
 import { EmptyState } from './empty-state';
 import { FavoriteButton } from './favorite-button';
 import { FilterBar } from './filter-bar';
@@ -72,6 +74,7 @@ export function CycleView({ workspace, teamId, number }: Props) {
   const [chosenLayout, setLayout] = useProjectLayout(`cycle:${teamId}`);
   // Phones have no board (layout.md): the choice stays remembered for the larger window, the list shows meanwhile.
   const layout = useNoBoard() ? 'list' : chosenLayout;
+  const display = useDisplayOptions(`cycle:${teamId}`);
   const today = todayOf(useNow());
 
   const { kind } = teamViewState({
@@ -92,9 +95,22 @@ export function CycleView({ workspace, teamId, number }: Props) {
   const list =
     shown &&
     (layout === 'board' ? (
-      <LazyIssueBoard scope={scope} workspace={workspace} filters={filterState.filters} create={create} />
+      <LazyIssueBoard
+        scope={scope}
+        workspace={workspace}
+        filters={filterState.filters}
+        create={create}
+        options={display.options}
+        onHiddenColumns={(keys) => display.update({ hidden_columns: keys })}
+      />
     ) : (
-      <IssueList scope={scope} workspace={workspace} filters={filterState.filters} create={create} />
+      <IssueList
+        scope={scope}
+        workspace={workspace}
+        filters={filterState.filters}
+        options={display.options}
+        create={create}
+      />
     ));
 
   return (
@@ -122,6 +138,8 @@ export function CycleView({ workspace, teamId, number }: Props) {
             filters={filterState}
             onToggleFilters={panel.toggle}
             panelOpen={panel.open}
+            display={<DisplayButton display={display} kind="cycle" layout={layout} onLayoutChange={setLayout} />}
+          />
           >
             {shown && <FavoriteButton kind="cycle" targetId={shown.id} />}
           </ListActions>

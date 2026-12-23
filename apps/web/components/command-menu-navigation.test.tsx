@@ -61,6 +61,7 @@ describe('WorkspaceCommands in the command menu', () => {
       'Go to My issuesGM',
       'Go to team…OT',
       'Go to project…OP',
+      'Go to Projects',
       'Go to Members',
     ]);
   });

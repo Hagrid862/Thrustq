@@ -6,7 +6,7 @@ import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { lockVisibleView } from './saved-view.js';
 
-// The favorites (#699; sync-protocol.md decision 62): a person's own rows in their user scope, so a change reaches that
+// The favorites (#699; sync-protocol.md decision 67): a person's own rows in their user scope, so a change reaches that
 // person's devices only. They write no Activity. The person is the actor, never an argument (the schemas are strict).
 
 /** What the person asks to keep must be something they can see in this workspace: else `not_found`. */

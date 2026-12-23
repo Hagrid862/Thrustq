@@ -6,6 +6,7 @@ import { cycleLabel, ISSUE_TITLE_MAX_LENGTH, labelColorSchema, MARKDOWN_MAX_LENG
 import { type KeyboardEvent, type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { cycleRange } from '../lib/cycle/cycles';
+import { useFindIssues } from '../lib/editor/issue-options';
 import {
   announceCreated,
   assigneeAfterMove,
@@ -119,6 +120,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const sections = useMemo(() => projectSections(targets, true), [targets]);
   /** The `@` picker lists who can see the project the issue goes to (P8). */
   const mentionPeople = useMemo(() => mentionPeopleOf(viewers), [viewers]);
+  const findIssues = useFindIssues();
   const people = useMemo(() => assigneeSections(viewers, myId, draft.assigneeId), [viewers, myId, draft.assigneeId]);
   const labelRows = useMemo(() => labelItems(labels), [labels]);
   const cycleRows = useMemo(
@@ -352,6 +354,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                   value={draft.description}
                   onChange={(description) => set({ description })}
                   mentionPeople={mentionPeople}
+                  findIssues={findIssues}
                   maxLength={MARKDOWN_MAX_LENGTH}
                   // `Esc` leaves the dialog's own handling alone (the discard question), instead of leaving the field.
                   onEscape={() => {}}

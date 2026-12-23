@@ -153,6 +153,7 @@ export function issueCommands({
       keywords: item.keywords,
       shortcut: item.shortcut,
       description: current(item) ? 'Current' : undefined,
+      checked: current(item),
       run: (menu: CommandRunContext) => {
         menu.close();
         if (!current(item)) pick(item);
@@ -305,6 +306,7 @@ export function issueCommands({
             group: 'labels' as const,
             leading: <span aria-hidden>{item.leading}</span>,
             description: onIssue.has(item.value) ? 'On this issue' : undefined,
+            checked: onIssue.has(item.value),
             run: (menu: CommandRunContext) => {
               menu.close();
               const current = [...onIssue];
@@ -523,6 +525,16 @@ export function copyCommands({ copy, displayId }: { copy: IssueCopy; displayId: 
  * nothing. At most one is mounted at a time: a page has one issue in context.
  */
 export function IssueCommands({ issueId, workspace }: { issueId: string | null; workspace: string }) {
+  const { source, dialog } = useIssueCommandSource(issueId, workspace);
+  useRegisterCommands(source);
+  return dialog;
+}
+
+/**
+ * The commands of one issue and the dialog one of them opens (Move to project), for the command menu (`IssueCommands`)
+ * and the context menu of a row or card (#694). Whoever calls it renders `dialog`.
+ */
+export function useIssueCommandSource(issueId: string | null, workspace: string) {
   const needsConnection = useNeedsConnectionText();
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
@@ -598,8 +610,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
     lifecycle,
   ]);
 
-  useRegisterCommands(source);
-  return (
+  const dialog = (
     <>
       {moving.dialog}
       <DeleteIssueDialog
@@ -614,4 +625,5 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
       />
     </>
   );
+  return { source, dialog };
 }

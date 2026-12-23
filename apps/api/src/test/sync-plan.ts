@@ -1,4 +1,4 @@
-import { syncEntities } from '@thrustq/shared';
+import { DEFAULT_DISPLAY_OPTIONS, DISPLAY_GROUPINGS, DISPLAY_ORDERINGS, syncEntities } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import type { Db } from '../database/database.js';
 import { label } from '../database/schema.js';
@@ -495,7 +495,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    1,
+    3,
     (p, userId) => {
       // Not the last few: the other label mutations need something to work on.
       const target = p.labels().length > 3 ? p.rng.maybePick(p.labels()) : undefined;
@@ -503,7 +503,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    1.5,
+    4,
     (p, userId) => {
       const plain = p.labels().filter((row) => !row.is_group);
       const source = plain.length > 2 ? p.rng.maybePick(plain) : undefined;
@@ -607,6 +607,25 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       const own = views.filter((row) => row.user_id === userId);
       const target = p.rng.maybePick(p.rng.chance(0.85) && own.length > 0 ? own : views);
       return target ? { name: 'saved_view.delete', args: { saved_view_id: target.id } } : null;
+    },
+  ],
+  // Display options (#694): set, or cleared with `null`. Now and then on another person's view, which is refused.
+  [
+    8,
+    (p, userId) => {
+      const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
+      const own = views.filter((row) => row.user_id === userId);
+      const target = p.rng.maybePick(p.rng.chance(0.9) && own.length > 0 ? own : views);
+      if (!target) return null;
+      const display = p.rng.chance(0.2)
+        ? null
+        : {
+            ...DEFAULT_DISPLAY_OPTIONS,
+            group_by: p.rng.pick(DISPLAY_GROUPINGS),
+            order_by: p.rng.pick(DISPLAY_ORDERINGS),
+            reverse: p.rng.chance(0.5),
+          };
+      return { name: 'saved_view.set_display', args: { saved_view_id: target.id, display } };
     },
   ],
   // Sharing (#444): mostly with the view's own team, sometimes with another or none, so refusals are planned too.

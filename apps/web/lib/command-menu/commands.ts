@@ -73,6 +73,8 @@ export type Command = {
   reference?: string;
   /** A quieter line after the title (a project's team). Matched by the query, like the title. */
   description?: string;
+  /** A value that is on the issue (its status, a label it has): the context menu (#694) checks it. */
+  checked?: boolean;
   /** Where the typed words are in `title`, marked in the row. Only a search result has them: the row never matches itself. */
   titleRanges?: readonly MatchRange[];
   /** The same for `description`. Not marked while `disabledReason` takes the place of the description. */

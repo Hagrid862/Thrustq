@@ -73,6 +73,18 @@ function EditableIssueCommands({ issueIds }: { issueIds: readonly string[] }) {
 }
 
 function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[]; skipped: number }) {
+  const { source, dialog } = useMarkedCommandSource(issueIds, skipped);
+  useRegisterCommands(source);
+  return dialog;
+}
+
+/** The same commands and dialog for the context menu of a marked row or card (#694). Whoever calls it renders `dialog`. */
+export function useBulkCommandSource(issueIds: readonly string[]) {
+  const editable = useEditableIssueIds(issueIds);
+  return useMarkedCommandSource(editable, issueIds.length - editable.length);
+}
+
+function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
   const needsConnection = useNeedsConnectionText();
   const store = useStore();
   const issues = useIssues(issueIds);
@@ -147,6 +159,7 @@ function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[
         keywords: item.keywords,
         shortcut: item.shortcut,
         description: current(item) ? 'Current' : undefined,
+        checked: current(item),
         run: (menu: CommandRunContext) => {
           menu.close();
           if (!current(item)) pick(item);
@@ -280,6 +293,7 @@ function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[
                 group: 'labels' as const,
                 leading: <span aria-hidden>{item.leading}</span>,
                 description: onAll ? 'On every issue' : undefined,
+                checked: onAll,
                 run: (menu: CommandRunContext) => {
                   menu.close();
                   sent(
@@ -373,8 +387,6 @@ function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[
     needsConnection,
   ]);
 
-  useRegisterCommands(source);
-
   const move = async () => {
     if (!target) return;
     const requests = moveRequests(issues, target.id);
@@ -395,7 +407,7 @@ function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[
         : '')
     : '';
 
-  return (
+  const dialog = (
     <>
       <ConfirmDialog
         open={target !== null}
@@ -421,4 +433,6 @@ function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[
       />
     </>
   );
+
+  return { source, dialog };
 }

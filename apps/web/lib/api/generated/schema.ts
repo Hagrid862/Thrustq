@@ -1276,6 +1276,22 @@ export interface components {
                     };
                     /** @enum {string} */
                     layout: "list" | "board";
+                    /** @default null */
+                    display: {
+                        /** @enum {number} */
+                        version: 1;
+                        /** @enum {string} */
+                        group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "none";
+                        /** @enum {string} */
+                        order_by: "priority" | "created" | "updated" | "due_date" | "title";
+                        reverse: boolean;
+                        show_completed: boolean;
+                        show_empty_groups: boolean | null;
+                        properties: {
+                            [key: string]: boolean;
+                        };
+                        hidden_columns: string[];
+                    } | null;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -2102,6 +2118,25 @@ export interface components {
             team_id: string | null;
         };
         "SyncMutationResult.saved_view.set_sharing": Record<string, never>;
+        "SyncMutationArgs.saved_view.set_display": {
+            saved_view_id: string;
+            display: {
+                /** @enum {number} */
+                version: 1;
+                /** @enum {string} */
+                group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "none";
+                /** @enum {string} */
+                order_by: "priority" | "created" | "updated" | "due_date" | "title";
+                reverse: boolean;
+                show_completed: boolean;
+                show_empty_groups: boolean | null;
+                properties: {
+                    [key: string]: boolean;
+                };
+                hidden_columns: string[];
+            } | null;
+        };
+        "SyncMutationResult.saved_view.set_display": Record<string, never>;
         "SyncMutationArgs.notification.mark_read": {
             notification_id: string;
         };

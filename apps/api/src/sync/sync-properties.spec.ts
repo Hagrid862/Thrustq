@@ -60,11 +60,11 @@ import { mutationHandlers } from './handlers/index.js';
 //
 //   SYNC_PROPERTY_SEED=7 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts
 //
-// SYNC_PROPERTY_RUNS (default 12: seeds 1 to 12) and SYNC_PROPERTY_STEPS (default 60) turn the knobs up for a longer
+// SYNC_PROPERTY_RUNS (default 14: seeds 1 to 14) and SYNC_PROPERTY_STEPS (default 60) turn the knobs up for a longer
 // local search; CI runs the defaults, so its seeds are fixed. SYNC_PROPERTY_TRACE=1 prints every step of every run.
 
 const DEFAULT_STEPS = 60;
-const RUNS = Number(process.env.SYNC_PROPERTY_RUNS ?? 12);
+const RUNS = Number(process.env.SYNC_PROPERTY_RUNS ?? 14);
 const STEPS = Number(process.env.SYNC_PROPERTY_STEPS ?? DEFAULT_STEPS);
 const only = process.env.SYNC_PROPERTY_SEED;
 const seeds = only

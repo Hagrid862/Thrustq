@@ -1,6 +1,6 @@
 {
-  "id": "cc865ccd-8c6a-41b4-88e0-ad218a665838",
-  "prevId": "181da47d-98cd-434d-a016-16476239a398",
+  "id": "fa7e0e37-ceb9-4641-b1a9-f73182ce3fd9",
+  "prevId": "929663d8-6719-42fd-a22c-0da0194a40ef",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2403,26 +2403,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "parent_id": {
-          "name": "parent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "is_group": {
-          "name": "is_group",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2459,22 +2439,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "label_parent_id_idx": {
-          "name": "label_parent_id_idx",
-          "columns": [
-            {
-              "expression": "parent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"label\".\"parent_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -2490,19 +2454,6 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
-        },
-        "label_parent_id_label_id_fk": {
-          "name": "label_parent_id_label_id_fk",
-          "tableFrom": "label",
-          "tableTo": "label",
-          "columnsFrom": [
-            "parent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2516,14 +2467,6 @@
         "label_color_check": {
           "name": "label_color_check",
           "value": "\"label\".\"color\" in ('red', 'blue', 'purple', 'orange', 'green')"
-        },
-        "label_description_check": {
-          "name": "label_description_check",
-          "value": "char_length(\"label\".\"description\") <= 255"
-        },
-        "label_group_check": {
-          "name": "label_group_check",
-          "value": "not (\"label\".\"is_group\" and \"label\".\"parent_id\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -3224,6 +3167,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "display": {
+          "name": "display",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3358,6 +3307,10 @@
         "saved_view_filters_check": {
           "name": "saved_view_filters_check",
           "value": "jsonb_typeof(\"saved_view\".\"filters\") = 'object'"
+        },
+        "saved_view_display_check": {
+          "name": "saved_view_display_check",
+          "value": "\"saved_view\".\"display\" is null or jsonb_typeof(\"saved_view\".\"display\") = 'object'"
         },
         "saved_view_scope_target_check": {
           "name": "saved_view_scope_target_check",

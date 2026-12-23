@@ -44,6 +44,7 @@ export const mutationActivityKinds = {
   'saved_view.update': [],
   'saved_view.delete': [],
   'saved_view.set_sharing': [],
+  'saved_view.set_display': [],
   'notification.mark_read': [],
   'notification.mark_unread': [],
   'notification.mark_all_read': [],

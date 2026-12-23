@@ -3,6 +3,7 @@
 import { MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { type FocusEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
+import { useFindIssues } from '../lib/editor/issue-options';
 import { useIssueArchived, useIssueEditing } from '../lib/issue/use-archived';
 import { useDescriptionDraft } from '../lib/issue/use-description-draft';
 import { safeReportError } from '../lib/report-error';
@@ -52,6 +53,7 @@ export function IssueDescription({ issue }: Props) {
   const engine = useSyncEngine();
   const draft = useDescriptionDraft(issue.id);
   const mentionPeople = useIssueMentionPeople(issue.id);
+  const findIssues = useFindIssues();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   useParseAhead(editing ? text : null);
@@ -154,12 +156,17 @@ export function IssueDescription({ issue }: Props) {
   };
 
   const open = (event: MouseEvent) => {
-    // A link opens, selected text is copied: neither starts an edit.
-    if ((event.target as Element).closest('a')) return;
+    // A link opens, a box is ticked, a section opens, selected text is copied: none of them starts an edit.
+    if ((event.target as Element).closest('a, input, summary')) return;
     if (window.getSelection()?.toString()) return;
     // No edit can start: the line says why.
     if (notReady.blocked) notReady.enter();
     else start();
+  };
+
+  const toggleTask = (next: string) => {
+    session.current = { base: issue.description_version, saved: issue.description };
+    persist(next);
   };
 
   // While the description can't be edited for a reason it says, a click focuses it, so that going on anywhere else takes
@@ -214,6 +221,7 @@ export function IssueDescription({ issue }: Props) {
           onFocus={notReady.enter}
           readOnly={!canEdit}
           mentionPeople={mentionPeople}
+          findIssues={findIssues}
           maxLength={MARKDOWN_MAX_LENGTH}
           headingLevel={3}
         />
@@ -246,7 +254,12 @@ export function IssueDescription({ issue }: Props) {
           onClick={canEdit || notReady.blocked ? open : undefined}
           className={cx('px-8', canEdit && 'cursor-text')}
         >
-          <MentionMarkdown headingLevel={3} className="text-reading text-text-primary">
+          <MentionMarkdown
+            headingLevel={3}
+            className="text-reading text-text-primary"
+            // A tick saves like typing. Not while there is a draft: the field then holds another text than this one.
+            onToggleTask={canEdit && !draft ? toggleTask : undefined}
+          >
             {issue.description}
           </MentionMarkdown>
           {canEdit && (

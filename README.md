@@ -81,6 +81,7 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `⌘B`      | Bold                                                  | In the Markdown editor        |
 | `⌘I`      | Italic                                                | In the Markdown editor        |
 | `⌘E`      | Code                                                  | In the Markdown editor        |
+| `⌘⇧X`     | Strikethrough                                         | In the Markdown editor        |
 | `⌘]`      | Indent                                                | In the Markdown editor        |
 | `⌘[`      | Outdent                                               | In the Markdown editor        |
 

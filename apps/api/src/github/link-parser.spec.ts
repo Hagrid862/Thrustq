@@ -78,6 +78,11 @@ describe('pull request references', () => {
     expect(fromDescription(body)).toEqual({});
   });
 
+  it('takes a comment or a fence named in code for code, so what follows is read', () => {
+    expect(fromDescription('Strips `<!--` and `-->`.\nFixes WEB-1')).toEqual({ 'WEB-1': 'closes' });
+    expect(fromDescription('Strips `<!--` comments.\nFixes WEB-2')).toEqual({ 'WEB-2': 'closes' });
+  });
+
   it('does not find a word or an ID inside another', () => {
     expect(fromDescription('prefixes WEB-1, hotfix-WEB-2, fixes WEB-3abc, fixes TOOLONGX-1, fixes WEB-0')).toEqual({});
     const read = pullRequestReferences({ title: 'utf-8abc and XWEB-12345678901', body: '', branch: 'x' }, options);

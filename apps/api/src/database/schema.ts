@@ -1399,6 +1399,10 @@ export const githubPullRequest = pgTable(
     number: integer().notNull(),
     /** A review was asked for or given, since it was last a draft. */
     reviewRequested: boolean().notNull().default(false),
+    /** It was merged, which nothing undoes: a delivery that says otherwise is from before. */
+    merged: boolean().notNull().default(false),
+    /** The branch it merges into, for the team's branch rules. */
+    baseRef: text(),
     /** `pull_request.updated_at` of the newest delivery applied. */
     externalUpdatedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),

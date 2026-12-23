@@ -1,14 +1,17 @@
-import { Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { ipRateLimitSubject } from '../common/client-ip.js';
 import { Database } from '../database/database.js';
 import { githubIntegration } from '../database/schema.js';
+import { PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { WEBHOOK_SECRET_KEY } from '../webhook/webhook-secret.js';
 import { type Delivery, GithubEvents } from './github-events.service.js';
+import { isPaused } from './github-paused.js';
 import { pullRequestEventSchema, pushEventSchema } from './github-payload.js';
 import { decryptGithubSecret } from './github-secret.js';
 import { verifyGithubSignature } from './github-signature.js';
+import { isTrusted } from './github-trust.js';
 
 /** Deliveries with a valid signature that one integration may send. */
 export const GITHUB_DELIVERY_LIMIT: RateLimit = { name: 'github_delivery', limit: 600, windowSeconds: 60 };
@@ -50,6 +53,7 @@ export class GithubWebhookService {
     private readonly database: Database,
     private readonly limiter: RateLimiter,
     private readonly events: GithubEvents,
+    private readonly permissions: PermissionService,
     @Inject(WEBHOOK_SECRET_KEY) private readonly key: Buffer,
   ) {}
 
@@ -60,11 +64,12 @@ export class GithubWebhookService {
       const parsed = pullRequestEventSchema.safeParse(payload);
       if (parsed.success) {
         const { review, pull_request: pr } = parsed.data;
-        // Someone else's review puts the pull request in review; the author's answers to one don't.
+        // Someone else's review puts the pull request in review; the author's answers to one don't, nor a passer-by's.
         const reviewed =
           request.event === 'pull_request_review' &&
           parsed.data.action === 'submitted' &&
-          review?.user?.login !== pr.user?.login;
+          review?.user?.login !== pr.user?.login &&
+          isTrusted(review?.author_association, parsed.data.repository);
         await this.events.pullRequest(delivery, parsed.data, reviewed);
       } else {
         this.unread(request);
@@ -95,6 +100,12 @@ export class GithubWebhookService {
       throw new UnauthorizedException('The signature does not match');
     }
     await this.limiter.enforce(GITHUB_DELIVERY_LIMIT, row.id);
+    // The secret was shown to one owner. One who is no longer an owner keeps a copy that must not work (P12).
+    if (await isPaused(this.permissions, this.database.db, row)) {
+      throw new ForbiddenException(
+        'The owner who made this secret is no longer an owner of the workspace. An owner has to rotate it',
+      );
+    }
     await this.database.db
       .update(githubIntegration)
       .set({ lastDeliveryAt: sql`now()`, updatedAt: sql`${githubIntegration.updatedAt}` })

@@ -16,6 +16,7 @@ import { githubIntegration, gitSettings, teamGitAutomation } from '../database/s
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { changes } from '../sync/change-writer.js';
 import { createWebhookSecret, WEBHOOK_SECRET_KEY } from '../webhook/webhook-secret.js';
+import { isPaused } from './github-paused.js';
 import { encryptGithubSecret } from './github-secret.js';
 
 type IntegrationRow = typeof githubIntegration.$inferSelect;
@@ -44,7 +45,8 @@ export class GithubSettings {
       .select()
       .from(githubIntegration)
       .where(eq(githubIntegration.workspaceId, actor.workspaceId));
-    return { integration: row ? this.toIntegration(row) : null };
+    if (!row) return { integration: null };
+    return { integration: this.toIntegration(row, await isPaused(this.permissions, this.database.db, row)) };
   }
 
   async create(userId: string): Promise<GithubIntegrationWithSecret> {
@@ -66,7 +68,7 @@ export class GithubSettings {
         .returning();
       if (!row) throw new ConflictException('GitHub is already connected');
       this.logger.log(`github integration ${row.id} made in workspace ${actor.workspaceId}`);
-      return { integration: this.toIntegration(row), secret };
+      return { integration: this.toIntegration(row, false), secret };
     });
   }
 
@@ -79,7 +81,7 @@ export class GithubSettings {
         .where(eq(githubIntegration.workspaceId, actor.workspaceId))
         .returning();
       if (!row) throw new NotFoundException();
-      return this.toIntegration(row);
+      return this.toIntegration(row, await isPaused(this.permissions, tx, row));
     });
   }
 
@@ -101,7 +103,7 @@ export class GithubSettings {
         .returning();
       if (!row) throw new NotFoundException();
       this.logger.log(`github integration ${row.id} secret rotated`);
-      return { integration: this.toIntegration(row), secret };
+      return { integration: this.toIntegration(row, false), secret };
     });
   }
 
@@ -169,12 +171,13 @@ export class GithubSettings {
     return actor;
   }
 
-  private toIntegration(row: IntegrationRow): GithubIntegration {
+  private toIntegration(row: IntegrationRow, paused: boolean): GithubIntegration {
     return {
       id: row.id,
       webhookUrl: `${this.appUrl}/api/integrations/github/${row.id}/webhook`,
       linkCommits: row.linkCommits,
       lastDeliveryAt: row.lastDeliveryAt?.toISOString() ?? null,
+      paused,
       createdAt: row.createdAt.toISOString(),
     };
   }

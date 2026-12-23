@@ -24,6 +24,8 @@ CREATE TABLE "github_pull_request" (
 	"repository" text NOT NULL,
 	"number" integer NOT NULL,
 	"review_requested" boolean DEFAULT false NOT NULL,
+	"merged" boolean DEFAULT false NOT NULL,
+	"base_ref" text,
 	"external_updated_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "github_pull_request_key_unique" UNIQUE("workspace_id","repository","number")

@@ -67,11 +67,24 @@ describe('branch names', () => {
     expect(name.endsWith('-')).toBe(false);
   });
 
+  it.each([
+    ['Regression from WEB-12', 'web-42-regression-from-web12'],
+    ['Rate limit API 2', 'web-42-rate-limit-api2'],
+    ['Handle the empty state when filters are on, WEB-123', 'web-42-handle-the-empty-state-when-filters-are-on-web12'],
+  ])('makes no other issue ID of the title %j', (title, expected) => {
+    expect(gitBranchName('{key}-{title}', { ...issue, title })).toBe(expected);
+  });
+
+  it('gives git no part that ends in .lock', () => {
+    expect(gitBranchName('{key}.lock', issue)).toBe('web-42-lock');
+    expect(gitBranchName('{title}.lock/{key}', { ...issue, title: 'Yarn' })).toBe('yarn-lock/web-42');
+  });
+
   it.each(['{key}', 'feature/{key}-{title}', '{username}/{key}'])('accepts the format %s', (format) => {
     expect(gitBranchFormatSchema.safeParse(format).success).toBe(true);
   });
 
-  it.each(['{title}', '{key} {title}', '{key};rm', '{key}$(x)', '{key}/{other}', ''])(
+  it.each(['{title}', '{key} {title}', '{key};rm', '{key}$(x)', '{key}/{other}', '{key}{title}', 'x{key}', ''])(
     'refuses the format %j',
     (format) => {
       expect(gitBranchFormatSchema.safeParse(format).success).toBe(false);

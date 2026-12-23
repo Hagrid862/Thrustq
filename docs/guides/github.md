@@ -18,6 +18,17 @@ One workspace has one integration: one URL and one secret, for any number of rep
 
 The integration acts for the whole workspace, **private projects included**: whoever can push to a connected repository can link to, and move, any issue of an active project whose ID they know. The people who see a link are the people who can see the issue.
 
+The secret was shown to one owner: the one who connected GitHub or last rotated it. Once that person is **no longer an owner**, deliveries are refused (`403`) and the GitHub page says so, until an owner rotates the secret and gives GitHub the new one.
+
+## People outside the repository
+
+On a public repository anyone can open a pull request from a fork or submit a review, and GitHub signs those deliveries like any other. So:
+
+- A pull request whose branch is in a fork, by someone who is not an owner, member or collaborator of the repository, does **nothing until it is merged**. The merge links it and moves the issues by its title and description as they read then; later edits by its author are not read.
+- A review counts only from an owner, member or collaborator.
+
+In a private repository everybody was let in, so both count at once. GitHub reads an organisation member whose membership is private as an outsider on a public repository: their pull requests from a branch of the repository still count, their pull requests from a fork count once merged, and their review alone doesn't put a pull request in review (asking them for one does).
+
 ## Linking
 
 An **issue ID** is a project prefix and a number, in any case: `WEB-42`, `web-42`. An ID from before a move still finds the issue.
@@ -26,6 +37,7 @@ An **issue ID** is a project prefix and a number, in any case: `WEB-42`, `web-42
 - In its **description**, an ID needs a magic word before it. So does an ID in a **commit message**.
 - A magic word covers a list: `Fixes WEB-1, API-2 and WEB-3`.
 - The address of an issue (`https://<your app>/<workspace>/issue/WEB-42`) counts as its ID after a magic word.
+- A branch name copied from an issue writes any ID of its title without the `-` (`web12`), so it links that issue alone.
 - HTML comments and code in backticks are not read, so a pull request template can show an example.
 
 | Kind | Words | Merging the pull request |
@@ -52,7 +64,7 @@ Each team chooses the status an issue gets at four moments of a pull request, in
 
 Each moment can be any status or "no change".
 
-**Branch rules** override these by the branch a pull request merges into, for example "into `dev`: merged → In Review". A pattern is a branch name where `*` stands for any characters (`release/*`); it is not a regular expression. Up to 20 rules; the first that matches wins, and a moment it leaves empty keeps the team's.
+**Branch rules** override these by the branch a pull request merges into (that of the pull request which brings the issue to the moment), for example "into `dev`: merged → In Review". A pattern is a branch name where `*` stands for any characters (`release/*`); it is not a regular expression. Up to 20 rules; the first that matches wins, and a moment it leaves empty keeps the team's.
 
 How the status moves:
 
@@ -70,13 +82,13 @@ A push links every commit whose message names an issue with a magic word. Turn i
 - A commit on another branch starts an issue in Backlog or To Do (the team's "open" status), unless the issue has a pull request.
 - A closing commit that reaches the **default branch**, or a branch with a rule for merges, finishes the issue ("merged" status), unless a pull request of the issue is still to be merged.
 
-GitHub lists at most 2,048 commits in one push; Thrustq reads the first 500.
+GitHub lists at most 2,048 commits in one push; Thrustq reads the newest 500, and makes at most 500 commit links of one push. A push whose delivery is over 5 MB is refused.
 
 ## Branch names
 
 **Copy git branch name** is `⌘⇧.` (`Ctrl Shift .`), in the issue's **⋯** menu and in `⌘K`. On the **Profile** page each person can also have it move the issue from Backlog or To Do to In Progress, and assign it to them; both are off by default and kept per browser.
 
-The format is the workspace's (the GitHub page), `{username}/{key}-{title}` by default. It must contain `{key}`; besides `{username}`, `{key}` and `{title}` only letters, digits and `. _ / -` are allowed. The parts are cut to lowercase ASCII words joined by `-`, so `kim/web-42-filter-chips`.
+The format is the workspace's (the GitHub page), `{username}/{key}-{title}` by default. It must contain `{key}`, separated from letters, digits and the other variables; besides `{username}`, `{key}` and `{title}` only letters, digits and `. _ / -` are allowed. The parts are cut to lowercase ASCII words joined by `-`, so `kim/web-42-filter-chips`.
 
 ## The endpoint
 
@@ -85,8 +97,8 @@ The format is the workspace's (the GitHub page), `{username}/{key}-{title}` by d
 - `X-Hub-Signature-256` is checked against the raw body, in constant time. A wrong or missing signature and an unknown integration answer the same `401`.
 - A body over 5 MB is refused (`400`).
 - At most 600 signed deliveries a minute for one integration. After 30 deliveries with a bad signature in 15 minutes, further bad ones from that address get `429`; signed ones are never refused for it, since GitHub sends everyone's from the same addresses.
-- A signed delivery is answered `200 {"status":"ok"}` whatever it names, so the answer says nothing about which issues exist. IDs resolve only among the integration's workspace's projects.
-- A delivery older than the last one applied to the same pull request is ignored, so a late or redelivered one doesn't take a status back.
+- A signed delivery is answered `200 {"status":"ok"}` whatever it names (`403` while the secret's owner is no longer an owner), so the answer says nothing about which issues exist. IDs resolve only among the integration's workspace's projects.
+- A delivery older than the last one applied to the same pull request is ignored, so a late or redelivered one doesn't take a status back. A merged pull request stays merged.
 - The secret is stored encrypted (AES-256-GCM) with a key derived from `SIGN_IN_CODE_SECRET`. Changing that variable makes it unreadable: rotate the secret and give GitHub the new one.
 
 A failed delivery is not retried by GitHub on its own. Redeliver it from the webhook's **Recent Deliveries** tab.

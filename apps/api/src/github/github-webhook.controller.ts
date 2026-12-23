@@ -1,5 +1,5 @@
 import { Controller, Header, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
-import { ApiOkResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import { ApiForbiddenResponse, ApiOkResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import {
   type GithubWebhookAnswer,
   type GithubWebhookParams,
@@ -31,6 +31,7 @@ export class GithubWebhookController {
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: githubWebhookAnswerSchema })
   @ApiUnauthorizedResponse({ description: 'The signature does not match, or there is no such integration' })
+  @ApiForbiddenResponse({ description: 'Signed, but whoever made the secret is no longer an owner of the workspace' })
   receive(
     @Param({ schema: githubWebhookParamsSchema }) params: GithubWebhookParams,
     @Req() request: Request,

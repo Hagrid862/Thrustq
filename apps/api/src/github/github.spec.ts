@@ -19,6 +19,7 @@ import {
   issue,
   issueGitLink,
   project,
+  workspaceMember,
 } from '../database/schema.js';
 import { as, startApp } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -51,7 +52,10 @@ interface PullRequest {
   reviewers?: number;
   author?: string;
   updatedAt?: string;
-  review?: { user: { login: string } };
+  review?: { user: { login: string }; author_association?: string };
+  /** The repository the branch is in; a fork's for a pull request from outside. */
+  from?: string;
+  association?: string;
 }
 
 let clock = Date.parse('2026-01-01T00:00:00Z');
@@ -78,7 +82,8 @@ function pullRequest(input: PullRequest = {}) {
       html_url: `https://github.com/acme/app/pull/${number}`,
       updated_at: input.updatedAt ?? tick(),
       user: { login: input.author ?? 'kim' },
-      head: { ref: input.branch ?? 'web-1-a-change' },
+      author_association: input.association ?? 'MEMBER',
+      head: { ref: input.branch ?? 'web-1-a-change', repo: { full_name: input.from ?? repository.full_name } },
       base: { ref: input.base ?? 'main' },
       requested_reviewers: Array.from({ length: input.reviewers ?? 0 }, () => ({})),
       requested_teams: [],
@@ -321,8 +326,10 @@ describe.runIf(hasTestDatabase)('github integration', { timeout: 60_000 }, () =>
     it('puts a pull request in review for someone else’s review, not the author’s answer', async () => {
       const { connection, first } = await setup();
       await accept(connection, 'pull_request', pullRequest());
-      const review = (login: string) => pullRequest({ action: 'submitted', review: { user: { login } } });
+      const review = (login: string, author_association = 'COLLABORATOR') =>
+        pullRequest({ action: 'submitted', review: { user: { login }, author_association } });
       await accept(connection, 'pull_request_review', review('kim'));
+      await accept(connection, 'pull_request_review', review('passer-by', 'NONE'));
       expect(await statusOf(first.id)).toBe('in_progress');
       await accept(connection, 'pull_request_review', review('sam'));
       expect(await statusOf(first.id)).toBe('in_review');
@@ -422,6 +429,92 @@ describe.runIf(hasTestDatabase)('github integration', { timeout: 60_000 }, () =>
       await accept(connection, 'pull_request', pullRequest({ branch: 'x', body }));
       expect(await linksOf(first.id)).toHaveLength(1);
     });
+  });
+
+  describe('what someone outside the repository does', () => {
+    const fork = { from: 'stranger/app', association: 'NONE', author: 'stranger' };
+
+    it('counts only once it is merged, and as it read then', async () => {
+      const { connection, make, first } = await setup();
+      const done = await make('done');
+      const body = `fixes WEB-${done.number}`;
+      await accept(connection, 'pull_request', pullRequest({ ...fork, body }));
+      await accept(
+        connection,
+        'pull_request',
+        pullRequest({ ...fork, body, action: 'review_requested', reviewers: 1 }),
+      );
+      expect(await statusOf(first.id)).toBe('todo');
+      expect(await statusOf(done.id)).toBe('done');
+      expect(await linksOf(first.id)).toHaveLength(0);
+
+      await accept(
+        connection,
+        'pull_request',
+        pullRequest({ ...fork, action: 'closed', state: 'closed', merged: true }),
+      );
+      expect(await statusOf(first.id)).toBe('done');
+
+      // Edited by its author after the merge: nothing of it is read again.
+      const other = await make();
+      const edited = { ...fork, action: 'edited', state: 'closed' as const, merged: true };
+      await accept(connection, 'pull_request', pullRequest({ ...edited, body: `fixes WEB-${other.number}` }));
+      expect(await linksOf(other.id)).toHaveLength(0);
+      expect(await statusOf(other.id)).toBe('todo');
+    });
+
+    it('is not asked of a fork of someone of the repository, or of a private one', async () => {
+      const { connection, first, make } = await setup();
+      await accept(connection, 'pull_request', pullRequest({ from: 'kim/app' }));
+      expect(await statusOf(first.id)).toBe('in_progress');
+
+      const second = await make();
+      const event = pullRequest({ ...fork, number: 2, branch: `web-${second.number}` });
+      await accept(connection, 'pull_request', { ...event, repository: { ...repository, private: true } });
+      expect(await statusOf(second.id)).toBe('in_progress');
+    });
+  });
+
+  it('refuses a signed delivery once the owner who made the secret is one no longer, until it is rotated', async () => {
+    const { workspaceId, owner, connection, first } = await setup();
+    const next = (await createWorkspaceMember(database.db, { workspaceId, role: 'owner' })).userId;
+    await database.db
+      .update(workspaceMember)
+      .set({ role: 'member' })
+      .where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, owner)));
+
+    expect((await deliver(connection, 'pull_request', pullRequest())).status).toBe(403);
+    expect(await linksOf(first.id)).toHaveLength(0);
+    expect(await statusOf(first.id)).toBe('todo');
+    const read = await as(app, next).get('/api/integrations/github');
+    expect(githubIntegrationStateSchema.parse(read.body).integration?.paused).toBe(true);
+
+    const rotated = await as(app, next).post('/api/integrations/github/rotate-secret');
+    const { integration, secret } = githubIntegrationWithSecretSchema.parse(rotated.body);
+    expect(integration.paused).toBe(false);
+    expect((await deliver(connection, 'pull_request', pullRequest(), { secret })).status).toBe(200);
+    expect(await statusOf(first.id)).toBe('in_progress');
+  });
+
+  it('keeps a pull request merged when a delivery of the same second says otherwise', async () => {
+    const { connection, first } = await setup();
+    const updatedAt = tick();
+    await accept(connection, 'pull_request', pullRequest({ state: 'closed', merged: true, updatedAt }));
+    const review = { user: { login: 'sam' }, author_association: 'MEMBER' };
+    await accept(connection, 'pull_request_review', pullRequest({ action: 'submitted', review, updatedAt }));
+    expect((await linksOf(first.id))[0]?.state).toBe('merged');
+    expect(await statusOf(first.id)).toBe('done');
+  });
+
+  it('takes the branch rule of the pull request that finishes the issue, not of the one that changed', async () => {
+    const { owner, team, connection, first } = await setup();
+    const branchRules = [{ pattern: 'dev', draft: null, open: null, review: null, merged: 'in_review' }];
+    await as(app, owner).put(`/api/teams/${team.id}/git-automation`, { ...DEFAULT_GIT_AUTOMATION, branchRules });
+    await accept(connection, 'pull_request', pullRequest({ number: 1, base: 'main' }));
+    await accept(connection, 'pull_request', pullRequest({ number: 2, base: 'dev' }));
+    await accept(connection, 'pull_request', pullRequest({ number: 1, base: 'main', state: 'closed', merged: true }));
+    await accept(connection, 'pull_request', pullRequest({ number: 2, base: 'dev', state: 'closed' }));
+    expect(await statusOf(first.id)).toBe('done');
   });
 
   describe('commits', () => {

@@ -154,7 +154,7 @@ export function IssueComments({ issue }: Props) {
         <ul aria-busy={drawing || undefined} className="m-0 flex list-none flex-col gap-8 p-0">
           {rows.map((row) =>
             'height' in row ? (
-              <li key={row.key} aria-hidden style={{ height: row.height }} />
+              <li key={row.key} aria-hidden className="[overflow-anchor:none]" style={{ height: row.height }} />
             ) : row.item.type === 'event' ? (
               <EventRow key={row.key} id={row.item.id} />
             ) : (

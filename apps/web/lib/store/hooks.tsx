@@ -4,7 +4,7 @@
  * React access to the store: a provider and selector hooks on `useSyncExternalStore`. Each hook re-renders its
  * component only when the topics its selector read changed and the result differs.
  */
-import { type IssueStatus, parseMentions, type SyncEntity, type SyncRow } from '@thrustq/shared';
+import type { IssueStatus, SyncEntity, SyncRow } from '@thrustq/shared';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
 import { useFilterClockKey } from '../filters/clock';
 import { filtersKey, type IssueFilters } from '../filters/model';
@@ -215,6 +215,8 @@ const noNames: Readonly<Record<string, string>> = {};
 const noUnsubscribe = () => {};
 const subscribeToNothing = () => noUnsubscribe;
 const getNoNames = () => noNames;
+/** Anything with the shape of a user id: whoever a mention link of a text points to is among its matches. */
+const idShaped = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 /**
  * The current names of the people `markdown` mentions (P9), by user id, for `<Markdown mentions>`. Unlike the other
@@ -223,7 +225,8 @@ const getNoNames = () => noNames;
  */
 export function useMentionNames(markdown: string): Readonly<Record<string, string>> {
   const store = useContext(StoreContext);
-  const ids = useMemo(() => parseMentions(markdown), [markdown]);
+  // Not `parseMentions`: that is who the server tells, and a link written another way shows the person's name too.
+  const ids = useMemo(() => [...new Set(markdown.match(idShaped)?.map((id) => id.toLowerCase()))], [markdown]);
   const key = ids.join(',');
   // biome-ignore lint/correctness/useExhaustiveDependencies: `ids` is a function of `key`
   const selection = useMemo(

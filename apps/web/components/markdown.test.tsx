@@ -363,6 +363,48 @@ describe('Markdown mentions (P9)', () => {
     expect(container.querySelector('[href]')).toBeNull();
   });
 
+  it('names the person a link goes to, however its target is written', () => {
+    const elsewhere = 'https://example.com/';
+    for (const definitions of [
+      [`[1]: mention:${ana}`],
+      [`> [1]: mention:${ana}`],
+      [`[1]: mention:${ana}`, `[1]: mention:${ben}`],
+      [`[1]: mention:${ana}`, `[1]: ${elsewhere}`],
+      [`[1]: mention:${ana}`, '[1]: <>'],
+    ]) {
+      // With and without an inline mention of the same person.
+      const text = `[typed][1] [1][] and [1]\n\n${definitions.join('\n')}`;
+      for (const markdown of [text, `[@x](mention:${ana}) ${text}`]) {
+        const container = mentions(markdown);
+        expect(container.textContent, markdown).toContain('@Ana Smith @Ana Smith and @Ana Smith');
+        expect(container.textContent, markdown).not.toContain('typed');
+        expect(container.querySelector('a, [href]'), markdown).toBeNull();
+        cleanup();
+      }
+    }
+  });
+
+  it('makes no mention of a link that goes elsewhere', () => {
+    for (const target of ['https://example.com/', '<>']) {
+      const container = mentions(`[typed][1]\n\n[1]: ${target}\n[1]: mention:${ana}`);
+      expect(container.textContent, target).toBe('typed');
+      expect(container.querySelector('.bg-surface-selected'), target).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('shows no title the writer gave a mention', () => {
+    for (const markdown of [
+      `[x](mention:${ana} "typed")`,
+      `[@x](mention:${ana}) [y][1]\n\n[1]: mention:${ana} "typed"`,
+    ]) {
+      const container = mentions(markdown);
+      expect(container.querySelector('[title]'), markdown).toBeNull();
+      expect(container.textContent, markdown).not.toContain('typed');
+      cleanup();
+    }
+  });
+
   it('is a chip only when the server tells the person, else the name as text', () => {
     for (const markdown of [
       `[x](mention&#58;${ana})`,

@@ -145,6 +145,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
  */
 export function PendingInvitations({ owner }: Props) {
   const needsConnection = useNeedsConnectionText();
+  const unreachable = useNeedsConnectionText('Pending invitations need a connection.');
   const { online } = useConnectionGuard();
   const version = useInvitationsVersion();
   const headingId = useId();
@@ -200,9 +201,7 @@ export function PendingInvitations({ owner }: Props) {
           </Button>
         </p>
       ) : (
-        <p className="px-12 py-8 text-small text-text-tertiary">
-          {online ? 'Loading…' : 'Pending invitations need a connection.'}
-        </p>
+        <p className="px-12 py-8 text-small text-text-tertiary">{online ? 'Loading…' : unreachable}</p>
       )}
     </section>
   );

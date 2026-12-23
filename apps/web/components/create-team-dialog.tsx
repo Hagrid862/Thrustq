@@ -63,7 +63,7 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus, r
   // Set by the form while a running mutation holds the dialog open: `Esc` waits for it, as in `ConfirmDialog`.
   const locked = useRef(false);
   const snapshot = useRef<() => KeptTeamForm | null>(() => null);
-  const forget = useKeptForm('team', () => (open ? snapshot.current() : null));
+  const forget = useKeptForm('team', () => (open ? (snapshot.current() ?? 'empty') : null));
   const change = (next: boolean) => {
     if (!next) forget();
     onOpenChange(next);
@@ -123,6 +123,7 @@ function CreateTeamForm({
   onCreated: (prefix: string) => void;
 }) {
   const needsConnection = useNeedsConnectionText();
+  const lostNote = useNeedsConnectionText("Connection lost. The team is created when you're back online.");
   const engine = useSyncEngine();
   const holder = usePrefixHolder();
   const { online: canCreate } = useConnectionGuard();
@@ -225,9 +226,7 @@ function CreateTeamForm({
     }
   }
 
-  const note = lostConnection
-    ? "Connection lost. The team is created when you're back online."
-    : unavailable && needsConnection;
+  const note = lostConnection ? lostNote : unavailable && needsConnection;
 
   return (
     <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col">

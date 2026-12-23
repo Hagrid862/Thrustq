@@ -31,7 +31,7 @@ import {
   useUser,
 } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
-import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
+import { useCannotEditText, useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { useKeptForm } from '../lib/use-kept-form';
 import { mentionPeopleOf } from '../lib/use-mention-people';
@@ -82,6 +82,8 @@ const chipName = (kind: string, value: string) => `${kind}: ${value}`;
  */
 export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpenIssue }: Props) {
   const needsConnection = useNeedsConnectionText();
+  const cannotEdit = useCannotEditText();
+  const cannotEditId = useId();
   const store = useStore();
   const identity = useSyncIdentity();
   const myId = identity?.userId;
@@ -122,7 +124,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
 
   // The page is about to load again: what is in the form waits in this tab and opens again. `CreateIssueProvider`
   // forgets it when the form closes.
-  useKeptForm('issue', () => (open && hasContent(draft, initial) ? draft : null));
+  useKeptForm('issue', () => (open ? (hasContent(draft, initial) ? draft : 'empty') : null));
 
   // Expanding with "Add details" puts the caret in the description, where the person goes next.
   useEffect(() => {
@@ -490,12 +492,19 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                   size="small"
                   shortcut={expanded ? 'submit' : 'create-from-title'}
                   aria-disabled={inert ? true : undefined}
+                  aria-describedby={canEdit ? undefined : cannotEditId}
                   onClick={() => void submit()}
                 >
                   Create issue
                 </Button>
               </div>
             </div>
+            {/* Why the form can't be sent. The shell announces a stop, so this is no live region. */}
+            {!canEdit && (
+              <p id={cannotEditId} className="text-small text-text-tertiary">
+                {cannotEdit}
+              </p>
+            )}
             {/* Always in the page, so a screen reader announces the notice as it appears. */}
             <p role="status" className="text-small text-text-tertiary empty:hidden">
               {problem === 'long' ? `Use ${ISSUE_TITLE_MAX_LENGTH} characters or fewer in the title.` : note}

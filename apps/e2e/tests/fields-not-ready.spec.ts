@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
-import { expectSynced } from '../support/connection';
+import { expectReadyForChanges, expectSynced } from '../support/connection';
 import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun } from '../support/flows';
+import { pressUntilOpen } from '../support/issue-flows';
 import { createIssue } from '../support/issue-ui';
 import { overlap, scrolledHeight } from '../support/layout';
 
@@ -164,4 +165,25 @@ test('the line of a field that is not ready lies on nothing, at any width', asyn
   await expect(notReady).toHaveCount(1);
   await elsewhere.click();
   await expect(notReady).toHaveCount(0);
+});
+
+test('Create issue says it is not ready on a device that has no copy yet', async ({ page, browser }) => {
+  await firstRun(page, newAddress('ada'), 'Acme Rockets');
+  // Signed in, with nothing kept on the device.
+  const { cookies } = await page.context().storageState();
+  const device = await browser.newContext({ storageState: { cookies, origins: [] } });
+  const other = await device.newPage();
+  const release = await holdSession(other);
+  await other.goto('/acme-rockets/my-issues');
+
+  const sidebar = other.getByRole('navigation', { name: 'Sidebar' });
+  await sidebar.getByRole('button', { name: /^Create issue/ }).click();
+  // In the toast, and again for a screen reader.
+  await expect(other.getByText('Not ready yet. Still checking your session.').first()).toBeVisible();
+  await expect(other.getByRole('dialog')).toHaveCount(0);
+
+  await release();
+  await expectReadyForChanges(other);
+  await pressUntilOpen(other, 'c', other.getByRole('dialog', { name: 'Create issue' }));
+  await device.close();
 });

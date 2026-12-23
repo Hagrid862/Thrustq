@@ -124,7 +124,7 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
   // Set by the form while a running mutation holds the dialog open: `Esc` waits for it.
   const locked = useRef(false);
   const snapshot = useRef<() => KeptProjectForm | null>(() => null);
-  const forget = useKeptForm('project', () => (open ? snapshot.current() : null));
+  const forget = useKeptForm('project', () => (open ? (snapshot.current() ?? 'empty') : null));
   const change = (next: boolean) => {
     if (!next) forget();
     onOpenChange(next);
@@ -187,6 +187,7 @@ function CreateProjectForm({
   onCreated: (prefix: string) => void;
 }) {
   const needsConnection = useNeedsConnectionText();
+  const lostNote = useNeedsConnectionText("Connection lost. The project is created when you're back online.");
   const engine = useSyncEngine();
   const holder = usePrefixHolder();
   const teams = useTeams();
@@ -316,9 +317,7 @@ function CreateProjectForm({
     }
   }
 
-  const note = lostConnection
-    ? "Connection lost. The project is created when you're back online."
-    : unavailable && needsConnection;
+  const note = lostConnection ? lostNote : unavailable && needsConnection;
   const accessHintId = useId();
   const membersHintId = useId();
 

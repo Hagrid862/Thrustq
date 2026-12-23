@@ -146,6 +146,15 @@ test('what is typed in the title or the new issue form is there after the reload
     await expect(title).toBeEditable();
   };
 
+  // `Esc` still throws an edit away after the stop: the reload doesn't bring it back.
+  await title.fill('Half typed');
+  await stopSync();
+  await title.press('Escape');
+  await expect(title).toHaveValue('Fix the login page');
+  await reload();
+  await expect(title).toHaveValue('Fix the login page');
+  await expectSynced(page);
+
   // Still in the title: nothing has saved it yet.
   await title.fill('Fix the sign-in page');
   await stopSync();

@@ -98,6 +98,7 @@ A person's account (glossary: person). Not tied to a workspace, so one person ca
 | `id` | `uuid` | PK |
 | `email` | `text` | U. Lowercased |
 | `name` | `text` | Null. Display name. The UI falls back to the email when it's null. The person sets it with `user.set_name` (#585) |
+| `avatar_id` | `uuid` | Null. FK `picture`, `ON DELETE SET NULL`. The person's picture (#700) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 Created at the first successful sign-in of an email that may sign in (allowlisted, first user, or holding a valid invitation). Never deleted in the MVP. At sign-in, "first user" means no `user` row exists yet; new users are created one at a time (an advisory lock in the confirmation), so only one person can be it. Creating a workspace (D17) then checks that no workspace exists.
@@ -109,7 +110,24 @@ Created at the first successful sign-in of an email that may sign in (allowliste
 | `id` | `uuid` | PK |
 | `name` | `text` | |
 | `slug` | `text` | U. The `{workspace}` part of URLs (`/{workspace}/issue/WEB-42`, ADR 0001 rule 7). `^[a-z0-9][a-z0-9-]{0,39}$`, so a one-character name still gives a slug. Made from the name at creation, fixed afterwards |
+| `logo_id` | `uuid` | Null. FK `picture`, `ON DELETE SET NULL`. The workspace's logo (#700) |
 | `created_at`, `updated_at` | `timestamptz` | |
+
+#### `picture`
+
+The bytes of an avatar or a workspace logo (#700), kept in the database.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `content_type` | `text` | `image/png`, `image/jpeg`, `image/webp`. Told by the file's first bytes, not by what the upload calls it. No SVG: it can carry script |
+| `data` | `bytea` | At most 512 KiB (`PICTURE_MAX_BYTES`, also a check). The header may declare at most 4096 pixels a side |
+| `created_at` | `timestamptz` | |
+
+One row per person or workspace that has a picture: an upload inserts a new row, points `avatar_id` or `logo_id` at it and deletes the old one in the same transaction, so what a picture's address shows never changes and browsers may keep it. The server stores the bytes as sent; the web app sends a 256 × 256 square it has drawn anew, which leaves a photo's metadata behind.
+
+- **Who reads it** (`GET /api/pictures/{pictureId}`, session only): an avatar, its person and the current members of a workspace the person is or was in; a logo, the workspace's current members. Anyone else gets 404, as for a picture that doesn't exist.
+- **Who writes it:** a person their own avatar (`PUT`, `DELETE /api/me/avatar`), an owner the logo (`PUT`, `DELETE /api/workspaces/{workspaceId}/logo`). Plain endpoints, online; the body of a `PUT` is the file. The change reaches clients as an upsert of the `user` or `workspace` row.
 
 #### `workspace_member`
 

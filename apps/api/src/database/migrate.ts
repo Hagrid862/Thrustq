@@ -56,6 +56,10 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.issue_search', 'access exclusive'],
     ['public.comment_search', 'access exclusive'],
   ],
+  '0037_add-pictures': [
+    ['public."user"', 'access exclusive'],
+    ['public.workspace', 'access exclusive'],
+  ],
 };
 
 /**

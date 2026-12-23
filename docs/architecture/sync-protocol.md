@@ -193,8 +193,8 @@ Synced entities and the columns sent. Types follow the [data model](data-model.m
 
 | `entity` | Scope | Columns |
 | --- | --- | --- |
-| `workspace` | workspace | `id`, `name`, `slug`, `created_at`, `updated_at` |
-| `user` | workspace | `id`, `email`, `name` only |
+| `workspace` | workspace | `id`, `name`, `slug`, `logo_id` (#700), `created_at`, `updated_at` |
+| `user` | workspace | `id`, `email`, `name`, `avatar_id` (#700) only |
 | `workspace_member` | workspace | `id`, `workspace_id`, `user_id`, `role`, `removed_at`, `created_at`, `updated_at` |
 | `label` | workspace | `id`, `workspace_id`, `name`, `color`, `created_at`, `updated_at` |
 | `team` | team | `id`, `workspace_id`, `name`, `default_project_id`, `cycles_enabled`, `cycle_length_weeks`, `cycle_start_weekday`, `cycle_settings_by`, `created_at`, `updated_at` |
@@ -274,8 +274,8 @@ A first sync (`cursor: null`) answers the same shape. Ben's, shortened to one ro
     "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c3"]
   },
   "changes": [
-    { "entity": "workspace", "id": "01939000-0000-7000-8000-000000000001", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-000000000001", "name": "Acme", "slug": "acme", "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
-    { "entity": "user", "id": "01939000-0000-7000-8000-0000000000a2", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000a2", "email": "ben@example.com", "name": "Ben" } },
+    { "entity": "workspace", "id": "01939000-0000-7000-8000-000000000001", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-000000000001", "name": "Acme", "slug": "acme", "logo_id": null, "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
+    { "entity": "user", "id": "01939000-0000-7000-8000-0000000000a2", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000a2", "email": "ben@example.com", "name": "Ben", "avatar_id": null } },
     { "entity": "workspace_member", "id": "01939000-0000-7000-8000-0000000000a5", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000a5", "workspace_id": "01939000-0000-7000-8000-000000000001", "user_id": "01939000-0000-7000-8000-0000000000a2", "role": "member", "removed_at": null, "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
     { "entity": "label", "id": "01939000-0000-7000-8000-0000000000f1", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000f1", "workspace_id": "01939000-0000-7000-8000-000000000001", "name": "Bug", "color": "red", "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
     { "entity": "team", "id": "01939000-0000-7000-8000-0000000000b1", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000b1", "workspace_id": "01939000-0000-7000-8000-000000000001", "name": "Web", "default_project_id": "01939000-0000-7000-8000-0000000000c1", "cycles_enabled": false, "cycle_length_weeks": 2, "cycle_start_weekday": 1, "cycle_settings_by": null, "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },

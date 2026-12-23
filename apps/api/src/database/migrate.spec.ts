@@ -49,6 +49,7 @@ describe.runIf(config)('applyMigrations', { timeout: 30_000 }, () => {
       'label',
       'notification',
       'notification_preference',
+      'picture',
       'project',
       'project_member',
       'rate_limit_counter',

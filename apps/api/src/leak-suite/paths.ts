@@ -59,6 +59,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'DELETE /api/tokens/{tokenId}': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },
   'POST /api/sync/pull': { reach: 'cookie', kind: 'read', testedIn: 'pull-paths.spec.ts' },
   'POST /api/sync/push': { reach: 'cookie', kind: 'write', testedIn: 'owner-actions.spec.ts' },
+  // Avatars and workspace logos (#700).
+  'PUT /api/me/avatar': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'DELETE /api/me/avatar': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'PUT /api/workspaces/{workspaceId}/logo': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
+  'DELETE /api/workspaces/{workspaceId}/logo': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
+  'GET /api/pictures/{pictureId}': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/export': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/members/{userId}/removal-impact': {
     reach: 'cookie',

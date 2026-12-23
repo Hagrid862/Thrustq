@@ -24,7 +24,7 @@ import {
   IconUsers,
   IconWebhook,
 } from '@tabler/icons-react';
-import type { SyncRow } from '@thrustq/shared';
+import { picturePath, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
@@ -82,7 +82,17 @@ function isAt(pathname: string | null, href: string) {
  * bottom of the sidebar and in `⌘K`. Choosing an item that opens a page also closes the phone drawer, which a link
  * click does by itself (`SidebarDrawer`).
  */
-function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: string; owner: boolean }) {
+function WorkspaceMenu({
+  workspace,
+  name,
+  logoId,
+  owner,
+}: {
+  workspace: string;
+  name: string;
+  logoId: string | null | undefined;
+  owner: boolean;
+}) {
   const router = useRouter();
   const sidebar = useSidebar();
   const { start, dialog } = useSignOut();
@@ -139,7 +149,13 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
             type="button"
             className={cx(sidebarRow, 'flex-1 text-text-primary hover:bg-surface-hover')}
           >
-            <Avatar name={name} userId={workspace} size={20} aria-hidden />
+            <Avatar
+              name={name}
+              userId={workspace}
+              src={logoId ? picturePath(logoId) : undefined}
+              size={20}
+              aria-hidden
+            />
             <span className="min-w-0 truncate text-body-medium">{name}</span>
             <Icon as={IconChevronDown} className="shrink-0 text-text-secondary" />
           </button>
@@ -517,7 +533,7 @@ export function Sidebar({ workspace, className }: Props) {
       className={cx('relative flex min-w-0 flex-1 flex-col gap-16 overflow-y-auto px-12', className)}
     >
       <div className="flex h-header shrink-0 items-center gap-4">
-        <WorkspaceMenu workspace={workspace} name={row?.name ?? workspace} owner={owner} />
+        <WorkspaceMenu workspace={workspace} name={row?.name ?? workspace} logoId={row?.logo_id} owner={owner} />
         <IconButton
           icon={IconEdit}
           label="Create issue"

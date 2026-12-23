@@ -25,6 +25,7 @@
         "id": "01939000-0000-7000-8000-000000000001",
         "name": "Acme",
         "slug": "acme",
+        "logo_id": null,
         "created_at": "2026-12-01T08:00:00.000Z",
         "updated_at": "2026-12-01T08:00:00.000Z"
       }
@@ -33,17 +34,20 @@
       {
         "id": "01939000-0000-7000-8000-0000000000a0",
         "email": "nora@example.com",
-        "name": "Nora"
+        "name": "Nora",
+        "avatar_id": null
       },
       {
         "id": "01939000-0000-7000-8000-0000000000a1",
         "email": "ana@example.com",
-        "name": "Ana"
+        "name": "Ana",
+        "avatar_id": null
       },
       {
         "id": "01939000-0000-7000-8000-0000000000a2",
         "email": "ben@example.com",
-        "name": "Ben"
+        "name": "Ben",
+        "avatar_id": null
       }
     ],
     "workspace_member": [
@@ -341,6 +345,7 @@
                 "id": "01939000-0000-7000-8000-000000000001",
                 "name": "Acme",
                 "slug": "acme",
+                "logo_id": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -352,7 +357,8 @@
               "row": {
                 "id": "01939000-0000-7000-8000-0000000000a0",
                 "email": "nora@example.com",
-                "name": "Nora"
+                "name": "Nora",
+                "avatar_id": null
               }
             },
             {
@@ -362,7 +368,8 @@
               "row": {
                 "id": "01939000-0000-7000-8000-0000000000a1",
                 "email": "ana@example.com",
-                "name": "Ana"
+                "name": "Ana",
+                "avatar_id": null
               }
             },
             {
@@ -372,7 +379,8 @@
               "row": {
                 "id": "01939000-0000-7000-8000-0000000000a2",
                 "email": "ben@example.com",
-                "name": "Ben"
+                "name": "Ben",
+                "avatar_id": null
               }
             },
             {
@@ -757,6 +765,7 @@
                 "id": "01939000-0000-7000-8000-000000000001",
                 "name": "Acme",
                 "slug": "acme",
+                "logo_id": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -768,7 +777,8 @@
               "row": {
                 "id": "01939000-0000-7000-8000-0000000000a0",
                 "email": "nora@example.com",
-                "name": "Nora"
+                "name": "Nora",
+                "avatar_id": null
               }
             },
             {
@@ -778,7 +788,8 @@
               "row": {
                 "id": "01939000-0000-7000-8000-0000000000a1",
                 "email": "ana@example.com",
-                "name": "Ana"
+                "name": "Ana",
+                "avatar_id": null
               }
             },
             {
@@ -788,7 +799,8 @@
               "row": {
                 "id": "01939000-0000-7000-8000-0000000000a2",
                 "email": "ben@example.com",
-                "name": "Ben"
+                "name": "Ben",
+                "avatar_id": null
               }
             },
             {

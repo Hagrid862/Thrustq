@@ -8,6 +8,7 @@ import { toast } from '../lib/toast';
 import { startExport } from '../lib/workspace/export-workspace';
 import { renameMessage, renameWorkspace } from '../lib/workspace/rename-workspace';
 import { Button } from './button';
+import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -28,7 +29,7 @@ type Props = {
 };
 
 /**
- * Workspace settings (#224, #133): the name and the export of the workspace's data, owners only. Reached from the workspace menu, whose Settings item only owners
+ * Workspace settings (#224, #133): the logo (#700), the name and the export of the workspace's data, owners only. Reached from the workspace menu, whose Settings item only owners
  * see; the page checks the role again, so a member who opens the address gets the same Not found as for a page that
  * doesn't exist (D3), after the local copy has answered who they are. Until then, the skeleton: a missing role is not
  * yet "not an owner".
@@ -46,6 +47,7 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
       <WorkspaceSettingsPage
         workspaceId={identity.workspaceId}
         name={workspace?.name ?? ''}
+        logoId={workspace?.logo_id}
         rename={rename}
         exportData={exportData}
       />
@@ -60,15 +62,24 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
 type PageProps = {
   workspaceId: string;
   name: string;
+  logoId: string | null | undefined;
   rename: typeof renameWorkspace;
   exportData: typeof startExport;
 };
 
-function WorkspaceSettingsPage({ workspaceId, name, rename, exportData }: PageProps) {
+function WorkspaceSettingsPage({ workspaceId, name, logoId, rename, exportData }: PageProps) {
   return (
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
+        <PictureField
+          label="Logo"
+          hint="Shown in the sidebar. The middle square of the file is used."
+          name={name}
+          colorKey={workspaceId}
+          target={{ kind: 'logo', workspaceId }}
+          pictureId={logoId}
+        />
         <WorkspaceRenameForm name={name} rename={rename} />
         <ExportData workspaceId={workspaceId} exportData={exportData} />
       </ShellContent>

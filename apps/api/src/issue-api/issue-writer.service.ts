@@ -335,8 +335,8 @@ export class IssueWriter {
 
   /**
    * Runs a create, with the id the key gives its row. When a row of someone else holds that id, it runs again with the
-   * spare one (idempotency.ts). The person's own row there stays `id_conflict`: an earlier request with this key made
-   * it, and its stored result is gone.
+   * spare one (idempotency.ts). The person's own row there stays `id_conflict` (`isOwnRow`): an earlier request with
+   * this key made it, and its stored result is gone.
    */
   private async make(
     user: RequestUser,
@@ -351,7 +351,7 @@ export class IssueWriter {
     const claim = this.claim(user, ids, print, made);
     const first = await this.send(user, workspaceId, ids, part, part, { id, ...args }, claim);
     const taken = first.entry.status === 'rejected' && first.entry.code === 'id_conflict';
-    if (!taken || ids.key === undefined || (await this.isOwnRow(user.userId, row, id))) {
+    if (!taken || ids.key === undefined || (await this.isOwnRow(user.userId, workspaceId, row, id))) {
       return { id, replayed: this.settle(first) };
     }
     const other = ids.spareRow(this.spareRowKey, row);
@@ -359,10 +359,20 @@ export class IssueWriter {
     return { id: other, replayed: this.settle(second) };
   }
 
-  /** Whether the person made the row with this id. A label has no maker, and its name is unique anyway. */
-  private async isOwnRow(userId: string, row: Made['row'], id: string): Promise<boolean> {
+  /**
+   * Whether the row with this id counts as the person's own: they made it. A label has no maker, so every label of the
+   * workspace counts. A create sent again after its stored result is gone is then a conflict, also when the label was
+   * renamed since.
+   */
+  private async isOwnRow(userId: string, workspaceId: string, row: Made['row'], id: string): Promise<boolean> {
     const db = this.database.db;
-    if (row === 'label') return false;
+    if (row === 'label') {
+      const [found] = await db
+        .select({ id: label.id })
+        .from(label)
+        .where(and(eq(label.id, id), eq(label.workspaceId, workspaceId)));
+      return found !== undefined;
+    }
     if (row === 'issue') {
       const [found] = await db.select({ by: issue.creatorId }).from(issue).where(eq(issue.id, id));
       return found?.by === userId;

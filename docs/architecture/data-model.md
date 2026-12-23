@@ -314,7 +314,7 @@ The texts the search and `q=` read (#615), folded like `fold()` in `packages/sha
 | `issue_search` | `issue_id` (PK, FK `issue`), `title`, `description` (of the first 50,000 characters) |
 | `comment_search` | `comment_id` (PK, FK `comment`), `issue_id`, `body` |
 
-Both foreign keys are `ON DELETE CASCADE`. Trigram (`pg_trgm`, GIN) indexes on `title`, `description` and `body`, and `comment_search (issue_id)`.
+Both foreign keys are `ON DELETE CASCADE`. Indexes: the primary keys and `comment_search (issue_id)`. There is none on the texts: a search looks them up issue by issue, from the projects the caller sees, so its cost does not follow what other workspaces hold ([measurements](../guides/api.md#how-fast-it-is)). Migration 0034 drops the trigram indexes an earlier form of 0031 made.
 
 #### `activity_event`
 

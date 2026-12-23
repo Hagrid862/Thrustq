@@ -41,7 +41,7 @@ import { type Actor, PermissionService } from '../permission/permission.service.
 import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
 import { isDateKey, isTimestampKey } from './cursor-keys.js';
 import { issueFilterWhere } from './filter-sql.js';
-import { READ_TIMEOUT_MS, textHasEvery } from './fold-sql.js';
+import { beginTextRead, issuesOf, textHasEvery } from './fold-sql.js';
 import { keyOf, personRefs, summaries } from './issue-views.js';
 import { expensiveReads } from './read-gate.js';
 import { firstRows } from './stretches.js';
@@ -134,7 +134,7 @@ export class IssueReader {
 
   /** `GET /api/workspaces/{workspaceId}/issues`. 404 when the caller is not a current member of the workspace. */
   list(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
-    // A text query scans every visible text: it takes a turn at the gate, the other lists don't.
+    // A text query may scan every visible text: it takes a turn at the gate, the other lists don't.
     return query.q
       ? expensiveReads.run(userId, () => this.listNow(userId, workspaceId, query))
       : this.listNow(userId, workspaceId, query);
@@ -143,7 +143,7 @@ export class IssueReader {
   private listNow(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
     const actor: Actor = { userId, workspaceId };
     return this.database.snapshot(async (tx) => {
-      await tx.execute(sql`select set_config('statement_timeout', ${String(READ_TIMEOUT_MS)}, true)`);
+      if (query.q) await beginTextRead(tx);
       await this.permissions.assertMember(tx, actor);
       const sort = SORTS[query.sort ?? 'updated_at'];
       const order = query.order ?? sort.defaultOrder;
@@ -161,14 +161,8 @@ export class IssueReader {
         .select({ id: project.id })
         .from(project)
         .where(and(...inProjects));
-      const where = [
-        ...inProjects,
-        isAnyUuid(
-          issue.projectId,
-          projects.map((row) => row.id),
-        ),
-        ...filters(userId, query),
-      ];
+      const projectIds = projects.map((row) => row.id);
+      const where = [...inProjects, isAnyUuid(issue.projectId, projectIds), ...filters(userId, query)];
       // What follows a cursor: the rest of the issues with its key, then the later keys.
       let stretches: SQL[][] = [[]];
       if (query.cursor !== undefined) {
@@ -184,15 +178,26 @@ export class IssueReader {
         ];
       }
       const direction = sql.raw(order);
-      const rows = await firstRows(stretches, limit + 1, (stretch, take) =>
-        tx
-          .select({ id: issue.id, sortKey: sql<string>`(${sortKey})::text` })
-          .from(issue)
-          .innerJoin(project, eq(project.id, issue.projectId))
-          .where(and(...where, ...stretch))
-          .orderBy(sql`${sortKey} ${direction}`, sql`${issue.id} ${direction}`)
-          .limit(take),
-      );
+      // Every word is in the title or the description, folded as the search folds (accents and case don't count).
+      const words = query.q ? [...new Set(fold(query.q).trim().split(/\s+/))] : null;
+      const rows = words
+        ? await textPage(tx, {
+            projectIds,
+            where: and(...where, or(...stretches.map((stretch) => and(...stretch)))),
+            sortKey,
+            direction,
+            words,
+            take: limit + 1,
+          })
+        : await firstRows(stretches, limit + 1, (stretch, take) =>
+            tx
+              .select({ id: issue.id, sortKey: sql<string>`(${sortKey})::text` })
+              .from(issue)
+              .innerJoin(project, eq(project.id, issue.projectId))
+              .where(and(...where, ...stretch))
+              .orderBy(sql`${sortKey} ${direction}`, sql`${issue.id} ${direction}`)
+              .limit(take),
+          );
       const page = rows.slice(0, limit);
       const last = page.at(-1);
       return {
@@ -623,6 +628,38 @@ function projectFilters(query: IssueListQuery): SQL[] {
   return where;
 }
 
+/**
+ * A page of the issues that have every one of `words`: the same rows, order and cursor values as a page without words.
+ * It is read from the caller's projects (`issuesOf`), never along an index of a page order, which holds the issues of
+ * every workspace. The issues are put in order before any text is read, so the texts are read only until the page is
+ * full.
+ */
+async function textPage(
+  tx: Transaction,
+  page: {
+    projectIds: readonly string[];
+    where: SQL | undefined;
+    sortKey: SQL;
+    direction: SQL;
+    words: readonly string[];
+    take: number;
+  },
+): Promise<{ id: string; sortKey: string }[]> {
+  const { projectIds, where, sortKey, direction, words, take } = page;
+  const { rows } = await tx.execute<{ id: string; sortKey: string }>(
+    sql`select ${issue.id} as "id", ${issue}."sort_key"::text as "sortKey"
+      from (
+        select ${issue.id}, ${sortKey} as "sort_key" from ${issuesOf(projectIds)}
+        where ${where ?? sql`true`}
+        order by ${sortKey} ${direction}, ${issue.id} ${direction}
+      ) as ${issue}
+      where ${textHasEvery(words)}
+      order by ${issue}."sort_key" ${direction}, ${issue.id} ${direction}
+      limit ${take}`,
+  );
+  return rows;
+}
+
 /** The other filters of the list query, besides the workspace and the visible projects, which the caller adds. */
 function filters(userId: string, query: IssueListQuery): SQL[] {
   const list = (value: string) => value.split(',');
@@ -672,10 +709,6 @@ function filters(userId: string, query: IssueListQuery): SQL[] {
       userId,
     });
     if (clause) where.push(clause);
-  }
-  if (query.q) {
-    // Every word is in the title or the description, folded as the search folds (accents and case don't count).
-    where.push(textHasEvery([...new Set(fold(query.q).trim().split(/\s+/))]));
   }
   return where;
 }

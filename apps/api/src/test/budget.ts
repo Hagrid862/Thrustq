@@ -35,9 +35,11 @@ export function slowdown(calibrationTimes: readonly number[]): number {
   return Math.max(1, Math.min(...calibrationTimes) / REFERENCE_MS);
 }
 
-/** One SQL statement sent to PostgreSQL: its text and how many bind parameters it had. */
+/** One SQL statement sent to PostgreSQL: the connection, its text, its bind parameters and how many there were. */
 export interface SentQuery {
+  readonly connection: object;
   readonly text: string;
+  readonly values: readonly unknown[];
   readonly parameters: number;
 }
 
@@ -53,7 +55,7 @@ export function recordQueries(): { readonly queries: readonly SentQuery[]; stop(
     const config = typeof first === 'object' && first !== null ? (first as { text?: string; values?: unknown[] }) : {};
     const text = typeof first === 'string' ? first : (config.text ?? '');
     const values = Array.isArray(second) ? second : config.values;
-    queries.push({ text, parameters: values?.length ?? 0 });
+    queries.push({ connection: this, text, values: values ?? [], parameters: values?.length ?? 0 });
     return (original as (...a: unknown[]) => unknown).apply(this, args) as ReturnType<typeof original>;
   });
   return { queries, stop: () => spy.mockRestore() };

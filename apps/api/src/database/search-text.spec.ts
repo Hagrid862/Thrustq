@@ -43,6 +43,36 @@ describe.runIf(config)('thrustq_fold', () => {
   });
 });
 
+// The search needs no extension, so a database whose own `pg_trgm` is elsewhere migrates like any other (#636).
+describe.runIf(config)('the migrations beside an extension in a schema of its own', { timeout: 60_000 }, () => {
+  const adminUrl = config?.adminUrl ?? '';
+  const name = `thrustq_test_${randomBytes(6).toString('hex')}`;
+
+  afterAll(async () => {
+    await withAdminConnection(adminUrl, (admin) => admin.query(`drop database if exists "${name}" with (force)`));
+  });
+
+  it('applies, and leaves no index on the searched texts', async () => {
+    await withAdminConnection(adminUrl, (admin) => admin.query(`create database "${name}"`));
+    const url = databaseUrl(adminUrl, name);
+    await withAdminConnection(url, (client) =>
+      client.query('create schema extensions; create extension pg_trgm schema extensions'),
+    );
+
+    await applyMigrations(url);
+
+    const { rows } = await withAdminConnection(url, (client) =>
+      client.query(`select indexname from pg_indexes
+        where tablename in ('issue_search', 'comment_search') order by indexname`),
+    );
+    expect(rows.map((row) => row.indexname)).toEqual([
+      'comment_search_issue_id_idx',
+      'comment_search_pkey',
+      'issue_search_pkey',
+    ]);
+  });
+});
+
 // The rows that were there before the triggers, filled in by `applyMigrations` while the API writes.
 describe.runIf(config)('the backfill of the search texts', { timeout: 60_000 }, () => {
   const adminUrl = config?.adminUrl ?? '';

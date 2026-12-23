@@ -14,6 +14,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { ApiTokenService } from '../auth/api-token.service.js';
 import { comment, issue, rateLimitCounter } from '../database/schema.js';
 import { startApp } from '../leak-suite/world.js';
+import { recordQueries } from '../test/budget.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createComment,
@@ -24,7 +25,8 @@ import {
   createWorkspace,
   createWorkspaceMember,
 } from '../test/factories.js';
-import { RARE_TEXTS } from './issue-search.service.js';
+import { IssueReader } from './issue-reader.service.js';
+import { IssueSearch } from './issue-search.service.js';
 
 // The search and `q=` read folded texts that the database keeps (#615). They must find what folding every text on each
 // request found: here they are compared with the shared ranking (the web command menu's, which folds in JavaScript)
@@ -114,6 +116,7 @@ describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
   let app: INestApplication;
   let workspaceId: string;
   let ownerId: string;
+  let memberId: string;
   const tokens = {} as Record<'owner' | 'member', string>;
   const stored: Stored[] = [];
 
@@ -125,6 +128,7 @@ describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
     ownerId = owner;
     const teamId = (await createTeam(db, { workspaceId })).id;
     const member = (await createTeamMember(db, { teamId })).userId;
+    memberId = member;
     const open = await createProject(db, { teamId, prefix: 'SRCH' });
     const closed = await createProject(db, { teamId, prefix: 'HIDE', access: 'private' });
     for (const [index, written] of corpus.entries()) {
@@ -235,19 +239,124 @@ describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
     expect(hits).toBeGreaterThan(50);
   }
 
-  // Few texts have each word here, so the search starts from those texts (`rareWord`).
   it.each(['owner', 'member'] as const)('finds and orders as the shared ranking over every text, for the %s', agrees);
 
-  // Now every word is in as many texts as make it common, all of another workspace: the search reads the issues
-  // newest first instead, and must find the same.
-  it('finds and orders the same when the words are common', async () => {
+  /** The rows of issues, comments and their folded texts that the statements of `work` read, counted by running them again. */
+  async function rowsRead(work: () => Promise<unknown>): Promise<number> {
+    const recorder = recordQueries();
+    try {
+      await work();
+    } finally {
+      recorder.stop();
+    }
+    interface Node {
+      readonly 'Relation Name'?: string;
+      readonly 'Actual Rows': number;
+      readonly 'Actual Loops': number;
+      readonly 'Rows Removed by Filter'?: number;
+      readonly Plans?: readonly Node[];
+    }
+    const counted = new Set(['issue', 'issue_search', 'comment', 'comment_search']);
+    const rows = (node: Node): number =>
+      (counted.has(node['Relation Name'] ?? '')
+        ? (node['Actual Rows'] + (node['Rows Removed by Filter'] ?? 0)) * node['Actual Loops']
+        : 0) + (node.Plans ?? []).reduce((sum, child) => sum + rows(child), 0);
+    const client = await database.openPool(1).connect();
+    let read = 0;
+    try {
+      // The statements of the read's own transaction, not of the background jobs, in the recorded order, so each runs
+      // under the settings it had.
+      const own = recorder.queries.find((query) => query.text.includes('set_config'))?.connection;
+      for (const { text, values } of recorder.queries.filter((query) => query.connection === own)) {
+        if (!text.startsWith('select') || text.startsWith('select set_config')) {
+          await client.query(text, [...values]);
+          continue;
+        }
+        const { rows: explained } = await client.query<{ 'QUERY PLAN': [{ Plan: Node }] }>(
+          `explain (analyze, format json) ${text}`,
+          [...values],
+        );
+        read += rows((explained[0] as (typeof explained)[number])['QUERY PLAN'][0].Plan);
+      }
+    } finally {
+      client.release();
+    }
+    return read;
+  }
+
+  it('finds the same, reading no more rows, as another workspace grows', async () => {
+    const texts = [
+      'zażółćqq',
+      'alphaqq betaqq',
+      'edgeqq',
+      'elsewhereqq',
+      'nothingqq',
+      '!!!',
+      'qq',
+      '12 qq',
+      'srch-1',
+      'srch-',
+    ];
+    const reads = async () => {
+      const counts: Record<string, number> = {};
+      await database.db.execute(sql`analyze`);
+      for (const [who, userId] of [
+        ['owner', ownerId],
+        ['member', memberId],
+      ] as const) {
+        for (const text of texts) {
+          counts[`search ${who} ${text}`] = await rowsRead(() =>
+            app.get(IssueSearch).search(userId, workspaceId, text, 50),
+          );
+          counts[`q ${who} ${text}`] = await rowsRead(() =>
+            app.get(IssueReader).list(userId, workspaceId, { q: text, limit: '50' }),
+          );
+        }
+      }
+      return counts;
+    };
+    const before = await reads();
+    expect(Object.values(before).some((count) => count > 0)).toBe(true);
+
     const db = database.db;
     const elsewhere = await createProject(db, { prefix: 'ELSE' });
-    await db.execute(sql`insert into ${issue} (id, project_id, number, title, description, creator_id)
-      select uuidv7(), ${elsewhere.id}, n, 'Filler', ${queries.join(' ')}, ${ownerId}
-      from generate_series(1, ${RARE_TEXTS}::int) as n`);
+    const words = `${queries.join(' ')} elsewhereqq`;
+    await db.execute(sql`insert into ${issue} (id, project_id, number, title, description, creator_id, updated_at)
+      select uuidv7(), ${elsewhere.id}, n, 'Filler zażółćqq alphaqq elsewhereqq !!!', ${words}::text, ${ownerId}, '2031-01-01'
+      from generate_series(1, 5000) as n`);
+    await db.execute(sql`insert into ${comment} (id, issue_id, author_id, body)
+      select uuidv7(), id, ${ownerId}, ${words}::text from ${issue} where project_id = ${elsewhere.id}`);
+
+    // Ten thousand rows more are in the database. A plan may still change by a few rows, as the statistics do.
+    const after = await reads();
+    const more = Object.keys(before).filter((name) => (after[name] as number) > (before[name] as number) + 10);
+    expect(more.map((name) => `${name}: ${before[name]} -> ${after[name]}`)).toEqual([]);
     await agrees('owner');
     await agrees('member');
+  });
+
+  it('pages a list with `q` in every order as the list without', async () => {
+    // A few values each, so pages end among equal keys and among issues with no due date.
+    await database.db.execute(sql`update ${issue} set
+      priority = (array['urgent', 'high', 'none'])[1 + number % 3],
+      due_date = case when number % 3 = 0 then null else date '2030-01-01' + number % 4 end`);
+    const reader = app.get(IssueReader);
+    for (const sort of ['updated_at', 'created_at', 'priority', 'due_date'] as const) {
+      for (const order of ['asc', 'desc'] as const) {
+        const matching = new Set(listed('qq', 'member'));
+        const all = await reader.list(memberId, workspaceId, { sort, order, limit: '100' });
+        const expected = all.items.map((entry) => entry.id).filter((id) => matching.has(id));
+        const paged: string[] = [];
+        let cursor: string | undefined;
+        do {
+          const page = await reader.list(memberId, workspaceId, { q: 'qq', sort, order, limit: '3', cursor });
+          paged.push(...page.items.map((entry) => entry.id));
+          cursor = page.next_cursor ?? undefined;
+        } while (cursor);
+        expect(paged.length, `${sort} ${order}`).toBeGreaterThan(9);
+        expect(paged, `${sort} ${order}`).toEqual(expected);
+      }
+    }
   });
 
   it('shows nothing of a project the person does not see', async () => {

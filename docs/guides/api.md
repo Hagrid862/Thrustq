@@ -422,23 +422,30 @@ These are measurements on one machine over the loopback: they say the queries ar
 
 **No index was added, on purpose.** Every filter and join of the new queries already has one: `issue_project_id_status_idx`, `issue_assignee_id_idx`, `issue_parent_id_idx`, `issue_label_label_id_idx` and the unique `(issue_id, label_id)`, `issue_alias_project_id_number_unique` (the key lookup), `comment_issue_id_created_at_idx`, `activity_event_issue_id_created_at_idx`, `activity_event_ref_project_id_idx`. The one candidate was `issue (project_id, updated_at desc, id desc)`. It turns the one-project list from 0.28 ms into 0.10 ms and the whole-workspace list from 2.8 ms into 1.9 ms, and costs every issue edit its heap-only update (`updated_at` changes on every write), on the path the sync push uses. That is the wrong trade at 10,000 issues; revisit it with a workspace of 100,000.
 
-**Long texts (#615).** The seed is short ASCII text, so the table above says nothing about a workspace with long ones. Folding every text on every request made the search and `q=` answer `503` there. Now [`issue_search` and `comment_search`](../architecture/data-model.md#issue_search-comment_search) keep the folded texts, written by triggers, with trigram indexes. Measured on 50,000 issues with a Polish description of 2.5 KB on average (117 MB of them) and 65,000 comments, one workspace with 20 projects of which the member sees 13, 50 requests each, on one machine that was also busy (load 10 to 20 on 28 cores). Before, every request below answered `503` except the search for part of an ID, and with the 5 s limit lifted they took 31 to 40 s.
+**Long texts (#615, #636).** The seed is short ASCII text, so the table above says nothing about a workspace with long ones. [`issue_search` and `comment_search`](../architecture/data-model.md#issue_search-comment_search) keep the folded texts, written by triggers.
 
-| p95, ms | owner | member |
-| --- | --- | --- |
-| search, a word in most issues (ASCII, Polish) | 73, 69 | 76, 76 |
-| search, two such words | 365 | 397 |
-| search, a rare word (in descriptions, in comments) | 15, 17 | 21, 30 |
-| search, a word in no text | 7 | 16 |
-| search, two letters | 51 | 66 |
-| search, part of an ID | 79 | 72 |
-| search, eight words in most issues | 555 | 530 |
-| `q=`, a word in most issues (ASCII, Polish) | 8, 140 | 18, 141 |
-| `q=`, two words | 98 | 82 |
-| `q=`, a rare word | 9 | 8 |
-| `q=`, eight words | 242 | 221 |
+**What a search costs follows what the caller can see.** The search and `q=` first read the IDs of the projects the caller can see, then read those projects' issues, and look up the texts of each issue by its key (`issuesOf` and `ownTextWhere` in `fold-sql.ts`). Nothing else in the database is read for the words, so there is no index on the texts themselves: it would hold every workspace's texts. `search-text.spec.ts` counts the rows the statements read and fails when rows of another workspace change the count.
 
-A search picks one of two plans. A word of three letters or more that fewer than 5,000 texts hold drives the statement from the trigram indexes (`RARE_TEXTS` in `issue-search.service.ts`); finding that out costs a few milliseconds, or up to about 45 ms for a common word. Otherwise the database walks the issues newest-updated first and stops at 500. The slowest case is eight words that are all in most issues, about half a second: each is one more `LIKE` over every description, on one thread.
+The issues are put newest-updated first before any text is read, and the search stops at 500 (`q=` at one page). So a word many issues have is quick, and a word few or none have costs one read of every visible text. That read grows with the issues the caller sees, about 10 ms for each 1,000 of them here.
+
+Measured on 2026-12-23: 50,000 issues with 2.7 KB of description on average (134 MB folded) and 65,000 comments, one workspace with 20 projects of which the member sees 13, and a second workspace of 200 issues beside it. 30 requests each, the service called directly (no HTTP), PostgreSQL 18 in Docker on a machine that was also busy (load 12 to 14 on 14 cores).
+
+| p95, ms | owner (50,000) | member (32,500) | in the workspace of 200 |
+| --- | --- | --- | --- |
+| search, a word in most issues | 90 | 76 | 22 |
+| search, eight words in most issues | 96 | 73 | 24 |
+| search, a rare word | 526 | 349 | 8 |
+| search, a rare word and a common one | 549 | 367 | 8 |
+| search, eight common words and a rare one | 680 | 415 | 10 |
+| search, a word in no text | 700 (median 543) | 376 | 5 |
+| search, two letters | 528 | 341 | 15 |
+| search, only punctuation | 512 | 327 | 30 |
+| search, part of an ID | 93 | 78 | 6 |
+| `q=`, a word in most issues | 58 | 33 | 8 |
+| `q=`, a rare word | 471 | 231 | 7 |
+| `q=`, a word in no text | 448 | 270 | 6 |
+
+**The exception to p95 under 500 ms:** a person who sees about 50,000 issues and looks for a word that few or none of them have, or for several words that together match few, waits about half a second, and up to 0.7 s on a busy machine. The member, who sees 32,500, stays under 500 ms. An index on the texts would make a rare word about 20 ms, but its cost would follow the texts of every workspace.
 
 To measure again: build, seed an empty database, start the API and run the script.
 

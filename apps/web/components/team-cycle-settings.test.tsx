@@ -181,12 +181,12 @@ describe('TeamCycleSettings', () => {
   it('ends the running cycle after it is confirmed', async () => {
     vi.setSystemTime(new Date('2026-12-16T12:00:00.000Z'));
     const { user, mutate } = setup();
-    await user.click(screen.getByRole('button', { name: 'End Cycle 2' }));
-    const dialog = screen.getByRole('alertdialog', { name: 'End Cycle 2 now?' });
     // Each button's name holds the text on it (WCAG 2.5.3).
     for (const button of within(cycleList() as HTMLElement).getAllByRole('button', { hidden: true })) {
       expect(button.getAttribute('aria-label')).toContain(button.textContent);
     }
+    await user.click(screen.getByRole('button', { name: 'End Cycle 2' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'End Cycle 2 now?' });
     expect(mutate).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'End cycle' }));
     expect(mutate).toHaveBeenCalledWith('cycle.end', { cycle_id: CURRENT_CYCLE });

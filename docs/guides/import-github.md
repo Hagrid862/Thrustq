@@ -125,7 +125,7 @@ An issue that is already a sub-issue in Thrustq keeps that, also when it got a s
 
 ### An issue in another project
 
-A run never moves an issue, so one that an earlier run made in the wrong project stays there (that run had a wrong parent, or could not read something above the issue), as does one you moved on purpose. A run warns about each (`warning: #12 (API-3): project is API, expected Web app: it is left there, move it by hand`) and counts it as different, and `--verify` lists it. The project expected is the one the mapping or the parent gives now. An issue that neither places starts in Triage and is not checked, as moving issues out of Triage is what Triage is for. When the parent, or an issue further up, cannot be read and the issue has no mapping of its own, the warning says that its project cannot be told: check it by hand.
+A run never moves an issue, so one that an earlier run made in the wrong project stays there (that run had a wrong parent, or could not read something above the issue), as does one you moved on purpose. A run warns about each (`warning: #12 (API-3): project is API, expected Web app: it is left there, move it by hand`) and counts it as different, and `--verify` lists it. The project expected is the one the mapping or the parent gives now. An issue that neither places starts in Triage and is not checked, as moving issues out of Triage is what Triage is for. When the parent, or an issue further up, cannot be read and the issue has no mapping of its own, its project cannot be told: a run warns (`… cannot be read: it is left there, check that it belongs there`) without counting it as different, and `--verify` lists it apart, under `Project not checked`, which does not fail the check.
 
 ## Secrets
 

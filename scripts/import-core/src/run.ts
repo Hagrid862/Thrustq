@@ -464,14 +464,15 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
       report.issues.skipped++;
       const changed = differences(planned, already.detail);
       const place = places.get(planned.ref) as Placement;
-      const wrong = misplacement(source, planned, already, place, existing);
-      if (changed.length > 0 || wrong) report.differing++;
+      const found = misplacement(source, planned, already, place, existing);
+      if (changed.length > 0 || found?.kind === 'wrong') report.differing++;
       const note = changed.length > 0 ? ` (differs from ${source.name}: ${changed.join(', ')})` : '';
       out(`skip     ${source.labelOf(planned.ref)} is ${already.detail.key}${note}`);
       // A sub-issue whose mapping names another project than its parent's has a warning of its own.
-      if (wrong && !(place.apart && already.detail.parent !== null)) {
+      if (found && !(place.apart && already.detail.parent !== null)) {
+        const todo = found.kind === 'wrong' ? 'move it by hand' : 'check that it belongs there';
         out(
-          `warning: ${source.labelOf(planned.ref)} (${already.detail.key}): ${wrong}: it is left there, move it by hand`,
+          `warning: ${source.labelOf(planned.ref)} (${already.detail.key}): ${found.problem}: it is left there, ${todo}`,
         );
       }
       await attachLabels(context, planned, already.detail, labelIds, report, tracker);
@@ -489,7 +490,7 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         out(`leave    ${without.ref}: ${without.message}`);
         continue;
       }
-      const { project, apart } = places.get(planned.ref) as Placement;
+      const { project, apart, followed } = places.get(planned.ref) as Placement;
       // Thrustq keeps a sub-issue in its parent's project, so one that belongs elsewhere is not made a sub-issue.
       const elsewhere =
         apart && planned.parentRef !== null
@@ -509,7 +510,9 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         await complete(planned, already);
         continue;
       }
-      const into = parent && !apart ? parent.project : planned.placeBy ? project : null;
+      // Named in the request: the project of what is above it, not one that a key of the mapping would give.
+      const named = planned.placeBy !== undefined || followed?.id === project.id;
+      const into = parent && !apart ? parent.project : named ? project : null;
       const blocked = into ? closed(into.id) : null;
       if (blocked) {
         tracker.fail('issues', source.labelOf(planned.ref), blocked);
@@ -559,7 +562,7 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         if (planned.priority !== undefined) body.priority = planned.priority;
         if (parentId !== null) body.parent_id = parentId;
         else if (nested) body.project_id = nested.project.id;
-        else if (planned.placeBy) body.project_id = project.id;
+        else if (named) body.project_id = project.id;
         else {
           const project =
             planned.projectKey === null ? undefined : targets.projectIds.get(planned.projectKey.toLowerCase());
@@ -656,10 +659,20 @@ export function leftWithParent(
   return without(`left out: which project it belongs in cannot be told while ${blocking}, above it, cannot be read`);
 }
 
+/** What is to be said about the project an issue of an earlier run is in. */
+export interface Misplacement {
+  /**
+   * `wrong`: the mapping or what is above the issue gives another one. `untold`: which one it should be cannot be told,
+   * so nothing says it is in a wrong one, and `verify` does not count it.
+   */
+  readonly kind: 'wrong' | 'untold';
+  readonly problem: string;
+}
+
 /**
- * What is wrong with the project an issue of an earlier run is in, or null. That run may have had a wrong parent, or less
- * of what is above the issue than the source gives now; or the issue was moved in Thrustq on purpose. So nothing is
- * moved, it is only said.
+ * Whether the project of an issue of an earlier run is to be said something about, or null. That run may have had a wrong
+ * parent, or less of what is above the issue than the source gives now; or the issue was moved in Thrustq on purpose. So
+ * nothing is moved, it is only said.
  */
 export function misplacement(
   source: ImportSource,
@@ -667,15 +680,17 @@ export function misplacement(
   already: Existing,
   place: Placement,
   existing: ReadonlyMap<string, Existing>,
-): string | null {
+): Misplacement | null {
   const actual = already.detail.project;
   // A mapping of its own says where it goes, whatever cannot be read above it.
   if (planned.projectKey === null && leftWithParent(source, planned, existing)) {
     const blocking = source.labelOf(planned.placeBy?.at(-1) ?? (planned.parentRef as string));
-    return `project is ${actual.name}, and which one it should be cannot be told while ${blocking}, above it, cannot be read`;
+    const problem = `project is ${actual.name}, and which one it should be cannot be told while ${blocking}, above it, cannot be read`;
+    return { kind: 'untold', problem };
   }
-  const { wanted } = place;
-  return wanted && wanted.id !== actual.id ? `project is ${actual.name}, expected ${wanted.name}` : null;
+  const { wanted, followed } = place;
+  if (!wanted || wanted.id === actual.id || followed?.id === actual.id) return null;
+  return { kind: 'wrong', problem: `project is ${actual.name}, expected ${(followed ?? wanted).name}` };
 }
 
 const bump = (counts: Map<string, number>, key: string): void => void counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -693,6 +708,8 @@ export interface Placement {
    * anything: it then starts in Triage, which people move issues out of.
    */
   readonly wanted: ProjectRef | undefined;
+  /** Where what the issue `follows` is now, when that is not Triage: right for it too. */
+  readonly followed: ProjectRef | undefined;
 }
 
 /** Where each issue of the scope is or will be. A sub-issue with no mapping of its own goes with its parent. */
@@ -713,9 +730,15 @@ export function placeIssues(
         : (places.get(planned.parentRef)?.project ?? existing.get(planned.parentRef)?.detail.project);
     const apart = own && parent && own.id !== parent.id ? { own, parent } : null;
     const above = planned.placeBy?.map((ref) => existing.get(ref)?.detail.project).find((found) => found !== undefined);
+    const nearest = planned.follows
+      ?.map((ref) => existing.get(ref)?.detail.project)
+      .find((found) => found !== undefined);
+    const followed = nearest?.id === triage.id ? undefined : nearest;
     const wanted = apart?.own ?? parent ?? own ?? above;
-    const project = existing.get(planned.ref)?.detail.project ?? wanted ?? triage;
-    places.set(planned.ref, { project, apart, wanted });
+    // Unlike a sub-issue, it does not have to go there: when that project is archived, it is made where `wanted` says.
+    const along = followed && !targets.archived.has(followed.id) ? followed : undefined;
+    const project = existing.get(planned.ref)?.detail.project ?? along ?? wanted ?? triage;
+    places.set(planned.ref, { project, apart, wanted, followed });
   }
   return places;
 }

@@ -1237,8 +1237,8 @@ describe('an issue of an earlier run that is in another project', () => {
     expect((await runVerify(await prepare(source(), OPTIONS, deps), 5)).mismatches).toEqual([]);
   });
 
-  it('is named when what is above it cannot be read, so its project cannot be told', async () => {
-    const { fake, deps } = setup();
+  it('is named apart when what is above it cannot be read, and does not fail a check', async () => {
+    const { fake, lines, deps } = setup();
     const issues = [...ISSUES, issue('ENG-5')];
     await runImport(source(issues), OPTIONS, deps);
     const later: ImportSource = {
@@ -1246,11 +1246,68 @@ describe('an issue of an earlier run that is in another project', () => {
       unreadableRefs: new Set(['ENG-4']),
     };
     const key = fake.issues.find((entry) => entry.title === 'Issue ENG-5')?.key;
+    const problem =
+      'project is Triage, and which one it should be cannot be told while ENG-4, above it, cannot be read';
 
+    const report = await runImport(later, OPTIONS, deps);
     const verified = await runVerify(await prepare(later, OPTIONS, deps), 5);
 
-    expect(verified.mismatches.map((entry) => entry.problem)).toEqual([
-      `project is Triage, and which one it should be cannot be told while ENG-4, above it, cannot be read (${key})`,
-    ]);
+    expect(report.differing).toBe(0);
+    expect(lines).toContain(`warning: ENG-5 (${key}): ${problem}: it is left there, check that it belongs there`);
+    expect(verified.mismatches).toEqual([]);
+    expect(verified.untold.map((entry) => entry.problem)).toEqual([`${problem} (${key})`]);
+    expect(formatVerify(verified)).toContain('Project not checked, and not counted as a mismatch (1):');
+  });
+});
+
+describe('an issue that goes with one above it without being its sub-issue', () => {
+  // ENG-3 goes where ENG-2 goes, and is not a Thrustq sub-issue of it.
+  const first = [issue('ENG-2', { projectKey: 'Platform' })];
+  const later = [...first, issue('ENG-3', { projectKey: 'Platform', follows: ['ENG-2'] })];
+  const move = (fake: FakeThrustq, title: string, project: { id: string; name: string; prefix: string }) => {
+    const found = fake.issues.find((entry) => entry.title === title);
+    if (!found) throw new Error('not made');
+    found.project = project;
+  };
+  const projectOf = (fake: FakeThrustq, title: string) =>
+    fake.issues.find((entry) => entry.title === title)?.project.name;
+
+  it('is made where that one is now, which a later run and verify accept', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(first), OPTIONS, deps);
+    move(fake, 'Issue ENG-2', { id: 'p-web', name: 'Web app', prefix: 'WEB' });
+
+    await runImport(source(later), OPTIONS, deps);
+
+    expect(projectOf(fake, 'Issue ENG-3')).toBe('Web app');
+    const again = await runImport(source(later), OPTIONS, deps);
+    // ENG-2 itself was moved by hand, and that is said; ENG-3 is where it should be.
+    expect(again.differing).toBe(1);
+    const verified = await runVerify(await prepare(source(later), OPTIONS, deps), 5);
+    expect(verified.mismatches.map((entry) => entry.issue)).toEqual(['ENG-2']);
+  });
+
+  it('keeps to the mapping when that one is in an archived project', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(first), OPTIONS, deps);
+    const web = fake.projects.find((entry) => entry.id === 'p-web');
+    if (!web) throw new Error('no project');
+    web.archived = true;
+    move(fake, 'Issue ENG-2', { id: 'p-web', name: 'Web app', prefix: 'WEB' });
+
+    const report = await runImport(source(later), OPTIONS, deps);
+
+    expect(report.failures).toEqual([]);
+    expect(projectOf(fake, 'Issue ENG-3')).toBe('API');
+  });
+
+  it('keeps to the mapping when that one is in Triage', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(first), OPTIONS, deps);
+    move(fake, 'Issue ENG-2', { id: 'p-triage', name: 'Triage', prefix: 'COR' });
+
+    await runImport(source(later), OPTIONS, deps);
+
+    expect(projectOf(fake, 'Issue ENG-3')).toBe('API');
   });
 });

@@ -82,7 +82,8 @@ export interface LinearData {
   /** Where the issues in the trash were: they are not imported, but their sub-issues are placed by them. */
   readonly trashedPlaces?: readonly PlacedIssue[];
   /**
-   * Where the parents that are not in the list are (a team that was not asked for): their sub-issues are placed by them.
+   * Where parents that are not in the list are (a team that was not asked for), read by `withOutsidePlaces`: their
+   * sub-issues are placed by them.
    */
   readonly outsidePlaces?: readonly PlacedIssue[];
   /** The name of every project that has an issue Linear listed: in the trash and unreadable ones too. */
@@ -545,31 +546,33 @@ async function readPlace(client: LinearClient, identifier: string): Promise<Plac
       ...(problems.length === 0 ? {} : { partlyRead: true }),
     };
   } catch (error) {
-    if (!(error instanceof LinearError) || error.fatal) throw error;
+    // A 403 for this one issue says nothing about the key, which has just read the list: the parent stays unknown.
+    if (!(error instanceof LinearError) || (error.fatal && error.status !== 403)) throw error;
     return null;
   }
 }
 
-/** The places of the parents the list did not have, and of their parents in turn. */
-async function readOutsidePlaces(
+/**
+ * `data` with the places of the parents `wanted` asks for, and of those it asks for once it has them (a parent outside
+ * the list may have one too). Each is asked for once; one that cannot be read stays unknown.
+ */
+export async function withOutsidePlaces(
   client: LinearClient,
-  children: readonly Pick<PlacedIssue, 'parentIdentifier'>[],
-  listed: ReadonlySet<string>,
-): Promise<PlacedIssue[]> {
-  const asked = new Set(listed);
-  const places: PlacedIssue[] = [];
-  const refs = children.map((child) => child.parentIdentifier);
-  // The list grows while it is walked: a parent outside the list may have one too.
-  for (let index = 0; index < refs.length; index++) {
-    const ref = refs[index];
-    if (!ref || asked.has(ref)) continue;
-    asked.add(ref);
-    const place = await readPlace(client, ref);
-    if (!place) continue;
-    places.push(place);
-    refs.push(place.parentIdentifier);
+  data: LinearData,
+  wanted: (data: LinearData) => readonly string[],
+): Promise<LinearData> {
+  const asked = new Set<string>();
+  const outsidePlaces: PlacedIssue[] = [];
+  const read = { ...data, outsidePlaces };
+  for (;;) {
+    const refs = wanted(read).filter((ref) => !asked.has(ref));
+    if (refs.length === 0) return read;
+    for (const ref of refs) {
+      asked.add(ref);
+      const place = await readPlace(client, ref);
+      if (place) outsidePlaces.push(place);
+    }
   }
-  return places;
 }
 
 /** Every item of a connection the first page of an issue did not hold. */
@@ -692,15 +695,5 @@ export async function readLinear(client: LinearClient, teams: readonly string[] 
     (a, b) =>
       a.createdAt.localeCompare(b.createdAt) || a.identifier.localeCompare(b.identifier, 'en', { numeric: true }),
   );
-  const outsidePlaces = await readOutsidePlaces(client, [...issues, ...trashedPlaces], seen);
-  return {
-    organization,
-    teams: known,
-    projects: [...projects],
-    issues,
-    unreadable,
-    trashed,
-    trashedPlaces,
-    outsidePlaces,
-  };
+  return { organization, teams: known, projects: [...projects], issues, unreadable, trashed, trashedPlaces };
 }

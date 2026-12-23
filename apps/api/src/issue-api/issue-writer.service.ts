@@ -19,7 +19,7 @@ import type { RequestUser } from '../actor/actor-resolver.js';
 import { CreatedEarlierException, IdempotencyKeyReusedException, noteRefusedWrite } from '../common/errors.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { Database, type Transaction } from '../database/database.js';
-import { activityEvent, clientMutationResult, comment, issue, label } from '../database/schema.js';
+import { activityEvent, clientMutationResult, comment, issue, label, project } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { PushService } from '../sync/push.service.js';
@@ -359,8 +359,36 @@ export class IssueWriter {
     }
     const other = ids.spareRow(this.spareRowKey, row);
     const second = await this.send(user, workspaceId, ids, spare(part), part, { id: other, ...args }, claim);
-    if (idTaken(second) && (await this.isOwnRow(user.userId, row, other))) throw this.createdEarlier(second, other);
+    const mine = idTaken(second) && (await this.isOwnRow(user.userId, row, other));
+    if (mine && (await this.isInWorkspace(workspaceId, row, other))) throw this.createdEarlier(second, other);
     return { id: other, replayed: this.settle(second) };
+  }
+
+  /**
+   * Whether the issue, or the issue of the comment, is in the workspace written to. One the person made in another
+   * workspace is not named.
+   */
+  private async isInWorkspace(workspaceId: string, row: Made['row'], id: string): Promise<boolean> {
+    const db = this.database.db;
+    let issueId = id;
+    if (row === 'comment') {
+      const [live] = await db.select({ issueId: comment.issueId }).from(comment).where(eq(comment.id, id));
+      const [gone] = live
+        ? [live]
+        : await db
+            .select({ issueId: activityEvent.issueId })
+            .from(activityEvent)
+            .where(eq(activityEvent.commentId, id))
+            .limit(1);
+      if (!gone) return false;
+      issueId = gone.issueId;
+    }
+    const [found] = await db
+      .select({ workspaceId: project.workspaceId })
+      .from(issue)
+      .innerJoin(project, eq(project.id, issue.projectId))
+      .where(eq(issue.id, issueId));
+    return found?.workspaceId === workspaceId;
   }
 
   /** The `id_conflict` of a create whose row, at the spare id, is the person's own: it names that row. */

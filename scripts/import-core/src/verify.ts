@@ -33,6 +33,8 @@ export interface VerifyResult {
   readonly mismatches: readonly Mismatch[];
   /** Issues that no run could make yet (`leftWithParent`): they are not checked, and not a difference. */
   readonly leftOut: readonly Unreadable[];
+  /** Issues whose project cannot be told (`misplacement`): the rest of them is checked, and it is not a difference. */
+  readonly untold: readonly Mismatch[];
   /** Evenly spaced issues that have a parent or sub-issues, as lines to read by hand. */
   readonly sample: readonly string[];
 }
@@ -45,6 +47,7 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
   const mismatches: Mismatch[] = [];
   const lines: { line: string; structural: boolean }[] = [];
   const leftOut: Unreadable[] = [];
+  const untold: Mismatch[] = [];
   const bad = (ref: string, problem: string) => mismatches.push({ ref, issue: source.labelOf(ref), problem });
   const left = new Set<string>();
 
@@ -87,8 +90,15 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
         `parent is ${detail.parent?.key ?? 'none'}, expected ${expectedParent ?? 'none'} (${detail.key})`,
       );
     }
-    const wrong = misplacement(source, planned, found, places.get(planned.ref) as Placement, existing);
-    if (wrong) bad(planned.ref, `${wrong} (${detail.key})`);
+    const place = misplacement(source, planned, found, places.get(planned.ref) as Placement, existing);
+    if (place?.kind === 'wrong') bad(planned.ref, `${place.problem} (${detail.key})`);
+    else if (place) {
+      untold.push({
+        ref: planned.ref,
+        issue: source.labelOf(planned.ref),
+        problem: `${place.problem} (${detail.key})`,
+      });
+    }
     const missing = planned.comments.filter(
       (comment) =>
         !found.comments.some((entry) => entry.author.id === context.userId && isCommentOf(comment, entry.body)),
@@ -120,7 +130,7 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
     { length: Math.min(sampleSize, pool.length) },
     (_, index) => pool[Math.floor(index * step)]?.line ?? '',
   );
-  return { source: source.name, checked: context.scope.length - leftOut.length, mismatches, leftOut, sample };
+  return { source: source.name, checked: context.scope.length - leftOut.length, mismatches, leftOut, untold, sample };
 }
 
 /** One line of the sample: what is in Thrustq, to compare with the source by hand. */

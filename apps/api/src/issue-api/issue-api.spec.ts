@@ -1464,6 +1464,28 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect(again.headers['idempotent-replayed']).toBe('true');
     });
 
+    it('does not name a row under the spare id that is in another workspace', async () => {
+      const db = database.db;
+      const second = await createWorkspace(db, { name: 'Left behind' });
+      await createWorkspaceMember(db, { workspaceId: second.id, userId: member });
+      const team = await createTeam(db, { workspaceId: second.id });
+      await createTeamMember(db, { teamId: team.id, userId: member });
+      const elsewhere = await createProject(db, { teamId: team.id, workspaceId: second.id });
+      const key = 'held-across-workspaces';
+      await createIssue(db, { id: new RequestIds(member, key).row('issue'), projectId, creatorId: other });
+      const send = (workspace: string, project: string) =>
+        post(`/api/workspaces/${workspace}/issues`, { title: 'Mine', project_id: project }, 'member', {
+          'Idempotency-Key': key,
+        });
+      expect((await send(second.id, elsewhere.id)).status).toBe(201);
+      await db.delete(clientMutationResult).where(eq(clientMutationResult.userId, member));
+
+      const late = await send(workspaceId, projectId);
+
+      expect(late.status).toBe(409);
+      expect(apiErrorSchema.parse(late.body).resource_id).toBeUndefined();
+    });
+
     it('leaves the key free when a request failed and nothing was stored', async () => {
       const issue = await create({ title: 'Failed first' });
       const headers = { 'Idempotency-Key': 'failed-first-1' };

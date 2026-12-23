@@ -1,4 +1,5 @@
-import { and, eq, isNotNull, lte, sql } from 'drizzle-orm';
+import type { Logger } from '@nestjs/common';
+import { and, asc, eq, isNotNull, lte, sql } from 'drizzle-orm';
 import type { Db, Transaction } from '../database/database.js';
 import { picture, workspace } from '../database/schema.js';
 import { lockForInvitationRevocation } from '../invitation/invitation-access.js';
@@ -77,23 +78,36 @@ const due = () => and(isNotNull(workspace.deleteAfter), lte(workspace.deleteAfte
  * Removes every workspace whose deletion date has passed, each in its own transaction, and returns how many went.
  * The date is read again under the row's lock, so an owner who keeps the workspace at the last moment keeps it. The
  * invitation lock comes first, as for a removal: nobody joins while it goes.
+ *
+ * One that fails (a write that got in between, say) doesn't hold back the others: the failure is logged and the run
+ * ends by throwing, so pg-boss retries it.
  */
-export async function purgeDueWorkspaces(db: Db, { signal }: { signal?: AbortSignal } = {}): Promise<number> {
-  const candidates = await db.select({ id: workspace.id }).from(workspace).where(due());
+export async function purgeDueWorkspaces(
+  db: Db,
+  { signal, logger }: { signal?: AbortSignal; logger?: Logger } = {},
+): Promise<number> {
+  const candidates = await db.select({ id: workspace.id }).from(workspace).where(due()).orderBy(asc(workspace.id));
   let purged = 0;
+  const failed: string[] = [];
   for (const { id } of candidates) {
     if (signal?.aborted) break;
-    purged += await db.transaction(async (tx) => {
-      await lockForInvitationRevocation(tx, id);
-      const [row] = await tx
-        .select({ logoId: workspace.logoId })
-        .from(workspace)
-        .where(and(eq(workspace.id, id), due()))
-        .for('update');
-      if (!row) return 0;
-      await removeRows(tx, id, row.logoId);
-      return 1;
-    });
+    try {
+      purged += await db.transaction(async (tx) => {
+        await lockForInvitationRevocation(tx, id);
+        const [row] = await tx
+          .select({ logoId: workspace.logoId })
+          .from(workspace)
+          .where(and(eq(workspace.id, id), due()))
+          .for('update');
+        if (!row) return 0;
+        await removeRows(tx, id, row.logoId);
+        return 1;
+      });
+    } catch (error) {
+      failed.push(id);
+      logger?.error(`Removing workspace ${id} failed: ${error instanceof Error ? error.message : error}`);
+    }
   }
+  if (failed.length > 0) throw new Error(`Removing failed for ${failed.length} of ${candidates.length} workspaces`);
   return purged;
 }

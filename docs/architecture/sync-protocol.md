@@ -528,7 +528,7 @@ The person's own account (any member, online):
 | --- | --- | --- |
 | `user.set_name` | `name: person name` (a name on one line with something to see in it, without control or direction characters) | `{}` |
 
-Workspace, teams, projects, members (owners only, online):
+Workspace, teams, projects, members (online; owners only, except `workspace.leave`, which is any member's):
 
 | Mutation | `args` | `result` |
 | --- | --- | --- |

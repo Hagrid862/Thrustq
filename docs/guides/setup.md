@@ -66,7 +66,7 @@ The API starts without a database and reports `"database": "not-configured"`. In
 
 - `PUBLIC_APP_URL`: the origin people open, e.g. `https://thrustq.example.com` (the `web` domain). The link in the email points at `/sign-in/confirm` there. Required in production, where it must be `https` (the link carries the sign-in token); locally it defaults to `http://localhost:3000`.
 - `SIGN_IN_CODE_SECRET`: the key of the HMAC the database keeps of each sign-in code, at least 32 characters. Required in production, which refuses the example value from `.env.example`. Make one with `openssl rand -base64 48` and set it once: changing it voids the sign-in emails already sent, and the unsubscribe links of the notification emails already sent (their key is derived from it, [below](#the-notification-email-digest)), and makes every webhook secret unreadable ([below](#webhooks)). Outside production, leaving it unset uses a random key per process.
-- `SIGN_IN_ALLOWLIST` (optional): comma-separated addresses that may sign in without an account or an invitation, and so create a workspace (D17). The first user ever may always sign in, and may create a workspace while none exists.
+- `SIGN_IN_ALLOWLIST` (optional): comma-separated addresses that may sign in without an account or an invitation, and so create a workspace (D17). The first user ever may always sign in, and may create a workspace while none exists. After the only workspace is deleted, that is still the oldest account, whether or not it was in the workspace at the end: whoever should make the next one belongs in this list.
 
 Everyone else gets the invite-only answer and no email.
 

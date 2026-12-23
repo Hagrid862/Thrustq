@@ -6,6 +6,7 @@ import { picture, user, workspace } from '../database/schema.js';
 import { cleanUp } from '../jobs/cleanup.js';
 import { createWorld, startApp, type World } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
+import { createWorkspace } from '../test/factories.js';
 import { pngBytes } from '../test/pictures.js';
 import { PURGED_TABLES, purgeDueWorkspaces } from './workspace-purge.js';
 
@@ -106,5 +107,28 @@ describe.runIf(hasTestDatabase)('purging a deleted workspace', () => {
     expect(await database.db.select({ id: user.id }).from(user).where(eq(user.id, world.people.owner))).toHaveLength(1);
 
     expect(await purgeDueWorkspaces(database.db)).toBe(0);
+  });
+
+  it('goes on to the next workspace when one cannot be removed, and then fails the run', async () => {
+    const { id: stuck } = await createWorkspace(database.db);
+    const { id: fine } = await createWorkspace(database.db);
+    await schedule(stuck, new Date(Date.now() - 1000));
+    await schedule(fine, new Date(Date.now() - 1000));
+    await database.db.execute(
+      sql.raw(`create function refuse_delete() returns trigger language plpgsql as
+        $$ begin if old.id = '${stuck}' then raise exception 'stuck'; end if; return old; end $$`),
+    );
+    await database.db.execute(
+      sql`create trigger refuse_delete before delete on workspace for each row execute function refuse_delete()`,
+    );
+
+    await expect(purgeDueWorkspaces(database.db)).rejects.toThrow('Removing failed for 1 of 2 workspaces');
+
+    const left = await database.db.select({ id: workspace.id }).from(workspace);
+    expect(left.map((row) => row.id)).toContain(stuck);
+    expect(left.map((row) => row.id)).not.toContain(fine);
+    await database.db.execute(sql`drop trigger refuse_delete on workspace`);
+    await database.db.execute(sql`drop function refuse_delete`);
+    expect(await purgeDueWorkspaces(database.db)).toBe(1);
   });
 });

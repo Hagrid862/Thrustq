@@ -50,6 +50,8 @@ export function IssueTrailNav({ workspace, issueId }: { workspace: string; issue
         label="Previous issue"
         shortcut="issue.previous"
         size="small"
+        // 44 px on phones, so the hit area stays inside the screen.
+        className="max-md:size-44"
         aria-disabled={previous ? undefined : true}
         onClick={() => open(previous)}
       />
@@ -58,6 +60,7 @@ export function IssueTrailNav({ workspace, issueId }: { workspace: string; issue
         label="Next issue"
         shortcut="issue.next"
         size="small"
+        className="max-md:size-44"
         aria-disabled={next ? undefined : true}
         onClick={() => open(next)}
       />

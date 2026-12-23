@@ -3,7 +3,7 @@
 import { IconArrowUpRight, IconX } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { announce } from '../lib/announce';
 import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
@@ -13,7 +13,7 @@ import { personLabel, useIssue, useIssueLabels, useQuery, useRow, useUser } from
 import { Avatar } from './avatar';
 import { IconButton } from './icon-button';
 import { LabelChip } from './label-chip';
-import { MentionMarkdown } from './mention-markdown';
+import type { MentionMarkdown } from './mention-markdown';
 import { levelThree } from './overlay';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { StatusIcon, statusNames } from './status-icon';
@@ -21,6 +21,44 @@ import { StatusIcon, statusNames } from './status-icon';
 type Props = { issueId: string; workspace: string; onClose: () => void };
 
 const counted = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
+
+let renderer: typeof MentionMarkdown | undefined;
+
+/**
+ * The description, with the Markdown renderer loaded on demand: it is not in a list's first load (#609,
+ * performance.md "Bundle budget"). When its code can't be fetched (offline, never loaded), the panel says so.
+ */
+function PeekDescription({ children }: { children: string }) {
+  const [Renderer, setRenderer] = useState(() => renderer);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (Renderer) return;
+    let mounted = true;
+    import('./mention-markdown').then(
+      (module) => {
+        renderer = module.MentionMarkdown;
+        if (mounted) setRenderer(() => renderer);
+      },
+      () => {
+        if (mounted) setFailed(true);
+      },
+    );
+    return () => {
+      mounted = false;
+    };
+  }, [Renderer]);
+
+  if (!Renderer) {
+    return failed ? (
+      <p className="text-body text-text-tertiary">The description couldn’t be loaded. Open the issue to read it.</p>
+    ) : null;
+  }
+  return (
+    <Renderer headingLevel={3} className="text-reading text-text-primary">
+      {children}
+    </Renderer>
+  );
+}
 
 /**
  * Peek (`Space` on the selected row of a list, #699): the issue in a panel over the right of the list, without leaving
@@ -98,9 +136,7 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
         </ul>
         <div className="mt-16">
           {issue.description ? (
-            <MentionMarkdown headingLevel={3} className="text-reading text-text-primary">
-              {issue.description}
-            </MentionMarkdown>
+            <PeekDescription>{issue.description}</PeekDescription>
           ) : (
             <p className="text-body text-text-tertiary">No description</p>
           )}

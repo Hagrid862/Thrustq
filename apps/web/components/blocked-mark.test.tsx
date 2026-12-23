@@ -15,6 +15,10 @@ import { ProjectBoard } from './project-board';
 import { ProjectIssueList } from './project-issue-list';
 
 vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => ({ open: vi.fn() }) }));
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 
 const issueId = (n: number) => id(`1${n.toString(16).padStart(5, '0')}`);
 const issue = (n: number, status: IssueStatus): SyncRow<'issue'> => ({

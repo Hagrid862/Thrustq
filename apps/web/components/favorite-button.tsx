@@ -11,7 +11,7 @@ import { IconButton } from './icon-button';
 /**
  * The star in the header of an issue, project, saved view or cycle page (#699): adds the page to the person's
  * favorites or takes it out. It also lists that as a command of the command menu while the page is open. Nothing while
- * changes can't be made.
+ * changes can't be made. Below 360 px the button is hidden and the command stays.
  */
 export function FavoriteButton({ kind, targetId }: { kind: FavoriteKind; targetId: string }) {
   const favorite = useIsFavorite(kind, targetId);
@@ -45,7 +45,8 @@ export function FavoriteButton({ kind, targetId }: { kind: FavoriteKind; targetI
       icon={favorite ? IconStarFilled : IconStar}
       label={label}
       size="small"
-      className="max-md:size-44"
+      // The narrowest phones have no room for it next to the title; the command menu has the same action.
+      className="max-md:size-44 max-[360px]:hidden"
       onClick={() => (favorite ? remove : add)(kind, targetId)}
     />
   );

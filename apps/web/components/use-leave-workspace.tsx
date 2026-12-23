@@ -30,7 +30,7 @@ export function useLeaveWorkspace(returnFocus?: RefObject<HTMLElement | null>): 
   const needsConnection = useNeedsConnectionText();
   const [open, setOpen] = useState(false);
 
-  const offline = online ? undefined : needsConnection || 'Needs a connection';
+  const offline = online ? undefined : needsConnection;
   const disabled = !engine
     ? 'Not available yet'
     : soleOwnerId(people) === identity?.userId

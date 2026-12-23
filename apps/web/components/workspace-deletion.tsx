@@ -146,7 +146,7 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
         title={`Delete ${name}?`}
         confirmLabel="Delete workspace"
         unavailable={
-          !online ? needsConnection || 'Needs a connection' : matches ? undefined : 'Type the name to confirm'
+          !online ? needsConnection : matches ? undefined : 'Type the name to confirm'
         }
         onConfirm={confirm}
         returnFocus={button}

@@ -186,7 +186,7 @@ Each element of `changes` is one of:
 | --- | --- | --- |
 | `entity` | string | The table name, from the list below |
 | `id` | `uuid` | The row's `id` |
-| `op` | string | `upsert`: insert or replace the whole row. `delete`: remove it if present; a delete of a row the client doesn't have is a no-op. A `delete` of an `issue` also removes every row under it (`issue_alias`, `issue_label`, `comment`, `activity_event` with its `activity_event_ref` rows, `assignment_marker`, `notification`, `issue_subscription`) and every `issue_relation` that names it on either end: the server sends only the issue's delete when an issue moves to a project the person can't see |
+| `op` | string | `upsert`: insert or replace the whole row. `delete`: remove it if present; a delete of a row the client doesn't have is a no-op. A `delete` of an `issue` also removes every row under it (`issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event` with its `activity_event_ref` rows, `assignment_marker`, `notification`, `issue_subscription`) and every `issue_relation` that names it on either end: the server sends only the issue's delete when an issue moves to a project the person can't see |
 | `row` | object | Only for `upsert`. Every column below, always all of them, nullable ones as `null`. `row.id` equals `id` |
 
 Synced entities and the columns sent. Types follow the [data model](data-model.md): `uuid`, `text` as string, `integer`, `timestamptz` as `timestamp`, `date`, `jsonb` as an object.
@@ -206,7 +206,8 @@ Synced entities and the columns sent. Types follow the [data model](data-model.m
 | `issue_alias` | project, plus `ref_project_id` when `project_id` differs from the issue's | All columns |
 | `issue_label` | project | All columns |
 | `issue_relation` | project, plus `ref_project_id` when the project of `related_issue_id` differs from that of `issue_id` | All columns |
-| `comment` | project | All columns |
+| `comment` | project | All columns: `parent_id` names the first comment of the thread of a reply, and `resolved_at` and `resolved_by` are set on a resolved thread's first comment ([decision 62](#decisions-made-here)) |
+| `reaction` | project | All columns |
 | `activity_event` | project | All columns |
 | `activity_event_ref` | project and `ref_project_id` | All columns |
 | `assignment_marker` | user and project | All columns |
@@ -343,7 +344,7 @@ A first sync is sent while its rows are read, without `Content-Length`, in eithe
 
 On `changes`, in **one local transaction**:
 
-1. **Purge.** For each project in `purge.projects`, delete: the `project` row, its `project_member` rows, every `issue` with that `project_id`, and every row under those issues (`issue_alias`, `issue_label`, `comment`, `activity_event`, `activity_event_ref`, `assignment_marker`, `notification`, `issue_subscription`), and every `issue_relation` whose `issue_id` or `related_issue_id` is one of those issues. Then delete the **references**: every `activity_event_ref` and every `issue_alias` whose `project_id` is a purged project, wherever its issue is (spike finding 1). For a purged project, also delete the saved views of it that are shared with a team. For each team in `purge.teams`, delete the `team` row, its `team_member` rows, its `cycle` rows and the saved views shared with it. The server always lists a team's projects in `purge.projects` too, so the client never infers them.
+1. **Purge.** For each project in `purge.projects`, delete: the `project` row, its `project_member` rows, every `issue` with that `project_id`, and every row under those issues (`issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `activity_event_ref`, `assignment_marker`, `notification`, `issue_subscription`), and every `issue_relation` whose `issue_id` or `related_issue_id` is one of those issues. Then delete the **references**: every `activity_event_ref` and every `issue_alias` whose `project_id` is a purged project, wherever its issue is (spike finding 1). For a purged project, also delete the saved views of it that are shared with a team. For each team in `purge.teams`, delete the `team` row, its `team_member` rows, its `cycle` rows and the saved views shared with it. The server always lists a team's projects in `purge.projects` too, so the client never infers them.
 2. **Apply `changes`** in array order. A `delete` of an issue takes the rows under it along ([rows on the wire](#rows-on-the-wire)).
 3. **Save** the new `cursor`, and the held sets: `held = (held − purge) ∪ bootstrap`, for teams and projects.
 4. **Drop dangling mutations** from the queue ([rule](#dangling-mutations)), each with a notice (F15).
@@ -494,9 +495,12 @@ Issues, comments, labels, markers:
 | `issue_relation.remove` | `issue_id: uuid`, `related_issue_id: uuid`, `type: relation_type` | `{}` |
 | `issue.set_cycle` | `issue_id: uuid`, `cycle_id: uuid \| null` | `{}` |
 | `issue.move` | `issue_id: uuid`, `project_id: uuid` | `{ "number": integer }`, the number in the new project |
-| `comment.create` | `id: uuid7`, `issue_id: uuid`, `body: body` | `{}` |
+| `comment.create` | `id: uuid7`, `issue_id: uuid`, `body: body`, `parent_id?: uuid \| null` (a reply) | `{}` |
 | `comment.edit` | `comment_id: uuid`, `body: body` | `{}` |
 | `comment.delete` | `comment_id: uuid` | `{}` |
+| `comment.set_resolved` | `comment_id: uuid`, `resolved: boolean` | `{}` |
+| `reaction.add` | `id: uuid7`, `issue_id: uuid`, `comment_id?: uuid \| null` (none: the description), `emoji: emoji` | `{}` |
+| `reaction.remove` | `issue_id: uuid`, `comment_id?: uuid \| null`, `emoji: emoji` | `{}` |
 | `label.create` | `id: uuid7`, `name: name`, `color: color` | `{}` |
 | `assignment.mark_seen` | `issue_id: uuid` | `{}` |
 | `assignment.mark_all_seen` | none: `{}` | `{}` |
@@ -510,7 +514,7 @@ Notifications (the person's own rows, offline):
 | `notification.mark_all_read` | none: `{}` | `{}` |
 | `issue.subscribe` | `issue_id: uuid` | `{}` |
 | `issue.unsubscribe` | `issue_id: uuid` | `{}` |
-| `notification_preference.set` | `type: "assigned" \| "mentioned" \| "commented" \| "status_changed"`, and at least one of `in_app?: boolean`, `email?: boolean` | `{}` |
+| `notification_preference.set` | `type: "assigned" \| "mentioned" \| "commented" \| "status_changed" \| "reacted"`, and at least one of `in_app?: boolean`, `email?: boolean` | `{}` |
 | `preference.set_group_collapsed` | `status: status`, `collapsed: boolean` | `{}` |
 
 Saved views:
@@ -561,7 +565,7 @@ Every mutation checks in this order; the first failure decides the code. Test ve
 5. **Archived:** issue and comment mutations in an archived project, and a move into or out of one, are `archived`.
 6. **Mutation rules:** conflicts, people, uniqueness and shape rules, each with its own code below.
 
-**Deleted comments** are the one exception to step 3. A deleted comment has no row, so for `comment.edit` and `comment.delete` a missing comment is looked up as a `comment_deleted` Activity event with that `comment_id` on an issue the person can see. If there is one, `comment.edit` is rejected `comment_deleted`, and `comment.delete` is the [no-op](#no-ops) when the event's actor (the author) is the person, else `forbidden`. If there is none, it is `not_found` as usual.
+**Deleted comments** are the one exception to step 3. A deleted comment has no row, so for `comment.edit`, `comment.delete` and `comment.set_resolved` a missing comment is looked up as a `comment_deleted` Activity event with that `comment_id` on an issue the person can see. If there is one, `comment.edit` and `comment.set_resolved` are rejected `comment_deleted`, and `comment.delete` is the [no-op](#no-ops) when the event's actor (the author) is the person, else `forbidden`. If there is none, it is `not_found` as usual.
 
 The shape check runs first because it touches no data and reveals nothing.
 
@@ -575,6 +579,8 @@ These are `applied` with `{}` (or their usual result) and write no `change` and 
 - `issue.set_parent` to the parent the issue already has, or to `null` for a top-level issue. It is checked after the issue and the parent are found and the project isn't archived, so it hides nothing.
 - `issue_relation.add` of a relation that exists (also one added at the same moment by someone else); `issue_relation.remove` of one that is not there. Both are checked after the issues are found, so they hide nothing.
 - `comment.delete` of a comment that is already deleted, when the person was its author (two devices deleting the same comment).
+- `comment.set_resolved` to the state the thread already has.
+- `reaction.add` of a reaction the person already has on that target; `reaction.remove` of one that is not there, also when its comment was deleted.
 - `assignment.mark_seen` when the person has no unseen marker on the issue; `assignment.mark_all_seen` with none.
 - `team_member.add` / `project_member.add` of a current member; `team_member.remove` / `project_member.remove` of a non-member.
 - `workspace_member.set_role` to the role the person already has; `workspace_member.remove` of a former member.
@@ -593,10 +599,10 @@ A rejected result is stored and final. Every rejection rolls the mutation back o
 | `forbidden` | Visible, but the role doesn't allow it: an owner-only mutation by a member, a comment edit or delete by someone other than its author | Notice "You can't change this" |
 | `archived` | An issue or comment mutation in an archived project, or a move into or out of one | Notice "This project is archived" |
 | `description_conflict` | `issue.set_description` with `base_version` ≠ the issue's `description_version`. `details.current_version` | Keep the person's text as a local draft, show "… changed this description while you were editing" with Compare / Use mine / Discard. "Use mine" queues a new `issue.set_description` with the new `base_version` |
-| `comment_deleted` | `comment.edit` of a comment that was deleted (its `comment_deleted` Activity exists on a visible issue) | Notice "This comment was deleted" |
+| `comment_deleted` | `comment.edit` or `comment.set_resolved` of a comment that was deleted (its `comment_deleted` Activity exists on a visible issue); a reply or a reaction to one | Notice "This comment was deleted" |
 | `assignee_no_access` | `issue.create` or `issue.set_assignee` with an assignee who isn't a current workspace member or can't see the project (D9) | Notice "… can't see this project" |
 | `id_conflict` | A created `id` is already in use. (An ID that isn't a `uuid7` fails the argument check first: `validation_failed`) | Report to the error tracker. Notice "Couldn't save …" |
-| `invalid_parent` | `issue.create` or `issue.set_parent`: the parent is in another project, is the issue itself, has a parent, or the issue has sub-issues. That is also every cycle: sub-issues are one level, so an issue can't be above itself | Notice "Can't make this a sub-issue" |
+| `invalid_parent` | `issue.create` or `issue.set_parent`: the parent is in another project, is the issue itself, has a parent, or the issue has sub-issues. That is also every cycle: sub-issues are one level, so an issue can't be above itself. Also `comment.create` whose `parent_id` is a reply, and `comment.set_resolved` of a reply: threads are one level | Notice "Can't make this a sub-issue", or what was refused for a comment |
 | `invalid_cycle` | `issue.create` or `issue.set_cycle` with a cycle of another team than the one that owns the issue's project (P2). Only for a cycle of a team the person can see (an owner, or someone in both teams): a cycle of a team they can't see is `not_found`, like one that doesn't exist | Notice "Couldn't save …: that cycle belongs to another team" |
 | `label_name_taken` | `label.create` with a name already used in the workspace, ignoring case | Show it inline in the label dialog |
 | `prefix_taken` | `team.create` or `project.create` with a prefix already used in the workspace | Show it inline in the dialog |
@@ -940,6 +946,7 @@ Open points the earlier documents left, decided for protocol version 1.
 59. **A large first sync is streamed, not paged** (#617). With 50,000 issues and 1.4 million Activity entries the answer passed the longest string JavaScript holds, and the pull answered `500`. The server now reads the entities that grow with the workspace 2,000 rows at a time through cursors, in the same repeatable-read transaction, and writes the answer as it reads, compressed, without waiting for the client: its memory holds a batch of rows and the bytes not yet sent. A client also has to read it without one string, so it asks for [lines](#a-first-sync-as-lines). The answer is still one consistent snapshot applied in one local transaction: there is no page token, no half-filled copy and no visibility that can change between pages. It needs no new protocol version: an older client doesn't send the `Accept` and gets the same JSON as before (which it can't read past about 512 MB, until it reloads), and a newer client reads an older server's JSON answer by its `Content-Type`. Only `cursor: null` is sent as lines and read this way: a pull with a cursor that bootstraps a very large project is still read at once and answered as one JSON value.
 60. **Turns are shared between people** (#629). A pull with a cursor waits its turn like a first sync when it reads about as much: more than 10,000 changes came after the cursor, or the projects it bootstraps hold 10,000 issues, comments and Activity entries or more. Every other pull is answered at once. The next turn goes to the person who has had none for the longest (a turn counts for 10 minutes), and among those to the one who has waited longest; one told to come back keeps the place in the line for 2 minutes. A turn answers that wait: the person's other requests in the line start over. After 60 s in the line an earlier turn no longer counts, so nobody waits for ever behind new arrivals. An answer that didn't go out whole (a dropped line, a cut) doesn't count as a turn and the person keeps the place they had, up to 3 times in 10 minutes (the server sees an answer as sent once the system has taken it, so a small one lost on the way still counts). A web build from before [decision 58](#decisions-made-here) shows a `503` as a failure to load, and names no person in `x-thrustq-user` and asks for no lines. To such a request with `cursor: null` the server answers `200` instead, sends a space every 10 s and the answer when its turn comes, for up to 10 minutes and 4 requests of one person at a time. With a cursor it gets the `503`: that build pushes and pulls under one lock, so holding the pull would hold back the person's changes. No protocol version change: the bodies are as before.
 61. **A change the server keeps refusing is shown, and only the person discards it** (#678; [a refused change](#a-refused-change)). A push `400` about the mutations stopped sync, and the same queue stopped it again after every reload. The client finds the mutation by sending one per request and offers to discard it with what depends on it. Nothing is skipped or dropped by itself, because what the person typed may exist nowhere else. No message changes: asking the server to name the mutation would not have helped a client facing an older server, and `bad_request` names nothing.
+62. **Threads, resolve and reactions** (#695). A thread is one level deep: `comment.parent_id` names its first comment and has no foreign key, so deleting that comment leaves the replies in their thread; the resolved state goes with it. `comment.create` with `parent_id` checks, after the issue, that the parent is a comment of it (`not_found`, or `comment_deleted`) and is not itself a reply (`invalid_parent`). `comment.set_resolved` is for anyone who sees the issue, not only the author, and only on the first comment; it writes `comment_resolved` or `comment_unresolved` and notifies nobody. A new reply does not reopen a thread. A `reaction` row is one person's one emoji on a comment or, with `comment_id` null, on the issue's description: `reaction.add` and `reaction.remove` name only the person's own, are [no-ops](#no-ops) when there is nothing to do, write no Activity and don't change the issue. Any single emoji is accepted (`RGI_Emoji`). A new reaction notifies the comment's author, or for the description the issue's creator, with `reacted`, unless they reacted themselves or still have an unread one from that person on that target. Deleting a comment deletes its reactions, with a `delete` for each. New entity, optional keys and columns: no protocol version change, and the web's local schema version moved to 9. The vector is [`26-threads-and-reactions.json`](../../packages/shared/sync-vectors/26-threads-and-reactions.json).
 
 ## Left open
 

@@ -12,10 +12,10 @@ A webhook makes Thrustq send an HTTPS `POST` to an address of yours when somethi
 | `issue.updated` | A field of an issue changed: title, description, status, priority, assignee, due date, parent, cycle, a label added or removed (a cycle rollover too) | `{ "issue", "changes" }` |
 | `issue.moved` | An issue was moved to another project | `{ "issue", "moved": { "from", "to" } }` |
 | `comment.created` | A comment was written | `{ "comment", "issue" }` |
-| `comment.updated` | A comment was edited | `{ "comment", "issue" }` |
+| `comment.updated` | A comment was edited, or its thread was resolved or reopened | `{ "comment", "issue" }` |
 | `comment.deleted` | A comment was deleted | `{ "comment": { "id", "issue_id" }, "issue" }` |
 
-A webhook asks for the events it wants (at least one) and gets only those. Relations between issues are not events.
+A webhook asks for the events it wants (at least one) and gets only those. Relations between issues are not events, and neither are emoji reactions: `data.issue` and `data.comment` carry the [reactions](api.md#threads-and-reactions) there are when the request is made.
 
 Every request body is one JSON object:
 

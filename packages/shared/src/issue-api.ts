@@ -492,7 +492,7 @@ export type UpdateIssueBody = z.infer<typeof updateIssueBodySchema>;
 
 /**
  * `POST /api/issues/{idOrKey}/comments` is `comment.create`. `parent_id`, the first comment of a thread, makes it a
- * reply; a reply can't be replied to (`400`).
+ * reply; a reply can’t be replied to (`409`).
  */
 export const createCommentBodySchema = z.strictObject({
   body: bodySchema,

@@ -536,6 +536,17 @@ describe('MarkdownEditor', () => {
       expect(list()).toBeNull();
     });
 
+    it('opens when the people arrive after the @ was typed, with no further keystroke', async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(<Host mentionPeople={[]} />);
+      await user.type(area(), 'Hi @b');
+      expect(list()).toBeNull();
+      rerender(<Host mentionPeople={mentionPeople} />);
+      expect(options()).toEqual(['Ben Builderben@acme.dev']);
+      await user.keyboard('{Enter}');
+      expect(area().value).toBe(`Hi [@Ben Builder](mention:${BEN}) `);
+    });
+
     it('filters as the person types, and closes when nobody matches', async () => {
       const user = userEvent.setup();
       render(<Host mentionPeople={mentionPeople} />);

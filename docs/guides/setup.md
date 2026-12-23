@@ -338,6 +338,15 @@ await this.database.transaction(async (tx) => {
 
 The day is the UTC date of the API's clock, so a run is at most an hour after a cycle ends. It is idempotent and catches up: a run after downtime creates every missing cycle and moves the issues of every cycle that ended meanwhile, to that cycle in one step, one entry per issue. On a day between two cycles (after a start day was changed) it only adds the cycles that are missing at the end and leaves the planned ones as they are. With several API instances, pg-boss claims each occurrence once, and the team row's lock keeps two runs that overlap from moving an issue twice. Each team has its own transactions (500 issues at most in one), so a team that fails doesn't hold back the others: the failure is logged and the run ends as failed, and pg-boss retries it (twice, then the next hour's run). A team that has cycles on but no `cycle_settings_by` (it is set whenever cycles are turned on) gets its cycles but no rollover, and a warning in the log.
 
+### The lifecycle job
+
+`issue.lifecycle` ([#697](https://github.com/Hagrid862/Thrustq/issues/697), `apps/api/src/jobs/issue-lifecycle.ts`, [issue lifecycle](../product/issue-lifecycle.md)) runs every hour at minute 23, UTC (`ISSUE_LIFECYCLE_CRON`; not a variable), one run at a time. It:
+
+- **closes and archives** for the teams that turned it on: it cancels open issues, and archives done or canceled ones without an open sub-issue, that nobody has touched for the team's number of months. Each gets an Activity entry with `reason: "auto"`, as the owner who last changed the settings, and no notification. Archived projects are left alone;
+- **purges the trash**: issues deleted 30 days ago or more are removed with their comments, Activity, relations and notifications. No change is written, because every local copy dropped them when they were deleted.
+
+It takes 200 issues in a transaction, skips the ones another transaction holds (they wait for the next run) and catches up after downtime. A team that fails doesn't hold back the others or the purge: the run ends as failed and pg-boss retries it.
+
 ### The notification email digest
 
 `notification.email-digest` (P11, [#445](https://github.com/Hagrid862/Thrustq/issues/445)) runs every 5 minutes (`*/5 * * * *`, `DIGEST_CRON` in `src/notification-digest/digest.job.ts`; not a variable). It emails each person at most one digest per 15 minutes, listing the notifications that are **unread, not yet emailed, at least 15 minutes old** and whose **type has the email switch on** (the person's row for that workspace and type, else the default of P11: on for `assigned` and `mentioned`). Per row it says the issue ID and title, what happened ("Ada commented") and a link; never comment text.

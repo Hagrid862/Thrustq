@@ -65,6 +65,8 @@ All need a token of either scope.
 
 A workspace you are not a current member of is `404`, the same as one that does not exist.
 
+**Deleted and archived issues** ([issue lifecycle](../product/issue-lifecycle.md)). A deleted issue is in no answer and is `404` by its key or id. An archived issue has `archived_at` set: the list leaves it out unless you ask with `include_archived=true`; reading it and searching find it. Deleting, restoring and archiving have no REST route yet.
+
 ```bash
 # What do I have to do? My open issues in a team, newest changes first.
 curl -s "$TQ/api/workspaces/$WS/issues?assignee_id=me&status=todo,in_progress&team_id=$TEAM&limit=20" \
@@ -99,6 +101,7 @@ curl -s "$TQ/api/workspaces/$WS/issues?assignee_id=me&status=todo,in_progress&te
 | `assignee_id` | Ids, `me`, or `none` for unassigned |
 | `label_id` | Issues with any of these labels |
 | `parent_id` | The sub-issues of one issue, or `none` for issues that are not sub-issues |
+| `include_archived` | `true` to list archived issues too; `false`, the default, leaves them out |
 | `cycle` | The issues in a [cycle](#cycles): `current` (the cycle that is running today, of every team you see), a cycle id, or `none` for issues in no cycle. A cycle of a team you may not see matches nothing, exactly like an id that does not exist |
 | `filter` | The [filters v2 model](#filters-v2-the-filter-parameter) as JSON: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty", on the status, priority, label, assignee, creator, project, cycle, due date, created or updated of an issue |
 | `time_zone` | The IANA time zone name (`Europe/Warsaw`; a UTC offset such as `+02:00` also works) whose calendar the `filter` reads "overdue" and "due this week" in; `UTC` when left out. `400` for a name that is not a time zone |

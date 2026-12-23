@@ -73,7 +73,7 @@ One fixed workflow for the whole workspace. The table is the **workflow order**,
 | **In Progress** | Someone is working on it. | `in_progress` |
 | **In Review** | Done by the assignee, waiting for review. | `in_review` |
 | **Done** | Finished. | `done` |
-| **Canceled** | Won't be done. Replaces deleting issues in the MVP. | `canceled` |
+| **Canceled** | Won't be done. The issue stays in the record; [deleting](issue-lifecycle.md) is for what should not be there at all. | `canceled` |
 
 "Todo" is one word. "Canceled" uses US spelling, one "l". "Open" means any status before Done or Canceled; "closed" means Done or Canceled. These two are filter words, not statuses.
 
@@ -108,7 +108,8 @@ The README lists the lowest level as "None". In menus and on issues, "No priorit
 | **Copy prompt** | Copies a Markdown prompt for an AI coding agent with the issue's ID, link, title, description, status, priority, assignee, labels, project, parent, sub-issues, relations (type, ID, title and status of the other issue) and comments. Only what the person copying can see. Fixed format in the MVP (D26). | Not "Copy for AI", "Export" or "Copy as Markdown". Not a template (Later). | `copy_issue_prompt` | Button, menu item and command "Copy prompt". Toast "Prompt copied". If the browser blocks the clipboard: "Couldn't copy. Allow clipboard access and try again." |
 | **Quick create** | Creating an issue with `C` → title → `Enter`, in under 3 seconds. Uses the current, last-used or default project. | Not a separate issue type. Same issue as the full form. | `quick_create` | Docs only. In the UI the action is "Create issue". |
 | **Move** (to project) | Moving an issue to another project, including another team's. Gives a new ID, the old one redirects (D4, D23). | Not "transfer" or "convert". Not moving a project between teams (not possible, D12). | `move_issue` | "Move to project". Confirmation names both IDs. |
-| **Archived** | A project hidden from navigation, read-only. Should, not Must. | Not deleted, not Canceled. Issues aren't archived; they're Done or Canceled. | `project.archived_at` | "Archive project", "Archived". |
+| **Archived** | A project hidden from navigation, read-only. Or an issue put away: in no list or board, still in search and the Archive ([issue lifecycle](issue-lifecycle.md)). | Not deleted, not Canceled. An archived issue keeps its status. | `project.archived_at`, `issue.archived_at` | "Archive project", "Archive issue", "Unarchive", "Archived". |
+| **Trash** | Where a deleted issue stays for 30 days, restorable, before it is removed for good ([issue lifecycle](issue-lifecycle.md)). | Not the Archive. Not "bin" or "recycle bin". | `issue.deleted_at` | "Trash", "Delete issue", "Restore". |
 | **Not found** (page) | The page shown when something doesn't exist **or** you can't see it. Same wording for both, so private projects don't leak. | Never "Access denied", "Forbidden" or "You don't have permission" for content. Called the "Not found" page in docs, not "no access page". | `not_found` | Title "Not found". Body: "This page doesn't exist, or you don't have access to it." Action: "Go to My issues". |
 | **App error page** | The page shown when the app hits an unexpected error. | Not "Oops", "Crash" or an error code. | `app_error` | Title "Something went wrong". Body "Reload the page to try again." Action "Reload". |
 | **Sync indicator** (Offline / Syncing) | The calm indicator in the sidebar footer and, while the sidebar is out of sight, in the header (#441), shown only while the connection is down or queued changes sync (D11), or when sync has stopped until a reload or until a refused change is discarded. **Nothing is shown when everything is synced.** | Not an error. No modal. Not a "Synced" or "Saved" badge. | `sync_status` (`online`, `offline`, `syncing`, a stop that only a reload ends, and a stop at a change the server refuses); `online` renders nothing | Two texts: "Offline, changes will sync" and "Syncing…", and, when only a reload starts sync again, "Sync stopped. Reload the page." When the server keeps refusing a change: "Sync stopped. A change couldn’t be sent." with "Review change". No wording for the synced state. |
@@ -134,7 +135,7 @@ The README lists the lowest level as "None". In menus and on issues, "No priorit
 | command palette, spotlight | **command menu** | |
 | log in, login, sign on, sign up | **sign in**, **sign-in** | No sign-up in the MVP: people are invited (D17). |
 | share, share link, join link | **invite**, **invitation link** | |
-| delete, remove, revoke, archive, cancel | Each has one meaning | **Delete:** gone for good (comments, labels). **Remove:** take someone out of a scope. **Revoke:** cancel an invitation. **Archive:** hide a project. **Canceled:** an issue status. **Cancel:** close a dialog without saving. |
+| delete, remove, revoke, archive, cancel | Each has one meaning | **Delete:** gone for good (comments, labels); a deleted issue can be restored from the trash for 30 days first. **Remove:** take someone out of a scope. **Revoke:** cancel an invitation. **Archive:** hide a project, or put an issue away. **Canceled:** an issue status. **Cancel:** close a dialog without saving. |
 | close / reopen (an issue) | **set status** to Done or Canceled, or back | "Closed" is only a filter word. |
 | visibility, restricted, secret | **access**, **private** | |
 | alias, redirect (in UI) | **"Moved to …"** | Docs may say "old ID". |

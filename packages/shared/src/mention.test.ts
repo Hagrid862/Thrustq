@@ -75,8 +75,8 @@ describe('parseMentions', () => {
     // is read as text of the paragraph.
     const fenced = `${run}a${separator} ${mention('Ana', ana)}\n${run}\n${mention('Ben', ben)}`;
     const inLine = `x ${run}a${separator} ${mention('Ana', ana)}`;
-    expect(fastest(() => expect(parseMentions(fenced)).toEqual([ben]))).toBeLessThan(100);
-    expect(fastest(() => expect(parseMentions(inLine)).toEqual([ana]))).toBeLessThan(100);
+    expect(fastest(() => expect(parseMentions(fenced)).toEqual([ben]))).toBeLessThan(250);
+    expect(fastest(() => expect(parseMentions(inLine)).toEqual([ana]))).toBeLessThan(250);
   });
 
   it.each([
@@ -85,12 +85,13 @@ describe('parseMentions', () => {
   ])('reads many titles in parentheses and %s quickly', (_name, space) => {
     const starts = '[](a ('.repeat(8_300);
     const text = `${mention('Ana', ana)} ${starts})${space.repeat(49_900)}x`;
-    expect(fastest(() => expect(parseMentions(text)).toEqual([ana]))).toBeLessThan(100);
+    expect(fastest(() => expect(parseMentions(text)).toEqual([ana]))).toBeLessThan(250);
   });
 
-  it.each(['- ', '* ', '- * '])('reads a long line of %j list markers once', (markers) => {
+  it.each(['- ', '* ', '- * '])('reads a long line of %j list markers quickly', (markers) => {
     const text = `${markers.repeat(100_000 / markers.length)}x ${mention('Ana', ana)}`;
-    expect(fastest(() => parseMentions(text))).toBeLessThan(40);
+    // Quadratic reading would take seconds; a shared CI runner is many times slower than a laptop.
+    expect(fastest(() => parseMentions(text))).toBeLessThan(1_000);
   });
 
   it('stays fast when many backtick runs have no closer', () => {

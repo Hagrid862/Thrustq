@@ -1,9 +1,11 @@
 'use client';
 
+import { IconBrandGithub } from '@tabler/icons-react';
 import { type ActivityLine, useActivityLine } from '../lib/issue/activity';
 import { useRelativeTime } from '../lib/issue/use-now';
 import { fullDate } from '../lib/list/format-date';
 import { Avatar } from './avatar';
+import { Icon } from './icon';
 
 /**
  * One entry of the issue's Activity (components.md `issue/activity`, glossary N4): avatar, the person and what they did in
@@ -13,7 +15,8 @@ import { Avatar } from './avatar';
  *
  * What a job did (a cycle rollover, P3; auto-close and auto-archive, #697) is not a person's action: it is recorded as the
  * owner of the settings because every entry needs a person. It reads "Moved to Cycle 5 (rollover)", with no name and no
- * avatar.
+ * avatar. A status the GitHub integration changed (#693) is recorded under its owner the same way, and reads "GitHub
+ * changed …".
  */
 export function IssueActivity({ eventId }: { eventId: string }) {
   const line = useActivityLine(eventId);
@@ -22,7 +25,8 @@ export function IssueActivity({ eventId }: { eventId: string }) {
 
 function ActivityEntry({ line }: { line: ActivityLine }) {
   const ago = useRelativeTime(line.createdAt);
-  const name = line.actor?.name ?? 'Unknown member';
+  const github = line.via === 'github';
+  const name = github ? 'GitHub' : (line.actor?.name ?? 'Unknown member');
   const { automatic } = line;
 
   return (
@@ -31,6 +35,8 @@ function ActivityEntry({ line }: { line: ActivityLine }) {
         {/* The name is in the sentence next to it. */}
         {automatic ? (
           <span aria-hidden className="size-18" />
+        ) : github ? (
+          <Icon as={IconBrandGithub} size={16} className="mx-1 text-text-secondary" />
         ) : (
           line.actor && <Avatar aria-hidden name={line.actor.name} userId={line.actorId} size={18} />
         )}
@@ -41,7 +47,7 @@ function ActivityEntry({ line }: { line: ActivityLine }) {
         ) : (
           <>
             {name}
-            {line.actor?.former && <span className="text-text-tertiary"> (former member)</span>} {line.text}
+            {!github && line.actor?.former && <span className="text-text-tertiary"> (former member)</span>} {line.text}
           </>
         )}
       </p>

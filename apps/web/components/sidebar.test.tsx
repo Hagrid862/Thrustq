@@ -576,6 +576,7 @@ describe('Sidebar', () => {
         'Labels',
         'Settings',
         'Webhooks',
+        'GitHub',
         'Profile',
         'Notifications',
         'Sessions',

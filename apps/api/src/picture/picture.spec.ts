@@ -11,6 +11,8 @@ import { startApp } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createUser, createWorkspace, createWorkspaceMember } from '../test/factories.js';
 import { pngBytes, webpBytes } from '../test/pictures.js';
+import { setCounts } from '../test/rate-limit.js';
+import { PICTURE_UPLOAD_LIMIT } from './picture.service.js';
 
 // Avatars and workspace logos (#700). Who may see which picture as every kind of person is in the leak suite
 // (`leak-suite/rest-paths.spec.ts`).
@@ -135,6 +137,17 @@ describe.runIf(hasTestDatabase)('pictures', () => {
     await remove(path, owner).expect(200);
     expect(await logoOf(workspaceId)).toBeNull();
     expect(await stored(id)).toBe(0);
+  });
+
+  it('limits the uploads of one person, and nobody else’s', async () => {
+    const { owner, member } = await setup();
+    await uploaded('/api/me/avatar', member);
+    await setCounts(database.db, PICTURE_UPLOAD_LIMIT, PICTURE_UPLOAD_LIMIT.limit);
+    const refused = await put('/api/me/avatar', member, pngBytes()).expect(429);
+    expect(apiErrorSchema.parse(refused.body).code).toBe('rate_limited');
+    await uploaded('/api/me/avatar', owner);
+    // Going back to the initials is not an upload.
+    await remove('/api/me/avatar', member).expect(200);
   });
 
   it('refuses an upload that comes with the session cookie from another origin', async () => {

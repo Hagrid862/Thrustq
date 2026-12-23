@@ -11,6 +11,7 @@ import {
 import { bodySchema, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
+import { useFindIssues } from '../lib/editor/issue-options';
 import { commentElementId, commentHash, quoteOf } from '../lib/issue/comment-anchor';
 import { takePendingPost } from '../lib/issue/comment-drafts';
 import { copyWithToast } from '../lib/issue/copy';
@@ -59,10 +60,12 @@ function CommentEditor({
   ...props
 }: { issueId: string } & Pick<ComponentProps<typeof MarkdownEditor>, 'ref' | 'value' | 'onChange' | 'onSubmit'>) {
   const mentionPeople = useIssueMentionPeople(issueId);
+  const findIssues = useFindIssues();
   return (
     <MarkdownEditor
       aria-label="Edit comment"
       mentionPeople={mentionPeople}
+      findIssues={findIssues}
       preview={MentionMarkdown}
       headingLevel={3}
       {...props}
@@ -306,7 +309,14 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
           </div>
         ) : (
           <div ref={body}>
-            <MentionMarkdown headingLevel={3} className="text-reading text-text-primary">
+            <MentionMarkdown
+              headingLevel={3}
+              className="text-reading text-text-primary"
+              // Ticking a box of one's own comment is an edit of it.
+              onToggleTask={
+                actions ? (body) => void mutate('comment.edit', { comment_id: comment.id, body }) : undefined
+              }
+            >
               {comment.body}
             </MentionMarkdown>
           </div>

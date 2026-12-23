@@ -2,6 +2,7 @@
 
 import { bodySchema, MARKDOWN_MAX_LENGTH } from '@thrustq/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFindIssues } from '../lib/editor/issue-options';
 import {
   addPendingPost,
   announceReturnedText,
@@ -51,6 +52,7 @@ export function CommentComposer({ issueId, archived = false, parentId, request, 
   const engine = useSyncEngine();
   const { canEdit, mutate } = useIssueMutation();
   const mentionPeople = useIssueMentionPeople(issueId);
+  const findIssues = useFindIssues();
   const owner = useMemo(
     () =>
       identity
@@ -252,6 +254,7 @@ export function CommentComposer({ issueId, archived = false, parentId, request, 
         onKeyDown={notReady.keyDown}
         onPaste={notReady.paste}
         mentionPeople={mentionPeople}
+        findIssues={findIssues}
         preview={MentionMarkdown}
         headingLevel={3}
       />

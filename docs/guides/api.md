@@ -283,6 +283,7 @@ Send `Idempotency-Key: <1 to 128 printable characters>` (a UUID is fine) on a wr
 - **A new issue, comment or label** gets an id that follows from the person and the key. If that id is already taken, the create uses another one, the same on every retry, and answers it as usual.
 - A key is taken together with what it writes. A request that failed with a `5xx` before anything was stored leaves the key free, so it may be sent again with another body. A rejection is stored, so it takes the key.
 - When the first request was a create of an issue, comment or label in the same place (the same workspace, or the same issue for a comment) and only the body differs, the `422` has `resource_id`: what that request made. An importer that sends a create again after the source changed uses it.
+- After the 30 days, a create of an issue or comment whose key already made one of yours is `409 conflict` and writes nothing. If that one does not have the usual id of the key, because that was taken (above), and it is in the workspace written to, the `409` names it in `resource_id`.
 - A retried write answers the issue **as it is now**, not the body of the first answer: someone may have changed it in between. `Idempotent-Replayed: true` says the write itself was not run again.
 - The key belongs to the person, over all their tokens and workspaces: another person's identical key is another request.
 - Without the header every write is new: a retried create makes a second issue.

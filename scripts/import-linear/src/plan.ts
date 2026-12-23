@@ -174,6 +174,8 @@ export interface PlannedIssue {
   readonly projectKey: string | null;
   /** Set when which project it is cannot be told: the issues above it, nearest first (`placeBy` of the core). */
   readonly placeBy?: readonly string[];
+  /** Set for a top-level issue that goes where something above it goes (`follows` of the core). */
+  readonly follows?: readonly string[];
   /** Oldest first. */
   readonly comments: readonly LinearComment[];
   readonly source: LinearIssue;
@@ -206,22 +208,26 @@ function mappedKey(candidates: readonly (string | null)[], mapping: Mapping): st
 }
 
 /**
- * Whether a sub-issue goes where its parent goes: it is in the parent's team (an identifier starts with the key of its
- * team) and no mapping names its own Linear project. A mapped team does not take it from its parent: the parent's
- * project may be one that fewer people see.
+ * Whether a sub-issue goes where its parent goes: no mapping names its own Linear project, and it is in the parent's
+ * team (an identifier starts with the key of its team) or no mapping names its team. A mapped team does not take it from
+ * a parent in the same team: the parent's project may be one that fewer people see.
  */
 const goesWithParent = (issue: PlacedIssue, mapping: Mapping): boolean =>
-  issue.parentIdentifier?.startsWith(`${issue.team.key}-`) === true && mappedKey([issue.project], mapping) === null;
+  issue.parentIdentifier !== null &&
+  mappedKey([issue.project], mapping) === null &&
+  (issue.parentIdentifier.startsWith(`${issue.team.key}-`) ||
+    mappedKey([issue.team.key, issue.team.name], mapping) === null);
 
 /**
- * The issue whose mapping places `issue`: itself, or the nearest one above it that it does not go with. When one on the
- * way could not be read, its project cannot be told: then `unknown` has the refs above `issue` up to that one.
+ * The issue whose mapping places `issue`: itself, or the nearest one above it that it does not go with, with the refs
+ * `above` `issue` up to it. When one on the way could not be read, its project cannot be told: then `unknown` has the
+ * refs above `issue` up to that one.
  */
 function placedBy(
   issue: PlacedIssue,
   byRef: ReadonlyMap<string, PlacedIssue>,
   mapping: Mapping,
-): { readonly by: PlacedIssue } | { readonly unknown: readonly string[] } {
+): { readonly by: PlacedIssue; readonly above: readonly string[] } | { readonly unknown: readonly string[] } {
   let current = issue;
   const above: string[] = [];
   const seen = new Set([issue.identifier]);
@@ -229,13 +235,32 @@ function placedBy(
     // Its own Linear project decides when it is mapped, whatever else of it could not be read.
     if (current.partlyRead && mappedKey([current.project], mapping) === null) return { unknown: above };
     const ref = current.parentIdentifier;
-    if (ref === null || seen.has(ref) || !goesWithParent(current, mapping)) return { by: current };
+    if (ref === null || seen.has(ref) || !goesWithParent(current, mapping)) return { by: current, above };
     above.push(ref);
     seen.add(ref);
     const parent = byRef.get(ref);
     if (parent === undefined) return { unknown: above };
     current = parent;
   }
+}
+
+/**
+ * The parents to look up: those that are neither in `issues` nor in `notImported` and whose place decides where one of
+ * `issues` goes, the next one up each such chain. No other parent is asked for.
+ */
+export function parentsToRead(
+  issues: readonly PlacedIssue[],
+  mapping: Mapping,
+  notImported: readonly PlacedIssue[] = [],
+): string[] {
+  const byRef = new Map([...notImported, ...issues].map((issue) => [issue.identifier, issue]));
+  const refs = new Set<string>();
+  for (const issue of issues) {
+    const placed = placedBy(issue, byRef, mapping);
+    const ref = 'unknown' in placed ? placed.unknown.at(-1) : undefined;
+    if (ref !== undefined && !byRef.has(ref)) refs.add(ref);
+  }
+  return [...refs];
 }
 
 /**
@@ -248,7 +273,7 @@ export function buildPlan(
   issues: readonly LinearIssue[],
   mapping: Mapping,
   unreadable: readonly Unreadable[] = [],
-  trashed: readonly PlacedIssue[] = [],
+  notImported: readonly PlacedIssue[] = [],
 ): Plan {
   const left = unreadableLinks(unreadable);
   const known = new Set([...issues.map((issue) => issue.identifier), ...left.map((link) => link.ref)]);
@@ -256,8 +281,8 @@ export function buildPlan(
     ...issues.map((issue) => ({ ref: issue.identifier, parentRef: issue.parentIdentifier })),
     ...left,
   ]);
-  // An issue in the trash is not imported, and still says where its sub-issues go.
-  const byRef = new Map([...trashed, ...issues].map((issue) => [issue.identifier, issue]));
+  // An issue that is not imported (in the trash, of a team that is left out) still says where its sub-issues go.
+  const byRef = new Map([...notImported, ...issues].map((issue) => [issue.identifier, issue]));
   const planned = new Map<string, PlannedIssue>();
   for (const issue of issues) {
     const ref = issue.identifier;
@@ -280,6 +305,8 @@ export function buildPlan(
           ? null
           : projectKeyOf(placed.by, mapping),
       ...('unknown' in placed ? { placeBy: placed.unknown } : {}),
+      // A sub-issue made top-level (or whose parent is not imported) still follows where what it goes with is now.
+      ...(parent === null && 'above' in placed && placed.above.length > 0 ? { follows: placed.above } : {}),
       comments: issue.comments,
       source: issue,
     });

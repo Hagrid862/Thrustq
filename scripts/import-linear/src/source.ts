@@ -12,6 +12,7 @@ import {
   commentPattern,
   importStatus,
   type PlannedIssue,
+  parentsToRead,
   parseHeader,
 } from './plan.ts';
 
@@ -113,6 +114,7 @@ const toCoreIssue = (planned: PlannedIssue): CoreIssue => ({
   relations: planned.relations,
   projectKey: planned.projectKey,
   ...(planned.placeBy ? { placeBy: planned.placeBy } : {}),
+  ...(planned.follows ? { follows: planned.follows } : {}),
   comments: planned.comments.map((comment) => ({
     id: comment.id,
     label: comment.url || `${planned.identifier} comment ${comment.id}`,
@@ -143,11 +145,28 @@ function leftOut(issues: LinearData['issues']): string {
   return `\nLeft out: ${plural(issues.length, 'issue')} (with ${plural(comments, 'comment')}) of private teams (${keys}). --include-private-teams imports them: everyone who sees the Thrustq project they go to reads them`;
 }
 
+/**
+ * The issues of private teams that are left out, the rest, and those that are not imported and still place their
+ * sub-issues: the left out ones, the trashed ones and those that were not asked for.
+ */
+function scopeOf(all: LinearData, options: LinearSourceOptions) {
+  const hidden = options.privateTeams ? [] : all.issues.filter((issue) => issue.team.private);
+  const issues = all.issues.filter((issue) => !hidden.includes(issue));
+  return { hidden, issues, notImported: [...(all.trashedPlaces ?? []), ...(all.outsidePlaces ?? []), ...hidden] };
+}
+
+/** The parents to look up in Linear, as their place decides where an issue of this import goes (`withOutsidePlaces`). */
+export function outsideParents(all: LinearData, mapping: Mapping, options: LinearSourceOptions = {}): string[] {
+  const { issues, notImported } = scopeOf(all, options);
+  const unreadable = new Set(all.unreadable.map((entry) => entry.ref));
+  return parentsToRead(issues, mapping, notImported).filter((ref) => !unreadable.has(ref));
+}
+
 /** The Linear issues of `data` as an `ImportSource`. The scope of the keys is the workspace (its url key). */
 export function linearSource(all: LinearData, mapping: Mapping, options: LinearSourceOptions = {}): LinearSource {
-  const hidden = options.privateTeams ? [] : all.issues.filter((issue) => issue.team.private);
-  const data: LinearData = { ...all, issues: all.issues.filter((issue) => !hidden.includes(issue)) };
-  const plan = buildPlan(data.issues, mapping, data.unreadable, data.trashedPlaces);
+  const { hidden, issues, notImported } = scopeOf(all, options);
+  const data: LinearData = { ...all, issues };
+  const plan = buildPlan(data.issues, mapping, data.unreadable, notImported);
   const counts = countLinear(data);
   const { urlKey } = data.organization;
   const source: ImportSource = {

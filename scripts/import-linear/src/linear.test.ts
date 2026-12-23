@@ -1,5 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { checkLinearKey, LINEAR_API_URL, LinearClient, LinearError, parseLinearUrl, readLinear } from './linear.ts';
+import type { Mapping } from '../../import-core/src/index.ts';
+import {
+  checkLinearKey,
+  LINEAR_API_URL,
+  LinearClient,
+  LinearError,
+  parseLinearUrl,
+  readLinear,
+  withOutsidePlaces,
+} from './linear.ts';
+import { outsideParents } from './source.ts';
 import { FAKE_LINEAR_KEY, startFakeLinear as start, type startFakeLinear } from './test-support.ts';
 
 // The reader against the fake Linear server, which serves the recorded fixtures in `fixtures/` over HTTP.
@@ -86,6 +96,71 @@ describe('reading the fixtures', () => {
     const data = await readLinear(client(), ['mob']);
     expect(data.issues.map((issue) => issue.identifier)).toEqual(['MOB-1', 'MOB-2']);
     await expect(readLinear(client(), ['ENG', 'NOPE'])).rejects.toThrow(/no Linear team with the key NOPE .*ENG, MOB/);
+  });
+});
+
+describe('a parent that is not in the list', () => {
+  // MOB-2 is made a sub-issue of ENG-1, which `--team MOB` does not list.
+  const underEng1: typeof fetch = async (input, init) => {
+    const response = await fetch(input, init);
+    const { operationName } = JSON.parse(String(init?.body)) as { operationName: string };
+    if (operationName !== 'Issues') return response;
+    const answer = (await response.json()) as {
+      data: { issues: { nodes: { identifier: string; parent: unknown }[] } };
+    };
+    for (const node of answer.data.issues.nodes) if (node.identifier === 'MOB-2') node.parent = { identifier: 'ENG-1' };
+    return new Response(JSON.stringify(answer), { status: 200 });
+  };
+  // MOB is not mapped here, so where ENG-1 is decides where MOB-2 goes.
+  const UNDER: Mapping = { triageTeam: 'Core', projects: { Platform: 'API' } };
+  const read = async (mapping: Mapping = UNDER, fetcher: typeof fetch = underEng1) => {
+    const linear = new LinearClient({ url: fake.url, apiKey: FAKE_LINEAR_KEY, fetch: fetcher, sleep: async () => {} });
+    return withOutsidePlaces(linear, await readLinear(linear, ['MOB']), (data) => outsideParents(data, mapping));
+  };
+  const asked = () => fake.requests.filter((entry) => entry.operationName === 'IssuePlace');
+
+  it('has its place read, and nothing else of it', async () => {
+    const data = await read();
+    expect(data.issues.map((issue) => issue.identifier)).toEqual(['MOB-1', 'MOB-2']);
+    expect(data.outsidePlaces).toEqual([
+      { identifier: 'ENG-1', parentIdentifier: null, project: 'Platform', team: { key: 'ENG', name: 'Engineering' } },
+    ]);
+  });
+
+  it('is marked as read in part when a field of it cannot be read', async () => {
+    fake.fail('ENG-1', 'project');
+    try {
+      expect((await read()).outsidePlaces).toMatchObject([{ identifier: 'ENG-1', project: null, partlyRead: true }]);
+    } finally {
+      fake.heal();
+    }
+  });
+
+  it('is left unknown when it cannot be read at all', async () => {
+    fake.fail('ENG-1', 'team');
+    try {
+      expect((await read()).outsidePlaces).toEqual([]);
+    } finally {
+      fake.heal();
+    }
+  });
+
+  it('is not asked for when the mapping of the sub-issue decides where it goes', async () => {
+    fake.requests.length = 0;
+    const data = await read({ triageTeam: 'Core', projects: { MOB: 'API' } });
+    expect(data.outsidePlaces).toEqual([]);
+    expect(asked()).toEqual([]);
+  });
+
+  it('is left unknown when Linear refuses it with HTTP 403, and the run goes on', async () => {
+    const refused: typeof fetch = async (input, init) => {
+      const { operationName } = JSON.parse(String(init?.body)) as { operationName: string };
+      if (operationName !== 'IssuePlace') return underEng1(input, init);
+      return new Response(JSON.stringify({ errors: [{ message: 'Forbidden' }] }), { status: 403 });
+    };
+    const data = await read(UNDER, refused);
+    expect(data.issues).toHaveLength(2);
+    expect(data.outsidePlaces).toEqual([]);
   });
 });
 

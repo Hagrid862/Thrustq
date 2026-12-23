@@ -61,6 +61,19 @@ export class IdempotencyKeyReusedException extends HttpException {
   }
 }
 
+/**
+ * 409 on a create: a row of the caller's own holds the spare id the key gives it, so an earlier request with this key
+ * made it and its stored answer is gone (#637). `resourceId` is that row: only the server can work out a spare id.
+ */
+export class CreatedEarlierException extends ConflictException {
+  constructor(
+    message: string,
+    readonly resourceId: string,
+  ) {
+    super(message);
+  }
+}
+
 /** The header of an answer whose write was not run now: it is the stored result of an earlier request. */
 export const REPLAYED_HEADER = 'Idempotent-Replayed';
 
@@ -170,6 +183,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
         status,
         body: { code: 'conflict', message: exception.message, current_version: exception.currentVersion },
       };
+    }
+    if (exception instanceof CreatedEarlierException) {
+      return { status, body: { code: 'conflict', message: exception.message, resource_id: exception.resourceId } };
     }
     if (exception instanceof IdempotencyKeyReusedException) {
       return {

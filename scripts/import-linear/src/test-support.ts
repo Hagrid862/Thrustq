@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import type { Mapping } from '../../import-core/src/index.ts';
 import { FIXTURES } from './fake-linear.ts';
-import { LinearClient, type LinearData, readLinear } from './linear.ts';
+import { LinearClient, type LinearData, readLinear, withOutsidePlaces } from './linear.ts';
+import { outsideParents } from './source.ts';
 
 // What the tests share: the recorded fixtures behind a fake Linear server, and the in-memory Thrustq API of the core
 // (import-core/src/test-support.ts).
@@ -18,5 +19,6 @@ export async function readFixtures(
   apiKey: string,
   teams: readonly string[] | null = null,
 ): Promise<LinearData> {
-  return readLinear(new LinearClient({ url, apiKey, sleep: async () => {} }), teams);
+  const client = new LinearClient({ url, apiKey, sleep: async () => {} });
+  return withOutsidePlaces(client, await readLinear(client, teams), (data) => outsideParents(data, MAPPING));
 }

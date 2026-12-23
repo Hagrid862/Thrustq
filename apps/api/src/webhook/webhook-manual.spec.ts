@@ -10,7 +10,7 @@ import {
   webhookDeliverySchema,
   webhookSchema,
 } from '@thrustq/shared';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
@@ -20,6 +20,7 @@ import { webhook, webhookDelivery, workspaceCounter, workspaceMember } from '../
 import { as, push, uuid7 } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createProject, createTeam, createWorkspace, createWorkspaceMember } from '../test/factories.js';
+import { carryCounts } from '../test/rate-limit.js';
 import { systemResolver } from './ssrf-guard.js';
 import {
   REASON_CREATOR_NOT_OWNER,
@@ -155,15 +156,6 @@ describe.runIf(hasTestDatabase)('webhook delivery log, test event and redelivery
 
   const rows = (webhookId: string) =>
     database.db.select().from(webhookDelivery).where(eq(webhookDelivery.webhookId, webhookId));
-
-  /** The rate limit counts in fixed windows of the database clock: start a burst at the beginning of one. */
-  async function startOfWindow() {
-    const { rows: waited } = await database.db.execute<{ wait: string }>(
-      sql`select (${WEBHOOK_MANUAL_SEND_LIMIT.windowSeconds} - extract(epoch from now())::numeric % ${WEBHOOK_MANUAL_SEND_LIMIT.windowSeconds}) as wait`,
-    );
-    const seconds = Number(waited[0]?.wait ?? 0);
-    if (seconds < 8) await new Promise((resolve) => setTimeout(resolve, (seconds + 0.2) * 1000));
-  }
 
   describe('GET /api/webhooks/{webhookId}/deliveries', () => {
     it('lists the newest 50 entries newest first, with the fields of the log and nothing else', async () => {
@@ -351,13 +343,13 @@ describe.runIf(hasTestDatabase)('webhook delivery log, test event and redelivery
       const w = await world();
       const { id } = await hook(w);
       const off = await hook(w, { enabled: false });
-      await startOfWindow();
       // Refusals before the limit use none of it.
       for (let index = 0; index < 12; index++) {
         expect((await as(app, w.owner).post(`/api/webhooks/${off.id}/ping`)).status).toBe(409);
       }
       for (let index = 0; index < WEBHOOK_MANUAL_SEND_LIMIT.limit; index++) {
         expect((await as(app, w.owner).post(`/api/webhooks/${id}/ping`)).status, String(index)).toBe(200);
+        await carryCounts(database.db, WEBHOOK_MANUAL_SEND_LIMIT);
       }
       const limited = await as(app, w.owner).post(`/api/webhooks/${id}/ping`);
       expect(limited.status).toBe(429);

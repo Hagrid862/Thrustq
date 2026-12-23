@@ -14,14 +14,19 @@ import { MailDeliveryError, MailTransport } from '../mail/mail-transport.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createUser, nextSequence } from '../test/factories.js';
 import { lastSignInEmail, sentEmails } from '../test/mail.js';
+import { carryCounts } from '../test/rate-limit.js';
 
-// Small limits, so the tests reach them: 4 requests per IP, 3 per address, one per address per interval. The
-// interval is an hour, not the default minute, so a window rarely ends between two requests of one test.
+// Small limits, so the tests reach them: 4 requests per IP, 3 per address, one per address per interval. The windows
+// can end between two requests of a test: `carryCounts` keeps what was counted (`src/test/rate-limit.ts`).
 const limits = {
   SIGN_IN_IP_LIMIT: '4',
   SIGN_IN_EMAIL_LIMIT: '3',
   SIGN_IN_EMAIL_INTERVAL_SECONDS: '3600',
 };
+// The counters these limits use, with the windows' default length (an hour) and the interval above.
+const IP = { name: 'sign_in:ip', windowSeconds: 3600 };
+const EMAIL = { name: 'sign_in:email', windowSeconds: 3600 };
+const INTERVAL = { name: 'sign_in:email_interval', windowSeconds: 3600 };
 
 describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
   const database = setupTestDatabase();
@@ -80,6 +85,22 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
   /** The mail provider of `app`, to make it refuse. */
   const mailSend = () => vi.spyOn(app.get(MailTransport, { strict: false }), 'send');
   const refused = new MailDeliveryError('Refused by the test');
+  const carry = (...limits: (typeof IP)[]) => Promise.all(limits.map((limit) => carryCounts(database.db, limit)));
+  /** `count` requests from `ip` for addresses nobody has, each allowed. */
+  const sendFromIp = async (ip: string, count: number) => {
+    for (let i = 0; i < count; i++) {
+      await ask(app, `someone-${nextSequence()}@example.test`, ip).expect(200);
+      await carry(IP);
+    }
+  };
+  /** How many requests a parallel burst may get through: the limit, once for each window the burst reached. */
+  const allowedIn = async (key: string, limit: number) => {
+    const rows = await database.db
+      .select({ count: rateLimitCounter.count })
+      .from(rateLimitCounter)
+      .where(eq(rateLimitCounter.key, key));
+    return rows.reduce((allowed, row) => allowed + Math.min(row.count, limit), 0);
+  };
 
   const expectLimited = (response: request.Response) => {
     expect(response.status).toBe(429);
@@ -93,7 +114,7 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
   describe('per IP', () => {
     it('holds, counting the forwarded client IP, and leaves other IPs alone', async () => {
       const ip = nextIp();
-      for (let i = 0; i < 4; i++) await ask(app, `someone-${nextSequence()}@example.test`, ip).expect(200);
+      await sendFromIp(ip, 4);
       expectLimited(await ask(app, `someone-${nextSequence()}@example.test`, ip));
       await ask(app, `someone-${nextSequence()}@example.test`, nextIp()).expect(200);
     });
@@ -103,7 +124,9 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
       const responses = await Promise.all(
         Array.from({ length: 12 }, () => ask(app, `someone-${nextSequence()}@example.test`, ip)),
       );
-      expect(responses.filter((response) => response.status === 200)).toHaveLength(4);
+      expect(responses.filter((response) => response.status === 200)).toHaveLength(
+        await allowedIn(`sign_in:ip:${ip}`, 4),
+      );
       for (const response of responses.filter((r) => r.status !== 200)) expectLimited(response);
     });
 
@@ -112,6 +135,7 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
       for (let i = 0; i < 4; i++) {
         // A fresh made-up address each time would be a fresh counter if the header were believed.
         await ask(app, `someone-${nextSequence()}@example.test`, `10.9.9.${i}, ${ip}`).expect(200);
+        await carry(IP);
       }
       expectLimited(await ask(app, `someone-${nextSequence()}@example.test`, `10.9.9.99, ${ip}`));
     });
@@ -120,7 +144,11 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
       // `direct` trusts no proxy: every request counts as the test client's own address, whatever it claims.
       const claimed = Array.from({ length: 5 }, nextIp);
       const responses = [];
-      for (const ip of claimed) responses.push(await ask(direct, `someone-${nextSequence()}@example.test`, ip));
+      for (const ip of claimed) {
+        responses.push(await ask(direct, `someone-${nextSequence()}@example.test`, ip));
+        // Not after the last: the count of five is checked below.
+        if (responses.length < 5) await carry(IP);
+      }
       expect(responses.slice(0, 4).map((response) => response.status)).toEqual([200, 200, 200, 200]);
       expectLimited(responses[4] as request.Response);
       const counters = await database.db
@@ -132,8 +160,10 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
     });
 
     it('counts an IPv6 client by its /64', async () => {
-      for (let i = 1; i <= 4; i++)
+      for (let i = 1; i <= 4; i++) {
         await ask(app, `someone-${nextSequence()}@example.test`, `2001:db8:7::${i}`).expect(200);
+        await carry(IP);
+      }
       expectLimited(await ask(app, `someone-${nextSequence()}@example.test`, '2001:db8:7:0:ffff::1'));
       await ask(app, `someone-${nextSequence()}@example.test`, '2001:db8:8::1').expect(200);
     });
@@ -143,6 +173,7 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
     it('allows one request per interval', async () => {
       const email = await member();
       await ask(app, email, nextIp()).expect(200, { status: 'email_sent' });
+      await carry(INTERVAL);
       expectLimited(await ask(app, email, nextIp()));
       await passInterval(email);
       await ask(app, email, nextIp()).expect(200, { status: 'email_sent' });
@@ -151,6 +182,7 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
     it('counts every spelling of one address as that address', async () => {
       const email = await member();
       await ask(app, email, nextIp()).expect(200, { status: 'email_sent' });
+      await carry(INTERVAL);
       for (const spelling of [email.toUpperCase(), `  ${email}  `, `\t${email.replace('m', 'M')}\n`]) {
         expectLimited(await ask(app, spelling, nextIp()));
       }
@@ -162,6 +194,7 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
       for (let i = 0; i < 3; i++) {
         await ask(app, email, nextIp()).expect(200);
         await passInterval(email);
+        await carry(EMAIL);
       }
       expectLimited(await ask(app, email, nextIp()));
       await passAllWindows(email);
@@ -171,14 +204,16 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
     it('sends one email when many requests for one address arrive at once', async () => {
       const email = await member();
       const responses = await Promise.all(Array.from({ length: 8 }, () => ask(app, email, nextIp())));
-      expect(responses.filter((response) => response.status === 200)).toHaveLength(1);
-      expect(sentTo(email)).toBe(1);
+      const allowed = await allowedIn(`sign_in:email_interval:${emailKey(email)}`, 1);
+      expect(responses.filter((response) => response.status === 200)).toHaveLength(allowed);
+      expect(sentTo(email)).toBe(allowed);
       expect(await rowsFor(email)).toHaveLength(1);
     });
 
     it("keeps the person's own request working through someone else's flood", async () => {
       const email = await member();
       await ask(app, email, nextIp()).expect(200);
+      await carry(INTERVAL);
       const own = lastSignInEmail(app, email);
       const [before] = await rowsFor(email);
 
@@ -196,6 +231,7 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
       for (let i = 0; i < 3; i++) {
         await ask(app, email, nextIp()).expect(200);
         await passInterval(email);
+        await carry(EMAIL);
       }
       const [last] = await rowsFor(email);
       for (let i = 0; i < 5; i++) {
@@ -211,6 +247,7 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
       const stranger = `stranger-${nextSequence()}@example.test`;
       await ask(app, known, nextIp()).expect(200, { status: 'email_sent' });
       await ask(app, stranger, nextIp()).expect(200, { status: 'invite_only' });
+      await carry(INTERVAL);
 
       const forKnown = await ask(app, known, nextIp());
       const forStranger = await ask(app, stranger, nextIp());
@@ -223,7 +260,7 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
 
     it("doesn't count a request the IP limit refused against the address", async () => {
       const ip = nextIp();
-      for (let i = 0; i < 4; i++) await ask(app, `someone-${nextSequence()}@example.test`, ip).expect(200);
+      await sendFromIp(ip, 4);
       const email = await member();
       expectLimited(await ask(app, email, ip));
       await ask(app, email, nextIp()).expect(200, { status: 'email_sent' });
@@ -234,6 +271,7 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
       const send = mailSend().mockRejectedValueOnce(refused);
       await ask(app, email, nextIp()).expect(503);
       await ask(app, email, nextIp()).expect(200, { status: 'email_sent' });
+      await carry(INTERVAL);
       expectLimited(await ask(app, email, nextIp()));
       send.mockRestore();
     });
@@ -242,11 +280,14 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
       const email = await member();
       const ip = nextIp();
       const send = mailSend().mockRejectedValue(refused);
-      for (let i = 0; i < 3; i++) await ask(app, email, ip).expect(503);
+      for (let i = 0; i < 3; i++) {
+        await ask(app, email, ip).expect(503);
+        await carry(EMAIL, IP);
+      }
       expectLimited(await ask(app, email, nextIp()));
       send.mockRestore();
       // The three failures and one more fill the IP's limit of 4.
-      await ask(app, `someone-${nextSequence()}@example.test`, ip).expect(200);
+      await sendFromIp(ip, 1);
       expectLimited(await ask(app, `someone-${nextSequence()}@example.test`, ip));
     });
 

@@ -7,7 +7,7 @@ import {
   type NotificationPage,
   notificationPageSchema,
 } from '@thrustq/shared';
-import { and, eq, like, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
@@ -25,6 +25,7 @@ import {
   createWorkspace,
   createWorkspaceMember,
 } from '../test/factories.js';
+import { setCounts } from '../test/rate-limit.js';
 import { API_WRITE_LIMIT } from './issue-writer.service.js';
 
 // The Inbox endpoints (#439): the contract of the two routes. Who may see what is in
@@ -369,27 +370,11 @@ describe.runIf(hasTestDatabase)('notification endpoints', () => {
       const mine = await note(member);
       const attempt = () => markRead({ ids: [mine.id] });
       expect((await attempt()).status).toBe(200);
-      const [counter] = await database.db
-        .select({ key: rateLimitCounter.key })
-        .from(rateLimitCounter)
-        .where(like(rateLimitCounter.key, `${API_WRITE_LIMIT.name}:%`));
-      if (!counter) throw new Error('The request was not counted');
-
-      // The windows are fixed and follow the database's clock, so sending the whole limit can straddle two of them and
-      // reach it in neither. The count is written instead, for the running window and the next: whichever the request
-      // after it lands in, it finds that many hits there.
-      const window = sql`make_interval(secs => ${API_WRITE_LIMIT.windowSeconds})`;
-      const alreadyUsed = (count: number) =>
-        database.db.execute(sql`
-          insert into ${rateLimitCounter} (key, window_start, count)
-          select ${counter.key}, date_bin(${window}, now(), timestamptz '2000-01-01 00:00:00+00') + n * ${window}, ${count}
-          from generate_series(0, 1) as n
-          on conflict (key, window_start) do update set count = excluded.count`);
-
-      await alreadyUsed(API_WRITE_LIMIT.limit - 1);
+      // Not request by request: the windows are fixed, so the whole limit could straddle two and reach it in neither.
+      await setCounts(database.db, API_WRITE_LIMIT, API_WRITE_LIMIT.limit - 1);
       expect((await attempt()).status).toBe(200);
 
-      await alreadyUsed(API_WRITE_LIMIT.limit);
+      await setCounts(database.db, API_WRITE_LIMIT, API_WRITE_LIMIT.limit);
       expect((await attempt()).status).toBe(429);
     });
   });

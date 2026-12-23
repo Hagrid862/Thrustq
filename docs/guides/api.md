@@ -58,7 +58,7 @@ All need a token of either scope.
 | `GET /api/workspaces/{workspaceId}/projects` | The projects you may see, archived ones too. `?team_id=` narrows it |
 | `GET /api/workspaces/{workspaceId}/cycles` | The [cycles](#cycles) of the teams you may see, newest first within a team. `?team_id=` (one or more ids) and `?current=true\|false` narrow it |
 | `GET /api/workspaces/{workspaceId}/members` | The current members, with `user_id`, name, address and role |
-| `GET /api/workspaces/{workspaceId}/labels` | The workspace's labels |
+| `GET /api/workspaces/{workspaceId}/labels` | The workspace's labels and [label groups](../product/labels.md): `id`, `name`, `color`, `description`, `parent_id` (its group, or `null`) and `is_group` |
 | `GET /api/workspaces/{workspaceId}/statuses` | The six statuses in workflow order and the five priorities, highest first |
 | `GET /api/workspaces/{workspaceId}/search?q=` | The command menu's search (below) |
 | `GET /api/workspaces/{workspaceId}/notifications` | Your [Inbox](#notifications-the-inbox): unread first, paged |
@@ -182,7 +182,7 @@ All need a token made with **Read and write**; a `read` token is `403` before an
 | --- | --- | --- |
 | `POST /api/workspaces/{workspaceId}/issues` | `issue.create` | `201`. Name `project_id`, or `team_id` for the team's Triage project; a sub-issue (`parent_id`) may name neither and goes to its parent's project. `cycle_id` puts the issue in a [cycle](#cycles) of the project's team |
 | `PATCH /api/issues/{idOrKey}` | `issue.set_title`, `…_description`, `…_status`, `…_priority`, `…_assignee`, `…_due_date`, `…_parent`, `…_cycle` | The fields of the body, in that order. `assignee_id: null` unassigns, `due_date: null`, `parent_id: null` and `cycle_id: null` clear |
-| `POST /api/issues/{idOrKey}/labels` | `issue.add_label` | `{ "label_id" }`. Adding one the issue has is fine |
+| `POST /api/issues/{idOrKey}/labels` | `issue.add_label` | `{ "label_id" }`. Adding one the issue has is fine. A second label of a [group](../product/labels.md) replaces the first; a group itself is `409` |
 | `DELETE /api/issues/{idOrKey}/labels/{labelId}` | `issue.remove_label` | Removing one it doesn't have is fine |
 | `POST /api/issues/{idOrKey}/relations` | `issue_relation.add` | `{ "type", "related_issue" }`, answers the issue with its [relations](#relations). Adding one that exists is fine |
 | `DELETE /api/issues/{idOrKey}/relations/{relationId}` | `issue_relation.remove` | The `id` the issue lists the relation with. Answers the issue. A relation that is not on this issue is `404` |

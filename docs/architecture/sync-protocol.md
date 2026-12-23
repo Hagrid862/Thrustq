@@ -196,7 +196,7 @@ Synced entities and the columns sent. Types follow the [data model](data-model.m
 | `workspace` | workspace | `id`, `name`, `slug`, `created_at`, `updated_at` |
 | `user` | workspace | `id`, `email`, `name` only |
 | `workspace_member` | workspace | `id`, `workspace_id`, `user_id`, `role`, `removed_at`, `created_at`, `updated_at` |
-| `label` | workspace | `id`, `workspace_id`, `name`, `color`, `created_at`, `updated_at` |
+| `label` | workspace | `id`, `workspace_id`, `name`, `color`, `description`, `parent_id`, `is_group` ([labels](../product/labels.md)), `created_at`, `updated_at` |
 | `team` | team | `id`, `workspace_id`, `name`, `default_project_id`, `cycles_enabled`, `cycle_length_weeks`, `cycle_start_weekday`, `cycle_settings_by`, `auto_close_months`, `auto_archive_months`, `lifecycle_settings_by`, `created_at`, `updated_at` |
 | `cycle` | team | `id`, `workspace_id`, `team_id`, `number`, `name`, `starts_on`, `ends_on`, `created_at` |
 | `team_member` | team | `id`, `team_id`, `user_id`, `created_at` |
@@ -503,7 +503,10 @@ Issues, comments, labels, markers:
 | `comment.create` | `id: uuid7`, `issue_id: uuid`, `body: body` | `{}` |
 | `comment.edit` | `comment_id: uuid`, `body: body` | `{}` |
 | `comment.delete` | `comment_id: uuid` | `{}` |
-| `label.create` | `id: uuid7`, `name: name`, `color: color` | `{}` |
+| `label.create` | `id: uuid7`, `name: name`, `color: color`, `description?`, `parent_id?: uuid \| null`, `is_group?: boolean` (a group has no parent) | `{}` |
+| `label.update` (online) | `label_id: uuid`, and at least one of `name?`, `color?`, `description?`, `parent_id?: uuid \| null` | `{}` |
+| `label.delete` (online, owners) | `label_id: uuid` | `{}` |
+| `label.merge` (online, owners) | `label_id: uuid`, `into_label_id: uuid` | `{}` |
 | `assignment.mark_seen` | `issue_id: uuid` | `{}` |
 | `assignment.mark_all_seen` | none: `{}` | `{}` |
 
@@ -578,7 +581,7 @@ These are `applied` with `{}` (or their usual result) and write no `change` and 
 
 - Setting a field to the value it already has (`issue.set_status` to the current status, and so on).
 - `issue.set_cycle` to the cycle the issue already has, or to `null` for an issue in no cycle. It is checked after the issue and the cycle are found and the project isn't archived, so it hides nothing.
-- `issue.add_label` of a label the issue has; `issue.remove_label` of one it doesn't have.
+- `issue.add_label` of a label the issue has; `issue.remove_label` of one it doesn't have. `label.update` that changes nothing.
 - `issue.set_parent` to the parent the issue already has, or to `null` for a top-level issue. It is checked after the issue and the parent are found and the project isn't archived, so it hides nothing.
 - `issue_relation.add` of a relation that exists (also one added at the same moment by someone else); `issue_relation.remove` of one that is not there. Both are checked after the issues are found, so they hide nothing.
 - `comment.delete` of a comment that is already deleted, when the person was its author (two devices deleting the same comment).
@@ -606,7 +609,8 @@ A rejected result is stored and final. Every rejection rolls the mutation back o
 | `id_conflict` | A created `id` is already in use. (An ID that isn't a `uuid7` fails the argument check first: `validation_failed`) | Report to the error tracker. Notice "Couldn't save …" |
 | `invalid_parent` | `issue.create` or `issue.set_parent`: the parent is in another project, is the issue itself, has a parent, or the issue has sub-issues. That is also every cycle: sub-issues are one level, so an issue can't be above itself | Notice "Can't make this a sub-issue" |
 | `invalid_cycle` | `issue.create` or `issue.set_cycle` with a cycle of another team than the one that owns the issue's project (P2). Only for a cycle of a team the person can see (an owner, or someone in both teams): a cycle of a team they can't see is `not_found`, like one that doesn't exist | Notice "Couldn't save …: that cycle belongs to another team" |
-| `label_name_taken` | `label.create` with a name already used in the workspace, ignoring case | Show it inline in the label dialog |
+| `label_name_taken` | `label.create` or `label.update` with a name already used in the workspace, ignoring case | Show it inline in the label dialog |
+| `invalid_label` | A group put on an issue; a `parent_id` that is not a group; a group moved into a group; a label moved into a group of which some issue would then have two; `label.merge` of a label into itself or with a group | Show it inline in the dialog |
 | `prefix_taken` | `team.create` or `project.create` with a prefix already used in the workspace | Show it inline in the dialog |
 | `last_owner` | `workspace_member.set_role` or `workspace_member.remove` would leave no current owner (D10) | Show it inline in the dialog |
 | `triage_project` | `project.set_access` or `project.archive` on a team's Triage project (D21) | Show it inline in the dialog |
@@ -949,6 +953,7 @@ Open points the earlier documents left, decided for protocol version 1.
 60. **Turns are shared between people** (#629). A pull with a cursor waits its turn like a first sync when it reads about as much: more than 10,000 changes came after the cursor, or the projects it bootstraps hold 10,000 issues, comments and Activity entries or more. Every other pull is answered at once. The next turn goes to the person who has had none for the longest (a turn counts for 10 minutes), and among those to the one who has waited longest; one told to come back keeps the place in the line for 2 minutes. A turn answers that wait: the person's other requests in the line start over. After 60 s in the line an earlier turn no longer counts, so nobody waits for ever behind new arrivals. An answer that didn't go out whole (a dropped line, a cut) doesn't count as a turn and the person keeps the place they had, up to 3 times in 10 minutes (the server sees an answer as sent once the system has taken it, so a small one lost on the way still counts). A web build from before [decision 58](#decisions-made-here) shows a `503` as a failure to load, and names no person in `x-thrustq-user` and asks for no lines. To such a request with `cursor: null` the server answers `200` instead, sends a space every 10 s and the answer when its turn comes, for up to 10 minutes and 4 requests of one person at a time. With a cursor it gets the `503`: that build pushes and pulls under one lock, so holding the pull would hold back the person's changes. No protocol version change: the bodies are as before.
 61. **A change the server keeps refusing is shown, and only the person discards it** (#678; [a refused change](#a-refused-change)). A push `400` about the mutations stopped sync, and the same queue stopped it again after every reload. The client finds the mutation by sending one per request and offers to discard it with what depends on it. Nothing is skipped or dropped by itself, because what the person typed may exist nowhere else. No message changes: asking the server to name the mutation would not have helped a client facing an older server, and `bad_request` names nothing.
 62. **Delete, restore and archive** (#697; [issue lifecycle](../product/issue-lifecycle.md)). Deleting is soft: `issue.deleted_at`. `issue.delete` (offline) sets it, detaches the sub-issues (`detached_parent_id` remembers the parent) and writes a `delete` for the issue and every row under it; `issue.restore` (online, because the trash is read from the server) writes an `upsert` for all of them again. There is no new message and no new `op`, so an older client drops and regains the rows as it does on a move, and the protocol version stays 1. The change writer is what keeps a deleted issue gone: it turns every change of its rows into a `delete`. The client's optimistic `issue.delete` removes the rows under the issue too. After 30 days a job removes the rows without writing changes: no copy holds them. `archived_at` is on the `issue` row: an archived issue stays in every copy, and clients leave it out of lists. `issue.set_status` with an open status also unarchives, with an `unarchived` entry. New Activity kinds: `archived`, `unarchived`, `deleted`, `restored`; an older web client reads them as invalid rows until it is reloaded, as decision 52 describes, and the local schema version went up. The team row carries `auto_close_months`, `auto_archive_months` and `lifecycle_settings_by`; `team.set_lifecycle_settings` is online and for owners. Vector `26-issue-lifecycle`.
+63. **Label groups, editing, merging and deleting** (#697; [labels](../product/labels.md)). `label` gains `description`, `parent_id` and `is_group`. **An issue has one label of a group:** `issue.add_label` of a second removes the first in the same mutation (`label_removed` Activity), the optimistic layer does the same, and `issue.create` with two of a group keeps the last. `label.delete` and `label.merge` change `issue_label` rows **without Activity**: a change of the workspace's labels, so no webhook per issue and no new `updated_at` on issues. They lock the issues that have the label in ID order, then the label, then its group, then the change log's counter, the order `issue.add_label` takes them in.
 
 ## Left open
 

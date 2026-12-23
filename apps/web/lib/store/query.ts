@@ -23,7 +23,7 @@ import {
   rowTopic,
   type UniqueIndexName,
 } from './indexes';
-import { STATUS_TOPIC, type Store, type StoreStatus } from './store';
+import { PARTIAL_TOPIC, STATUS_TOPIC, type Store, type StoreStatus } from './store';
 
 /** Reads from the store, remembering each topic read and its version. */
 export class Query {
@@ -38,6 +38,12 @@ export class Query {
   status(): StoreStatus {
     this.track(STATUS_TOPIC);
     return this.store.status;
+  }
+
+  /** Whether comments, Activity and old IDs are still being read from the local database (`Store.partial`). */
+  partial(): boolean {
+    this.track(PARTIAL_TOPIC);
+    return this.store.partial;
   }
 
   row<E extends SyncEntity>(entity: E, id: string): SyncRow<E> | undefined {

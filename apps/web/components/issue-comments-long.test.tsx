@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CHUNK_ROWS } from '../lib/issue/thread-chunks';
 import { id, rows } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueRows } from '../lib/store/issue-fixture';
@@ -40,11 +41,15 @@ const comment = (n: number, extra: Partial<SyncRow<'comment'>> = {}): SyncRow<'c
   ...extra,
 });
 
-function setup() {
+function setup({ partial = false, queued = [] as SyncRow<'comment'>[] } = {}) {
   const store = new Store();
   store.batch((tx) => {
-    tx.replaceConfirmed({ ...issueRows, comment: Array.from({ length: COUNT }, (_, n) => comment(n)) });
+    tx.replaceConfirmed({
+      ...issueRows,
+      comment: partial ? queued : Array.from({ length: COUNT }, (_, n) => comment(n)),
+    });
     tx.setStatus('ready');
+    tx.setPartial(partial);
   });
   let status: SyncStatus = IDLE;
   const listeners = new Set<() => void>();
@@ -74,7 +79,16 @@ function setup() {
     act(() => {
       store.batch((tx) => tx.putConfirmed('comment', row));
     });
-  return { user: userEvent.setup(), report, add };
+  /** The rest of the copy is read, as `loadStore` puts it in. */
+  const finishLoading = () =>
+    act(() => {
+      store.stage(
+        'comment',
+        Array.from({ length: COUNT }, (_, n) => comment(n)),
+      );
+      store.batch((tx) => tx.setPartial(false));
+    });
+  return { user: userEvent.setup(), report, add, finishLoading };
 }
 
 // The rows are found by their text: a query by role over hundreds of rows is slow in jsdom.
@@ -128,5 +142,16 @@ describe('a long thread', () => {
 
     expect(field.isConnected).toBe(true);
     expect(field.value).toBe('comment number 98 and more');
+  });
+
+  it('cuts the chunks only once the copy is whole, also with a queued comment there before it', async () => {
+    const { finishLoading } = setup({ partial: true, queued: [comment(COUNT)] });
+    expect(items()).toHaveLength(0);
+
+    finishLoading();
+    expect(items().length).toBeLessThan(COUNT);
+    await all(COUNT + 1);
+    const chunks = [...(document.querySelector('[role="list"]')?.children ?? [])];
+    expect(Math.max(...chunks.map((chunk) => chunk.children.length))).toBe(CHUNK_ROWS);
   });
 });

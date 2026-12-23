@@ -7,7 +7,7 @@ import type { CommandSource } from '../lib/command-menu/commands';
 import { cx } from '../lib/cx';
 import { type ThreadItem, useThread } from '../lib/issue/activity';
 import { chunkThread, type ThreadChunk } from '../lib/issue/thread-chunks';
-import { useCommentIds, useRow } from '../lib/store';
+import { useCommentIds, useRow, useStorePartial } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useRegisterCommands } from './command-menu-provider';
 import { CommentComposer } from './comment-composer';
@@ -45,8 +45,9 @@ function heightOf(items: readonly ThreadItem[]): number {
 function useDrawnCount(total: number): number {
   const [limit, setLimit] = useState(FIRST_CHUNKS);
   useEffect(() => {
-    // An empty thread may still be waiting for its rows.
-    if (limit === Number.POSITIVE_INFINITY || total === 0) return;
+    // No rows yet, or none any more (the copy is still being read, or was reset): the next ones arrive in steps again.
+    if (total === 0) return setLimit(FIRST_CHUNKS);
+    if (limit === Number.POSITIVE_INFINITY) return;
     if (limit >= total) return setLimit(Number.POSITIVE_INFINITY);
     const timer = setTimeout(() => setLimit(limit + CHUNKS_PER_STEP));
     return () => clearTimeout(timer);
@@ -63,12 +64,15 @@ function useDrawnCount(total: number): number {
 export function IssueComments({ issue }: Props) {
   const ids = useCommentIds(issue.id);
   const thread = useThread(issue.id);
+  // The page can open before the comments and Activity are read from the local copy.
+  const partial = useStorePartial();
   const project = useRow('project', issue.project_id);
   const myId = useSyncIdentity()?.userId ?? null;
   const archived = project?.archived_at != null;
   const section = useRef<HTMLElement>(null);
   const placed = useRef(new Map<string, number>());
-  const chunks = useMemo(() => chunkThread(thread, placed.current), [thread]);
+  // Not before the copy is whole: a comment still queued is there earlier, and the rows read after it would all join its chunk.
+  const chunks = useMemo(() => (partial ? [] : chunkThread(thread, placed.current)), [thread, partial]);
   const drawn = useDrawnCount(chunks.length);
   const drawing = drawn < chunks.length;
 
@@ -105,7 +109,8 @@ export function IssueComments({ issue }: Props) {
       <h2 id="issue-comments-heading" className="text-header-title text-text-primary">
         Activity
       </h2>
-      {thread.length > 0 && (
+      {partial && <p className="m-0 text-small text-text-tertiary">Loading…</p>}
+      {!partial && thread.length > 0 && (
         // Not `ul` and `li`: the chunks between the list and its items must be elements of their own.
         // biome-ignore lint/a11y/useSemanticElements: see above
         <div role="list" aria-busy={drawing || undefined} className="flex flex-col gap-8">
@@ -116,7 +121,8 @@ export function IssueComments({ issue }: Props) {
         </div>
       )}
       <CommentComposer issueId={issue.id} archived={archived} />
-      <NewCommentAnnouncer ids={ids} myId={myId} />
+      {/* Mounted once the comments are in: what was there all along is not news. */}
+      {!partial && <NewCommentAnnouncer ids={ids} myId={myId} />}
     </section>
   );
 }

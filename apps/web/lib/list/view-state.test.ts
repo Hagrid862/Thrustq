@@ -24,6 +24,10 @@ describe('myIssuesViewState', () => {
     ).toEqual({ kind: 'offline' });
   });
 
+  it('shows the rows the copy holds before sync has said anything', () => {
+    expect(myIssuesViewState({ ...base, sync: { ...pulled, hasCopy: false } })).toEqual({ kind: 'list' });
+  });
+
   it('waits for the person and the store', () => {
     expect(myIssuesViewState({ ...base, identified: false })).toEqual({ kind: 'loading' });
     expect(myIssuesViewState({ ...base, storeReady: false })).toEqual({ kind: 'loading' });

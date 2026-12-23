@@ -281,7 +281,7 @@ export function SyncProvider({
       return hint !== null && keyOf(hint) === key;
     };
 
-    const openCopy = (identity: SyncIdentity, store: Store) => {
+    const openCopy = (identity: SyncIdentity, store: Store, onShown?: () => void) => {
       // A `401` from a push or pull: sync stopped, the copy and its queue stay on disk, unseen; the API client sends
       // the person to sign-in. Signed in again as the same person, the next provider pushes the queue (#84 decides
       // what sign-out deletes).
@@ -320,7 +320,7 @@ export function SyncProvider({
         loadNewerCode();
       };
       const named = hintNames(keyOf(identity));
-      const opened = open(identity, store, { onUnauthorized, onRemoved, onConflict, onCopyLost })
+      const opened = open(identity, store, { onUnauthorized, onRemoved, onConflict, onCopyLost, onShown })
         .then((copy) => {
           if (disposed) {
             copy.stop();
@@ -467,10 +467,14 @@ export function SyncProvider({
         .then((exists) => {
           if (!exists || settled || disposed) return;
           // Read-only until `/api/auth/me` confirms the person; their identity is known meanwhile.
-          void openCopy(hint, initialStore).then((copy) => {
-            if (copy && !disposed && current?.key === keyOf(hint)) {
+          const identified = () => {
+            if (!disposed && current?.key === keyOf(hint)) {
               setSession((now) => (now.identity ? now : { ...now, identity: hint }));
             }
+          };
+          // As soon as the copy can be drawn from, and again once it is whole.
+          void openCopy(hint, initialStore, identified).then((copy) => {
+            if (copy) identified();
           });
         })
         .catch((error: unknown) => {

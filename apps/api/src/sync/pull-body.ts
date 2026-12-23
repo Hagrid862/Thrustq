@@ -1,6 +1,5 @@
 import { once } from 'node:events';
 import { createGzip, type Gzip } from 'node:zlib';
-import type { SyncChange } from '@thrustq/shared';
 import type { FirstSyncSink } from './pull.service.js';
 
 /** Text is handed on once it is this long: a few milliseconds of work between two turns of the event loop. */
@@ -42,9 +41,8 @@ export class PullBodyWriter implements FirstSyncSink {
     this.text += this.options.format === 'ndjson' ? `${json}\n` : `${json.slice(0, -1)},"changes":[`;
   }
 
-  async changes(changes: readonly SyncChange[]): Promise<void> {
-    for (const change of changes) {
-      const json = JSON.stringify(change);
+  async changes(changes: readonly string[]): Promise<void> {
+    for (const json of changes) {
       if (this.options.format === 'ndjson') this.text += `${json}\n`;
       else this.text += this.count === 0 ? json : `,${json}`;
       this.count++;

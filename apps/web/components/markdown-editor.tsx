@@ -16,6 +16,10 @@ import {
 } from 'react';
 import { caretCoordinates } from '../lib/caret-coordinates';
 import { cx } from '../lib/cx';
+import { commandEdit, editorCommands, matchCommands } from '../lib/editor/commands';
+import { type Emoji, loadEmoji, matchEmoji } from '../lib/editor/emoji';
+import type { IssueOption } from '../lib/editor/issue-options';
+import { type Trigger, type TriggerKind, triggerAt } from '../lib/editor/triggers';
 import {
   continueList,
   type Edit,
@@ -25,18 +29,15 @@ import {
   type Selection,
   toggleWrap,
 } from '../lib/markdown-editing';
-import {
-  type MentionPerson,
-  type MentionQuery,
-  matchMentionPeople,
-  mentionEdit,
-  mentionQueryAt,
-} from '../lib/mention-picker';
+import { type MentionPerson, matchMentionPeople, mentionEdit, mentionQueryAt } from '../lib/mention-picker';
 import { matchesShortcut, type ShortcutId } from '../lib/shortcuts/definitions';
+import { Avatar } from './avatar';
 import { useFieldControl } from './field';
+import { FormatToolbar } from './format-toolbar';
 import type { MarkdownHeadingLevel } from './markdown';
-import { MentionList, mentionOptionId } from './mention-list';
 import { SegmentedControl } from './segmented-control';
+import { StatusIcon } from './status-icon';
+import { type Suggestion, SuggestionList, suggestionOptionId } from './suggestion-list';
 
 export type MarkdownEditorMode = 'write' | 'preview';
 
@@ -69,7 +70,11 @@ type Props = TextareaProps & {
    * editor: the renderer is the heavy part, and the editor is also in quick create, which every signed-in page loads and
    * which has no preview (#609).
    */
-  preview?: ComponentType<{ children: string; headingLevel?: MarkdownHeadingLevel }>;
+  preview?: ComponentType<{
+    children: string;
+    headingLevel?: MarkdownHeadingLevel;
+    onToggleTask?: (markdown: string) => void;
+  }>;
   /** Controlled mode; leave out to let the switch keep it. */
   mode?: MarkdownEditorMode;
   onModeChange?: (mode: MarkdownEditorMode) => void;
@@ -80,6 +85,8 @@ type Props = TextareaProps & {
    * plain character. While it is empty no list shows; one opens once people arrive for an `@` already typed.
    */
   mentionPeople?: readonly MentionPerson[];
+  /** The issues `#` and a query offer (#698; `useFindIssues`). Without it `#` is a plain character. */
+  findIssues?: (query: string) => readonly IssueOption[];
   /** Layout only, on the box around the switch and the field. */
   className?: string;
 };
@@ -93,7 +100,23 @@ const wrappers: Partial<Record<ShortcutId, string>> = {
   'editor.bold': '**',
   'editor.italic': '_',
   'editor.code': '`',
+  'editor.strikethrough': '~~',
 };
+
+/** What each list is called. */
+const listNames: Record<TriggerKind, string> = {
+  mention: 'People',
+  issue: 'Issues',
+  emoji: 'Emoji',
+  command: 'Commands',
+};
+
+/** A row of a list and what picking it does: a person to mention, a command to run, or text to put in. */
+type Item = Suggestion & { person?: MentionPerson; command?: Parameters<typeof commandEdit>[3]; insert?: string };
+
+/** The toolbar is at most this wide; it stands this far above the line of the selection. */
+const TOOLBAR_WIDTH = 320;
+const TOOLBAR_HEIGHT = 40;
 
 /** `field-sizing: content` grows the field in CSS; where it is missing (Firefox) the height is set by hand. */
 const sizesItself = () => typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content') === true;
@@ -130,6 +153,8 @@ function insertText(element: HTMLTextAreaElement, edit: Edit) {
  * `Enter` continues a list, a task list or a quote, and ends it on an empty item. Pasting a URL over
  * selected text makes a link. None of these edit a `readOnly` field. `Tab` moves focus (never trapped).
  * `⌘Enter` goes to `onSubmit`, `Esc` to `onEscape`. Nothing is handled while an input method composes.
+ * `@` offers people, `#` issues, `:` emoji and `/` blocks (#698); `⌘⇧X` strikes through, and selected text has a
+ * floating formatting toolbar.
  * Formatting is inserted with the browser's own `insertText`, so `⌘Z` undoes it.
  *
  * Label it with `Field` or `aria-label` ("Add a comment", accessibility.md). Not aware of sync or autosave:
@@ -147,12 +172,14 @@ export function MarkdownEditor({
   onModeChange,
   headingLevel,
   mentionPeople,
+  findIssues,
   className,
   ref,
   onKeyDown,
   onPaste,
   onSelect,
   onBlur,
+  onFocus,
   onCompositionStart,
   onCompositionEnd,
   ...rest
@@ -169,51 +196,105 @@ export function MarkdownEditor({
   const mode = modeProp ?? ownMode;
   const previewId = useId();
 
-  // The `@` picker (#438). `mention` is the `@query` the caret is in, worked out from the text and the caret after every
-  // change and move, so paste, undo and the mouse give the same answer as typing.
+  // The pickers (#438, #698). `trigger` is the `@query`, `#query`, `:query` or `/query` the caret is in, worked out from
+  // the text and the caret after every change and move, so paste, undo and the mouse give the same answer as typing.
   const listId = useId();
-  const mentionRef = useRef<MentionQuery | null>(null);
-  const [mention, setMention] = useState<MentionQuery | null>(null);
-  /** The `@` the list was closed on with `Esc`: it stays closed until the caret leaves that `@` or a new one starts. */
+  const triggerRef = useRef<Trigger | null>(null);
+  const [trigger, setTrigger] = useState<Trigger | null>(null);
+  /** The character the list was closed on with `Esc`: it stays closed until the caret leaves it or a new one starts. */
   const [dismissed, setDismissed] = useState<number | null>(null);
   const [active, setActive] = useState(0);
   const [anchor, setAnchor] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
-  const matches = useMemo(
-    () => (mention && mentionPeople?.length ? matchMentionPeople(mentionPeople, mention.query) : []),
-    [mention, mentionPeople],
-  );
-  // A field that can't be edited takes no mention: the list is gone, and with it its keys.
-  const typing =
-    mention !== null && mention.start !== dismissed && mode === 'write' && !textarea.readOnly && !textarea.disabled;
-  const open = typing && matches.length > 0;
-  const activeIndex = Math.min(active, matches.length - 1);
-  const mentionStart = mention?.start;
+  const [emoji, setEmoji] = useState<readonly Emoji[]>();
+  const wantsEmoji = trigger?.kind === 'emoji';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a load that failed is tried again as the query changes.
+  useEffect(() => {
+    if (!wantsEmoji || emoji) return;
+    let gone = false;
+    loadEmoji().then(
+      (list) => !gone && setEmoji(list),
+      () => {},
+    );
+    return () => {
+      gone = true;
+    };
+  }, [wantsEmoji, emoji, trigger?.query]);
 
-  const refreshMention = (element: HTMLTextAreaElement) => {
+  const items = useMemo((): Item[] => {
+    if (!trigger) return [];
+    const { kind, query } = trigger;
+    if (kind === 'mention') {
+      return matchMentionPeople(mentionPeople ?? [], query).map((person) => ({
+        key: person.id,
+        label: person.name,
+        detail: person.email && person.email !== person.name ? person.email : undefined,
+        leading: <Avatar name={person.name} userId={person.id} size={16} />,
+        person,
+      }));
+    }
+    if (kind === 'issue') {
+      return (findIssues?.(query) ?? []).map((issue) => ({
+        key: issue.key,
+        label: `${issue.key} ${issue.title}`,
+        leading: <StatusIcon status={issue.status} />,
+        insert: issue.key,
+      }));
+    }
+    if (kind === 'emoji') {
+      return (emoji ? matchEmoji(emoji, query) : []).map((found) => ({
+        key: found.name,
+        label: `:${found.name}:`,
+        leading: found.emoji,
+        insert: found.emoji,
+      }));
+    }
+    const offered = editorCommands.filter(
+      ({ id }) => (id !== 'mention' || mentionPeople?.length) && (id !== 'issue' || findIssues),
+    );
+    return matchCommands(offered, query).map(({ id, label, hint }) => ({ key: id, label, detail: hint, command: id }));
+  }, [trigger, mentionPeople, findIssues, emoji]);
+
+  // A field that can't be edited has no list: it is gone, and with it its keys.
+  const editable = !textarea.readOnly && !textarea.disabled;
+  const open = trigger !== null && trigger.start !== dismissed && mode === 'write' && editable && items.length > 0;
+  const activeIndex = Math.min(active, items.length - 1);
+  const triggerStart = trigger?.start;
+
+  /** The list the caret is in: the one whose character is nearest. */
+  const findTrigger = (element: HTMLTextAreaElement, text: string): Trigger | null => {
+    const selection = { start: element.selectionStart, end: element.selectionEnd };
+    const mention = mentionPeople ? mentionQueryAt(text, selection) : null;
+    const other = triggerAt(text, selection, findIssues ? ['issue', 'emoji', 'command'] : ['emoji', 'command']);
+    return mention && (!other || mention.start > other.start) ? { kind: 'mention', ...mention } : other;
+  };
+
+  const show = (next: Trigger | null) => {
+    triggerRef.current = next;
+    setTrigger(next);
+  };
+
+  const refreshTrigger = (element: HTMLTextAreaElement) => {
     // An empty list counts: the people may arrive after the `@` was typed, and the picker opens then.
-    const next =
-      mentionPeople && !element.readOnly && !composing.current
-        ? mentionQueryAt(element.value, { start: element.selectionStart, end: element.selectionEnd })
-        : null;
-    const before = mentionRef.current;
-    mentionRef.current = next;
-    if (before?.start !== next?.start || before?.query !== next?.query) {
-      setMention(next);
+    const next = !element.readOnly && !composing.current ? findTrigger(element, element.value) : null;
+    const before = triggerRef.current;
+    if (before?.start !== next?.start || before?.query !== next?.query || before?.kind !== next?.kind) {
+      show(next);
       setActive(0);
     }
     setDismissed((current) => (next && next.start === current ? current : null));
   };
 
-  // Where the list goes: under the line of the `@`, or above it where the window has no room below (the comment box sits
-  // at the foot of the page). Placed by the `@`, not the caret, so it does not slide while the person types.
+  // Where the list goes: under the line of its character, or above it where the window has no room below (the comment
+  // box sits at the foot of the page). Placed by that character, not the caret, so it does not slide while the person
+  // types.
   // biome-ignore lint/correctness/useExhaustiveDependencies: measures again when the text changes (the field may scroll or wrap).
   useLayoutEffect(() => {
     const element = elementRef.current;
-    if (!open || mentionStart === undefined || !element) {
+    if (!open || triggerStart === undefined || !element) {
       setAnchor(null);
       return;
     }
-    const caret = caretCoordinates(element, mentionStart);
+    const caret = caretCoordinates(element, triggerStart);
     const room = window.innerHeight - element.getBoundingClientRect().top - caret.top - caret.height;
     const left = Math.max(0, Math.min(caret.left, element.offsetWidth - 280));
     setAnchor(
@@ -221,7 +302,38 @@ export function MarkdownEditor({
         ? { bottom: element.offsetHeight - caret.top + 4, left }
         : { top: caret.top + caret.height + 4, left },
     );
-  }, [open, mentionStart, value]);
+  }, [open, triggerStart, value]);
+
+  // The formatting toolbar: by the selection, while the field has the focus.
+  const [focused, setFocused] = useState(false);
+  const [selected, setSelected] = useState<Selection | null>(null);
+  const [toolbarAt, setToolbarAt] = useState<{ top: number; left: number } | null>(null);
+  const toolbar = focused && selected !== null && !open && mode === 'write' && editable;
+  const rememberSelection = (element: HTMLTextAreaElement) => {
+    const { selectionStart: start, selectionEnd: end } = element;
+    setSelected((current) => {
+      if (start === end) return null;
+      return current?.start === start && current.end === end ? current : { start, end };
+    });
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measures again when the text changes.
+  useLayoutEffect(() => {
+    const element = elementRef.current;
+    if (!toolbar || !selected || !element) {
+      setToolbarAt(null);
+      return;
+    }
+    const first = caretCoordinates(element, selected.start);
+    // On a touch screen the system's own menu stands above a selection.
+    const above =
+      !window.matchMedia?.('(pointer: coarse)').matches &&
+      element.getBoundingClientRect().top + first.top >= TOOLBAR_HEIGHT;
+    const last = above ? first : caretCoordinates(element, selected.end);
+    setToolbarAt({
+      top: above ? first.top - TOOLBAR_HEIGHT : last.top + last.height + 4,
+      left: Math.max(0, Math.min(first.left - 8, element.offsetWidth - TOOLBAR_WIDTH)),
+    });
+  }, [toolbar, selected, value]);
 
   const setRef = useCallback(
     (element: HTMLTextAreaElement | null) => {
@@ -245,15 +357,14 @@ export function MarkdownEditor({
 
   useEffect(() => () => clearTimeout(idleTimer.current), []);
 
-  /** Keeps the list on its `@` when the text around it was replaced, and closes it when the `@query` is gone. */
-  const followMention = (element: HTMLTextAreaElement, before: string, after: string) => {
-    const old = mentionRef.current;
+  /** Keeps the list on its character when the text around it was replaced, and closes it when the query is gone. */
+  const followTrigger = (element: HTMLTextAreaElement, before: string, after: string) => {
+    const old = triggerRef.current;
     if (!old) return;
     const start = mapOffset(before, after, old.start);
-    const found = mentionQueryAt(after, { start: element.selectionStart, end: element.selectionEnd });
-    const next = found?.start === start && found.query === old.query ? found : null;
-    mentionRef.current = next;
-    setMention(next);
+    const found = findTrigger(element, after);
+    const next = found?.kind === old.kind && found.start === start && found.query === old.query ? found : null;
+    show(next);
     setDismissed((current) => (next && current === old.start ? next.start : null));
   };
 
@@ -274,7 +385,7 @@ export function MarkdownEditor({
     } else {
       last.current = { text: value, start: element.selectionStart, end: element.selectionEnd };
     }
-    followMention(element, before.text, value);
+    followTrigger(element, before.text, value);
   }, [value]);
 
   // Without `field-sizing`: grow to the text, the CSS `max-height` caps it and the field scrolls.
@@ -295,13 +406,28 @@ export function MarkdownEditor({
     if (!reported) changed(next);
   };
 
-  const pick = (person: MentionPerson) => {
+  const pick = (index: number) => {
     const element = elementRef.current;
-    const current = mentionRef.current;
-    if (!element || !current) return;
-    apply(element, mentionEdit(element.value, current, element.selectionStart, person));
-    mentionRef.current = null;
-    setMention(null);
+    const current = triggerRef.current;
+    const item = items[index];
+    if (!element || !current || !item) return;
+    const caret = element.selectionStart;
+    let change: Edit;
+    if (item.person) change = mentionEdit(element.value, current, caret, item.person);
+    else if (item.command) change = commandEdit(element.value, current.start, caret, item.command);
+    else {
+      // A space after an issue's key, so the next word isn't part of it.
+      const next = element.value[caret];
+      const space = current.kind === 'issue' && (next === undefined || !/\s/.test(next)) ? ' ' : '';
+      const insert = `${item.insert ?? ''}${space}`;
+      const at = current.start + insert.length;
+      change = { start: current.start, end: caret, insert, selection: { start: at, end: at } };
+    }
+    show(null);
+    apply(element, change);
+    // A command that asks for a person leaves the caret after an `@`: its list opens.
+    refreshTrigger(element);
+    rememberSelection(element);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -314,26 +440,43 @@ export function MarkdownEditor({
 
     // Closed before it could show: the people are still to come, and must not open it then. The key is still the
     // field's own.
-    if (event.key === 'Escape' && mention && !mentionPeople?.length) setDismissed(mention.start);
+    if (event.key === 'Escape' && trigger?.kind === 'mention' && !mentionPeople?.length) setDismissed(trigger.start);
+
+    // The `:` that closes a name, `:smile:`, puts the emoji in.
+    if (event.key === ':' && trigger?.kind === 'emoji' && !element.readOnly && selection.start === selection.end) {
+      const name = trigger.query.toLowerCase();
+      const found = emoji?.find((entry) => entry.names.includes(name));
+      if (found && selection.start === trigger.start + 1 + trigger.query.length) {
+        event.preventDefault();
+        const at = trigger.start + found.emoji.length;
+        show(null);
+        apply(element, {
+          start: trigger.start,
+          end: selection.start,
+          insert: found.emoji,
+          selection: { start: at, end: at },
+        });
+        return;
+      }
+    }
 
     // The open list comes first: its keys are the arrows, `Enter` (insert, no list continuation, no submit: `⌘Enter`
     // still submits) and `Esc`, which closes the list only, so it must not reach the dialog or the `onEscape` around it.
     if (open && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && matches.length > 0) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
-        setActive((activeIndex + (event.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length);
+        setActive((activeIndex + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length);
         return;
       }
-      const person = matches[activeIndex];
-      if (event.key === 'Enter' && person) {
+      if (event.key === 'Enter') {
         event.preventDefault();
-        pick(person);
+        pick(activeIndex);
         return;
       }
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        setDismissed(mentionStart ?? null);
+        setDismissed(triggerStart ?? null);
         return;
       }
     }
@@ -389,14 +532,17 @@ export function MarkdownEditor({
     apply(element, edit);
   };
 
-  const closeMention = () => {
-    mentionRef.current = null;
-    setMention(null);
-  };
+  const closeList = () => show(null);
 
   const changeMode = (next: MarkdownEditorMode) => {
     if (modeProp === undefined) setOwnMode(next);
     onModeChange?.(next);
+  };
+
+  /** A box ticked in the preview: the field's text changes, as if it were typed. */
+  const toggleTask = (next: string) => {
+    last.current = { text: next, start: next.length, end: next.length };
+    changed(next);
   };
 
   return (
@@ -419,7 +565,7 @@ export function MarkdownEditor({
             role: 'combobox',
             'aria-expanded': true,
             'aria-controls': listId,
-            'aria-activedescendant': mentionOptionId(listId, activeIndex),
+            'aria-activedescendant': suggestionOptionId(listId, activeIndex),
             'aria-autocomplete': 'list',
             'aria-haspopup': 'listbox',
           })}
@@ -430,25 +576,32 @@ export function MarkdownEditor({
           onChange={(event) => {
             remember(event.currentTarget);
             changed(event.currentTarget.value);
-            refreshMention(event.currentTarget);
+            refreshTrigger(event.currentTarget);
+            rememberSelection(event.currentTarget);
           }}
           onSelect={(event) => {
             remember(event.currentTarget);
-            refreshMention(event.currentTarget);
+            refreshTrigger(event.currentTarget);
+            rememberSelection(event.currentTarget);
             onSelect?.(event);
           }}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
           onBlur={(event) => {
-            closeMention();
+            closeList();
+            setFocused(false);
             onBlur?.(event);
           }}
           onCompositionStart={(event) => {
             composing.current = true;
-            closeMention();
+            closeList();
             onCompositionStart?.(event);
           }}
           onCompositionEnd={(event) => {
             composing.current = false;
-            refreshMention(event.currentTarget);
+            refreshTrigger(event.currentTarget);
             onCompositionEnd?.(event);
           }}
           onKeyDown={handleKeyDown}
@@ -461,14 +614,26 @@ export function MarkdownEditor({
             'disabled:border-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
           )}
         />
-        {open && anchor && (
-          <MentionList
+        {open && anchor && trigger && (
+          <SuggestionList
             id={listId}
-            people={matches}
+            label={listNames[trigger.kind]}
+            items={items}
             active={activeIndex}
             onActiveChange={setActive}
             onPick={pick}
             style={anchor}
+          />
+        )}
+        {toolbar && toolbarAt && (
+          <FormatToolbar
+            style={toolbarAt}
+            onApply={(format) => {
+              const element = elementRef.current;
+              if (!element) return;
+              apply(element, format(element.value, { start: element.selectionStart, end: element.selectionEnd }));
+              rememberSelection(element);
+            }}
           />
         )}
       </div>
@@ -480,7 +645,9 @@ export function MarkdownEditor({
           className="max-h-480 min-h-120 overflow-y-auto rounded-6 border border-border-default px-12 py-8"
         >
           {value.trim() ? (
-            <Preview headingLevel={headingLevel}>{value}</Preview>
+            <Preview headingLevel={headingLevel} onToggleTask={editable ? toggleTask : undefined}>
+              {value}
+            </Preview>
           ) : (
             <p className="text-reading text-text-tertiary">Nothing to preview</p>
           )}

@@ -183,6 +183,7 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'saved_view.update': 'own',
   'saved_view.delete': 'own',
   'saved_view.set_sharing': 'own',
+  'saved_view.set_display': 'own',
   'notification.mark_read': 'own',
   'notification.mark_unread': 'own',
   'notification.mark_all_read': 'own',

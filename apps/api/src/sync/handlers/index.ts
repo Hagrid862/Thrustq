@@ -29,7 +29,13 @@ import {
 } from './notification.js';
 import { projectArchive, projectCreate, projectRename, projectSetAccess } from './project.js';
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
-import { savedViewCreate, savedViewDelete, savedViewSetSharing, savedViewUpdate } from './saved-view.js';
+import {
+  savedViewCreate,
+  savedViewDelete,
+  savedViewSetDisplay,
+  savedViewSetSharing,
+  savedViewUpdate,
+} from './saved-view.js';
 import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename } from './team.js';
 import { userSetName } from './user.js';
 import { workspaceRename } from './workspace.js';
@@ -70,6 +76,7 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'saved_view.update': savedViewUpdate,
   'saved_view.delete': savedViewDelete,
   'saved_view.set_sharing': savedViewSetSharing,
+  'saved_view.set_display': savedViewSetDisplay,
   'notification.mark_read': notificationMarkRead,
   'notification.mark_unread': notificationMarkUnread,
   'notification.mark_all_read': notificationMarkAllRead,

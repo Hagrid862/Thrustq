@@ -8,6 +8,7 @@ import {
   IconDots,
   IconInbox,
   IconLink,
+  IconMarkdown,
   IconSparkles,
   IconSquareRounded,
 } from '@tabler/icons-react';
@@ -113,6 +114,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
       onSelect: () => copy?.copyId(),
     },
     { id: 'copy-link', label: 'Copy link', icon: IconLink, onSelect: () => copy?.copyLink() },
+    { id: 'copy-markdown', label: 'Copy as Markdown', icon: IconMarkdown, onSelect: () => copy?.copyMarkdown() },
     { id: 'copy-prompt', label: 'Copy prompt', icon: IconSparkles, onSelect: () => copy?.copyPrompt() },
   ];
   const groups = [

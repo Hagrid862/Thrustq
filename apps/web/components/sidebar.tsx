@@ -17,7 +17,7 @@ import {
   IconRefresh,
   IconSearch,
   IconSettings,
-  IconSquareRounded,
+  IconStack2,
   IconSunMoon,
   IconUserCircle,
   IconUserEdit,
@@ -60,6 +60,7 @@ import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { InviteDialog } from './invite-dialog';
 import { DropdownMenu, type MenuItems } from './menu';
+import { projectIconColors, projectIconOf } from './project-icon';
 import { ShortcutSheet } from './shortcut-sheet';
 import { SidebarItem, sidebarRow } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
@@ -289,7 +290,8 @@ function ProjectRow({
   return (
     <>
       <SidebarItem
-        icon={triage ? IconInbox : IconSquareRounded}
+        icon={triage && !project.icon ? IconInbox : projectIconOf(project)}
+        iconClassName={project.color ? projectIconColors[project.color] : undefined}
         label={project.name}
         indent
         href={href}
@@ -566,6 +568,12 @@ export function Sidebar({ workspace, className }: Props) {
           href={routes.myIssues(workspace)}
           selected={isAt(pathname, routes.myIssues(workspace))}
           trailing={<CountBadge count={newAssignments} label="new" />}
+        />
+        <SidebarItem
+          icon={IconStack2}
+          label="Projects"
+          href={routes.projects(workspace)}
+          selected={isAt(pathname, routes.projects(workspace))}
         />
       </div>
 

@@ -5385,7 +5385,8 @@
                                   "comment_edited",
                                   "comment_deleted",
                                   "relation_added",
-                                  "relation_removed"
+                                  "relation_removed",
+                                  "milestone_changed"
                                 ]
                               },
                               "actor": {
@@ -6970,7 +6971,8 @@
                               "comment_edited",
                               "comment_deleted",
                               "relation_added",
-                              "relation_removed"
+                              "relation_removed",
+                              "milestone_changed"
                             ]
                           },
                           "actor": {
@@ -15334,6 +15336,8 @@
                             "cycle",
                             "project",
                             "project_member",
+                            "milestone",
+                            "project_update",
                             "issue",
                             "issue_alias",
                             "issue_label",
@@ -15911,6 +15915,70 @@
                                   "format": "date-time",
                                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
                                 },
+                                "description": {
+                                  "default": "",
+                                  "type": "string"
+                                },
+                                "icon": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "color": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "enum": [
+                                    "red",
+                                    "blue",
+                                    "purple",
+                                    "orange",
+                                    "green"
+                                  ]
+                                },
+                                "status": {
+                                  "default": "backlog",
+                                  "type": "string",
+                                  "enum": [
+                                    "backlog",
+                                    "planned",
+                                    "in_progress",
+                                    "paused",
+                                    "completed",
+                                    "canceled"
+                                  ]
+                                },
+                                "priority": {
+                                  "default": "none",
+                                  "type": "string",
+                                  "enum": [
+                                    "urgent",
+                                    "high",
+                                    "medium",
+                                    "low",
+                                    "none"
+                                  ]
+                                },
+                                "lead_id": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "start_date": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                },
+                                "target_date": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                },
                                 "created_at": {
                                   "type": "string",
                                   "format": "date-time",
@@ -15930,6 +15998,14 @@
                                 "prefix",
                                 "access",
                                 "archived_at",
+                                "description",
+                                "icon",
+                                "color",
+                                "status",
+                                "priority",
+                                "lead_id",
+                                "start_date",
+                                "target_date",
                                 "created_at",
                                 "updated_at"
                               ],
@@ -15988,6 +16064,162 @@
                                 "id",
                                 "project_id",
                                 "user_id",
+                                "created_at"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "id",
+                            "op",
+                            "row"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entity": {
+                              "type": "string",
+                              "enum": [
+                                "milestone"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "upsert"
+                              ]
+                            },
+                            "row": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "workspace_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "project_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "target_date": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                },
+                                "created_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "updated_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "workspace_id",
+                                "project_id",
+                                "name",
+                                "target_date",
+                                "created_at",
+                                "updated_at"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "id",
+                            "op",
+                            "row"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entity": {
+                              "type": "string",
+                              "enum": [
+                                "project_update"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "upsert"
+                              ]
+                            },
+                            "row": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "workspace_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "project_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "author_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "health": {
+                                  "type": "string",
+                                  "enum": [
+                                    "on_track",
+                                    "at_risk",
+                                    "off_track"
+                                  ]
+                                },
+                                "body": {
+                                  "type": "string"
+                                },
+                                "edited_at": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "created_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "workspace_id",
+                                "project_id",
+                                "author_id",
+                                "health",
+                                "body",
+                                "edited_at",
                                 "created_at"
                               ],
                               "additionalProperties": false
@@ -16094,6 +16326,12 @@
                                   "type": "string",
                                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                 },
+                                "milestone_id": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
                                 "created_at": {
                                   "type": "string",
                                   "format": "date-time",
@@ -16119,6 +16357,7 @@
                                 "parent_id",
                                 "due_date",
                                 "cycle_id",
+                                "milestone_id",
                                 "created_at",
                                 "updated_at"
                               ],
@@ -16452,7 +16691,8 @@
                                     "comment_edited",
                                     "comment_deleted",
                                     "relation_added",
-                                    "relation_removed"
+                                    "relation_removed",
+                                    "milestone_changed"
                                   ]
                                 },
                                 "data": {
@@ -18445,6 +18685,30 @@
         "additionalProperties": false
       },
       "SyncMutationResult.issue.set_cycle": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.issue.set_milestone": {
+        "type": "object",
+        "properties": {
+          "issue_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "milestone_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "issue_id",
+          "milestone_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.issue.set_milestone": {
         "type": "object",
         "properties": {},
         "additionalProperties": false
@@ -22363,6 +22627,287 @@
         "additionalProperties": false
       },
       "SyncMutationResult.project_member.remove": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.project.set_overview": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 100000
+          },
+          "icon": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "folder",
+              "rocket",
+              "target",
+              "flag",
+              "star",
+              "bolt",
+              "bulb",
+              "bug",
+              "code",
+              "database",
+              "globe",
+              "device-mobile",
+              "shield",
+              "tool",
+              "chart-bar",
+              "users"
+            ]
+          },
+          "color": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "red",
+              "blue",
+              "purple",
+              "orange",
+              "green"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "backlog",
+              "planned",
+              "in_progress",
+              "paused",
+              "completed",
+              "canceled"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "urgent",
+              "high",
+              "medium",
+              "low",
+              "none"
+            ]
+          },
+          "lead_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "start_date": {
+            "nullable": true,
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "target_date": {
+            "nullable": true,
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.project.set_overview": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.project.unarchive": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.project.unarchive": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.milestone.create": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "project_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "target_date": {
+            "nullable": true,
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.milestone.create": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.milestone.update": {
+        "type": "object",
+        "properties": {
+          "milestone_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "target_date": {
+            "nullable": true,
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          }
+        },
+        "required": [
+          "milestone_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.milestone.update": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.milestone.delete": {
+        "type": "object",
+        "properties": {
+          "milestone_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "milestone_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.milestone.delete": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.project_update.create": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "project_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "on_track",
+              "at_risk",
+              "off_track"
+            ]
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "health",
+          "body"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.project_update.create": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.project_update.edit": {
+        "type": "object",
+        "properties": {
+          "project_update_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "on_track",
+              "at_risk",
+              "off_track"
+            ]
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          }
+        },
+        "required": [
+          "project_update_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.project_update.edit": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.project_update.delete": {
+        "type": "object",
+        "properties": {
+          "project_update_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "project_update_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.project_update.delete": {
         "type": "object",
         "properties": {},
         "additionalProperties": false

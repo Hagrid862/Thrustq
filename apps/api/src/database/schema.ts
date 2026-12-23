@@ -29,7 +29,12 @@ import {
   notificationTypeSchema,
   PROJECT_PREFIX_PATTERN,
   type ProjectAccess,
+  type ProjectHealth,
+  type ProjectStatus,
   projectAccessSchema,
+  projectHealthSchema,
+  projectIconSchema,
+  projectStatusSchema,
   rejectedResultSchema,
   type SavedViewFilters,
   type SavedViewLayout,
@@ -301,6 +306,18 @@ export const project = pgTable(
     prefix: text().notNull(),
     access: text().$type<ProjectAccess>().notNull(),
     archivedAt: timestamp({ withTimezone: true }),
+    /** The overview. Markdown. */
+    description: text().notNull().default(''),
+    /** A name of `projectIconSchema`. */
+    icon: text(),
+    color: text().$type<LabelColor>(),
+    status: text().$type<ProjectStatus>().notNull().default('backlog'),
+    priority: text().$type<IssuePriority>().notNull().default('none'),
+    /** Must be able to see the project: a service rule, as for an assignee. */
+    leadId: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    /** `YYYY-MM-DD`, without a time zone. */
+    startDate: date({ mode: 'string' }),
+    targetDate: date({ mode: 'string' }),
     /** The issue counter. Read and incremented under `SELECT … FOR UPDATE`. */
     nextIssueNumber: integer().notNull().default(1),
     createdAt: createdAt(),
@@ -321,6 +338,65 @@ export const project = pgTable(
     check('project_name_check', isName(t.name)),
     check('project_prefix_check', matches(t.prefix, PROJECT_PREFIX_PATTERN)),
     check('project_access_check', isOneOf(t.access, projectAccessSchema.options)),
+    check('project_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
+    check('project_icon_check', isOneOf(t.icon, projectIconSchema.options)),
+    check('project_color_check', isOneOf(t.color, labelColorSchema.options)),
+    check('project_status_check', isOneOf(t.status, projectStatusSchema.options)),
+    check('project_priority_check', isOneOf(t.priority, issuePrioritySchema.options)),
+    check('project_dates_check', sql`${t.targetDate} >= ${t.startDate}`),
+  ],
+);
+
+/** A step of a project. Progress is that of its issues, which nothing stores. */
+export const milestone = pgTable(
+  'milestone',
+  {
+    id: id(),
+    /** Copied from the project, for the change log. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'restrict' }),
+    name: text().notNull(),
+    targetDate: date({ mode: 'string' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // The target of the issue's foreign key: a milestone of another project can't be set.
+    unique('milestone_id_project_id_unique').on(t.id, t.projectId),
+    index('milestone_project_id_idx').on(t.projectId),
+    check('milestone_name_check', isName(t.name)),
+  ],
+);
+
+/** A status report on a project. The newest one gives the project's health. */
+export const projectUpdate = pgTable(
+  'project_update',
+  {
+    id: id(),
+    /** Copied from the project, for the change log. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'restrict' }),
+    authorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    health: text().$type<ProjectHealth>().notNull(),
+    /** Markdown. */
+    body: text().notNull(),
+    editedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('project_update_project_id_idx').on(t.projectId),
+    check('project_update_health_check', isOneOf(t.health, projectHealthSchema.options)),
+    check('project_update_body_check', sql`char_length(${t.body}) between 1 and ${number(MARKDOWN_MAX_LENGTH)}`),
   ],
 );
 
@@ -451,12 +527,20 @@ export const issue = pgTable(
      * Restrict: a cycle with issues is never deleted.
      */
     cycleId: uuid().references(() => cycle.id, { onDelete: 'restrict' }),
+    /** One of the project's milestones: `issue_milestone_fk`. */
+    milestoneId: uuid(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     unique('issue_project_id_number_unique').on(t.projectId, t.number),
     index('issue_cycle_id_idx').on(t.cycleId).where(sql`${t.cycleId} is not null`),
+    foreignKey({
+      name: 'issue_milestone_fk',
+      columns: [t.milestoneId, t.projectId],
+      foreignColumns: [milestone.id, milestone.projectId],
+    }).onDelete('restrict'),
+    index('issue_milestone_id_idx').on(t.milestoneId).where(sql`${t.milestoneId} is not null`),
     // The target of the parent foreign key.
     unique('issue_id_project_id_unique').on(t.id, t.projectId),
     foreignKey({
@@ -1171,6 +1255,10 @@ export type Cycle = typeof cycle.$inferSelect;
 export type NewCycle = typeof cycle.$inferInsert;
 export type NewTeamMember = typeof teamMember.$inferInsert;
 export type Project = typeof project.$inferSelect;
+export type Milestone = typeof milestone.$inferSelect;
+export type ProjectUpdateRow = typeof projectUpdate.$inferSelect;
+export type NewMilestone = typeof milestone.$inferInsert;
+export type NewProjectUpdate = typeof projectUpdate.$inferInsert;
 export type NewProject = typeof project.$inferInsert;
 export type ProjectMember = typeof projectMember.$inferSelect;
 export type NewProjectMember = typeof projectMember.$inferInsert;

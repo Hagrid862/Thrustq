@@ -19,6 +19,7 @@ import {
   LIST_STATUS_ORDER,
   type MoveTargets,
   type Person,
+  type ProjectListRow,
   Query,
   Selection,
   selectCommentAuthor,
@@ -35,15 +36,20 @@ import {
   selectIssueRelations,
   selectLabels,
   selectMentionNames,
+  selectMilestoneProgress,
+  selectMilestonesOf,
   selectMoveTargets,
   selectNewAssignmentCount,
   selectNewAssignmentIssueIds,
   selectPrefixHolder,
   selectProjectByPrefix,
+  selectProjectHealth,
   selectProjectIssueCount,
+  selectProjectList,
   selectProjectMembers,
   selectProjectProgress,
   selectProjectsOf,
+  selectProjectUpdates,
   selectProjectViewers,
   selectSavedViews,
   selectScopeIssueCount,
@@ -156,6 +162,29 @@ export function useProjectProgress(projectId: string | null | undefined): { done
   return useQuery(`project-progress:${projectId}`, (query) =>
     projectId ? selectProjectProgress(query, projectId) : { done: 0, total: 0 },
   );
+}
+
+export function useMilestonesOf(projectId: string | null | undefined): SyncRow<'milestone'>[] {
+  return useQuery(`milestones:${projectId}`, (query) => (projectId ? selectMilestonesOf(query, projectId) : []));
+}
+
+/** A milestone's progress: its issues in Done and its issues except the Canceled ones. */
+export function useMilestoneProgress(milestoneId: string): { done: number; total: number } {
+  return useQuery(`milestone-progress:${milestoneId}`, (query) => selectMilestoneProgress(query, milestoneId));
+}
+
+/** A project's updates, newest first. */
+export function useProjectUpdates(projectId: string): SyncRow<'project_update'>[] {
+  return useQuery(`updates:${projectId}`, (query) => selectProjectUpdates(query, projectId));
+}
+
+export function useProjectHealth(projectId: string): SyncRow<'project_update'>['health'] | null {
+  return useQuery(`health:${projectId}`, (query) => selectProjectHealth(query, projectId));
+}
+
+/** Every project the person can see, for the projects page. */
+export function useProjectList(userId: string | null | undefined): ProjectListRow[] {
+  return useQuery(`project-list:${userId}`, (query) => (userId ? selectProjectList(query, userId) : []));
 }
 
 /** How many issues a list scope (a project, a team or an assignee) holds, in every status. */

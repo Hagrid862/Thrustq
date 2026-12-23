@@ -1,6 +1,13 @@
 import { and, count, isNotNull, not, type SQL, sql } from 'drizzle-orm';
 import { isAnyUuid, type Transaction } from '../../database/database.js';
-import { type AssignmentMarker, activityEvent, assignmentMarker, issue, writeTime } from '../../database/schema.js';
+import {
+  type AssignmentMarker,
+  activityEvent,
+  assignmentMarker,
+  issue,
+  project,
+  writeTime,
+} from '../../database/schema.js';
 import { projectVisibleTo } from '../../permission/visibility.js';
 import { changes } from '../change-writer.js';
 
@@ -77,4 +84,19 @@ export async function writeLostAccessChanges(tx: Transaction, lost: LostAccess):
   await changes.upsert(tx, 'issue', lost.issueIds);
   if (lost.markers.length > 0) await changes.delete(tx, 'assignment_marker', lost.markers);
   await changes.upsert(tx, 'activity_event', lost.eventIds);
+}
+
+/**
+ * As D9 for assignees: a project matching `where` whose lead can no longer see it has no lead any more. Returns their
+ * ids. Call it before `unassignLostAccess`: project rows are locked before issue rows (README, "One lock order").
+ *
+ * Writes no change: the caller does, with `changes.upsert(tx, 'project', …)`.
+ */
+export async function clearLostLeads(tx: Transaction, where: SQL): Promise<string[]> {
+  const rows = await tx
+    .update(project)
+    .set({ leadId: null })
+    .where(and(where, isNotNull(project.leadId), not(projectVisibleTo(project.leadId, project.id))))
+    .returning({ id: project.id });
+  return rows.map((row) => row.id);
 }

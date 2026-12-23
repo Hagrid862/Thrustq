@@ -7,6 +7,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./monitoring": {
+      "types": "./dist/monitoring.d.ts",
+      "default": "./dist/monitoring.js"
+    },
     "./sync-vectors/*": "./sync-vectors/*"
   },
   "scripts": {

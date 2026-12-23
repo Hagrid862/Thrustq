@@ -16,6 +16,7 @@ import {
   createFavorite,
   createIssue,
   createProject,
+  createSavedView,
   createTeam,
   createTeamMember,
   createWorkspaceMember,
@@ -148,9 +149,10 @@ describe.runIf(hasTestDatabase)('favorites', () => {
       targetId: me.issue.id,
     });
     await run(me.userId, 'favorite.remove', { kind: 'issue', target_id: me.issue.id });
+    // Not on their list: nothing to move, and nobody else's row is touched.
     expect(
       await run(me.userId, 'favorite.move', { kind: 'issue', target_id: me.issue.id, before_target_id: null }),
-    ).toMatchObject({ status: 'rejected', code: 'not_found' });
+    ).toMatchObject(applied);
     expect(await database.db.select().from(favorite).where(eq(favorite.id, theirs.id))).toEqual([theirs]);
     expect(await changesOf(theirs.id)).toEqual([]);
   });
@@ -177,6 +179,30 @@ describe.runIf(hasTestDatabase)('favorites', () => {
     // Where it is already: a no-op.
     expect(await move(me.issue.id, null, 'issue')).toMatchObject(applied);
     expect(await changesOf(first?.id ?? '')).toHaveLength(2);
+  });
+
+  it('goes with a deleted view, for everyone who kept it', async () => {
+    const me = await newPerson();
+    const colleague = (await createWorkspaceMember(database.db, { workspaceId: fixture.workspace.id })).userId;
+    await createTeamMember(database.db, { teamId: me.team.id, userId: colleague });
+    const view = await createSavedView(database.db, {
+      userId: me.userId,
+      workspaceId: fixture.workspace.id,
+      scope: 'team',
+      teamId: me.team.id,
+      sharedWithTeamId: me.team.id,
+    });
+    await run(me.userId, 'favorite.add', { kind: 'view', target_id: view.id });
+    await run(colleague, 'favorite.add', { kind: 'view', target_id: view.id });
+    const [kept] = await rows(colleague);
+
+    expect(await run(me.userId, 'saved_view.delete', { saved_view_id: view.id })).toMatchObject(applied);
+    expect(await rows(me.userId)).toEqual([]);
+    expect(await rows(colleague)).toEqual([]);
+    expect((await changesOf(kept?.id ?? '')).map((row) => [row.op, row.userId])).toEqual([
+      ['upsert', colleague],
+      ['delete', colleague],
+    ]);
   });
 
   it(`takes at most ${FAVORITE_LIMIT}`, async () => {

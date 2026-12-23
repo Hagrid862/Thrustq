@@ -531,7 +531,7 @@ An issue, project, saved view or cycle one person keeps at hand (#699), listed i
 | `workspace_id` | `uuid` | |
 | `user_id` | `uuid` | |
 | `kind` | `text` | `issue`, `project`, `view` or `cycle` |
-| `target_id` | `uuid` | A row of the table `kind` names. No foreign key: a favorite may outlive or lose sight of its target, and the client then leaves it out |
+| `target_id` | `uuid` | A row of the table `kind` names. No foreign key: a favorite may lose sight of its target, and the client then leaves it out. Deleting a saved view or a cycle deletes its favorites |
 | `position` | `integer` | The place in the person's list, from 1 |
 
 Unique on (`user_id`, `workspace_id`, `kind`, `target_id`).

@@ -1,10 +1,11 @@
 'use client';
 
-import type { FavoriteKind } from '@thrustq/shared';
+import { FAVORITE_LIMIT, type FavoriteKind } from '@thrustq/shared';
 import { useCallback, useMemo } from 'react';
 import { useIssueMutation } from '../issue/use-issue-mutation';
-import { useQuery } from '../store';
+import { Query, useQuery, useStore } from '../store';
 import { useSyncIdentity } from '../sync/provider';
+import { toast } from '../toast';
 import { type FavoriteEntry, selectFavorites } from './select';
 
 /** The person's favorites that they can see, in their order. */
@@ -31,11 +32,17 @@ export type FavoriteActions = {
 
 export function useFavoriteActions(): FavoriteActions {
   const { canEdit, mutate } = useIssueMutation();
+  const userId = useSyncIdentity()?.userId;
+  const store = useStore();
   const add = useCallback(
     (kind: FavoriteKind, targetId: string) => {
-      if (canEdit) void mutate('favorite.add', { kind, target_id: targetId }, 'Added to favorites');
+      if (!canEdit) return;
+      // Every row counts, also those of targets out of sight: the server counts them too.
+      const mine = new Query(store).rows('favorite').filter((row) => row.user_id === userId);
+      if (mine.length >= FAVORITE_LIMIT) return toast(`You can have at most ${FAVORITE_LIMIT} favorites.`);
+      void mutate('favorite.add', { kind, target_id: targetId }, 'Added to favorites');
     },
-    [canEdit, mutate],
+    [canEdit, mutate, store, userId],
   );
   const remove = useCallback(
     (kind: FavoriteKind, targetId: string) => {

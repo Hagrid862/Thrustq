@@ -67,7 +67,7 @@ Opened by the Filter toggle: a 240 px card to the right of the main column, same
 
 ## Favorites (web, #699)
 
-The sidebar lists the person's favorite issues, projects, saved views and cycles under **Favorites**, above the saved views, in their order; the section is hidden while there is none. The star in the header of an issue, project, view or cycle page adds and removes it (also a command of the command menu there; phones have the command only). A row's menu moves it up or down or removes it, and a row can be dragged onto another. `O` then `F` opens the list to pick from. Favorites follow the person to their other devices and work offline.
+The sidebar lists the person's favorite issues, projects, saved views and cycles under **Favorites**, above the saved views, in their order; the section is hidden while there is none. An archived project is not listed, as elsewhere in the navigation. The star in the header of an issue, project, view or cycle page adds and removes it (also a command of the command menu there; phones have the command only). A row's menu moves it up or down or removes it, and a row can be dragged onto another. `O` then `F` opens the list to pick from. Favorites follow the person to their other devices and work offline.
 
 ## Peek, previous / next, recently viewed (web, #699)
 

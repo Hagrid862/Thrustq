@@ -11,9 +11,10 @@ import {
   IconStarOff,
 } from '@tabler/icons-react';
 import { usePathname } from 'next/navigation';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { FavoriteEntry } from '../lib/favorite/select';
 import { useFavoriteActions, useFavorites } from '../lib/favorite/use-favorites';
+import { restoreLostFocus } from '../lib/focus';
 import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItems } from './menu';
 import { SidebarItem } from './sidebar-item';
@@ -31,7 +32,17 @@ export function FavoritesSection({ workspace }: { workspace: string }) {
   const favorites = useFavorites(workspace);
   const { canEdit, move, remove } = useFavoriteActions();
   const [dragged, setDragged] = useState<string | null>(null);
+  const list = useRef<HTMLUListElement>(null);
   if (favorites.length === 0) return null;
+
+  /** Takes a row out from its menu: focus, which leaves with it, goes to the row that takes its place. */
+  const takeOut = (entry: FavoriteEntry, index: number) => {
+    remove(entry.kind, entry.targetId);
+    restoreLostFocus(() => {
+      const links = list.current?.querySelectorAll<HTMLElement>('a');
+      (links?.[index] ?? links?.[index - 1])?.focus();
+    });
+  };
 
   /** Puts the favorite at `from` where the one at `to` is, pushing that one towards where it came from. */
   const moveTo = (from: number, to: number) => {
@@ -60,7 +71,7 @@ export function FavoritesSection({ workspace }: { workspace: string }) {
       id: 'remove',
       label: 'Remove from favorites',
       icon: IconStarOff,
-      onSelect: () => remove(entry.kind, entry.targetId),
+      onSelect: () => takeOut(entry, index),
     },
   ];
 
@@ -72,7 +83,7 @@ export function FavoritesSection({ workspace }: { workspace: string }) {
       >
         Favorites
       </h2>
-      <ul className="flex flex-col gap-2">
+      <ul ref={list} className="flex flex-col gap-2">
         {favorites.map((entry, index) => (
           <li
             key={entry.targetId}

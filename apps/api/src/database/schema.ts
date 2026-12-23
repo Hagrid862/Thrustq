@@ -910,8 +910,8 @@ export const groupCollapse = pgTable(
 
 /**
  * A favorite of a person (#699): an issue, project, saved view or cycle, in their order. `target_id` has no foreign key:
- * it names a row of the table `kind` says. A favorite whose target is gone or out of the person's sight stays, and the
- * client doesn't show it.
+ * it names a row of the table `kind` says. A favorite whose target is out of the person's sight stays, and the client
+ * doesn't show it; deleting a saved view or a cycle deletes its favorites.
  */
 export const favorite = pgTable(
   'favorite',

@@ -1,5 +1,6 @@
 import { FAVORITE_LIMIT, type FavoriteTarget, reorderFavorites } from '@thrustq/shared';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
+import { isAnyUuid, type Transaction } from '../../database/database.js';
 import { cycle, favorite, issue, project } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
@@ -37,13 +38,31 @@ async function assertTargetVisible(context: MutationContext, { kind, target_id }
   await permissions.assertCanSeeTeam(tx, actor, row.teamId);
 }
 
-/** The person's favorites of this workspace, row-locked, so two pushes of theirs number them one after the other. */
-function lockOwn({ tx, actor }: MutationContext) {
+/**
+ * The person's favorites of this workspace, held until the transaction ends, so two pushes of theirs count and number
+ * them one after the other. The lock is on the person, not on the rows: a row lock holds neither an empty list nor a
+ * row another push is about to add.
+ */
+async function lockOwn({ tx, actor }: MutationContext) {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`favorite:${actor.userId}:${actor.workspaceId}`}, 0))`,
+  );
   return tx
     .select()
     .from(favorite)
-    .where(and(eq(favorite.userId, actor.userId), eq(favorite.workspaceId, actor.workspaceId)))
-    .for('update');
+    .where(and(eq(favorite.userId, actor.userId), eq(favorite.workspaceId, actor.workspaceId)));
+}
+
+/**
+ * Deletes everyone's favorites of targets that are deleted: nobody could see or remove them, and they would count
+ * toward the limit for good. Returns the rows, for the caller to write their `delete` with the change of the targets
+ * (rows first, so a push locks them before the workspace counter, as `favorite.move` does).
+ */
+export function dropFavoritesOf(tx: Transaction, kind: FavoriteTarget['kind'], targetIds: readonly string[]) {
+  return tx
+    .delete(favorite)
+    .where(and(eq(favorite.kind, kind), isAnyUuid(favorite.targetId, targetIds)))
+    .returning();
 }
 
 /**
@@ -95,14 +114,11 @@ export const favoriteRemove: MutationHandler<'favorite.remove'> = async (args, {
 
 /**
  * `favorite.move` (offline). Puts a favorite before another one, or last, and numbers the list from 1; only the rows
- * whose number changes are written. `not_found` when it is no favorite (removed on another device).
+ * whose number changes are written. One that is no favorite (removed on another device) is a no-op.
  */
 export const favoriteMove: MutationHandler<'favorite.move'> = async (args, context) => {
   const { tx } = context;
   const mine = await lockOwn(context);
-  if (!mine.some((row) => row.kind === args.kind && row.targetId === args.target_id)) {
-    throw new MutationRejection('not_found', 'Not found');
-  }
   const ordered = reorderFavorites(
     mine.map((row) => ({ id: row.id, kind: row.kind, target_id: row.targetId, position: row.position })),
     args,

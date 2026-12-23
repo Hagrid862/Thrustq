@@ -78,6 +78,16 @@ describe('selectFavorites (#699)', () => {
     expect(favorites.map((entry) => entry.label)).toEqual(['Rotate keys']);
   });
 
+  it('leaves out an archived project, and lists it again when it comes back', () => {
+    const store = listStore({
+      favorite: [favorite(1, WEB, 'project')],
+      project: listStore()
+        .rows('project')
+        .map((row) => ({ ...row, archived_at: '2026-12-09T09:00:00.000Z' })),
+    });
+    expect(selectFavorites(new Query(store), BEN, 'acme')).toEqual([]);
+  });
+
   it('lists only the person’s own', () => {
     expect(list({ ...favorite(1, LOGIN), user_id: id('a1') })).toEqual([]);
   });

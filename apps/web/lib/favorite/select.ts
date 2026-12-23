@@ -1,7 +1,7 @@
 /**
  * The favorites of a person as the app lists them (#699): in their order, each with the words and address of its
- * target. A favorite whose target is not in the local copy, or that the person can't see, is left out: the row holds
- * only the kind and id of what they chose (sync-protocol.md, decision 62).
+ * target. A favorite whose target is not in the local copy, that the person can't see, or that is an archived project
+ * (F20: it leaves the navigation) is left out: the row holds only the kind and id of what they chose (sync-protocol.md, decision 62).
  */
 import { compareFavorites, cycleLabel, type FavoriteKind, hasIssueNumber, type IssueStatus } from '@thrustq/shared';
 import { issueKey } from '../issue/issue-key';
@@ -62,7 +62,7 @@ export function selectFavorites(query: Query, userId: string, workspace: string)
     }
     if (kind === 'project') {
       const project = visibleProject(targetId);
-      if (!project) return [];
+      if (!project || project.archived_at !== null) return [];
       const triage = teams.some((team) => team.default_project_id === project.id);
       return [{ ...entry, label: project.name, triage, href: routes.project(workspace, project.prefix) }];
     }

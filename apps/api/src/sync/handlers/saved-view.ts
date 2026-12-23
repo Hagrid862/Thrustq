@@ -4,6 +4,7 @@ import { project, type SavedView, savedView } from '../../database/schema.js';
 import type { PermissionService } from '../../permission/permission.service.js';
 import { changes } from '../change-writer.js';
 import { type MutationHandler, MutationRejection } from '../mutation.js';
+import { dropFavoritesOf } from './favorite.js';
 
 // Saved views (#128, #444; data-model.md "saved_view", sync-protocol.md "Saved views"): personal until the creator shares
 // one with a team (P5). A personal view is in the user scope, so only its creator can read, change or delete it, and a
@@ -152,7 +153,9 @@ export const savedViewDelete: MutationHandler<'saved_view.delete'> = async (args
     throw new MutationRejection('forbidden', 'Only its creator can delete a view');
   }
   const removed = await tx.delete(savedView).where(eq(savedView.id, current.id)).returning();
+  const favorites = await dropFavoritesOf(tx, 'view', [current.id]);
   await changes.delete(tx, 'saved_view', removed);
+  if (favorites.length > 0) await changes.delete(tx, 'favorite', favorites);
   return {};
 };
 

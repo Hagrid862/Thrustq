@@ -397,7 +397,7 @@ What the plans show:
 
 What this does not show: the in-window part still reads every notification made in the last day, which is right until a day holds far more than the 11,000 measured. No notification preference rows were seeded.
 
-The migration is expand only: the old API runs with the index. `create index` blocks writes to `notification` while it builds (migrations run in one transaction, so not `concurrently`); on the million rows above that was under 0.2 s. `notification-digest.spec.ts` reads the plan of the real query and fails when it stops using the index.
+The migration is expand only: the old API runs with the index. `create index` blocks writes to `notification` while it builds (a migration runs in a transaction, so not `concurrently`); on the million rows above that was under 0.2 s. `notification-digest.spec.ts` reads the plan of the real query and fails when it stops using the index.
 
 ## The list and Inbox pages, and the push check
 
@@ -421,10 +421,10 @@ Pages and their order are the same before and after: the page and the next curso
 - **Writes cost more.** An update that moves `updated_at` writes every index of the issue: 5,000 single updates took 310 to 340 ms, and 235 to 245 ms without the five new ones. Marking a notification read writes its indexes too. The seven new indexes took 16 MB.
 - **A text search** (`q`) is not helped by these indexes. Since #615 it reads the stored folded texts, which have trigram indexes of their own ([`issue_search`](../architecture/data-model.md#issue_search-comment_search), [measurements](api.md#how-fast-it-is)).
 
-**Locks.** All pending migrations run in one transaction, so no `concurrently`, and every lock is held until the commit. Writes to `issue`, `notification` and the stored results wait while the indexes build; reads of the two tables go on. The writes lock these tables in different orders, and with plain `create index` statements the migration deadlocked with them. So it first takes all the locks or none: the stored results exclusively (every write by a push reads them before it writes, so new ones wait holding nothing), then the two tables without waiting, again every 50 ms for up to 60 seconds. It took under 1 s on 500,000 issues and 30,000 notifications with writers running. `migrate-locks.spec.ts` covers the three cases.
+**Locks.** A migration runs in a transaction, so no `concurrently`, and every lock is held until the commit. Writes to `issue`, `notification` and the stored results wait while the indexes build; reads of the two tables go on. The writes lock these tables in different orders, and with plain `create index` statements the migration deadlocked with them. So it first takes all the locks or none: the stored results exclusively (every write by a push reads them before it writes, so new ones wait holding nothing), then the two tables without waiting, again every 50 ms for up to 60 seconds. It took under 1 s on 500,000 issues and 30,000 notifications with writers running. `migrate-locks.spec.ts` runs the migrations beside such writes.
 
 - **The old Inbox index stays for now.** Dropping it takes an exclusive lock on `notification`, which deadlocks with a transaction that has read the table and then writes it, as `notification.mark_read` does. Drop it in a later release, in a migration that is applied on its own.
-- **Other migrations in the same deploy are not covered.** A database at `0025` applies `0026` to `0033` in one transaction and already holds the earlier ones' locks here, so a write under way can still fail with a deadlock. Apply up to `0029` first, or deploy while nothing writes. `0031` (#615) then locks `issue` and `comment` the same way, while the locks of `0030` are still held: if something holds one of the two tables, writes can wait with the migration for up to 60 seconds, after which it fails and none is applied.
+- **Other migrations in the same deploy** commit before this one starts, so it holds none of their locks ([#631](https://github.com/Hagrid862/Thrustq/issues/631), [measured upgrade](release.md#measured-upgrade-under-writes)).
 - The migration also analyzes `issue` and `notification`, because an index on an expression has no statistics until then.
 
 `page-order.spec.ts` reads the plans of the real statements and fails when they stop using the indexes or read deep pages by scanning.

@@ -11,21 +11,23 @@ import { applyMigrations, migrationsFolder } from './migrate.js';
 
 const config = inject('testDatabase');
 
-// Migrations 0030 (#608) and 0031 (#615) run while the API writes. Each case is one open transaction that takes locks
-// in the way of a migration: neither of the two may fail. Pending migrations share one transaction, so 0031 is run
-// both behind 0030, as production gets it, and alone.
+// The migrations since 0025 (#631) run while the API writes. Each case is one open transaction that takes locks in the
+// way of a migration: neither of the two may fail. It runs once from 0026, what production applies in one deploy, and
+// from later ones that lock more than one table, so that each of those meets every case too.
 describe.runIf(config).each([
-  ['migrations 0030 and 0031', 30],
-  ['migration 0031 alone', 31],
-])('%s beside open writes', { timeout: 60_000 }, (_name, firstPending) => {
+  ['every migration from 0026 on', 26],
+  ['every migration from 0029 on', 29],
+  ['every migration from 0030 on', 30],
+  ['every migration from 0031 on', 31],
+])('%s, beside open writes', { timeout: 60_000 }, (_name, firstPending) => {
   const adminUrl = config?.adminUrl ?? '';
   const prefix = `thrustq_test_${randomBytes(6).toString('hex')}`;
   const made: string[] = [];
   let folder: string;
 
-  const [user, workspace, team, project, issue, notification, comment] = [1, 2, 3, 4, 5, 6, 7].map(
-    (n) => `00000000-0000-7000-8000-00000000000${n}`,
-  );
+  const [user, workspace, team, project, issue, notification, comment, webhook, delivery] = [
+    1, 2, 3, 4, 5, 6, 7, 8, 9,
+  ].map((n) => `00000000-0000-7000-8000-00000000000${n}`);
 
   const create = async (name: string, template?: string) => {
     made.push(name);
@@ -35,7 +37,7 @@ describe.runIf(config).each([
     return databaseUrl(adminUrl, name);
   };
 
-  // A database at the schema before the first pending migration, with one issue, one comment and one notification.
+  // A database at the schema before the first pending migration, with a row of each table the cases write.
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'thrustq-migrations-'));
     await cp(migrationsFolder, folder, { recursive: true });
@@ -63,7 +65,11 @@ describe.runIf(config).each([
           values ('${issue}', '${project}', 1, 'Issue', '${user}');
         insert into comment (id, issue_id, author_id, body) values ('${comment}', '${issue}', '${user}', 'Comment');
         insert into notification (id, workspace_id, user_id, issue_id, type, actor_id)
-          values ('${notification}', '${workspace}', '${user}', '${issue}', 'commented', '${user}');`);
+          values ('${notification}', '${workspace}', '${user}', '${issue}', 'commented', '${user}');
+        insert into webhook (id, workspace_id, created_by, url, events, secret_encrypted)
+          values ('${webhook}', '${workspace}', '${user}', 'https://example.test/hook', '{issue.created}', '\\x01');
+        insert into webhook_delivery (id, webhook_id, event_id, event_type, attempt)
+          values ('${delivery}', '${webhook}', gen_random_uuid(), 'issue.created', 1);`);
     } finally {
       await pool.end();
       await closed;
@@ -77,6 +83,19 @@ describe.runIf(config).each([
     if (folder) await rm(folder, { recursive: true, force: true });
   });
 
+  /** How many deadlocks the database has had. Every backend has reported its own once it is gone. */
+  const deadlocks = (name: string) =>
+    withAdminConnection(adminUrl, async (client) => {
+      await expect
+        .poll(async () => (await client.query('select 1 from pg_stat_activity where datname = $1', [name])).rowCount)
+        .toBe(0);
+      const { rows } = await client.query<{ deadlocks: string }>(
+        'select deadlocks from pg_stat_database where datname = $1',
+        [name],
+      );
+      return Number(rows[0]?.deadlocks);
+    });
+
   const storeResult = `insert into client_mutation_result (client_id, mutation_id, user_id, name, outcome, result)
     values (gen_random_uuid(), gen_random_uuid(), '${user}', 'api.request', 'applied', '{}')`;
   const writeIssue = `update issue set title = title where id = '${issue}'`;
@@ -85,6 +104,13 @@ describe.runIf(config).each([
   const addComment = `insert into comment (id, issue_id, author_id, body)
     values (gen_random_uuid(), '${issue}', '${user}', 'Another')`;
   const editComment = `update comment set body = 'Edited' where id = '${comment}'`;
+  // The table lock a change log row takes. Only the change writer writes the log itself (change-writer.spec.ts).
+  const addChange = 'lock table change in row exclusive mode';
+  const writeWebhook = `update webhook set consecutive_failures = 0 where id = '${webhook}'`;
+  const writeDelivery = `update webhook_delivery set duration_ms = 1 where id = '${delivery}'`;
+  const addDelivery = `insert into webhook_delivery (webhook_id, event_id, event_type, attempt)
+    values ('${webhook}', gen_random_uuid(), 'issue.created', 1)`;
+  const writeUser = `update "user" set name = 'Renamed' where id = '${user}'`;
 
   it.each([
     ['a keyed API write, its claim first and then the issue', [storeResult], [writeIssue]],
@@ -97,6 +123,10 @@ describe.runIf(config).each([
     ['comment.create, the comment first and then the issue', [readResults, addComment], [writeIssue, storeResult]],
     ['comment.edit, the issue first and then the comment', [readResults, writeIssue], [editComment, storeResult]],
     ['a write without a stored result, the issue and then a comment', [writeIssue], [addComment]],
+    ['a write, the issue first and then its change log row', [readResults, writeIssue], [addChange, storeResult]],
+    ['a delivery result, the delivery first and then its webhook', [writeDelivery], [writeWebhook]],
+    ['a new delivery, the webhook first and then the delivery', [writeWebhook], [addDelivery]],
+    ['a profile change, the user first and then a webhook', [writeUser], [writeWebhook]],
   ])('lets both through: %s', async (_case, before, after) => {
     const name = `${prefix}_${made.length}`;
     const url = await create(name, `${prefix}_base`);
@@ -138,5 +168,7 @@ describe.runIf(config).each([
     } finally {
       await writer.end();
     }
+    // Not even one the migration would have got over by running again: the other side could as well be the write.
+    expect(await deadlocks(name)).toBe(0);
   });
 });

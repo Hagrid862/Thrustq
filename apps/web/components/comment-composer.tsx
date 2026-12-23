@@ -11,11 +11,12 @@ import {
   pendingPosts,
   readCommentDraft,
   takePendingPost,
+  threadsWithText,
   writeCommentDraft,
 } from '../lib/issue/comment-drafts';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
-import { useCommentIds, useStore } from '../lib/store';
+import { useCommentIds, useStore, useStorePartial } from '../lib/store';
 import { useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNotReady } from '../lib/sync/use-not-ready';
 import { toast } from '../lib/toast';
@@ -32,6 +33,12 @@ type Props = {
   issueId: string;
   /** The project is archived: the server would refuse every comment, so the box says so and stays closed. */
   archived?: boolean;
+  /** The box replies in the thread this comment starts (#695), with a draft of its own. */
+  parentId?: string;
+  /** The box is asked for: it takes focus, with `quote` added under what is typed. A new `at` asks again. */
+  request?: { at: number; quote?: string } | null;
+  /** Closes the box, throwing its text away. */
+  onCancel?: () => void;
 };
 
 /**
@@ -39,18 +46,28 @@ type Props = {
  * the text is empty. `⌘Enter` posts. The comment is in the thread before the server answers and, offline, waits in the
  * queue (`comment.create`). The text is kept in a draft per person and issue, so a reload, or a post the server refused
  * (lost access, archived), doesn't lose it: a refused text comes back into the box, with a notice. Boxes of the issue
- * open in other tabs show the same draft.
+ * open in other tabs show the same draft. The reply box of a thread (#695) is the same box with `parentId`.
  */
-export function CommentComposer({ issueId, archived = false }: Props) {
+export function CommentComposer({ issueId, archived = false, parentId, request, onCancel }: Props) {
   const identity = useSyncIdentity();
   const engine = useSyncEngine();
   const { canEdit, mutate } = useIssueMutation();
   const mentionPeople = useIssueMentionPeople(issueId);
   const findIssues = useFindIssues();
   const owner = useMemo(
-    () => (identity ? { userId: identity.userId, workspaceId: identity.workspaceId, issueId } : null),
-    [identity, issueId],
+    () =>
+      identity
+        ? {
+            userId: identity.userId,
+            workspaceId: identity.workspaceId,
+            issueId,
+            ...(parentId !== undefined && { threadId: parentId }),
+          }
+        : null,
+    [identity, issueId, parentId],
   );
+  const reply = parentId !== undefined;
+  const field = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(() => (owner ? readCommentDraft(owner) : ''));
   useParseAhead(text);
   const [notice, setNotice] = useState<string | null>(null);
@@ -82,6 +99,32 @@ export function CommentComposer({ issueId, archived = false }: Props) {
     setText(value);
     setNotice(null);
     if (owner) writeCommentDraft(owner, value);
+  };
+
+  const asked = useRef<number | null>(null);
+  useEffect(() => {
+    if (!request || asked.current === request.at) return;
+    asked.current = request.at;
+    const { quote } = request;
+    if (quote) {
+      const current = textRef.current;
+      const quoted = current === '' ? quote : `${current.replace(/\n*$/, '')}\n\n${quote}`;
+      textRef.current = quoted;
+      setText(quoted);
+      if (owner) writeCommentDraft(owner, quoted);
+    }
+    // Once the quote is in the field, so that the caret is after it.
+    queueMicrotask(() => {
+      const element = field.current;
+      element?.focus();
+      element?.setSelectionRange(element.value.length, element.value.length);
+    });
+  }, [request, owner]);
+
+  const cancel = () => {
+    textRef.current = '';
+    if (owner) clearCommentDraft(owner);
+    onCancel?.();
   };
 
   const writable = canEdit && !archived;
@@ -127,29 +170,53 @@ export function CommentComposer({ issueId, archived = false }: Props) {
   // rare, and the person can clear it.)
   const store = useStore();
   const ids = useCommentIds(issueId);
+  const partial = useStorePartial();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `postedElsewhere` says that there are new records.
   useEffect(() => {
     if (!owner) return;
     const stops: (() => void)[] = [];
-    for (const [commentId] of pendingPosts(owner)) {
-      if (store.confirmed.comment.has(commentId)) takePendingPost(owner, commentId);
-      // Not in the thread may only mean this tab has not read it: another tab's comment waits in the shared queue
-      // (#579), and may be refused later, so it is watched. Without an engine the queue can't be asked, so the record
-      // waits.
-      else if (engine && !ids.includes(commentId)) {
-        stops.push(
-          engine.watchComment(commentId, (hold) => {
-            if (hold === 'queued') return;
-            const body = takePendingPost(owner, commentId);
-            if (hold === 'gone' && body !== null) restore(body);
-          }),
-        );
+    // A thread with no first comment and no replies left (#695) is drawn nowhere, its reply box included: the issue's
+    // own box takes what that one kept. While the comments are still being read, no thread is known to be gone.
+    const gone =
+      reply || partial
+        ? []
+        : threadsWithText(owner).filter(
+            (threadId) => !ids.some((id) => id === threadId || store.visible.comment.get(id)?.parent_id === threadId),
+          );
+    for (const box of [owner, ...gone.map((threadId) => ({ ...owner, threadId }))]) {
+      for (const [commentId] of pendingPosts(box)) {
+        if (store.confirmed.comment.has(commentId)) takePendingPost(box, commentId);
+        // Not in the thread may only mean this tab has not read it: another tab's comment waits in the shared queue
+        // (#579), and may be refused later, so it is watched. Without an engine the queue can't be asked, so the
+        // record waits.
+        else if (engine && !ids.includes(commentId)) {
+          stops.push(
+            engine.watchComment(commentId, (hold) => {
+              if (hold === 'queued') return;
+              const body = takePendingPost(box, commentId);
+              if (hold === 'gone' && body !== null) restore(body);
+            }),
+          );
+        }
       }
+    }
+    for (const threadId of gone) {
+      if (!engine) break;
+      const box = { ...owner, threadId };
+      stops.push(
+        // Its first comment may be one that still waits to be sent, in another tab.
+        engine.watchComment(threadId, (hold) => {
+          const draft = hold === 'gone' ? readCommentDraft(box) : '';
+          if (draft === '') return;
+          clearCommentDraft(box);
+          restore(draft);
+        }),
+      );
     }
     return () => {
       for (const stop of stops) stop();
     };
-  }, [owner, ids, store, restore, engine, postedElsewhere]);
+  }, [owner, reply, partial, ids, store, restore, engine, postedElsewhere]);
 
   const post = useCallback(async () => {
     const body = textRef.current;
@@ -159,7 +226,12 @@ export function CommentComposer({ issueId, archived = false }: Props) {
       return;
     }
     const commentId = uuid7();
-    const sent = mutate('comment.create', { id: commentId, issue_id: issueId, body });
+    const sent = mutate('comment.create', {
+      id: commentId,
+      issue_id: issueId,
+      body,
+      ...(parentId !== undefined && { parent_id: parentId }),
+    });
     // The box empties before the queue has the comment: from this moment a reload brings the comment back (#566), so a
     // text still in the box or the draft could be posted a second time.
     textRef.current = '';
@@ -187,13 +259,14 @@ export function CommentComposer({ issueId, archived = false }: Props) {
       // Refused (lost access, archived) or given up: the engine rolled the comment back, so the text comes back.
       if (pending !== null && outcome.status !== 'applied') restore(pending);
     });
-  }, [writable, mutate, issueId, owner, restore]);
+  }, [writable, mutate, issueId, parentId, owner, restore]);
 
   return (
     <div className="flex flex-col gap-8">
       <MarkdownEditor
-        aria-label="Add a comment"
-        placeholder={archived ? 'This project is archived.' : 'Add a comment…'}
+        ref={field}
+        aria-label={reply ? 'Reply' : 'Add a comment'}
+        placeholder={archived ? 'This project is archived.' : reply ? 'Reply…' : 'Add a comment…'}
         value={text}
         onChange={(value) => {
           notReady.typed();
@@ -218,8 +291,13 @@ export function CommentComposer({ issueId, archived = false }: Props) {
             {notice}
           </p>
         )}
+        {onCancel && (
+          <Button variant="text" onClick={cancel}>
+            Cancel
+          </Button>
+        )}
         <Button variant="primary" aria-disabled={!writable || empty} onClick={() => void post()}>
-          Comment
+          {reply ? 'Reply' : 'Comment'}
         </Button>
       </div>
     </div>

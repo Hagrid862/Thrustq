@@ -186,6 +186,24 @@ function relationRows(view: SyncView, key: IssueRelationKey): SyncRow<'issue_rel
   return found;
 }
 
+/** The reactions on one target (`commentId` `null` is the description), all of them or one person's one emoji. */
+function reactionRows(
+  view: SyncView,
+  issueId: string,
+  commentId: string | null,
+  userId?: string,
+  emoji?: string,
+): SyncRow<'reaction'>[] {
+  const found: SyncRow<'reaction'>[] = [];
+  for (const row of view.rows('reaction')) {
+    if (row.issue_id !== issueId || row.comment_id !== commentId) continue;
+    if ((userId === undefined || row.user_id === userId) && (emoji === undefined || row.emoji === emoji)) {
+      found.push(row);
+    }
+  }
+  return found;
+}
+
 /** Marks the person's unseen markers as seen. */
 function markSeen(view: SyncView, userId: string, at: string, issueId?: string): void {
   const unseen: SyncRow<'assignment_marker'>[] = [];
@@ -342,6 +360,9 @@ export const optimisticMutators: OptimisticMutators = {
   },
   'comment.create': (view, args, { userId, at }) => {
     if (!view.get('issue', args.issue_id) || view.get('comment', args.id)) return;
+    // A reply needs its thread: a first comment the view doesn't have, or a reply named as one, is refused by the server.
+    const parent = args.parent_id ? view.get('comment', args.parent_id) : undefined;
+    if (args.parent_id && (!parent || parent.issue_id !== args.issue_id || parent.parent_id !== null)) return;
     view.put('comment', {
       id: args.id,
       issue_id: args.issue_id,
@@ -349,6 +370,9 @@ export const optimisticMutators: OptimisticMutators = {
       body: args.body,
       edited_at: null,
       created_at: at,
+      parent_id: args.parent_id ?? null,
+      resolved_at: null,
+      resolved_by: null,
     });
   },
   'comment.edit': (view, args, { at }) => {
@@ -356,7 +380,40 @@ export const optimisticMutators: OptimisticMutators = {
     if (!comment || comment.body === args.body) return;
     view.put('comment', { ...comment, body: args.body, edited_at: at });
   },
-  'comment.delete': (view, args) => view.delete('comment', args.comment_id),
+  // The replies stay, under a first comment that is gone; its reactions go with it.
+  'comment.delete': (view, args) => {
+    const comment = view.get('comment', args.comment_id);
+    view.delete('comment', args.comment_id);
+    if (!comment) return;
+    for (const row of reactionRows(view, comment.issue_id, comment.id)) view.delete('reaction', row.id);
+  },
+  'comment.set_resolved': (view, args, { userId, at }) => {
+    const comment = view.get('comment', args.comment_id);
+    if (!comment || comment.parent_id !== null || (comment.resolved_at !== null) === args.resolved) return;
+    view.put('comment', {
+      ...comment,
+      resolved_at: args.resolved ? at : null,
+      resolved_by: args.resolved ? userId : null,
+    });
+  },
+  'reaction.add': (view, args, { userId, at }) => {
+    const commentId = args.comment_id ?? null;
+    if (!view.get('issue', args.issue_id) || (commentId !== null && !view.get('comment', commentId))) return;
+    if (reactionRows(view, args.issue_id, commentId, userId, args.emoji).length > 0) return;
+    view.put('reaction', {
+      id: args.id,
+      issue_id: args.issue_id,
+      comment_id: commentId,
+      user_id: userId,
+      emoji: args.emoji,
+      created_at: at,
+    });
+  },
+  'reaction.remove': (view, args, { userId }) => {
+    for (const row of reactionRows(view, args.issue_id, args.comment_id ?? null, userId, args.emoji)) {
+      view.delete('reaction', row.id);
+    }
+  },
   'assignment.mark_seen': (view, args, { userId, at }) => markSeen(view, userId, at, args.issue_id),
   'assignment.mark_all_seen': (view, _args, { userId, at }) => markSeen(view, userId, at),
   'saved_view.create': (view, args, { userId, workspaceId, at }) => {

@@ -121,6 +121,11 @@ describe('token reach, the static guard', () => {
         'POST /api/issues/{idOrKey}/comments: read_write',
         'POST /api/issues/{idOrKey}/relations: read_write',
         'DELETE /api/issues/{idOrKey}/relations/{relationId}: read_write',
+        // Resolving a thread and reacting (#695).
+        'PUT /api/issues/{idOrKey}/comments/{commentId}/resolution: read_write',
+        'DELETE /api/issues/{idOrKey}/comments/{commentId}/resolution: read_write',
+        'PUT /api/issues/{idOrKey}/reactions/{emoji}: read_write',
+        'DELETE /api/issues/{idOrKey}/reactions/{emoji}: read_write',
         // The Inbox (#439): reading it for any token, marking read for a `read_write` token.
         'GET /api/workspaces/{workspaceId}/notifications: read',
         'POST /api/notifications/read: read_write',

@@ -33,6 +33,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `25-display-name.json`               | A person sets and changes their own display name and everyone in the workspace receives it; the same name is a no-op, nobody sets another's (#585)  |
 | `26-saved-view-display.json`         | Saved view display options: set with a view while offline, delivered to its owner, cleared with null, nobody else's (#694)                          |
 | `27-project-overview.json`           | A project's overview, milestones and updates, an issue's milestone, and only an owner brings an archived project back (#696)                        |
+| `28-threads-and-reactions.json`      | Threads and reactions: one level of replies, resolve and reopen, reactions from two people, a deleted first comment (#695)                          |
 
 ## Format
 

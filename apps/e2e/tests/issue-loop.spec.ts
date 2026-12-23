@@ -48,7 +48,7 @@ test('two people create, assign, comment, change status on list and board, and m
   await listRow(ben, 'ACM-1').getByRole('link', { name: 'Fix the login page' }).click();
   await expect(ben.getByRole('heading', { level: 1, name: 'Fix the login page' })).toBeVisible();
   await ben.getByRole('textbox', { name: 'Add a comment' }).fill('On it.');
-  await ben.getByRole('button', { name: 'Comment' }).click();
+  await ben.getByRole('button', { name: 'Comment', exact: true }).click();
   await expect(ben.getByRole('article').getByText('On it.')).toBeVisible();
 
   // Ada opens the issue and sees the comment after a pull.

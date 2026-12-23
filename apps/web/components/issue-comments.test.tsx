@@ -227,7 +227,7 @@ describe('IssueComments', () => {
       expect(within(thread('Comment by Ana')).getByRole('button', { name: 'Delete' })).toBeTruthy();
       expect(within(thread('Comment by Ben')).queryByRole('button', { name: 'Edit' })).toBeNull();
       expect(within(thread('Comment by Ben')).queryByRole('button', { name: 'Delete' })).toBeNull();
-      expect(within(thread('Comment by Dee')).queryByRole('button')).toBeNull();
+      expect(within(thread('Comment by Dee')).queryByRole('button', { name: 'Edit' })).toBeNull();
     });
 
     it('are reachable by keyboard and shown while focus is inside the comment', async () => {
@@ -238,7 +238,8 @@ describe('IssueComments', () => {
       expect(actions.className).toContain('opacity-0');
       expect(actions.className).toContain('group-focus-within/comment:opacity-100');
       expect(actions.className).toContain('group-hover/comment:opacity-100');
-      await user.tab();
+      // Ben's comment comes first: its three actions, then Ana's.
+      for (let step = 0; step < 4; step++) await user.tab();
       expect(document.activeElement).toBe(within(own).getByRole('button', { name: 'Edit' }));
     });
 

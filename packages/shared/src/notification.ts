@@ -6,10 +6,11 @@ import { z } from 'zod';
 
 /**
  * Why a notification exists (P7): `assigned` (the issue was assigned to you), `mentioned` (you were mentioned),
- * `commented` (a new comment on an issue you are subscribed to) and `status_changed` (the status of an issue you are
- * subscribed to changed).
+ * `commented` (a new comment on an issue you are subscribed to), `status_changed` (the status of an issue you are
+ * subscribed to changed) and `reacted` (someone added a reaction to your comment, or to the description of an issue you
+ * created, #695).
  */
-export const notificationTypeSchema = z.enum(['assigned', 'mentioned', 'commented', 'status_changed']);
+export const notificationTypeSchema = z.enum(['assigned', 'mentioned', 'commented', 'status_changed', 'reacted']);
 
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
 

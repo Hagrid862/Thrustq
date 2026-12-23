@@ -55,6 +55,7 @@ describe('WorkspaceCommands in the command menu', () => {
     await open(user);
     expect(titles()).toEqual([
       'Create issueC',
+      'Change theme…',
       'Sign out',
       'Go to Inbox',
       'Go to My issues',
@@ -122,11 +123,12 @@ describe('WorkspaceCommands in the command menu', () => {
   it('offers an owner creating a project and a team, and a member neither', async () => {
     const owner = setup(ANA, fakeEngine().engine);
     await open(owner);
-    expect(titles().slice(0, 5)).toEqual([
+    expect(titles().slice(0, 6)).toEqual([
       'Create issueC',
       'Create project',
       'Create team',
       'Invite people',
+      'Change theme…',
       'Sign out',
     ]);
     cleanup();

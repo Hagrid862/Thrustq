@@ -54,9 +54,13 @@ describe('light and dark', () => {
   });
 
   it('follow the system setting, and light overrides every dark color and shadow', () => {
-    const [darkCss = '', lightCss = ''] = (files['tokens.css'] as string).split('@media (prefers-color-scheme: light)');
-    expect(declared(lightCss).map((name) => `--${name}`)).toEqual(names(light));
-    expect(declared(darkCss)).toEqual(expect.arrayContaining(declared(lightCss)));
+    const [darkCss = '', rest = ''] = (files['tokens.css'] as string).split('@media (prefers-color-scheme: light)');
+    const [systemCss = '', chosenCss = ''] = rest.split(':root[data-theme="light"]');
+    expect(systemCss).toContain(':root:not([data-theme="dark"])');
+    expect(declared(systemCss).map((name) => `--${name}`)).toEqual(names(light));
+    // A chosen light theme (the theme switch, #699) has the same values as the system's light.
+    expect(declared(chosenCss)).toEqual(declared(systemCss));
+    expect(declared(darkCss)).toEqual(expect.arrayContaining(declared(systemCss)));
   });
 
   it('keep the avatar palette and the accent ramp the same', () => {

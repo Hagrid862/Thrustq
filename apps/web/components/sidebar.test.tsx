@@ -580,6 +580,7 @@ describe('Sidebar', () => {
         'Notifications',
         'Sessions',
         'API tokens',
+        'Theme',
         'Keyboard shortcuts',
         'Sign out',
       ]);
@@ -604,6 +605,7 @@ describe('Sidebar', () => {
         'Notifications',
         'Sessions',
         'API tokens',
+        'Theme',
         'Keyboard shortcuts',
         'Sign out',
       ]);

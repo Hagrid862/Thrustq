@@ -4,6 +4,7 @@ import { IconChevronDown } from '@tabler/icons-react';
 import {
   addDays,
   CYCLE_COOLDOWN_WEEKS_MAX,
+  CYCLE_DATES_MAX_DAYS_AHEAD,
   CYCLE_LENGTH_WEEKS_MAX,
   CYCLE_LENGTH_WEEKS_MIN,
   CYCLE_MAX_DAYS,
@@ -188,7 +189,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
       {live.length > 0 && (
         <ul aria-label="Current and upcoming cycles" className="-mx-12 flex flex-col">
           {live.map((cycle) => (
-            <CycleListRow key={cycle.id} cycle={cycle} today={today} online={online} />
+            <CycleListRow key={cycle.id} cycle={cycle} today={today} online={online} enabled={enabled} />
           ))}
         </ul>
       )}
@@ -238,7 +239,18 @@ function SettingPicker({
   );
 }
 
-function CycleListRow({ cycle, today, online }: { cycle: SyncRow<'cycle'>; today: string; online: boolean }) {
+function CycleListRow({
+  cycle,
+  today,
+  online,
+  enabled,
+}: {
+  cycle: SyncRow<'cycle'>;
+  today: string;
+  online: boolean;
+  /** Cycles are on. Off, the server takes no new dates and no early end. */
+  enabled: boolean;
+}) {
   const needsConnection = useNeedsConnectionText();
   const engine = useSyncEngine();
   const [editing, setEditing] = useState<'name' | 'dates' | null>(null);
@@ -297,7 +309,7 @@ function CycleListRow({ cycle, today, online }: { cycle: SyncRow<'cycle'>; today
           >
             Rename
           </Button>
-          {current ? (
+          {!enabled ? null : current ? (
             // On its first day there is no day left to end it on.
             cycle.starts_on < today && (
               <>
@@ -346,6 +358,7 @@ function CycleListRow({ cycle, today, online }: { cycle: SyncRow<'cycle'>; today
 function datesProblem(startsOn: string, endsOn: string, today: string): string | null {
   if (!startsOn || !endsOn) return 'Enter both dates.';
   if (startsOn <= today) return 'The first day must be after today.';
+  if (daysBetween(today, startsOn) > CYCLE_DATES_MAX_DAYS_AHEAD) return 'The first day is at most two years ahead.';
   if (endsOn < startsOn) return 'The last day is before the first.';
   return daysBetween(startsOn, endsOn) < CYCLE_MAX_DAYS ? null : 'A cycle is at most 8 weeks.';
 }

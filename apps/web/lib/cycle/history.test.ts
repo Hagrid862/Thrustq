@@ -51,6 +51,29 @@ describe('cycleDays', () => {
     ]);
   });
 
+  it('counts, on a finished cycle’s last day, what an issue still in it got done the day after', () => {
+    // Ended early on 12-06: 12-05 became the last day, and the issue was finished before "End" was pressed.
+    const stayed = issue({ status: 'done' }, entry('status_changed', 'todo', 'done', 6));
+    const movedOn = issue(
+      { status: 'done', cycle_id: 'c2' },
+      entry('cycle_rollover', 'c1', 'c2', 6),
+      entry('status_changed', 'todo', 'done', 6),
+    );
+    expect(counts([stayed, movedOn], '2026-12-06').at(-1)).toEqual([2, 0, 1]);
+    // Two days after is not the cycle's work any more.
+    const late = issue({ status: 'done' }, entry('status_changed', 'todo', 'done', 7));
+    expect(counts([late], '2026-12-08').at(-1)).toEqual([1, 0, 0]);
+  });
+
+  it('reads the past days as the server last sent the issue, not as a queued change has it', () => {
+    const queued = { ...issue({ status: 'done' }), confirmed: issue({ status: 'todo' }).issue };
+    expect(counts([queued], '2026-12-03')).toEqual([
+      [1, 0, 0],
+      [1, 0, 0],
+      [1, 0, 1],
+    ]);
+  });
+
   it('adds an issue to the scope from the day it joined, and keeps a moved one until the day it left', () => {
     const joined = issue({}, entry('cycle_changed', null, 'c1', 3));
     const left = issue({ cycle_id: 'c2' }, entry('cycle_rollover', 'c1', 'c2', 4));
@@ -118,6 +141,12 @@ describe('from the local copy', () => {
       },
     ];
     expect(read(ANA, { issue: issues, activity_event }).map((day) => day.scope)).toEqual([5, 4, 4]);
+  });
+
+  it('has no velocity while Activity is still being read', () => {
+    const store = cyclePagesStore();
+    store.batch((tx) => tx.setPartial(true));
+    expect(selectTeamVelocity(new Query(store), TEAM, BEN, today)).toBeNull();
   });
 
   it('takes the velocity from the finished cycles of the team', () => {

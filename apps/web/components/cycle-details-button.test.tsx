@@ -27,8 +27,12 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function open(cycleId: string, { userId = BEN, overrides = {} as TableRows, status = pulled } = {}) {
+async function open(
+  cycleId: string,
+  { userId = BEN, overrides = {} as TableRows, status = pulled, partial = false } = {},
+) {
   const store = cyclePagesStore(overrides);
+  if (partial) store.batch((tx) => tx.setPartial(true));
   const engine = fakeEngine(status);
   const cycle = [...(overrides.cycle ?? cyclePagesRows.cycle)].find((row) => row.id === cycleId) as SyncRow<'cycle'>;
   const user = userEvent.setup();
@@ -68,6 +72,13 @@ describe('CycleDetailsDialog', () => {
     expect(chart.getAttribute('aria-valuetext')).toContain('Dec 1:');
   });
 
+  it('shows no numbers while Activity is still being read', async () => {
+    const { dialog } = await open(PAST, { partial: true });
+    expect(within(dialog).getByText('Loading…')).toBeTruthy();
+    expect(within(dialog).queryByRole('slider')).toBeNull();
+    expect(stats(dialog)).toEqual([]);
+  });
+
   it('says when the chart of an upcoming cycle starts', async () => {
     const { dialog } = await open(UPCOMING);
     expect(within(dialog).getByText('The chart starts on Dec 28.')).toBeTruthy();
@@ -86,6 +97,7 @@ describe('CycleDetailsDialog', () => {
     });
     await waitFor(() => expect(within(dialog).queryByRole('textbox')).toBeNull());
     expect(await within(dialog).findByText('Ship it today')).toBeTruthy();
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Edit description' }));
   });
 
   it('shows a member the description, with nothing to edit', async () => {

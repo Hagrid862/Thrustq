@@ -51,7 +51,14 @@ export function CycleChart({ days, startsOn, endsOn, today }: Props) {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: latest }[event.key];
+    const next = {
+      ArrowLeft: index - 1,
+      ArrowDown: index - 1,
+      ArrowRight: index + 1,
+      ArrowUp: index + 1,
+      Home: 0,
+      End: latest,
+    }[event.key];
     if (next === undefined) return;
     event.preventDefault();
     setPicked(Math.max(0, Math.min(latest, next)));
@@ -85,10 +92,13 @@ export function CycleChart({ days, startsOn, endsOn, today }: Props) {
           aria-valuemax={latest}
           aria-valuenow={index}
           aria-valuetext={read}
-          className="min-w-0 flex-1 touch-none rounded-4 outline-offset-4"
+          // A finger dragged up or down still scrolls the dialog, and the day it picked stays when it is lifted.
+          className="min-w-0 flex-1 touch-pan-y rounded-4 outline-offset-4"
           onPointerMove={pick}
           onPointerDown={pick}
-          onPointerLeave={() => setPicked(null)}
+          onPointerLeave={(event) => {
+            if (event.pointerType !== 'touch') setPicked(null);
+          }}
           onKeyDown={onKeyDown}
           onBlur={() => setPicked(null)}
         >
@@ -110,21 +120,27 @@ export function CycleChart({ days, startsOn, endsOn, today }: Props) {
                 vectorEffect="non-scaling-stroke"
               />
             ))}
-            <line
-              x1={0}
-              y1={HEIGHT}
-              x2={x(span)}
-              y2={y(scopeNow)}
-              className="text-text-tertiary"
-              stroke="currentColor"
-              strokeDasharray="4 4"
-              vectorEffect="non-scaling-stroke"
-            />
+            {/* A one-day cycle has no pace to draw. */}
+            {span > 0 && (
+              <line
+                x1={0}
+                y1={HEIGHT}
+                x2={x(span)}
+                y2={y(scopeNow)}
+                className="text-text-tertiary"
+                stroke="currentColor"
+                strokeDasharray="4 4"
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
             {SERIES.map((series) => (
               <polyline
                 key={series.key}
                 data-series={series.key}
-                points={days.map((each, at) => `${x(at)},${y(each[series.key])}`).join(' ')}
+                // A single day is drawn twice: a line of no length with round caps is a dot, one point is nothing.
+                points={(latest === 0 ? [...days, ...days] : days)
+                  .map((each, at) => `${x(Math.min(at, latest))},${y(each[series.key])}`)
+                  .join(' ')}
                 className={series.color}
                 fill="none"
                 stroke="currentColor"

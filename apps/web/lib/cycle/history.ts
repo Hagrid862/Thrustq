@@ -5,7 +5,12 @@
  *
  * An issue's cycle and status at the end of a day are what its `cycle_changed`, `cycle_rollover` and `status_changed`
  * entries say: after the last entry up to then, or before the first one later (`data.from`), or, with no entry at all,
- * what the issue has now. Today reads the issue as it is, so a change shows before its entry is pulled.
+ * what the issue has now. Today reads the issue as it is, so a change shows before its entry is pulled; the days before
+ * read what the server last sent (`confirmed`), which a change still queued has not rewritten.
+ *
+ * The last day of a finished cycle also takes in the day after it, for an issue that is still in the cycle: what was
+ * unfinished has moved on by then, so what stayed was done for this cycle. That is work finished on the day an owner
+ * ended the cycle (yesterday becomes its last day), or before the hourly job ran.
  */
 import { addDays, type SyncRow } from '@thrustq/shared';
 
@@ -20,8 +25,12 @@ export type CycleDay = {
   completed: number;
 };
 
+type IssueNow = Pick<SyncRow<'issue'>, 'status' | 'cycle_id' | 'created_at'>;
+
 export type HistoryIssue = {
-  issue: Pick<SyncRow<'issue'>, 'status' | 'cycle_id' | 'created_at'>;
+  issue: IssueNow;
+  /** The issue without the changes still queued; left out for one that only exists as a queued change. */
+  confirmed?: IssueNow;
   /** The issue's Activity, oldest first (only the cycle and status entries are read). */
   activity: readonly Pick<SyncRow<'activity_event'>, 'kind' | 'data' | 'created_at'>[];
 };
@@ -64,16 +73,17 @@ export function cycleDays(cycle: Dated, issues: readonly HistoryIssue[], today: 
   }
   if (days.length === 0) return days;
 
-  for (const { issue, activity } of issues) {
+  for (const { issue, confirmed = issue, activity } of issues) {
+    const stayed = cycle.ends_on < today && confirmed.cycle_id === cycle.id;
     const cycles = stepsOf(activity, ['cycle_changed', 'cycle_rollover']);
     const statuses = stepsOf(activity, ['status_changed']);
     for (const day of days) {
-      const until = `${day.date}T23:59:59.999Z`;
+      const until = `${stayed && day.date === cycle.ends_on ? addDays(day.date, 1) : day.date}T23:59:59.999Z`;
       const live = day.date === today;
       if (!live && issue.created_at > until) continue;
-      const cycleId = live ? issue.cycle_id : valueAt(cycles, until, issue.cycle_id);
+      const cycleId = live ? issue.cycle_id : valueAt(cycles, until, confirmed.cycle_id);
       if (cycleId !== cycle.id) continue;
-      const status = live ? issue.status : valueAt(statuses, until, issue.status);
+      const status = live ? issue.status : valueAt(statuses, until, confirmed.status);
       if (status === 'canceled') continue;
       day.scope++;
       if (status === 'done') day.completed++;

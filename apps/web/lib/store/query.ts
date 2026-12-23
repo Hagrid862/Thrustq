@@ -62,6 +62,15 @@ export class Query {
     return this.store.row(entity, id);
   }
 
+  /**
+   * A row as the last pull left it, without the changes still queued; `undefined` for one that only exists as a queued
+   * change. It watches the visible row.
+   */
+  confirmedRow<E extends SyncEntity>(entity: E, id: string): SyncRow<E> | undefined {
+    this.track(rowTopic(entity, id));
+    return this.store.confirmed[entity].get(id) as SyncRow<E> | undefined;
+  }
+
   /** Every visible row of an entity; any change to any of them is a change. For small tables and search. */
   rows<E extends SyncEntity>(entity: E): readonly SyncRow<E>[] {
     this.track(entityTopic(entity));
@@ -852,6 +861,7 @@ export function selectCycleHistory(query: Query, cycleId: string, viewerId?: str
     viewerId,
   )([...ids]).map((id) => ({
     issue: query.row('issue', id) as SyncRow<'issue'>,
+    confirmed: query.confirmedRow('issue', id),
     activity: query.ids('activityByIssue', id).flatMap((eventId) => query.row('activity_event', eventId) ?? []),
   }));
 }
@@ -867,13 +877,17 @@ export function selectCycleDays(
   return cycle ? cycleDays(cycle, selectCycleHistory(query, cycleId, viewerId), today) : [];
 }
 
-/** A team's velocity over its latest finished cycles: what each had done by the end of its last day (`velocityOf`). */
+/**
+ * A team's velocity over its latest finished cycles: what each had done by the end of its last day (`velocityOf`).
+ * `null` also while Activity is still being read: without it the past reads as the present.
+ */
 export function selectTeamVelocity(
   query: Query,
   teamId: string,
   viewerId: string | undefined,
   today: string,
 ): Velocity | null {
+  if (query.partial()) return null;
   const latest = selectCyclesOf(query, teamId)
     .filter((cycle) => cycle.ends_on < today)
     .slice(-VELOCITY_CYCLES)

@@ -42,6 +42,7 @@ function store(on: boolean): Store {
 function setup({
   userId = ANA,
   on = true,
+  data = store(on),
   online = true,
   answer = applied,
 }: {
@@ -49,6 +50,7 @@ function setup({
   on?: boolean;
   online?: boolean;
   answer?: MutationOutcome;
+  data?: Store;
 } = {}) {
   const tracker = new SyncStatusTracker({ online, hasCopy: true, catchingUp: false });
   const mutate = vi.fn(async () => ({ mutationId: 'm1', settled: Promise.resolve(answer) }));
@@ -57,7 +59,6 @@ function setup({
     getStatus: () => tracker.get(),
     subscribeStatus: (listener: () => void) => tracker.subscribe(listener),
   } as unknown as SyncEngine;
-  const data = store(on);
   const user = userEvent.setup();
   render(
     <StoreProvider store={data}>
@@ -191,6 +192,13 @@ describe('TeamCycleSettings', () => {
     await user.click(within(dialog).getByRole('button', { name: 'End cycle' }));
     expect(mutate).toHaveBeenCalledWith('cycle.end', { cycle_id: CURRENT_CYCLE });
     await waitFor(() => expect(toast).toHaveBeenCalledWith('Cycle 2 ended'));
+  });
+
+  it('offers no early end and no new dates for the cycles kept after turning cycles off', () => {
+    setup({ data: sidebarStore({ team: offTeams, cycle: cycleRows.cycle }) });
+    expect(screen.getByRole('button', { name: 'Rename Cycle 2' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'End Cycle 2' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit dates of Cycle 3' })).toBeNull();
   });
 
   it('gives an upcoming cycle new dates, and checks them first', async () => {

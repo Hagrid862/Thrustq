@@ -2,13 +2,13 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { cycleLabel, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { cycleRange, cycleStage, shortDate, todayOf } from '../lib/cycle/cycles';
 import { capacityUsed, type Velocity } from '../lib/cycle/history';
 import { cycleFailureText, setCycleDescription } from '../lib/cycle/settings';
 import { useNow } from '../lib/issue/use-now';
-import { useCycleDays, useTeamVelocity, useWorkspaceRole } from '../lib/store';
+import { useCycleDays, useStorePartial, useTeamVelocity, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { Button } from './button';
 import { CycleChart } from './cycle-chart';
@@ -30,7 +30,8 @@ type Props = {
  */
 export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    // A click beside it must not drop a description being written.
+    <Dialog.Root open={open} onOpenChange={onOpenChange} disablePointerDismissal>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
         <Dialog.Popup
@@ -78,6 +79,8 @@ function Details({ cycle }: { cycle: SyncRow<'cycle'> }) {
   const days = useCycleDays(cycle.id, viewerId, today);
   const progress = useViewerCycleProgress(cycle.id);
   const velocity = useTeamVelocity(cycle.team_id, viewerId, today);
+  // The days are read from Activity, which the first load brings last.
+  const loading = useStorePartial();
   const latest = days.at(-1);
   // A past cycle reads as it ended: its unfinished issues have moved on since.
   const scope = stage === 'past' ? (latest?.scope ?? 0) : progress.total;
@@ -92,22 +95,30 @@ function Details({ cycle }: { cycle: SyncRow<'cycle'> }) {
           {stage === 'current' && ' · Current'}
         </Dialog.Description>
       </div>
-      <dl className="m-0 flex flex-wrap gap-x-32 gap-y-12">
-        <Stat label="Scope" value={scope} />
-        <Stat label="Completed" value={completed} />
-        {stage !== 'past' && velocity && (
-          <Stat label="Capacity" value={velocity.issues} note={capacityNote(scope, velocity)} />
-        )}
-      </dl>
-      {days.length > 0 ? (
-        <CycleChart days={days} startsOn={cycle.starts_on} endsOn={cycle.ends_on} today={today} />
+      {loading ? (
+        <p className="text-body text-text-tertiary">Loading…</p>
       ) : (
-        <p className="text-body text-text-tertiary">The chart starts on {shortDate(cycle.starts_on, today)}.</p>
+        <>
+          <dl className="m-0 flex flex-wrap gap-x-32 gap-y-12">
+            <Stat label="Scope" value={scope} />
+            <Stat label="Completed" value={completed} />
+            {stage !== 'past' && velocity && (
+              <Stat label="Capacity" value={velocity.issues} note={capacityNote(scope, velocity)} />
+            )}
+          </dl>
+          {days.length > 0 ? (
+            <CycleChart days={days} startsOn={cycle.starts_on} endsOn={cycle.ends_on} today={today} />
+          ) : (
+            <p className="text-body text-text-tertiary">The chart starts on {shortDate(cycle.starts_on, today)}.</p>
+          )}
+        </>
       )}
       <Description cycle={cycle} />
     </div>
   );
 }
+
+const focusOnMount = (field: HTMLTextAreaElement | null) => field?.focus();
 
 /** The cycle's description: read as Markdown, edited by an owner behind "Edit" and saved with "Save". */
 function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
@@ -123,6 +134,18 @@ function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
   const [error, setError] = useState<string>();
   /** The text just saved, until the pull brings it. */
   const [saved, setSaved] = useState<{ text: string; replaces: string } | null>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  // "Save" and "Cancel" go away with the editor: focus goes back to "Edit" once it is drawn again.
+  useEffect(() => {
+    if (draft !== null || !returnFocus.current) return;
+    returnFocus.current = false;
+    editButton.current?.focus();
+  }, [draft]);
+  const close = () => {
+    returnFocus.current = true;
+    setDraft(null);
+  };
   if (saved && cycle.description !== saved.replaces) setSaved(null);
   const shown = saved && cycle.description === saved.replaces ? saved.text : cycle.description;
 
@@ -130,7 +153,7 @@ function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
     if (draft === null || saving || unavailable || !engine) return;
     // Nothing was changed here: sending it would put back the old text over what someone else wrote meanwhile.
     if (draft === base) {
-      setDraft(null);
+      close();
       return;
     }
     if (draft.length > MARKDOWN_MAX_LENGTH) {
@@ -146,7 +169,7 @@ function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
       return;
     }
     setSaved({ text: draft, replaces: cycle.description });
-    setDraft(null);
+    close();
   };
 
   if (!owner && shown.trim() === '') return null;
@@ -159,6 +182,7 @@ function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
         </h3>
         {owner && draft === null && (
           <Button
+            ref={editButton}
             size="small"
             variant="text"
             aria-label="Edit description"
@@ -175,6 +199,8 @@ function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
       {draft !== null ? (
         <>
           <MarkdownEditor
+            // "Edit" goes away when it is pressed, so the field takes the focus.
+            ref={focusOnMount}
             aria-label="Description"
             placeholder="What is this cycle for?"
             value={draft}
@@ -185,7 +211,7 @@ function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
             <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
               Save description
             </Button>
-            <Button size="small" variant="text" onClick={() => setDraft(null)}>
+            <Button size="small" variant="text" onClick={close}>
               Cancel
             </Button>
             {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}

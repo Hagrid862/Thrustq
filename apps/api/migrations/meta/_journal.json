@@ -295,6 +295,13 @@
       "when": 1798069041160,
       "tag": "0041_add-pictures",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798069168694,
+      "tag": "0042_add-workspace-deletion",
+      "breakpoints": true
     }
   ]
 }

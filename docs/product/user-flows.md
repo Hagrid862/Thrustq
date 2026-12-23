@@ -585,5 +585,5 @@ Settled in [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md).
 
 - Deleting issues: not in the Must list. Canceled covers it. Delete can come later.
 - Due dates, sub-issues and Activity on the issue: Should, with no flow of their own. They are fields and blocks of the issue view ([components](../design/components.md#issue-view-blocks-38-page-components-21604)).
-- Leaving a workspace: no screen yet, although D19 asks people to leave before joining another one.
+- Leaving and deleting a workspace: not prototyped. Built since (#700): "Leave workspace" in the workspace menu, which D19 needs, and "Delete workspace" in workspace settings, with 14 days to take it back ([deletion](../architecture/data-model.md#deletion)).
 - Allowlist management (who maintains it, where): an operator setting, not a product flow in the MVP.

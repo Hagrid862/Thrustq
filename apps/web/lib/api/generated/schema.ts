@@ -1021,6 +1021,8 @@ export interface components {
                     slug: string;
                     logo_id?: string | null;
                     /** Format: date-time */
+                    delete_after?: string | null;
+                    /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
                     updated_at: string;
@@ -2457,6 +2459,14 @@ export interface components {
             name: string;
         };
         "SyncMutationResult.workspace.rename": Record<string, never>;
+        "SyncMutationArgs.workspace.leave": Record<string, never>;
+        "SyncMutationResult.workspace.leave": Record<string, never>;
+        "SyncMutationArgs.workspace.delete": {
+            name: string;
+        };
+        "SyncMutationResult.workspace.delete": Record<string, never>;
+        "SyncMutationArgs.workspace.restore": Record<string, never>;
+        "SyncMutationResult.workspace.restore": Record<string, never>;
         "SyncMutationArgs.workspace_member.set_role": {
             user_id: string;
             /** @enum {string} */

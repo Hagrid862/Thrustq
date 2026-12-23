@@ -386,6 +386,36 @@ export const workspaceRename = defineMutation({
   online: true,
 });
 
+/**
+ * The person leaves the push's workspace (#700). Any member, but not the only owner (`last_owner`). What it does is
+ * what `workspace_member.remove` does to the person removed.
+ */
+export const workspaceLeave = defineMutation({
+  name: 'workspace.leave',
+  args: z.strictObject({}),
+  result: empty,
+  online: true,
+});
+
+/**
+ * Schedules the workspace for deletion, `WORKSPACE_DELETION_GRACE_DAYS` from now (#700). Owners only. `name` is the
+ * workspace's name as the person typed it: the server refuses another (`validation_failed`).
+ */
+export const workspaceDelete = defineMutation({
+  name: 'workspace.delete',
+  args: z.strictObject({ name: z.string().max(200) }),
+  result: empty,
+  online: true,
+});
+
+/** Takes a scheduled deletion back (#700). Owners only. */
+export const workspaceRestore = defineMutation({
+  name: 'workspace.restore',
+  args: z.strictObject({}),
+  result: empty,
+  online: true,
+});
+
 export const workspaceMemberSetRole = defineMutation({
   name: 'workspace_member.set_role',
   args: z.strictObject({ user_id: uuidSchema, role: workspaceRoleSchema }),
@@ -661,6 +691,9 @@ export const mutationRegistry = createMutationRegistry([
   preferenceSetGroupCollapsed,
   userSetName,
   workspaceRename,
+  workspaceLeave,
+  workspaceDelete,
+  workspaceRestore,
   workspaceMemberSetRole,
   workspaceMemberRemove,
   teamCreate,

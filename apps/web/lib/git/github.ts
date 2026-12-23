@@ -14,14 +14,16 @@ import { NEEDS_CONNECTION_TEXT } from '../sync/connection-guard';
  * settings ask the API. Plain endpoints, online only. Plain TypeScript with no React.
  */
 
-export type GithubAttempt<T> = { ok: true; value: T } | { ok: false; offline: boolean; conflict: boolean };
+export type GithubAttempt<T> =
+  | { ok: true; value: T }
+  | { ok: false; offline: boolean; conflict: boolean; gone: boolean };
 
 async function attempt<T>(run: () => Promise<T>): Promise<GithubAttempt<T>> {
   try {
     return { ok: true, value: await run() };
   } catch (error) {
     const code = error instanceof ApiRequestError ? error.code : undefined;
-    return { ok: false, offline: code === 'network_error', conflict: code === 'conflict' };
+    return { ok: false, offline: code === 'network_error', conflict: code === 'conflict', gone: code === 'not_found' };
   }
 }
 

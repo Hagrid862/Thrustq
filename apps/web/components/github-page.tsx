@@ -74,17 +74,22 @@ type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; i
 function Connection() {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  // The only place the secret is kept: leaving the page drops it.
-  const [secret, setSecret] = useState<string | null>(null);
+  // The only place the secret is kept: leaving the page drops it. It belongs to the integration it was made for.
+  const [shown, setShown] = useState<{ integrationId: string; secret: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
-    // `attempt` re-runs it after "Try again".
-    void attempt;
     readGithub(controller.signal).then((answer) => {
       if (controller.signal.aborted) return;
-      setState(answer.ok ? { status: 'ready', integration: answer.value.integration } : { status: 'failed' });
+      if (answer.ok) {
+        setState({ status: 'ready', integration: answer.value.integration });
+        return;
+      }
+      // A later read that fails keeps what the page shows, the secret too.
+      setState((previous) => (previous.status === 'ready' ? previous : { status: 'failed' }));
+      // `attempt` re-runs it, for "Try again" and "Check again".
+      if (attempt > 0) toast(githubTrouble(answer, 'check GitHub'), { kind: 'rollback' });
     });
     return () => controller.abort();
   }, [attempt]);
@@ -92,8 +97,9 @@ function Connection() {
   const show = (integration: GithubIntegration | null) => setState({ status: 'ready', integration });
   const reveal = (made: GithubIntegrationWithSecret) => {
     show(made.integration);
-    setSecret(made.secret);
+    setShown({ integrationId: made.integration.id, secret: made.secret });
   };
+  const readAgain = () => setAttempt((count) => count + 1);
 
   const connect = async () => {
     if (busy) return;
@@ -101,12 +107,14 @@ function Connection() {
     const answer = await connectGithub();
     setBusy(false);
     if (answer.ok) reveal(answer.value);
-    else if (answer.conflict) setAttempt((count) => count + 1);
+    else if (answer.conflict) readAgain();
     else toast(githubTrouble(answer, 'connect GitHub'), { kind: 'rollback' });
   };
 
   const rotate = async () => {
     const answer = await rotateGithubSecret();
+    // Disconnected somewhere else: the page reads what there is now.
+    if (!answer.ok && answer.gone) return readAgain();
     if (!answer.ok) {
       toast(githubTrouble(answer, 'make a new secret'), { kind: 'rollback' });
       throw new Error('rotate failed');
@@ -116,11 +124,12 @@ function Connection() {
 
   const disconnect = async () => {
     const answer = await disconnectGithub();
+    if (!answer.ok && answer.gone) return readAgain();
     if (!answer.ok) {
       toast(githubTrouble(answer, 'disconnect GitHub'), { kind: 'rollback' });
       throw new Error('disconnect failed');
     }
-    setSecret(null);
+    setShown(null);
     show(null);
     toast('GitHub disconnected');
   };
@@ -131,6 +140,7 @@ function Connection() {
     const answer = await setLinkCommits(linkCommits);
     setBusy(false);
     if (answer.ok) show(answer.value);
+    else if (answer.gone) readAgain();
     else toast(githubTrouble(answer, 'change this'), { kind: 'rollback' });
   };
 
@@ -139,7 +149,7 @@ function Connection() {
     return (
       <p className="m-0 text-small text-text-secondary">
         Couldn’t load the GitHub connection.{' '}
-        <Button variant="text" size="small" onClick={() => setAttempt((count) => count + 1)}>
+        <Button variant="text" size="small" onClick={readAgain}>
           Try again
         </Button>
       </p>
@@ -147,6 +157,7 @@ function Connection() {
   }
 
   const { integration } = state;
+  const secret = shown && shown.integrationId === integration?.id ? shown.secret : null;
   const intro = (
     <p className="m-0 max-w-560 text-reading text-text-secondary">
       Pull requests and commits that name an issue ID link to the issue and move its status. It uses a repository
@@ -169,6 +180,12 @@ function Connection() {
   return (
     <section aria-label="Connection" className="flex flex-col gap-16">
       {intro}
+      {integration.paused && (
+        <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
+          Deliveries from GitHub are refused: the owner who made this secret is no longer an owner. Rotate the secret
+          and give GitHub the new one.
+        </p>
+      )}
       <CopyRow label="Payload URL" value={integration.webhookUrl} copied="Payload URL copied" />
       {secret !== null && (
         <div className="flex flex-col gap-6">
@@ -185,7 +202,7 @@ function Connection() {
         {integration.lastDeliveryAt
           ? `Last delivery from GitHub: ${whenText(integration.lastDeliveryAt)}`
           : 'Nothing received from GitHub yet.'}{' '}
-        <Button variant="text" size="small" onClick={() => setAttempt((count) => count + 1)}>
+        <Button variant="text" size="small" onClick={readAgain}>
           Check again
         </Button>
       </p>

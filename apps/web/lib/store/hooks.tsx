@@ -96,6 +96,11 @@ export function useStoreStatus(): StoreStatus {
   return useQuery('status', (query) => query.status());
 }
 
+/** Whether comments, Activity and old IDs are still being read from the local database (`Store.partial`). */
+export function useStorePartial(): boolean {
+  return useQuery('partial', (query) => query.partial());
+}
+
 /** A visible row by ID: one map lookup. */
 export function useRow<E extends SyncEntity>(entity: E, id: string | null | undefined): SyncRow<E> | undefined {
   return useQuery(`row:${entity}:${id}`, (query) => (id ? query.row(entity, id) : undefined));

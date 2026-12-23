@@ -43,6 +43,8 @@ export type OpenedSync = {
 export type StartOptions = Partial<Omit<SyncEngineOptions, 'db' | 'store' | 'userId' | 'workspaceId'>> & {
   /** The local database was upgraded or deleted under this tab (#580). The engine and the database are closed. */
   onCopyLost?: (loss: LocalDatabaseLoss) => void;
+  /** The store can be drawn from: comments, Activity and old IDs may still be on their way (`Store.partial`). */
+  onShown?: () => void;
 };
 
 /** Opens the person's local database and reads it into `store`. Sends no request. */
@@ -54,7 +56,7 @@ export async function openWorkspaceSync(
   const { db, status } = await openLocalDatabase(identity.userId, identity.workspaceId);
   // The database is this build's now: a page kept by an earlier one must not open it (without a connection).
   if (status === 'schema_reset') await dropOtherPages();
-  const { onPull, onUpgradeRequired, onCopyLost, ...engineOptions } = options;
+  const { onPull, onUpgradeRequired, onCopyLost, onShown, ...engineOptions } = options;
   let stopSharing = () => {};
   // Before the engine subscribes to the database: Dexie calls the later subscribers first, and this one ends the chain.
   const copyTaken = watchLocalDatabase(db, (loss) => {
@@ -88,7 +90,7 @@ export async function openWorkspaceSync(
   });
   stopSharing = shareQueue(db, () => void engine.refreshQueue());
   try {
-    await engine.load();
+    await engine.load(onShown);
   } catch (error) {
     stopSharing();
     engine.close();

@@ -64,6 +64,10 @@ export const routes = {
   cycles: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/cycles`,
   project: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}`,
   projectSettings: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}/settings`,
+  /** A project's description, properties, milestones and updates (#696). */
+  projectOverview: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}/overview`,
+  /** Every project the person can see, with sorting and filtering (#696). */
+  projects: (workspace: string) => `/${segment(workspace)}/projects`,
   issue: (workspace: string, issue: string) => `/${segment(workspace)}/issue/${segment(issue)}`,
   /** A saved view (F19, #129): personal, so the address only opens for the person who made it. */
   view: (workspace: string, viewId: string) => `/${segment(workspace)}/views/${segment(viewId)}`,
@@ -72,6 +76,8 @@ export const routes = {
   members: (workspace: string) => `/${segment(workspace)}/settings/members`,
   /** The person's own display name (#585): every member has the page. */
   profile: (workspace: string) => `/${segment(workspace)}/settings/profile`,
+  /** Where the person is signed in (#700): their own sessions, so every member has the page. */
+  sessions: (workspace: string) => `/${segment(workspace)}/settings/sessions`,
   /** The person's own API tokens (#404): not the workspace's, so every member has the page. */
   tokens: (workspace: string) => `/${segment(workspace)}/settings/tokens`,
   /** The workspace's webhooks, their delivery log, test events and redeliveries (#446): owners only. */
@@ -106,11 +112,14 @@ export const routePatterns: Record<RouteName, string> = {
   cycles: '/[workspace]/team/[teamId]/cycles',
   project: '/[workspace]/project/[prefix]',
   projectSettings: '/[workspace]/project/[prefix]/settings',
+  projectOverview: '/[workspace]/project/[prefix]/overview',
+  projects: '/[workspace]/projects',
   issue: '/[workspace]/issue/[issue]',
   view: '/[workspace]/views/[viewId]',
   settings: '/[workspace]/settings',
   members: '/[workspace]/settings/members',
   profile: '/[workspace]/settings/profile',
+  sessions: '/[workspace]/settings/sessions',
   tokens: '/[workspace]/settings/tokens',
   webhooks: '/[workspace]/settings/webhooks',
   github: '/[workspace]/settings/github',

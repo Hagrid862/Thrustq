@@ -3,36 +3,28 @@
  * The list is one flat sequence of items (a group header, then its rows when it is open) of two fixed heights, so the
  * top of every item is a prefix sum and the items in view are found by binary search.
  */
-import type { IssueStatus } from '@thrustq/shared';
-import type { IssueGroup } from '../store';
+import type { DisplayGroup } from '../display/groups';
+import { itemKey } from '../display/groups';
 
 export type ListItem =
-  | { kind: 'header'; key: string; status: IssueStatus; count: number; expanded: boolean }
-  | { kind: 'row'; key: string; status: IssueStatus; issueId: string };
+  | { kind: 'header'; key: string; group: DisplayGroup; count: number; expanded: boolean }
+  | { kind: 'row'; key: string; itemKey: string; issueId: string };
 
 /**
- * The groups as one sequence: each header, then the rows of an open group. `hideEmpty` drops groups with no issue,
- * which is what a filtered list does (components.md, "Groups").
+ * The groups as one sequence: each header, then the rows of an open group. `collapsed` holds group keys. An ungrouped
+ * list has no header, so nothing closes it. Which empty groups there are is the selector's choice (`selectDisplayGroups`).
  */
-export function buildItems(
-  groups: readonly IssueGroup[],
-  collapsed: ReadonlySet<IssueStatus>,
-  { hideEmpty = false }: { hideEmpty?: boolean } = {},
-): ListItem[] {
+export function buildItems(groups: readonly DisplayGroup[], collapsed: ReadonlySet<string>): ListItem[] {
   const items: ListItem[] = [];
   for (const group of groups) {
-    if (hideEmpty && group.issueIds.length === 0) continue;
-    const expanded = !collapsed.has(group.status);
-    items.push({
-      kind: 'header',
-      key: `header:${group.status}`,
-      status: group.status,
-      count: group.issueIds.length,
-      expanded,
-    });
-    if (!expanded) continue;
+    if (group.grouping !== 'none') {
+      const expanded = !collapsed.has(group.key);
+      items.push({ kind: 'header', key: `header:${group.key}`, group, count: group.issueIds.length, expanded });
+      if (!expanded) continue;
+    }
     for (const issueId of group.issueIds) {
-      items.push({ kind: 'row', key: `row:${issueId}`, status: group.status, issueId });
+      const key = itemKey(group, issueId);
+      items.push({ kind: 'row', key: `row:${key}`, itemKey: key, issueId });
     }
   }
   return items;
@@ -112,9 +104,9 @@ export function offsetAt(layout: ListLayout, index: number): number {
   return layout.offsets[Math.max(0, Math.min(index, layout.offsets.length - 1))] ?? 0;
 }
 
-/** The index of the row of `issueId`, or `null` when it isn't in the list (a collapsed group, a filter). */
-export function indexOfRow(items: readonly ListItem[], issueId: string | null): number | null {
-  if (issueId === null) return null;
-  const index = items.findIndex((item) => item.kind === 'row' && item.issueId === issueId);
+/** The index of the row `key` (`itemKey`), or `null` when it isn't in the list (a collapsed group, a filter). */
+export function indexOfRow(items: readonly ListItem[], key: string | null): number | null {
+  if (key === null) return null;
+  const index = items.findIndex((item) => item.kind === 'row' && item.itemKey === key);
   return index < 0 ? null : index;
 }

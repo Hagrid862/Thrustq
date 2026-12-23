@@ -20,6 +20,8 @@ const ANCHORS = [
   ['cycle_id', 'cycle'],
   ['saved_view_id', 'saved_view'],
   ['parent_id', 'issue'],
+  ['milestone_id', 'milestone'],
+  ['project_update_id', 'project_update'],
 ] as const satisfies readonly (readonly [string, SyncEntity])[];
 
 /** Mutations whose `id` is a row they create. */
@@ -30,6 +32,8 @@ const CREATES_ID = new Set([
   'saved_view.create',
   'team.create',
   'project.create',
+  'milestone.create',
+  'project_update.create',
 ]);
 
 export type Anchor = { entity: SyncEntity; id: string };
@@ -58,7 +62,9 @@ export function anchorsOf(entry: Entry): Anchor[] {
   if (entry.name === 'saved_view.create') return [];
   const own = new Set(createdIds(entry));
   const anchors: Anchor[] = [];
-  for (const [key, entity] of ANCHORS) {
+  for (const [key, table] of ANCHORS) {
+    // `parent_id` of a comment names the first comment of its thread (#695), not a parent issue.
+    const entity = entry.name === 'comment.create' && key === 'parent_id' ? 'comment' : table;
     const value = entry.args[key];
     if (isId(value) && !own.has(value)) anchors.push({ entity, id: value });
   }

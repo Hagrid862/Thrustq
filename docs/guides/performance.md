@@ -338,7 +338,7 @@ A warm start is a new browser process with the local copy already in IndexedDB. 
 
 ## The pull's statements
 
-`pull-budget.spec.ts` holds a pull to **27 statements**, whatever the size of the workspace: the transaction, the checks, one read for each synced entity outside the user scope and **one read for the whole user scope** (#484). A snapshot (a first sync, or a bootstrap) reads the eight entities that grow with the workspace through a cursor (#617): a declare and one fetch per 2,000 rows each instead of the one read, and one statement to plan the cursors, 42 for the spec's 5,000 issues.
+`pull-budget.spec.ts` holds a pull to **29 statements**, whatever the size of the workspace: the transaction, the checks, one read for each synced entity outside the user scope and **one read for the whole user scope** (#484). A snapshot (a first sync, or a bootstrap) reads the nine entities that grow with the workspace through a cursor (#617): a declare and one fetch per 2,000 rows each instead of the one read, and one statement to plan the cursors, 46 for the spec’s 5,000 issues.
 
 **When the budget still has to change.**
 
@@ -578,6 +578,8 @@ A route without the issue view stays under 470 kB ([#609](https://github.com/Hag
 | What | Who gets it | How |
 | --- | --- | --- |
 | The Markdown renderer (`react-markdown`, `remark-gfm`) | The issue view, in its first load | `MarkdownEditor` does not import it: a host that wants Write / Preview passes `preview={MentionMarkdown}`. The editor itself (the text field) stays in quick create's first load, so typing works at once and offline |
+| The Markdown renderer on the project overview | Whoever opens an overview with a description or an update | `components/lazy-markdown.tsx` (`import()` of `MentionMarkdown`). Until it is there, and when it can't be fetched, the text shows as typed; the connection coming back tries again |
+| The code highlighter (`lib/markdown/highlight.ts`) and the emoji list (`lib/editor/emoji-data.ts`, about 15 kB) ([#698](https://github.com/Hagrid862/Thrustq/issues/698)) | Whoever opens a text with fenced code in a language it knows, or types `:` and two letters | `import()` in `components/code-block.tsx` and `lib/editor/emoji.ts`. Without them (offline before they were fetched) the code is plain and the `:` list does not open |
 | The board and its drag library (`IssueBoard`, `@dnd-kit`; 38 kB) | Whoever opens a page with the List / Board switch, right after it is drawn (phone web has no board and fetches none) | `components/lazy-issue-board.tsx`. The switch fetches it at once, so the shell worker has it for offline ([offline-shell.md](offline-shell.md)). A load that fails is tried again after 1, 5 and 30 seconds and when the connection returns. The board's place says so and offers Try again. It never reloads the page, which could take text typed in a dialog over it; where only a reload helps (a new build), the message asks the person for one |
 
 The parser's worker ([below](#formatting-a-description-or-a-comment)) has a copy of the parser and the table of named characters of its own, in chunks no route loads: about 27 kB of `total`.

@@ -8,6 +8,7 @@ import type { IssueStatus, SyncEntity, SyncRow } from '@thrustq/shared';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
 import { useFilterClockKey } from '../filters/clock';
 import { filtersKey, type IssueFilters } from '../filters/model';
+import { type IssueRefs, issueKeysIn } from '../markdown/issue-refs';
 import {
   type CommentAuthor,
   countAssignedIssues,
@@ -18,7 +19,9 @@ import {
   LIST_STATUS_ORDER,
   type MoveTargets,
   type Person,
+  type ProjectListRow,
   Query,
+  type ReactionGroup,
   Selection,
   selectCommentAuthor,
   selectCycleByNumber,
@@ -30,19 +33,26 @@ import {
   selectIssueCycle,
   selectIssueGroups,
   selectIssueLabels,
+  selectIssueRefs,
   selectIssueRelations,
   selectLabels,
   selectMentionNames,
+  selectMilestoneProgress,
+  selectMilestonesOf,
   selectMoveTargets,
   selectNewAssignmentCount,
   selectNewAssignmentIssueIds,
   selectPrefixHolder,
   selectProjectByPrefix,
+  selectProjectHealth,
   selectProjectIssueCount,
+  selectProjectList,
   selectProjectMembers,
   selectProjectProgress,
   selectProjectsOf,
+  selectProjectUpdates,
   selectProjectViewers,
+  selectReactionGroups,
   selectSavedViews,
   selectScopeIssueCount,
   selectScopeMatchCount,
@@ -156,6 +166,29 @@ export function useProjectProgress(projectId: string | null | undefined): { done
   );
 }
 
+export function useMilestonesOf(projectId: string | null | undefined): SyncRow<'milestone'>[] {
+  return useQuery(`milestones:${projectId}`, (query) => (projectId ? selectMilestonesOf(query, projectId) : []));
+}
+
+/** A milestone's progress: its issues in Done and its issues except the Canceled ones. */
+export function useMilestoneProgress(milestoneId: string): { done: number; total: number } {
+  return useQuery(`milestone-progress:${milestoneId}`, (query) => selectMilestoneProgress(query, milestoneId));
+}
+
+/** A project's updates, newest first. */
+export function useProjectUpdates(projectId: string): SyncRow<'project_update'>[] {
+  return useQuery(`updates:${projectId}`, (query) => selectProjectUpdates(query, projectId));
+}
+
+export function useProjectHealth(projectId: string): SyncRow<'project_update'>['health'] | null {
+  return useQuery(`health:${projectId}`, (query) => selectProjectHealth(query, projectId));
+}
+
+/** Every project the person can see, for the projects page. */
+export function useProjectList(userId: string | null | undefined): ProjectListRow[] {
+  return useQuery(`project-list:${userId}`, (query) => (userId ? selectProjectList(query, userId) : []));
+}
+
 /** How many issues a list scope (a project, a team or an assignee) holds, in every status. */
 export function useScopeIssueCount(scope: IssueScope): number {
   return useQuery(`scope-count:${JSON.stringify(scope)}`, (query) => selectScopeIssueCount(query, scope));
@@ -242,6 +275,31 @@ export function useMentionNames(markdown: string): Readonly<Record<string, strin
     selection ? selection.subscribe : subscribeToNothing,
     selection ? selection.getSnapshot : getNoNames,
     selection ? selection.getSnapshot : getNoNames,
+  );
+}
+
+const noRefs: IssueRefs = {};
+const getNoRefs = () => noRefs;
+
+/**
+ * The issues `markdown` names by key (#698), for `<Markdown issues>`. It follows the copy: a status or title that changes
+ * changes the link. Like `useMentionNames` it works without a `StoreProvider`: then, and without `userId` to say what
+ * they can see, no key is a link.
+ */
+export function useIssueRefs(markdown: string, userId: string | undefined): IssueRefs {
+  const store = useContext(StoreContext);
+  const keys = useMemo(() => issueKeysIn(markdown), [markdown]);
+  const joined = keys.join(',');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `keys` is a function of `joined`
+  const selection = useMemo(
+    () =>
+      store && userId && keys.length > 0 ? new Selection(store, (query) => selectIssueRefs(query, keys, userId)) : null,
+    [store, joined, userId],
+  );
+  return useSyncExternalStore(
+    selection ? selection.subscribe : subscribeToNothing,
+    selection ? selection.getSnapshot : getNoRefs,
+    selection ? selection.getSnapshot : getNoRefs,
   );
 }
 
@@ -350,6 +408,16 @@ export function useCommentAuthor(userId: string): CommentAuthor | null {
 /** Comment IDs of an issue, oldest first. */
 export function useCommentIds(issueId: string): readonly string[] {
   return useQuery(`comments:${issueId}`, (query) => query.ids('commentsByIssue', issueId));
+}
+
+/** The replies of a thread, by its first comment's ID, oldest first. */
+export function useReplyIds(rootId: string): readonly string[] {
+  return useQuery(`replies:${rootId}`, (query) => query.ids('repliesByComment', rootId));
+}
+
+/** The reactions on a comment, or with the issue's ID on its description, grouped by emoji. */
+export function useReactionGroups(targetId: string, myId: string | null): readonly ReactionGroup[] {
+  return useQuery(`reactions:${targetId}:${myId}`, (query) => selectReactionGroups(query, targetId, myId));
 }
 
 /** The sub-issues of an issue, in list order (priority, then oldest first). */

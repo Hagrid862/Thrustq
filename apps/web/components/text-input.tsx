@@ -10,7 +10,7 @@ import { Icon } from './icon';
 import { ShortcutKeys } from './shortcut-keys';
 
 /** Figma `input` `Type=search` is `type="search"`; the other text-like native types draw like `Type=text`. */
-export type TextInputType = 'text' | 'search' | 'email' | 'password' | 'url' | 'tel';
+export type TextInputType = 'text' | 'search' | 'email' | 'password' | 'url' | 'tel' | 'date';
 
 /**
  * The edge and fill of every text control: 1 px `border/input` on `surface/raised`. Hover strengthens

@@ -31,6 +31,8 @@ import {
   issueSubscription,
   type Label,
   label,
+  type Milestone,
+  milestone,
   type NewActivityEvent,
   type NewActivityEventRef,
   type NewAssignmentMarker,
@@ -44,10 +46,12 @@ import {
   type NewIssueRelation,
   type NewIssueSubscription,
   type NewLabel,
+  type NewMilestone,
   type NewNotification,
   type NewNotificationPreference,
   type NewProject,
   type NewProjectMember,
+  type NewProjectUpdate,
   type NewSavedView,
   type NewTeam,
   type NewTeamMember,
@@ -60,8 +64,10 @@ import {
   notificationPreference,
   type Project,
   type ProjectMember,
+  type ProjectUpdateRow,
   project,
   projectMember,
+  projectUpdate,
   type SavedView,
   savedView,
   type Team,
@@ -221,6 +227,34 @@ export async function createProject(db: Client, overrides: Partial<NewProject> =
         teamId,
         workspaceId,
       })
+      .returning(),
+  );
+}
+
+/** A milestone; without `projectId`, of a new project. */
+export async function createMilestone(db: Client, overrides: Partial<NewMilestone> = {}): Promise<Milestone> {
+  const projectId = overrides.projectId ?? (await createProject(db)).id;
+  const { workspaceId } = one(await db.select().from(project).where(eq(project.id, projectId)));
+  return one(
+    await db
+      .insert(milestone)
+      .values({ name: `Milestone ${nextSequence()}`, ...overrides, projectId, workspaceId })
+      .returning(),
+  );
+}
+
+/** A project update; without `projectId`, of a new project, and without `authorId`, by a new owner of its workspace. */
+export async function createProjectUpdate(
+  db: Client,
+  overrides: Partial<NewProjectUpdate> = {},
+): Promise<ProjectUpdateRow> {
+  const projectId = overrides.projectId ?? (await createProject(db)).id;
+  const { workspaceId } = one(await db.select().from(project).where(eq(project.id, projectId)));
+  const authorId = overrides.authorId ?? (await createWorkspaceMember(db, { workspaceId, role: 'owner' })).userId;
+  return one(
+    await db
+      .insert(projectUpdate)
+      .values({ health: 'on_track', body: `Update ${nextSequence()}`, ...overrides, projectId, workspaceId, authorId })
       .returning(),
   );
 }

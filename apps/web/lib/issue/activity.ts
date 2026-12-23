@@ -5,26 +5,40 @@ import { type CommentAuthor, type Query, selectCommentAuthor, useQuery } from '.
 import { type ActivityNames, activityText, type MoveEnd } from './activity-text';
 import { issueKey } from './issue-key';
 
-/** What the thread shows for each: the comment itself, or one line of Activity. */
+/** What the thread shows for each: a comment with the replies under it (#695), or one line of Activity. */
 export type ThreadItem = { readonly type: 'comment' | 'event'; readonly id: string };
 
 /**
- * Entries the thread leaves out because the comment shows itself: a posted comment and an edited one ("edited" next to
- * its time). A deleted comment has no row to show, so its `comment_deleted` entry is the only trace and stays.
+ * Entries the thread leaves out because the comment shows itself: a posted comment, an edited one ("edited" next to
+ * its time), and a thread resolved or reopened (the thread says so). A deleted comment has no row to show, so its
+ * `comment_deleted` entry is the only trace and stays.
  */
-const HIDDEN_KINDS: ReadonlySet<ActivityEventKind> = new Set(['comment_created', 'comment_edited']);
+const HIDDEN_KINDS: ReadonlySet<ActivityEventKind> = new Set([
+  'comment_created',
+  'comment_edited',
+  'comment_resolved',
+  'comment_unresolved',
+]);
 
 const time = (iso: string) => new Date(iso).getTime();
 
 /**
  * The comments and the Activity of an issue in one stream, oldest first (components.md, `issue/activity`). A comment
- * comes before an entry made at the same moment. Both lists are already in order, so this is a merge.
+ * comes before an entry made at the same moment. Replies are not rows of their own: they are under their thread's first
+ * comment, which keeps its place. A thread whose first comment was deleted keeps the ID of that comment and takes the
+ * place of its oldest reply.
  */
 export function selectThread(query: Query, issueId: string): ThreadItem[] {
   const comments: { id: string; at: number }[] = [];
+  const orphaned = new Set<string>();
   for (const id of query.ids('commentsByIssue', issueId)) {
     const row = query.row('comment', id);
-    if (row) comments.push({ id, at: time(row.created_at) });
+    if (!row) continue;
+    if (row.parent_id === null) comments.push({ id, at: time(row.created_at) });
+    else if (!orphaned.has(row.parent_id) && !query.row('comment', row.parent_id)) {
+      orphaned.add(row.parent_id);
+      comments.push({ id: row.parent_id, at: time(row.created_at) });
+    }
   }
   const events: { id: string; at: number }[] = [];
   for (const id of query.ids('activityByIssue', issueId)) {
@@ -72,6 +86,7 @@ function namesOf(query: Query): ActivityNames {
       const cycle = query.row('cycle', cycleId);
       return cycle ? cycleLabel(cycle) : null;
     },
+    milestone: (milestoneId) => query.row('milestone', milestoneId)?.name ?? null,
   };
 }
 

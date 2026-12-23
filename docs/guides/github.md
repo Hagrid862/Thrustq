@@ -86,7 +86,7 @@ GitHub lists at most 2,048 commits in one push; Thrustq reads the newest 500, an
 
 ## Branch names
 
-**Copy git branch name** is `⌘⇧.` (`Ctrl Shift .`), in the issue's **⋯** menu and in `⌘K`. On the **Profile** page each person can also have it move the issue from Backlog or To Do to In Progress, and assign it to them; both are off by default and kept per browser.
+**Copy git branch name** is `⌘⇧.` (`Ctrl Shift .`), in the issue's **⋯** menu, in the context menu of a row or card and in `⌘K`. On the **Profile** page each person can also have it move the issue from Backlog or To Do to In Progress, and assign it to them; both are off by default and kept per browser.
 
 The format is the workspace's (the GitHub page), `{username}/{key}-{title}` by default. It must contain `{key}`, separated from letters, digits and the other variables; besides `{username}`, `{key}` and `{title}` only letters, digits and `. _ / -` are allowed. The parts are cut to lowercase ASCII words joined by `-`, so `kim/web-42-filter-chips`.
 

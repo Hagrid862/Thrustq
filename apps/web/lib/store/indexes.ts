@@ -108,6 +108,29 @@ export const INDEX_DEFINITIONS = {
     compare: (a, b) => compareText(a.starts_on, b.starts_on) || a.number - b.number || compareText(a.id, b.id),
     watch: ['starts_on', 'number'],
   }),
+  /** A project's milestones, the earliest target date first and those without one last. */
+  milestonesByProject: group({
+    entity: 'milestone',
+    key: (row) => row.project_id,
+    compare: (a, b) =>
+      compareText(a.target_date ?? '9999', b.target_date ?? '9999') ||
+      compareText(a.created_at, b.created_at) ||
+      compareText(a.id, b.id),
+    watch: ['target_date', 'created_at'],
+  }),
+  /** A project's updates, newest first: the first one is the project's health. */
+  updatesByProject: group({
+    entity: 'project_update',
+    key: (row) => row.project_id,
+    compare: (a, b) => compareText(b.created_at, a.created_at) || compareText(b.id, a.id),
+    watch: ['created_at'],
+  }),
+  /** `milestone_id:status`; issues in no milestone are left out. A milestone's progress counts these groups. */
+  issuesByMilestoneStatus: group({
+    entity: 'issue',
+    key: (row) => (row.milestone_id ? `${row.milestone_id}:${row.status}` : null),
+    ...issueOrder,
+  }),
   teamMembersByTeam: group({ entity: 'team_member', key: (row) => row.team_id }),
   teamMembersByUser: group({ entity: 'team_member', key: (row) => row.user_id }),
   projectMembersByProject: group({ entity: 'project_member', key: (row) => row.project_id }),
@@ -126,6 +149,20 @@ export const INDEX_DEFINITIONS = {
   commentsByIssue: group({
     entity: 'comment',
     key: (row) => row.issue_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  /** The replies of a thread, by its first comment (also when that one is deleted), oldest first. */
+  repliesByComment: group({
+    entity: 'comment',
+    key: (row) => row.parent_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  /** Reactions by what they are on: the comment, or for the description the issue. Oldest first. */
+  reactionsByTarget: group({
+    entity: 'reaction',
+    key: (row) => row.comment_id ?? row.issue_id,
     compare: compareCreated,
     watch: ['created_at'],
   }),

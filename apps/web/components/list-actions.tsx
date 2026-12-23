@@ -8,7 +8,7 @@ import { FilterToggle } from './filter-toggle';
 import { IconButton } from './icon-button';
 
 /**
- * The toolbar of the lists that have no view switch yet (My issues, a team's list): Filter and Create issue, which opens
+ * The toolbar of My issues, a team's page and a cycle's: Filter, Display and Create issue, which opens
  * the form with `projectId` chosen when there is one. Same buttons as `ProjectActions` (layout.md, header contents).
  */
 export function ListActions({
@@ -18,6 +18,7 @@ export function ListActions({
   onToggleFilters,
   panelOpen = false,
   leading,
+  display,
   children,
 }: {
   projectId?: string;
@@ -29,6 +30,8 @@ export function ListActions({
   onToggleFilters?: () => void;
   /** The filters panel is open: the toggle is pressed. */
   panelOpen?: boolean;
+  /** The display options button (#694), after Filter. */
+  display?: ReactNode;
   /** Before Filter: the "Mark all as seen" button of My issues. */
   leading?: ReactNode;
   /** More buttons after Create issue: a saved view's menu (F19). */
@@ -45,6 +48,7 @@ export function ListActions({
         pressed={panelOpen}
         active={panelOpen || filters?.active === true}
       />
+      {display}
       <IconButton
         icon={IconEdit}
         label="Create issue"

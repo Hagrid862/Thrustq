@@ -52,7 +52,7 @@ All need a token of either scope.
 | --- | --- |
 | `GET /api/workspaces/{workspaceId}/issues` | A page of issues you may see. Filters below |
 | `GET /api/issues/{idOrKey}` | One issue with its description, sub-issues, [relations](#relations), and the first page of its comments and Activity |
-| `GET /api/issues/{idOrKey}/comments` | The comments, oldest first, paged |
+| `GET /api/issues/{idOrKey}/comments` | The comments, oldest first, paged, with their [threads and reactions](#threads-and-reactions) |
 | `GET /api/issues/{idOrKey}/activity` | The Activity, oldest first, paged. A `moved` entry has `moved: { from, to }`: the keys, and `null` for a project you may not see. A `cycle_rollover` entry has `rollover: { from, to, text }` ([cycles](#cycles)) |
 | `GET /api/workspaces/{workspaceId}/teams` | The teams you may see (an owner sees all, a member their own), each with its `estimate_scale` ([estimates](../product/estimates.md): `none`, `exponential`, `fibonacci`, `linear` or `tshirt`). Every issue has `estimate`, a number or `null` |
 | `GET /api/workspaces/{workspaceId}/projects` | The projects you may see, archived ones too. `?team_id=` narrows it |
@@ -184,7 +184,11 @@ All need a token made with **Read and write**; a `read` token is `403` before an
 | `DELETE /api/issues/{idOrKey}/labels/{labelId}` | `issue.remove_label` | Removing one it doesn't have is fine |
 | `POST /api/issues/{idOrKey}/relations` | `issue_relation.add` | `{ "type", "related_issue" }`, answers the issue with its [relations](#relations). Adding one that exists is fine |
 | `DELETE /api/issues/{idOrKey}/relations/{relationId}` | `issue_relation.remove` | The `id` the issue lists the relation with. Answers the issue. A relation that is not on this issue is `404` |
-| `POST /api/issues/{idOrKey}/comments` | `comment.create` | `201`, answers the comment. The author is the person the token acts as. A [mention](#mentions) in the body tells the person |
+| `POST /api/issues/{idOrKey}/comments` | `comment.create` | `201`, answers the comment. The author is the person the token acts as. A [mention](#mentions) in the body tells the person. `parent_id` makes it a [reply](#threads-and-reactions) |
+| `PUT /api/issues/{idOrKey}/comments/{commentId}/resolution` | `comment.set_resolved` | Resolves the thread. No body, answers the comment. Fine to repeat |
+| `DELETE /api/issues/{idOrKey}/comments/{commentId}/resolution` | `comment.set_resolved` | Reopens it. Answers the comment |
+| `PUT /api/issues/{idOrKey}/reactions/{emoji}` | `reaction.add` | Your [reaction](#threads-and-reactions) on the description, or on a comment with `?comment_id=`. Answers the target's reactions |
+| `DELETE /api/issues/{idOrKey}/reactions/{emoji}` | `reaction.remove` | Takes it away. One that isn't there is fine |
 | `POST /api/workspaces/{workspaceId}/labels` | `label.create` | `{ "name", "color" }` (`red`, `blue`, `purple`, `orange` or `green`), `201`, answers the label. A name used already, ignoring case, is `409`. Added for the [GitHub import](import-github.md) (#407); the MCP tool `create_label` uses it too; any current member may make a label, as in the app |
 
 ```bash
@@ -217,6 +221,23 @@ curl -s -X DELETE "$TQ/api/issues/WEB-42/labels/$BUG" -H "Authorization: Bearer 
 - **A `PATCH` of several fields is several mutations**, each in its own transaction (the change log and the handlers' lock order are written for one mutation at a time). They run in the order title, description, status, priority, assignee, due date, estimate, parent, cycle, and the first one the rules refuse stops the request: the fields before it stay changed. The error says which rule, `applied_fields` names the fields that were changed (empty when none) and `failed_field` the one that was refused; the fields after it were not tried. A `500` part way has them too, `failed_field` being the one that failed (left out when every field was changed and only reading the answer failed). Send one field per request when that matters.
 - An assignee must be a current member who can see the project (`409` otherwise). Assigning someone else makes the "new" marker for them, as in the app; assigning yourself does not.
 - Writing to an issue or comment in a project you may not see is `404`, whatever the body.
+
+### Threads and reactions
+
+Threads are one level deep ([#695](https://github.com/Hagrid862/Thrustq/issues/695)). Every comment has `parent_id` (the first comment of its thread, `null` for a first comment), `resolved_at` and `resolved_by` (set on a resolved thread's first comment) and `reactions`. An issue read by id or key has `reactions` too, the ones on its description. Each reaction is `{ "emoji", "count", "users": [{ "id", "name" }] }`, one entry per emoji, in the order the emojis were first used. Comments are listed oldest first whatever their thread, so group them by `parent_id`. A `parent_id` can name a comment that is no longer there: deleting the first comment of a thread keeps its replies.
+
+```bash
+# Reply in a thread, resolve it, react to a comment and to the description
+curl -s -X POST "$TQ/api/issues/WEB-42/comments" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"body":"Confirmed.","parent_id":"'$COMMENT'"}'
+curl -s -X PUT "$TQ/api/issues/WEB-42/comments/$COMMENT/resolution" -H "Authorization: Bearer $TOKEN"
+curl -s -X PUT "$TQ/api/issues/WEB-42/reactions/%F0%9F%91%8D?comment_id=$COMMENT" -H "Authorization: Bearer $TOKEN"
+curl -s -X PUT "$TQ/api/issues/WEB-42/reactions/%F0%9F%8E%89" -H "Authorization: Bearer $TOKEN"
+```
+
+- `{emoji}` is one emoji, percent-encoded in the path. Text, or two emojis, is `400`.
+- You add and remove only your own reaction. Anyone who sees the issue resolves or reopens a thread.
+- A reply to a reply, resolving a reply, and replying, resolving or reacting to a deleted comment are `409`. A comment of another issue is `404`.
 
 ### Mentions
 
@@ -325,7 +346,7 @@ curl -s -X POST "$TQ/api/notifications/read" -H "Authorization: Bearer $TOKEN" -
   -d '{"all":true,"workspace_id":"'$WS'"}'
 ```
 
-An item is `{ id, type, issue: { id, key, title, status }, actor: { id, name }, comment_id, data, read_at, created_at }`. `type` is `assigned`, `mentioned`, `commented` or `status_changed`; `actor` is who did it (`name` is `null` for someone who left); `comment_id` is set for `commented` (and `mentioned`) and names a comment that `GET /api/issues/{idOrKey}/comments` reads, or is `null`; `data` is `{ "from", "to" }` for `status_changed`; `read_at` is `null` while unread.
+An item is `{ id, type, issue: { id, key, title, status }, actor: { id, name }, comment_id, data, read_at, created_at }`. `type` is `assigned`, `mentioned`, `commented`, `status_changed` or `reacted`; `actor` is who did it (`name` is `null` for someone who left); `comment_id` is set for `commented` (and `mentioned`, and `reacted` on a comment) and names a comment that `GET /api/issues/{idOrKey}/comments` reads, or is `null`; `data` is `{ "from", "to" }` for `status_changed`, `{ "parent_id" }` for `commented` on a reply and `{ "emoji" }` for `reacted`; `read_at` is `null` while unread.
 
 - **Marking read** is the mutations `notification.mark_read` and `notification.mark_all_read`, run by the push service, so the change reaches your devices as a `notification` row. An id that is not yours, does not exist, or is about an issue you can't see is skipped and counts for nothing in `marked_read`; the answer is the same for all three, so an id says nothing about other people's notifications or hidden issues. Marking one that is read changes nothing. A bad body (neither `ids` nor `all`, both, `all` without `workspace_id`, more than 100 or repeated ids) is `400`; `all` for a workspace you are not a member of is `404`.
 - **`all` marks every unread Inbox item you have in the workspace**: the unread ones the list shows, about an issue you can see and of a type whose in-app switch is on now. It is the mutation `notification.mark_all_read`, which leaves alone a notification kept only for the email digest (in-app off, email on): you never saw it, and marking it read would stop its email (#491). `marked_read` does not count those.

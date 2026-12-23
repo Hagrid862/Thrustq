@@ -89,7 +89,13 @@ describe('relations in the command menu (P15)', () => {
     const { user } = setup();
     await open(user);
     await user.keyboard('mark as');
-    expect(titles()).toEqual(['WEB-42Mark as blocked by…', 'WEB-42Mark as blocking…', 'WEB-42Mark as duplicate of…']);
+    // "Copy as Markdown" answers the same two words, after them.
+    expect(titles()).toEqual([
+      'WEB-42Mark as blocked by…',
+      'WEB-42Mark as blocking…',
+      'WEB-42Mark as duplicate of…',
+      'WEB-42Copy as Markdown',
+    ]);
     await user.keyboard('{Control>}a{/Control}relate');
     expect(titles()).toEqual(['WEB-42Relate to…']);
     await user.keyboard('{Enter}');

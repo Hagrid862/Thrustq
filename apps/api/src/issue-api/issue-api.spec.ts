@@ -803,6 +803,64 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
     });
   });
 
+  describe('threads and reactions (#695)', () => {
+    const put = (path: string, who = 'member') => http().put(path).set(bearer(who));
+    const del = (path: string, who = 'member') => http().delete(path).set(bearer(who));
+    const emoji = encodeURIComponent('👍');
+
+    it('replies in a thread, resolves and reopens it, and shows both', async () => {
+      const issue = await create({ title: 'Threaded' });
+      const root = commentSchema.parse((await post(`/api/issues/${issue.key}/comments`, { body: 'Why?' })).body);
+      const path = `/api/issues/${issue.key}/comments`;
+      const reply = await post(path, { body: 'Because.', parent_id: root.id }, 'other');
+      expect(reply.status).toBe(201);
+      expect(commentSchema.parse(reply.body)).toMatchObject({ parent_id: root.id, resolved_at: null });
+      const deeper = await post(path, { body: 'And?', parent_id: reply.body.id });
+      expect([deeper.status, deeper.body.code]).toEqual([409, 'conflict']);
+
+      const resolved = await put(`${path}/${root.id}/resolution`, 'other');
+      expect(resolved.status).toBe(200);
+      expect(commentSchema.parse(resolved.body)).toMatchObject({
+        resolved_at: expect.any(String),
+        resolved_by: { id: other },
+      });
+      const written = await maxSeq();
+      expect((await put(`${path}/${root.id}/resolution`)).status).toBe(200);
+      expect(await maxSeq()).toBe(written);
+      expect((await put(`${path}/${reply.body.id}/resolution`)).status).toBe(409);
+
+      const reopened = await del(`${path}/${root.id}/resolution`);
+      expect(commentSchema.parse(reopened.body)).toMatchObject({ resolved_at: null, resolved_by: null });
+
+      const elsewhere = await create({ title: 'Another one' });
+      expect((await put(`/api/issues/${elsewhere.key}/comments/${root.id}/resolution`)).status).toBe(404);
+      expect((await put(`${path}/${uuid7()}/resolution`)).status).toBe(404);
+    });
+
+    it('adds and removes the caller’s own emoji, on a comment and on the description', async () => {
+      const issue = await create({ title: 'Reacted' });
+      const root = commentSchema.parse((await post(`/api/issues/${issue.key}/comments`, { body: 'Ship it' })).body);
+      const onComment = `/api/issues/${issue.key}/reactions/${emoji}?comment_id=${root.id}`;
+      const onIssue = `/api/issues/${issue.id}/reactions/${encodeURIComponent('🚀')}`;
+
+      expect((await put(onComment)).body).toEqual({
+        reactions: [{ emoji: '👍', count: 1, users: [expect.objectContaining({ id: member })] }],
+      });
+      expect((await put(onComment)).body.reactions[0]).toMatchObject({ count: 1 });
+      expect((await put(onComment, 'other')).body.reactions[0]).toMatchObject({ count: 2 });
+      expect((await put(onIssue)).body.reactions).toEqual([expect.objectContaining({ emoji: '🚀', count: 1 })]);
+
+      const read = issueDetailSchema.parse((await get(`/api/issues/${issue.key}`)).body);
+      expect(read.reactions.map((entry) => [entry.emoji, entry.count])).toEqual([['🚀', 1]]);
+      expect(read.comments.items[0]?.reactions.map((entry) => [entry.emoji, entry.count])).toEqual([['👍', 2]]);
+
+      expect((await del(onComment)).body.reactions[0]).toMatchObject({ count: 1, users: [{ id: other }] });
+      expect((await del(onComment)).status).toBe(200);
+      expect((await put(`/api/issues/${issue.key}/reactions/nope`)).status).toBe(400);
+      expect((await put(`/api/issues/${issue.key}/reactions/${emoji}?comment_id=${uuid7()}`)).status).toBe(404);
+    });
+  });
+
   describe('GET /api/issues/{idOrKey}/comments', () => {
     it('pages the comments, oldest first, and refuses a cursor that is not a comments cursor with 400, never a 500', async () => {
       const issue = await create({ title: 'Many comments' });

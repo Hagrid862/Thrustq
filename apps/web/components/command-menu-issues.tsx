@@ -2,13 +2,15 @@
 
 import { IconSearch } from '@tabler/icons-react';
 import { hasIssueNumber, type MatchRange } from '@thrustq/shared';
-import { useRouter } from 'next/navigation';
-import { useMemo } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useMemo, useSyncExternalStore } from 'react';
 import type { Command, CommandSource, CommandStep } from '../lib/command-menu/commands';
+import { issueKey } from '../lib/issue/issue-key';
+import { recentIssueIds, subscribeToRecentIssues } from '../lib/issue/recent';
 import { searchIssues } from '../lib/issue/search';
 import { routes } from '../lib/routes';
 import { useShortcut } from '../lib/shortcuts/hooks';
-import { Query, useStore, useStorePartial } from '../lib/store';
+import { canSeeProject, Query, selectWorkspaceRole, useQuery, useStore, useStorePartial } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useCommandMenu, useProvideIssueSearch, useRegisterCommands } from './command-menu-provider';
 import { StatusIcon } from './status-icon';
@@ -18,6 +20,56 @@ const COMMENT_LABEL = 'Comment: ';
 
 const shifted = (ranges: readonly MatchRange[], by: number): MatchRange[] =>
   ranges.map(({ start, end }) => ({ start: start + by, end: end + by }));
+
+/** How many of the issues opened last the empty menu lists. */
+const RECENT_SHOWN = 5;
+const NO_IDS: readonly string[] = [];
+
+/**
+ * The commands of "Recently viewed" (#699): the issues the person opened last that are in the local copy and visible to
+ * them, without the one that is open. Listed only while nothing is typed.
+ */
+function useRecentCommands(workspace: string): Command[] {
+  const router = useRouter();
+  const identity = useSyncIdentity();
+  const openRef = usePathname()?.split(`/${workspace}/issue/`)[1];
+  const ids = useSyncExternalStore(
+    subscribeToRecentIssues,
+    () => (identity ? recentIssueIds(identity.workspaceId, identity.userId) : NO_IDS),
+    () => NO_IDS,
+  );
+  const userId = identity?.userId;
+  const recent = useQuery(`recent:${userId}:${openRef}:${ids.join()}`, (query) => {
+    if (!userId) return [];
+    const role = selectWorkspaceRole(query, userId);
+    return ids
+      .flatMap((id) => {
+        const issue = query.row('issue', id);
+        const project = issue && query.row('project', issue.project_id);
+        if (!issue || !project || !canSeeProject(query, project, userId, role)) return [];
+        const key = issueKey(project.prefix, issue);
+        const ref = hasIssueNumber(issue) ? key : issue.id;
+        return ref === openRef ? [] : [{ id, key, ref, title: issue.title, status: issue.status }];
+      })
+      .slice(0, RECENT_SHOWN);
+  });
+  return useMemo(
+    () =>
+      recent.map(({ id, key, ref, title, status }) => ({
+        id: `recent:${id}`,
+        title,
+        reference: key,
+        group: 'recent' as const,
+        leading: <StatusIcon status={status} />,
+        idleOnly: true,
+        run: (context) => {
+          context.close();
+          router.push(routes.issue(workspace, ref));
+        },
+      })),
+    [recent, router, workspace],
+  );
+}
 
 /**
  * Finds issues in the command menu (F11, F12, #195, #118), from one search over the local copy (`searchIssues`).
@@ -73,6 +125,8 @@ export function IssueJumpCommands({ workspace }: { workspace: string }) {
     [find],
   );
 
+  const recent = useRecentCommands(workspace);
+
   const source = useMemo<CommandSource | null>(() => {
     if (!find || !searchStep) return null;
     return {
@@ -90,10 +144,11 @@ export function IssueJumpCommands({ workspace }: { workspace: string }) {
           opensStep: true,
           run: () => searchStep,
         },
+        ...recent,
       ],
       search: find,
     };
-  }, [find, searchStep]);
+  }, [find, searchStep, recent]);
 
   // `/` types a character, so it never fires inside a field: it can't be pressed in the open menu's input.
   useShortcut('search', () => searchStep && menu.open({ step: searchStep }), { enabled: searchStep !== null });

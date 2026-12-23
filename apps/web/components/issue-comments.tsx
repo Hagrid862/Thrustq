@@ -5,13 +5,14 @@ import type { SyncRow } from '@thrustq/shared';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
 import { type ThreadItem, useThread } from '../lib/issue/activity';
+import { useCommentAnchor } from '../lib/issue/comment-anchor';
 import { type FormOwner, keptFormNames } from '../lib/kept-forms';
 import { useCommentIds, useRow, useStorePartial } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useRegisterCommands } from './command-menu-provider';
 import { CommentComposer } from './comment-composer';
+import { CommentThread } from './comment-thread';
 import { IssueActivity } from './issue-activity';
-import { IssueComment } from './issue-comment';
 
 type Props = { issue: Pick<SyncRow<'issue'>, 'id' | 'project_id'> };
 
@@ -55,7 +56,7 @@ const firstLimit = () =>
  * The rows of the thread to draw: the oldest and the newest at once, and the rest a step at a time, so that the page
  * answers in between. A row that was drawn stays. Once all are in, so is every row that comes later.
  */
-function useDrawnRows(thread: readonly ThreadItem[]) {
+function useDrawnRows(thread: readonly ThreadItem[], commentIds: readonly string[], anchor: string | null) {
   const [limit, setLimit] = useState(firstLimit);
   const identity = useSyncIdentity();
   const drawn = useRef(new Set<string>());
@@ -68,11 +69,14 @@ function useDrawnRows(thread: readonly ThreadItem[]) {
       return setLimit(firstLimit());
     }
     if (limit === Number.POSITIVE_INFINITY) return;
-    // An edit that is coming back after a reload takes focus when its row is drawn, which must not be later.
-    if (limit >= total || (identity && editComingBack(identity, thread))) return setLimit(Number.POSITIVE_INFINITY);
+    // An edit that is coming back after a reload takes focus when its row is drawn, which must not be later. The same
+    // for the comment the address points at, which is scrolled to once.
+    if (limit >= total || (identity && editComingBack(identity, commentIds)) || commentIds.includes(anchor ?? '')) {
+      return setLimit(Number.POSITIVE_INFINITY);
+    }
     const timer = setTimeout(() => setLimit(limit + ROWS_PER_STEP));
     return () => clearTimeout(timer);
-  }, [limit, total, thread, identity]);
+  }, [limit, total, identity, commentIds, anchor]);
 
   const rows: Drawn[] = [];
   let height = -ROW_GAP;
@@ -94,14 +98,14 @@ const composerField = (section: HTMLElement | null) =>
   section?.querySelector<HTMLElement>('[aria-label="Add a comment"]');
 
 /** Whether an edit of one of these comments was open when the app loaded again, and is still to come back. */
-function editComingBack(owner: FormOwner, thread: readonly ThreadItem[]): boolean {
+function editComingBack(owner: FormOwner, commentIds: readonly string[]): boolean {
   const kept = new Set(keptFormNames(owner, 'comment:'));
-  return kept.size > 0 && thread.some((item) => item.type === 'comment' && kept.has(`comment:${item.id}`));
+  return kept.size > 0 && commentIds.some((id) => kept.has(`comment:${id}`));
 }
 
 /**
- * The issue's Activity (F13, components.md `issue/activity`): the comments and the entries of Activity in one stream,
- * oldest first, with the composer at the bottom. A region under the heading "Activity". Someone else's new comment is
+ * The issue's Activity (F13, components.md `issue/activity`): the comments, each with its replies under it (#695), and
+ * the entries of Activity in one stream, oldest first, with the composer at the bottom. A region under the heading "Activity". Someone else's new comment is
  * announced politely; the person's own is not (it is on the page where they typed it). `⌘K` → "Comment" moves focus
  * to the composer (F13 step 1), so a comment needs no mouse.
  */
@@ -114,7 +118,8 @@ export function IssueComments({ issue }: Props) {
   const myId = useSyncIdentity()?.userId ?? null;
   const archived = project?.archived_at != null;
   const section = useRef<HTMLElement>(null);
-  const { rows, drawing } = useDrawnRows(partial ? NO_ROWS : thread);
+  const anchor = useCommentAnchor();
+  const { rows, drawing } = useDrawnRows(partial ? NO_ROWS : thread, ids, anchor);
 
   const source = useMemo<CommandSource>(
     () => ({
@@ -158,7 +163,9 @@ export function IssueComments({ issue }: Props) {
             ) : row.item.type === 'event' ? (
               <EventRow key={row.key} id={row.item.id} />
             ) : (
-              <CommentRow key={row.key} id={row.item.id} myId={myId} open={!archived} />
+              <li key={row.key}>
+                <CommentThread id={row.item.id} issueId={issue.id} myId={myId} open={!archived} anchor={anchor} />
+              </li>
             ),
           )}
         </ul>
@@ -177,11 +184,6 @@ const EventRow = memo(function EventRow({ id }: { id: string }) {
       <IssueActivity eventId={id} />
     </li>
   );
-});
-
-const CommentRow = memo(function CommentRow({ id, myId, open }: { id: string; myId: string | null; open: boolean }) {
-  const comment = useRow('comment', id);
-  return <li>{comment && <IssueComment comment={comment} myId={myId} open={open} />}</li>;
 });
 
 const RECENT_MS = 2 * 60_000;
@@ -203,7 +205,8 @@ function NewCommentAnnouncer({ ids, myId }: { ids: readonly string[]; myId: stri
     // Only a comment of the last minutes is news: a first pull that fills an open page is not announced comment by comment.
     const recent = comment ? Date.now() - new Date(comment.created_at).getTime() < RECENT_MS : false;
     if (comment && recent && comment.author_id !== myId) {
-      setMessage(`${author?.name?.trim() || author?.email || 'Someone'} commented`);
+      const did = comment.parent_id === null ? 'commented' : 'replied';
+      setMessage(`${author?.name?.trim() || author?.email || 'Someone'} ${did}`);
     }
   }, [fresh, newest, comment, author, myId]);
 

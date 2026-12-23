@@ -34,12 +34,15 @@ const READ_TOOLS = [
 ];
 const WRITE_TOOLS = [
   'add_comment',
+  'add_reaction',
   'add_relation',
   'assign_issue',
   'create_issue',
   'create_label',
   'mark_notifications_read',
+  'remove_reaction',
   'remove_relation',
+  'resolve_comment',
   'set_issue_status',
   'update_issue',
 ];
@@ -954,6 +957,60 @@ describe('write tools', () => {
     expect((written(fake)[0] as Seen).path).toBe(`/api/issues/WEB-42/comments?workspace_id=${ids.workspace}`);
     expect((written(fake)[0] as Seen).body).toEqual({ body: 'Fixed in the next release.' });
     expect(dataOf(result)).toMatchObject({ issue: 'WEB-42', comment: { body: 'Fixed in the next release.' } });
+  });
+
+  it('replies in a thread, resolves it and reacts, naming the comment in the path or the query (#695)', async () => {
+    const reactions = [{ emoji: '👍', count: 1, users: [{ id: ids.user, name: 'Ada Lovelace' }] }];
+    const thread = comment({
+      resolved_at: at,
+      resolved_by: { id: ids.user, name: 'Ada Lovelace' },
+      reactions,
+    });
+    const { client, fake } = await start(
+      api('read_write', (request) => {
+        if (request.method === 'POST') return { status: 201, body: comment({ parent_id: ids.comment }) };
+        if (path(request)?.endsWith('/resolution')) return { body: thread };
+        return { body: { reactions: request.method === 'PUT' ? reactions : [] } };
+      }),
+    );
+
+    const reply = await client.callTool({
+      name: 'add_comment',
+      arguments: { issue: 'WEB-42', body: 'Agreed', parent_id: ids.comment },
+    });
+    expect(dataOf(reply)).toMatchObject({ comment: { parent_id: ids.comment } });
+    const resolved = await client.callTool({
+      name: 'resolve_comment',
+      arguments: { issue: 'WEB-42', comment_id: ids.comment },
+    });
+    expect(dataOf(resolved)).toMatchObject({
+      comment: { resolved: { at, by: { name: 'Ada Lovelace' } }, reactions: [{ emoji: '👍', count: 1 }] },
+    });
+    await client.callTool({
+      name: 'resolve_comment',
+      arguments: { issue: 'WEB-42', comment_id: ids.comment, resolved: false },
+    });
+    const added = await client.callTool({
+      name: 'add_reaction',
+      arguments: { issue: 'WEB-42', emoji: '👍', comment_id: ids.comment },
+    });
+    expect(dataOf(added)).toMatchObject({ reactions: [{ emoji: '👍', by: [{ id: ids.user }] }] });
+    const removed = await client.callTool({ name: 'remove_reaction', arguments: { issue: 'WEB-42', emoji: '👍' } });
+    expect(dataOf(removed)).toEqual({ issue: 'WEB-42', reactions: [] });
+    const refused = await client.callTool({ name: 'add_reaction', arguments: { issue: 'WEB-42', emoji: 'yes' } });
+    expect(refused.isError).toBe(true);
+
+    const issuePath = '/api/issues/WEB-42';
+    const emoji = encodeURIComponent('👍');
+    const where = `?workspace_id=${ids.workspace}`;
+    expect(written(fake).map((request) => [request.method, request.path])).toEqual([
+      ['POST', `${issuePath}/comments${where}`],
+      ['PUT', `${issuePath}/comments/${ids.comment}/resolution${where}`],
+      ['DELETE', `${issuePath}/comments/${ids.comment}/resolution${where}`],
+      ['PUT', `${issuePath}/reactions/${emoji}${where}&comment_id=${ids.comment}`],
+      ['DELETE', `${issuePath}/reactions/${emoji}${where}`],
+    ]);
+    expect((written(fake)[0] as Seen).body).toEqual({ body: 'Agreed', parent_id: ids.comment });
   });
 
   it('adds a relation from the side of the issue, as the shared schema allows', async () => {

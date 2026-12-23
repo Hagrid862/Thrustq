@@ -62,6 +62,9 @@ erDiagram
   issue ||--o{ issue_relation : "blocks, related, duplicate of"
   issue ||--o{ comment : has
   user ||--o{ comment : writes
+  comment ||--o{ comment : "replies (one level)"
+  issue ||--o{ reaction : "on its description and comments"
+  user ||--o{ reaction : reacts
   issue ||--o{ activity_event : has
   user ||--o{ activity_event : "acts in"
   activity_event ||--o{ activity_event_ref : "projects of a move, other issue of a relation"
@@ -347,9 +350,29 @@ U `(issue_id, related_issue_id, type)`. Index `(related_issue_id)`. Checks: `iss
 | `author_id` | `uuid` | FK `user` |
 | `body` | `text` | Markdown, not empty |
 | `edited_at` | `timestamptz` | Null. Set on edit; the UI shows "edited" |
+| `parent_id` | `uuid` | Null. The first comment of the thread this one replies to (#695). **No foreign key**: deleting that comment leaves the replies |
+| `resolved_at` | `timestamptz` | Null. Set while the thread is resolved, only on its first comment (check) |
+| `resolved_by` | `uuid` | Null. FK `user`. Who resolved it; set with `resolved_at` (check) |
 | `created_at` | `timestamptz` | |
 
 Index `(issue_id, created_at)`. Only the author edits or deletes. **Delete removes the row** (glossary: delete is gone for good). Activity records it. An edit that arrives after a delete finds no row and is rejected ("This comment was deleted.").
+
+**Threads** (#695) are one level deep: a reply can't be replied to. Deleting the first comment of a thread keeps its replies, shown under "This comment was deleted.", and drops the resolved state with it. Anyone who sees the issue resolves and reopens a thread; a new reply does not reopen it.
+
+#### `reaction`
+
+One person's one emoji on a comment, or on the description of an issue (#695).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. From the client |
+| `issue_id` | `uuid` | FK `issue` |
+| `comment_id` | `uuid` | Null. FK `comment`. Null is the issue's description |
+| `user_id` | `uuid` | FK `user` |
+| `emoji` | `text` | One emoji, 1 to 32 characters (check). The API accepts any `RGI_Emoji` |
+| `created_at` | `timestamptz` | |
+
+U `(comment_id, user_id, emoji)` where `comment_id` is not null, and `(issue_id, user_id, emoji)` where it is null: one per person, target and emoji. Index `(issue_id)`. A person removes only their own. Deleting a comment deletes its reactions, each with a `delete` change. Reactions write no Activity.
 
 #### `issue_search`, `comment_search`
 
@@ -399,6 +422,7 @@ Index `(issue_id, created_at)`, and `(comment_id)` where it isn't null: a delete
 | `relation_added`, `relation_removed` | `{ type }`: how **this** issue reads the relation, `blocks`, `blocked_by`, `related`, `duplicate_of` or `duplicated_by`. The other issue is not in `data` (it may be one the viewer can't see): it is in `activity_event_ref` with side `other`. One entry on each issue |
 | `moved` | `{}`; the projects are in `activity_event_ref` |
 | `comment_created`, `comment_edited`, `comment_deleted` | `{}`; the comment is `comment_id` |
+| `comment_resolved`, `comment_unresolved` | `{}`; the thread's first comment is `comment_id`. The issue page does not list them: the thread shows who resolved it |
 
 #### `activity_event_ref`
 
@@ -525,10 +549,10 @@ One line of a person's Inbox (post-MVP, decisions P7 to P11 of the [roadmap](../
 | `workspace_id` | `uuid` | FK `workspace`. Copied from the issue's project, for the change log |
 | `user_id` | `uuid` | FK `user`. Who receives it. Never the person who caused it (P7) |
 | `issue_id` | `uuid` | FK `issue` |
-| `type` | `text` | `assigned`, `mentioned`, `commented`, `status_changed`. Check |
+| `type` | `text` | `assigned`, `mentioned`, `commented`, `status_changed`, `reacted`. Check |
 | `actor_id` | `uuid` | FK `user`. Who did it |
-| `comment_id` | `uuid` | Null. For `mentioned` and `commented`. **No foreign key**, like `activity_event.comment_id`: a deleted comment leaves the notification, and what it then shows is left to the Inbox screen |
-| `data` | `jsonb` | An object, default `{}`. Small, per type: `{ from, to }` for `status_changed` |
+| `comment_id` | `uuid` | Null. For `mentioned`, `commented` and a `reacted` on a comment. **No foreign key**, like `activity_event.comment_id`: a deleted comment leaves the notification, and what it then shows is left to the Inbox screen |
+| `data` | `jsonb` | An object, default `{}`. Small, per type: `{ from, to }` for `status_changed`, `{ parent_id }` for `commented` on a reply, `{ emoji }` for `reacted` |
 | `read_at` | `timestamptz` | Null. Null means unread (P10) |
 | `emailed_at` | `timestamptz` | Null. When the email digest took it in (P11, #445): set in the transaction that decides to send, put back to null when the send fails, never set again for a row that has a value. **Not on the wire**: the server's own record |
 | `created_at` | `timestamptz` | |
@@ -540,6 +564,7 @@ Indexes `(user_id, workspace_id, (read_at is null), created_at, id)` (the Inbox'
 - **Email digest (#445, P11).** The job `notification.email-digest` ([setup](../guides/setup.md#the-notification-email-digest)) emails the rows that are unread, have no `emailed_at`, are 15 minutes to 24 hours old, whose issue the person can still see and whose type has the email switch on in the row's workspace. It sets `emailed_at` (the only writer) and writes no change, since the column is not on the wire. A row older than 24 hours is never emailed. The one-click unsubscribe sets the person's `notification_preference.email` to false with a `notification_preference` change, like `notification_preference.set`.
 - **Deletion (P10):** the cleanup job deletes notifications older than 90 days, read or not, and writes a `delete` change for each, so a client that holds one drops it.
 - A move of the issue writes the notification again, under the issue's new project, like a marker.
+- **Reactions (#695).** `reacted`: on `reaction.add`, the author of the comment, or for the description the issue's creator, with `comment_id` for a comment and `data: { emoji }`. Not the person who reacted, not someone who can't see the issue, and only while a switch for the type is on. Someone who still has an unread one from the same person on the same target gets no second one.
 - **Who gets one (#434, #437).** `assigned`: the new assignee of `issue.set_assignee`, or of `issue.create`, when it is not the person who did it. `commented`: each subscriber of the issue (below) on `comment.create`, with `comment_id`. `status_changed`: each subscriber on `issue.set_status`, with `data: { from, to }`. Never the person who made the change, never someone who can't see the issue **now** (its current project, through the visibility view, so a person who left the workspace is out too), and never someone who has **both** the in-app and the email switch for the type off (no row: the defaults of P11, in-app on for every type and email on for `assigned` and `mentioned`). A row is written when **either** switch is on, because the email digest (#445) reads `notification` rows. Whether a row shows in the Inbox is the reader's decision: the Inbox page and badge (#436) filter by the person's current `in_app` switch, so a row written only for the email digest does not show there. Nobody is told by a job (the rollover of a cycle, the cleanup), by the unassigning that comes with losing access (D9) or by a deletion of a comment, and a comment edit tells only the people it newly mentions. The notification is made by one statement of the same transaction as the change and its change rows: either all of it is committed or none, for a push of the web app and for the issue API alike (both run the same handlers). It costs a push one statement when there is nobody to tell, and five when there is (the statement, then the counter, reading the rows' scope and the issue's project, and the change rows, once for all of them).
 - **Mentions (#437; P8, P9).** `mentioned`, with `comment_id` when the text is a comment: the person is told when a text **newly** mentions them. A mention is `[@Name](mention:<user id>)` in Markdown, found by `parseMentions` of `packages/shared` (not in a code span or block, not in an image, only a UUID as the id), and shown with the person's current name. Four mutations look for new mentions: `comment.create` and `issue.create` (every mention of the body and of the description is new) and `comment.edit` and `issue.set_description` (the ids of the new text minus the ids of the old text: a mention that was already there tells nobody again, and one that is taken out and put back tells again). The notification is made by the same helper as the others, so the rules above hold: not the person who wrote it, only people who can see the issue now (an id of someone who can't, who left, who is in another workspace or who doesn't exist makes nothing), and only when their in-app or their email switch for `mentioned` is on. It goes to the person even when they unsubscribed from the issue by hand (like `assigned`: the mention is aimed at them). It is **in addition to** `assigned` or `commented`, not instead: a subscriber who is mentioned in a new comment gets both. A mention also **subscribes** the person: one `issue_subscription` row with `subscribed = true` for each mentioned person who can see the issue and has no row yet (`on conflict do nothing`, so a manual unsubscribe or subscribe stays as it is, P7), whether or not their switches are on. A text with no new mention costs no statement; one with mentions costs two (the notifications, the subscriptions) and the rows' change entries, however many people it names.
 
@@ -559,7 +584,7 @@ U `(user_id, issue_id)`: at most one row per person and issue, flipped in place.
 
 #### `notification_preference`
 
-The in-app and the email switch of one person for one type (P11). **No row means the defaults:** email on for `assigned` and `mentioned`, off for `commented` and `status_changed`; in-app on for every type (P11 names no default for in-app, so this is an open point). The defaults are `defaultNotificationPreference` in `packages/shared`.
+The in-app and the email switch of one person for one type (P11). **No row means the defaults:** email on for `assigned` and `mentioned`, off for `commented`, `status_changed` and `reacted`; in-app on for every type (P11 names no default for in-app, so this is an open point). The defaults are `defaultNotificationPreference` in `packages/shared`.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -814,7 +839,8 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | Milestone | Row deleted by `milestone.delete`, after its issues are taken out of it |
 | Project update | Row deleted by `project_update.delete` |
 | Cycle | Row deleted only when it has not started and has no issue, by turning cycles off. A cycle that started is kept |
-| Comment | Row deleted, and its `comment_search` row with it. `activity_event.comment_id` keeps the ID |
+| Comment | Row deleted, with its reactions and its `comment_search` row. Its replies stay. `activity_event.comment_id` keeps the ID |
+| Reaction | Row deleted by `reaction.remove`, or with its comment |
 | Label | Not deleted in the MVP. If added later, `issue_label` rows cascade |
 | Issue label | Row deleted by `issue.remove_label` |
 | Issue relation | Row deleted by `issue_relation.remove` |
@@ -941,7 +967,7 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | --- | --- | --- | --- |
 | **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label` | Every current member |
 | **Team** | `team_id` | `team`, `team_member`, `cycle` | Members of the team, and owners |
-| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `activity_event` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
+| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
 | **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 | **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
@@ -980,9 +1006,12 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `issue.move` | `issue_id`, `project_id` | **online** | Needs the target visible. New number, new alias, `moved` with its refs. Applies D9. Clears `milestone_id` with a `milestone_changed` entry (`reason: 'moved'`, no ids). Clears `parent_id` and the sub-issues' `parent_id`, each with a `parent_changed` entry (the moved issue's own too, when it had a parent). A move to a project of another team clears `cycle_id` with a `cycle_changed` entry (P2, like D9 for the assignee; before `moved`, `{ from: null, to: null, reason: 'moved' }`). Moving into the project it is in answers its number and writes nothing |
 | `issue_relation.add` | `issue_id`, `related_issue_id`, `type` | yes | Post-MVP (P15). Needs **both** issues visible (`not_found` for either, as for an issue that does not exist) and neither project archived. `issue_id` blocks, or is a duplicate of, `related_issue_id`; for `related` the order does not matter. An issue is not related to itself (`validation_failed`). A relation that exists is a no-op. `relation_added` on both issues, with a ref to the other |
 | `issue_relation.remove` | `issue_id`, `related_issue_id`, `type` | yes | Same arguments and checks. A relation that is not there is a no-op. `relation_removed` on both issues |
-| `comment.create` | `id`, `issue_id`, `body` | yes | |
+| `comment.create` | `id`, `issue_id`, `body`, `parent_id?` | yes | `parent_id` makes a reply to a thread's first comment |
 | `comment.edit` | `comment_id`, `body` | yes | Author only. Rejected if deleted |
 | `comment.delete` | `comment_id` | yes | Author only |
+| `comment.set_resolved` | `comment_id`, `resolved` | yes | Anyone who sees the issue. The thread's first comment only. `comment_resolved` or `comment_unresolved` |
+| `reaction.add` | `id`, `issue_id`, `comment_id?`, `emoji` | yes | Own reaction. No Activity |
+| `reaction.remove` | `issue_id`, `comment_id?`, `emoji` | yes | Own reaction. No Activity |
 | `label.create` | `id`, `name`, `color` | **online** | Anyone (D22). Unique name per workspace |
 | `assignment.mark_seen` | `issue_id` | yes | Own marker only |
 | `assignment.mark_all_seen` | none | yes | All own markers. Writes one change per marker |
@@ -1083,7 +1112,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 - **Fixed values (D12, D15).** No mutation changes `project.team_id`, `project.prefix` or `workspace.slug`.
 - **Archived projects** accept no issue or comment mutations, and can't be a move target. A relation changes both issues, so `issue_relation.add` and `.remove` need both projects open.
 - **One workspace per person (D13, D19).** Not a database constraint, so several workspaces stay possible later. Creating a workspace and accepting an invitation refuse when the person is a current member of another workspace.
-- **Every change has Activity.** Every issue and comment mutation writes its `activity_event` rows in the same transaction (ADR 0002 invariant). Saved views, markers, notifications, subscriptions and switches are not issue data and have none.
+- **Every change has Activity.** Every issue and comment mutation writes its `activity_event` rows in the same transaction (ADR 0002 invariant). Saved views, markers, notifications, subscriptions, switches and reactions are not issue data and have none.
 
 ## Decisions D1–D26 in the model
 

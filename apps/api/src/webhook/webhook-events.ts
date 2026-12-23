@@ -16,6 +16,8 @@ export function eventOfKind(kind: ActivityEventKind): WebhookEvent | null {
     case 'comment_created':
       return 'comment.created';
     case 'comment_edited':
+    case 'comment_resolved':
+    case 'comment_unresolved':
       return 'comment.updated';
     case 'comment_deleted':
       return 'comment.deleted';

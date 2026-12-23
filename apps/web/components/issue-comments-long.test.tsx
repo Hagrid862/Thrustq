@@ -107,7 +107,8 @@ const scrollAnchoring = (supported: boolean) =>
     supports: (property: string, value: string) => supported && property === 'overflow-anchor' && value === 'auto',
   });
 
-describe('a long thread', () => {
+// Hundreds of rows in jsdom, several times slower on a CI runner than here.
+describe('a long thread', { timeout: 30_000 }, () => {
   beforeEach(() => {
     window.localStorage.clear();
     drawn.comments = 0;

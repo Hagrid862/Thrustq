@@ -55,11 +55,12 @@ describe('WorkspaceCommands in the command menu', () => {
     await open(user);
     expect(titles()).toEqual([
       'Create issueC',
+      'Change theme…',
       'Sign out',
-      'Go to Inbox',
-      'Go to My issues',
-      'Go to team…',
-      'Go to project…',
+      'Go to InboxGI',
+      'Go to My issuesGM',
+      'Go to team…OT',
+      'Go to project…OP',
       'Go to Projects',
       'Go to Members',
     ]);
@@ -69,7 +70,7 @@ describe('WorkspaceCommands in the command menu', () => {
     const user = setup(BEN);
     await open(user);
     await user.keyboard('project');
-    expect(titles()).toContain('Go to project…');
+    expect(titles()).toContain('Go to project…OP');
     await user.keyboard('{Enter}');
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: /, back$/ }).textContent).toBe(
       'Go to project',
@@ -108,7 +109,7 @@ describe('WorkspaceCommands in the command menu', () => {
   it('gives an owner every team and project, and Settings', async () => {
     const user = setup(ANA);
     await open(user);
-    expect(titles()).toContain('Go to Settings');
+    expect(titles()).toContain('Go to SettingsGS');
     await user.keyboard('ops');
     expect(titles()).toEqual(['Go to project OpsWeb']);
     await user.clear(screen.getByRole('combobox'));
@@ -119,11 +120,12 @@ describe('WorkspaceCommands in the command menu', () => {
   it('offers an owner creating a project and a team, and a member neither', async () => {
     const owner = setup(ANA, fakeEngine().engine);
     await open(owner);
-    expect(titles().slice(0, 5)).toEqual([
+    expect(titles().slice(0, 6)).toEqual([
       'Create issueC',
       'Create project',
       'Create team',
       'Invite people',
+      'Change theme…',
       'Sign out',
     ]);
     cleanup();

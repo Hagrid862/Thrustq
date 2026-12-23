@@ -19,9 +19,10 @@ import {
   issueFilterClock,
   issueRelationSide,
   parseIssueFilterParam,
+  type ReactionSummary,
   utcDate,
 } from '@thrustq/shared';
-import { and, eq, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import {
@@ -36,6 +37,7 @@ import {
   issueRelation,
   priorityRank,
   project,
+  reaction,
 } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
@@ -49,13 +51,62 @@ import {
   textHasEvery,
   titlesAndDescriptionsWith,
 } from './fold-sql.js';
-import { keyOf, personRefs, summaries } from './issue-views.js';
+import { keyOf, personRefs, reactionSummaries, summaries } from './issue-views.js';
 import { expensiveReads } from './read-gate.js';
 import { firstRows } from './stretches.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** `WEB-42`: the project's prefix and a number that fits the column. */
 const KEY = /^([A-Za-z]{2,5})-([0-9]{1,9})$/;
+
+const commentColumns = {
+  id: comment.id,
+  issueId: comment.issueId,
+  authorId: comment.authorId,
+  body: comment.body,
+  editedAt: comment.editedAt,
+  createdAt: comment.createdAt,
+  parentId: comment.parentId,
+  resolvedAt: comment.resolvedAt,
+  resolvedBy: comment.resolvedBy,
+};
+
+/** The reactions on one comment, or with `null` the ones on the description. */
+const onTarget = (commentId: string | null): SQL =>
+  commentId === null ? isNull(reaction.commentId) : eq(reaction.commentId, commentId);
+
+type CommentRecord = Pick<typeof comment.$inferSelect, keyof typeof commentColumns>;
+
+/** Comment rows of one issue the caller can see, as the API answers with them. */
+async function commentViews(tx: Transaction, workspaceId: string, rows: readonly CommentRecord[]): Promise<Comment[]> {
+  if (rows.length === 0) return [];
+  const reactions = await reactionSummaries(
+    tx,
+    workspaceId,
+    isAnyUuid(
+      reaction.commentId,
+      rows.map((row) => row.id),
+    ),
+  );
+  const people = await personRefs(
+    tx,
+    workspaceId,
+    rows.flatMap((row) => (row.resolvedBy ? [row.authorId, row.resolvedBy] : [row.authorId])),
+  );
+  const person = (id: string) => people.get(id) ?? { id, name: null };
+  return rows.map((row) => ({
+    id: row.id,
+    issue_id: row.issueId,
+    author: person(row.authorId),
+    body: row.body,
+    created_at: row.createdAt.toISOString(),
+    edited_at: row.editedAt?.toISOString() ?? null,
+    parent_id: row.parentId,
+    resolved_at: row.resolvedAt?.toISOString() ?? null,
+    resolved_by: row.resolvedBy ? person(row.resolvedBy) : null,
+    reactions: reactions.get(row.id) ?? [],
+  }));
+}
 
 /** The issue a request named, found among what the caller can see. */
 export interface ResolvedIssue {
@@ -294,14 +345,7 @@ export class IssueReader {
   commentNow(userId: string, workspaceId: string, commentId: string): Promise<Comment> {
     return this.database.snapshot(async (tx) => {
       const [row] = await tx
-        .select({
-          id: comment.id,
-          issueId: comment.issueId,
-          authorId: comment.authorId,
-          body: comment.body,
-          editedAt: comment.editedAt,
-          createdAt: comment.createdAt,
-        })
+        .select(commentColumns)
         .from(comment)
         .innerJoin(issue, eq(issue.id, comment.issueId))
         .innerJoin(project, eq(project.id, issue.projectId))
@@ -309,16 +353,34 @@ export class IssueReader {
           and(eq(comment.id, commentId), eq(project.workspaceId, workspaceId), projectVisibleTo(userId, project.id)),
         );
       if (!row) throw new NotFoundException();
-      const people = await personRefs(tx, workspaceId, [row.authorId]);
-      return {
-        id: row.id,
-        issue_id: row.issueId,
-        author: people.get(row.authorId) ?? { id: row.authorId, name: null },
-        body: row.body,
-        created_at: row.createdAt.toISOString(),
-        edited_at: row.editedAt?.toISOString() ?? null,
-      };
+      const [made] = await commentViews(tx, workspaceId, [row]);
+      if (!made) throw new NotFoundException();
+      return made;
     });
+  }
+
+  /** The reactions of one target (`null`: the description) of an issue the caller was already found to see. */
+  reactionsNow(found: ResolvedIssue, commentId: string | null): Promise<ReactionSummary[]> {
+    return this.database.snapshot(async (tx) => {
+      const of = await reactionSummaries(
+        tx,
+        found.workspaceId,
+        and(eq(reaction.issueId, found.id), onTarget(commentId)),
+      );
+      return of.get(commentId) ?? [];
+    });
+  }
+
+  /** Whether the issue has, or had, a comment with this id: what the routes under `comments/{commentId}` need. */
+  async isCommentOf(issueId: string, commentId: string): Promise<boolean> {
+    const db = this.database.db;
+    const [live] = await db.select({ issueId: comment.issueId }).from(comment).where(eq(comment.id, commentId));
+    if (live) return live.issueId === issueId;
+    const [deleted] = await db
+      .select({ issueId: activityEvent.issueId })
+      .from(activityEvent)
+      .where(and(eq(activityEvent.commentId, commentId), eq(activityEvent.kind, 'comment_deleted')));
+    return deleted?.issueId === issueId;
   }
 
   /** `GET /api/issues/{idOrKey}`: the issue, its sub-issues, and the first page of its comments and Activity. */
@@ -408,6 +470,10 @@ export class IssueReader {
         children.map((child) => child.id),
       ),
       relations: await relationEntries(tx, userId, found),
+      reactions:
+        (await reactionSummaries(tx, found.workspaceId, and(eq(reaction.issueId, found.id), onTarget(null)))).get(
+          null,
+        ) ?? [],
     };
   }
 
@@ -421,35 +487,15 @@ export class IssueReader {
     if (query.cursor !== undefined)
       where.push(afterCursor(comment.createdAt, comment.id, decodeCursor(query.cursor, ['created_at'])));
     const rows = await tx
-      .select({
-        id: comment.id,
-        issueId: comment.issueId,
-        authorId: comment.authorId,
-        body: comment.body,
-        editedAt: comment.editedAt,
-        createdAt: comment.createdAt,
-        createdText: sql<string>`${comment.createdAt}::text`,
-      })
+      .select({ ...commentColumns, createdText: sql<string>`${comment.createdAt}::text` })
       .from(comment)
       .where(and(...where))
       .orderBy(comment.createdAt, comment.id)
       .limit(limit + 1);
     const page = rows.slice(0, limit);
-    const people = await personRefs(
-      tx,
-      found.workspaceId,
-      page.map((row) => row.authorId),
-    );
     const last = page.at(-1);
     return {
-      items: page.map((row) => ({
-        id: row.id,
-        issue_id: row.issueId,
-        author: people.get(row.authorId) ?? { id: row.authorId, name: null },
-        body: row.body,
-        created_at: row.createdAt.toISOString(),
-        edited_at: row.editedAt?.toISOString() ?? null,
-      })),
+      items: await commentViews(tx, found.workspaceId, page),
       next_cursor:
         rows.length > limit && last
           ? encodeCursor({ sort: 'created_at', order: 'asc', key: last.createdText, id: last.id })

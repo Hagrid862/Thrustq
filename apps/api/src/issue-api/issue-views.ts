@@ -1,7 +1,14 @@
-import { type CycleRef, type IssueSummary, type PersonRef, utcDate } from '@thrustq/shared';
-import { and, eq, inArray } from 'drizzle-orm';
+import {
+  type CycleRef,
+  ISSUE_API_REACTION_USERS_MAX,
+  type IssueSummary,
+  type PersonRef,
+  type ReactionSummary,
+  utcDate,
+} from '@thrustq/shared';
+import { and, asc, eq, inArray, type SQL } from 'drizzle-orm';
 import { type Client, isAnyUuid } from '../database/database.js';
-import { cycle, issue, issueLabel, label, project } from '../database/schema.js';
+import { cycle, issue, issueLabel, label, project, reaction } from '../database/schema.js';
 import { PermissionService } from '../permission/permission.service.js';
 
 // The shapes the issue endpoints answer with, built from rows the caller may already see. Nothing here decides
@@ -38,6 +45,45 @@ export async function personRefs(
 ): Promise<Map<string, PersonRef>> {
   const names = await permissions.currentMemberNames(client, workspaceId, ids);
   return new Map([...new Set(ids)].map((id) => [id, { id, name: names.get(id) ?? null }]));
+}
+
+/**
+ * The reactions `condition` selects, per comment id (`null` is the issue's description): each emoji with how many put it
+ * there and who, in the order it first appeared. `condition` must keep to targets the caller can see.
+ */
+export async function reactionSummaries(
+  client: Client,
+  workspaceId: string,
+  condition: SQL | undefined,
+): Promise<Map<string | null, ReactionSummary[]>> {
+  const rows = await client
+    .select({ commentId: reaction.commentId, userId: reaction.userId, emoji: reaction.emoji })
+    .from(reaction)
+    .where(condition)
+    .orderBy(asc(reaction.createdAt), asc(reaction.id));
+  const targets = new Map<string | null, Map<string, string[]>>();
+  for (const row of rows) {
+    const emojis = targets.get(row.commentId) ?? new Map<string, string[]>();
+    targets.set(row.commentId, emojis);
+    const users = emojis.get(row.emoji);
+    if (users) users.push(row.userId);
+    else emojis.set(row.emoji, [row.userId]);
+  }
+  const people = await personRefs(
+    client,
+    workspaceId,
+    rows.map((row) => row.userId),
+  );
+  return new Map(
+    [...targets].map(([commentId, emojis]) => [
+      commentId,
+      [...emojis].map(([emoji, users]) => ({
+        emoji,
+        count: users.length,
+        users: users.slice(0, ISSUE_API_REACTION_USERS_MAX).map((id) => people.get(id) ?? { id, name: null }),
+      })),
+    ]),
+  );
 }
 
 /** The summaries of `ids`, in that order. An id that is not an issue of the workspace is left out. */

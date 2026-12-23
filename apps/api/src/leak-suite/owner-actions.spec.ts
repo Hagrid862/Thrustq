@@ -434,6 +434,12 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'comment.create', args: (w) => ({ id: uuid7(), issue_id: w.ids.issueS, body: 'zq-planted comment' }) },
       { name: 'comment.edit', args: (w) => ({ comment_id: w.ids.commentS, body: 'zq-planted edit' }) },
       { name: 'comment.delete', args: (w) => ({ comment_id: w.ids.commentS }) },
+      { name: 'comment.set_resolved', args: (w) => ({ comment_id: w.ids.commentS, resolved: true }) },
+      {
+        name: 'reaction.add',
+        args: (w) => ({ id: uuid7(), issue_id: w.ids.issueS, comment_id: w.ids.commentS, emoji: '👍' }),
+      },
+      { name: 'reaction.remove', args: (w) => ({ issue_id: w.ids.issueS, emoji: '👍' }) },
       { name: 'issue.subscribe', args: (w) => ({ issue_id: w.ids.issueS }) },
       { name: 'issue.unsubscribe', args: (w) => ({ issue_id: w.ids.issueS }) },
       // Someone else's notification (the project member's, about the private issue): not_found, as for one that is not there.

@@ -109,6 +109,28 @@ describe('blocks', () => {
     expect(applyEdit('see [1]', edit).slice(edit.selection.start, edit.selection.end)).toBe('url');
   });
 
+  it('keep a list or heading inside the quote it is in', () => {
+    const text = '> - [ ] a';
+    const all = { start: 0, end: text.length };
+    expect(applyEdit(text, toggleLines(text, all, 'task'))).toBe('> a');
+    expect(applyEdit(text, toggleLines(text, all, 'bullet'))).toBe('> - a');
+    expect(applyEdit(text, toggleLines(text, all, 'heading2'))).toBe('> ## a');
+    expect(applyEdit(text, toggleLines(text, all, 'quote'))).toBe('- [ ] a');
+    expect(applyEdit('> a\n>\n> b', toggleLines('> a\n>\n> b', { start: 0, end: 9 }, 'numbered'))).toBe(
+      '> 1. a\n>\n> 2. b',
+    );
+  });
+
+  it('take the fences off code that is in a block already', () => {
+    const code = (text: string, start: number, end: number) =>
+      applyEdit(text, insertBlock(text, { start, end }, 'code'));
+    expect(code('a\n```ts\nx\ny\n```\nb', 8, 9)).toBe('a\nx\ny\nb');
+    expect(code('```\nx\n```', 0, 9)).toBe('x');
+    expect(code('```\n```', 0, 7)).toBe('');
+    // A selection that reaches past a block is wrapped whole, in a longer fence.
+    expect(code('a\n```\nx\n```', 0, 11)).toBe('````\na\n```\nx\n```\n````');
+  });
+
   it('take the place of the `/query`', () => {
     const text = 'buy milk /task';
     expect(applyEdit(text, commandEdit(text, 9, 14, 'task'))).toBe('- [ ] buy milk ');
@@ -153,10 +175,42 @@ describe('the # picker', () => {
     expect(field.value).toBe('see WEB-42 ');
   });
 
+  it('says the status of each issue', async () => {
+    await type('#ship');
+    expect(screen.getByRole('option', { name: /^Todo, ?WEB-42 Ship the editor$/ })).toBeTruthy();
+  });
+
+  it('takes a number followed by words as prose', async () => {
+    const { field } = await type('we are #4 in{Enter}it');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(field.value).toBe('we are #4 in\nit');
+  });
+
   it('leaves a heading alone', async () => {
     const { field } = await type('# ship');
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(field.value).toBe('# ship');
+  });
+});
+
+describe('a caret beside text already there', () => {
+  it('opens no list, so Enter is a new line', async () => {
+    for (const text of ['see /table', 'fixed #ship', 'ok :rocke']) {
+      const { user, field } = await type('', text);
+      field.setSelectionRange(text.length, text.length);
+      await user.keyboard('{ArrowLeft}{ArrowRight}');
+      expect(screen.queryByRole('listbox'), text).toBeNull();
+      await user.keyboard('{Enter}');
+      expect(field.value).toBe(`${text}\n`);
+      cleanup();
+    }
+  });
+
+  it('opens one when the person goes on typing', async () => {
+    const { user, field } = await type('', 'fixed #shi');
+    field.setSelectionRange(field.value.length, field.value.length);
+    await user.keyboard('p');
+    expect(screen.getByRole('listbox', { name: 'Issues' })).toBeTruthy();
   });
 });
 
@@ -173,6 +227,13 @@ describe('the : picker', () => {
     await screen.findByRole('listbox', { name: 'Emoji' });
     await user.keyboard('e:');
     expect(field.value).toBe('😄');
+  });
+
+  it('keeps the name as typed once the list was closed', async () => {
+    const { user, field } = await type(':smile');
+    await screen.findByRole('listbox', { name: 'Emoji' });
+    await user.keyboard('{Escape}:');
+    expect(field.value).toBe(':smile:');
   });
 
   it('finds by the start of a name first', async () => {

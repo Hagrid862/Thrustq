@@ -252,16 +252,18 @@ const getNoRefs = () => noRefs;
 
 /**
  * The issues `markdown` names by key (#698), for `<Markdown issues>`. It follows the copy: a status or title that changes
- * changes the link. Like `useMentionNames` it works without a `StoreProvider`: then no key is a link.
+ * changes the link. Like `useMentionNames` it works without a `StoreProvider`: then, and without `userId` to say what
+ * they can see, no key is a link.
  */
-export function useIssueRefs(markdown: string): IssueRefs {
+export function useIssueRefs(markdown: string, userId: string | undefined): IssueRefs {
   const store = useContext(StoreContext);
   const keys = useMemo(() => issueKeysIn(markdown), [markdown]);
   const joined = keys.join(',');
   // biome-ignore lint/correctness/useExhaustiveDependencies: `keys` is a function of `joined`
   const selection = useMemo(
-    () => (store && keys.length > 0 ? new Selection(store, (query) => selectIssueRefs(query, keys)) : null),
-    [store, joined],
+    () =>
+      store && userId && keys.length > 0 ? new Selection(store, (query) => selectIssueRefs(query, keys, userId)) : null,
+    [store, joined, userId],
   );
   return useSyncExternalStore(
     selection ? selection.subscribe : subscribeToNothing,

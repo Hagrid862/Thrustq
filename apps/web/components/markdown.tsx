@@ -562,7 +562,8 @@ function render(
   // Called, not rendered as an element, so it is worked out only when what it shows changes. It has no hooks.
   return ReactMarkdown({
     remarkPlugins: [[remarkGivenTree, { tree }]],
-    rehypePlugins: [rehypeTasks, [rehypeMentions, { names }], [rehypeIssueRefs, { refs: issues }]],
+    // Mentions first: a task's box is named by the text of its item as it shows, never by a name typed into a link.
+    rehypePlugins: [[rehypeMentions, { names }], rehypeTasks, [rehypeIssueRefs, { refs: issues }]],
     allowedElements,
     unwrapDisallowed: true,
     urlTransform: markdownUrl,

@@ -52,6 +52,11 @@ describe('task boxes', () => {
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'three' }).checked).toBe(true);
   });
 
+  it('are named by what the item shows, not by the name typed into a mention', () => {
+    render(<Markdown>{'- [ ] ask [@Somebody Else](mention:00000000-0000-4000-8000-000000000001)'}</Markdown>);
+    expect(screen.getByRole('checkbox').getAttribute('aria-label')).toBe('ask @Unknown person');
+  });
+
   it('leave a box written in code alone', async () => {
     const seen: string[] = [];
     const source = '```\n- [ ] not a task\n```\n\n- [ ] a task';

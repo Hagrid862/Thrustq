@@ -14,7 +14,8 @@ const LIMIT = 8;
 
 /**
  * The issues a `#query` finds, asked when the list is open: the search of the command menu over the person's copy, so it
- * works offline and lists only issues they can see. One the server hasn't numbered yet has no key to write.
+ * works offline and lists only issues they can see. One the server hasn't numbered yet has no key to write. A query
+ * with a space finds by title and ID only: a sentence that follows a `#` would otherwise match some description.
  */
 export function useFindIssues(): (query: string) => IssueOption[] {
   const store = useStore();
@@ -23,7 +24,7 @@ export function useFindIssues(): (query: string) => IssueOption[] {
     (query: string) =>
       userId
         ? searchIssues(new Query(store), userId, query, { limit: LIMIT })
-            .filter((hit) => hasIssueNumber(hit.issue))
+            .filter((hit) => hasIssueNumber(hit.issue) && !(hit.match && query.includes(' ')))
             .map(({ issue, key }) => ({ key, title: issue.title, status: issue.status }))
         : [],
     [store, userId],

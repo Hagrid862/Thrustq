@@ -5,6 +5,8 @@ import { overlayItemClass, overlaySurface } from './overlay';
 export type Suggestion = {
   key: string;
   label: string;
+  /** Said before the label and not shown: what `leading` shows, such as an issue's status. */
+  said?: string;
   /** Said in a quieter voice after the label. */
   detail?: string;
   /** A small mark before the label; hidden from assistive technology, which has the label. */
@@ -63,6 +65,7 @@ export function SuggestionList({ id, label, items, active, onActiveChange, onPic
               {item.leading}
             </span>
           )}
+          {item.said && <span className="sr-only">{item.said}, </span>}
           <span className="min-w-0 flex-1 truncate">{item.label}</span>
           {item.detail && <span className="min-w-0 truncate text-small text-text-tertiary">{item.detail}</span>}
         </div>

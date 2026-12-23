@@ -6,8 +6,11 @@ import type { Edit, Selection } from '../markdown-editing';
 export type LineFormat = 'heading1' | 'heading2' | 'heading3' | 'bullet' | 'numbered' | 'task' | 'quote';
 export type BlockInsert = 'code' | 'divider' | 'table' | 'section';
 
-/** The mark a line starts with: heading, quote, list item with or without a box. */
-const blockMark = /^([ \t]*)(?:#{1,6}[ \t]+|>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/;
+/** The quote a line is in, which a heading or list mark goes inside of. */
+const quotes = /^(?:[ \t]{0,3}>[ \t]?)*/;
+
+/** The mark a line starts with, after its quote: heading, list item with or without a box. */
+const blockMark = /^([ \t]*)(?:#{1,6}[ \t]+|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/;
 
 const markOf: Record<LineFormat, (index: number) => string> = {
   heading1: () => '# ',
@@ -44,16 +47,19 @@ function linesOf(text: string, { start, end }: Selection) {
 export function toggleLines(text: string, selection: Selection, format: LineFormat): Edit {
   const { from, to } = linesOf(text, selection);
   const lines = text.slice(from, to).split('\n');
-  const filled = lines.filter((line) => line.trim() !== '');
-  const remove = filled.length > 0 && filled.every((line) => isFormat[format].test(line));
+  const quoteOf = (line: string) => (format === 'quote' ? '' : (quotes.exec(line)?.[0] ?? ''));
+  const unquoted = (line: string) => line.slice(quoteOf(line).length);
+  const filled = lines.filter((line) => unquoted(line).trim() !== '');
+  const remove = filled.length > 0 && filled.every((line) => isFormat[format].test(unquoted(line)));
   let index = 0;
   const changed = lines.map((line) => {
     // Empty lines between items stay empty.
-    if (line.trim() === '' && lines.length > 1) return line;
+    if (unquoted(line).trim() === '' && lines.length > 1) return line;
     // A quote goes around what the line is already, lists and headings too.
     if (format === 'quote') return remove ? line.replace(isFormat.quote, '') : `> ${line}`;
-    const [mark = '', indent = ''] = blockMark.exec(line) ?? [];
-    return `${indent}${remove ? '' : markOf[format](index++)}${line.slice(mark.length)}`;
+    const rest = unquoted(line);
+    const [mark = '', indent = ''] = blockMark.exec(rest) ?? [];
+    return `${quoteOf(line)}${indent}${remove ? '' : markOf[format](index++)}${rest.slice(mark.length)}`;
   });
   const insert = changed.join('\n');
   const caret = from + insert.length;
@@ -75,11 +81,41 @@ const blocks: Record<BlockInsert, { text: string; select: [number, number] }> = 
   section: { text: '+++ Title\n\n+++', select: [4, 9] },
 };
 
+/** The fenced block that holds all the lines from `from` to `to`, as the offsets of its two fence lines. */
+function fenceAround(text: string, from: number, to: number) {
+  let open: { at: number; end: number; fence: string } | null = null;
+  let at = 0;
+  for (const line of text.split('\n')) {
+    const end = at + line.length;
+    const [, fence = '', info = ''] = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+    if (!open) {
+      if (at > from) return null;
+      // Backticks after backticks are inline code, not a fence.
+      if (fence && !(fence[0] === '`' && info.includes('`'))) open = { at, end, fence };
+    } else if (fence.startsWith(open.fence) && info.trim() === '') {
+      if (open.at <= from && to <= end) return { open, close: { at, end } };
+      open = null;
+    }
+    at = end + 1;
+  }
+  return null;
+}
+
 /**
  * Puts a block where the selection is, on lines of its own, with a blank line before it so it isn't read as part of
- * what stands above. A code block or a section takes the selected text in.
+ * what stands above. A code block or a section takes the selected text in. A code block over lines that are in one
+ * takes its fences off instead.
  */
 export function insertBlock(text: string, selection: Selection, kind: BlockInsert): Edit {
+  if (kind === 'code' && selection.start !== selection.end) {
+    const lines = linesOf(text, selection);
+    const fenced = fenceAround(text, lines.from, lines.to);
+    if (fenced) {
+      const { open, close } = fenced;
+      const insert = text.slice(open.end + 1, Math.max(open.end + 1, close.at - 1));
+      return { start: open.at, end: close.end, insert, selection: { start: open.at, end: open.at + insert.length } };
+    }
+  }
   const wraps = (kind === 'code' || kind === 'section') && selection.start !== selection.end;
   const { from, to } = wraps
     ? linesOf(text, selection)
@@ -90,7 +126,10 @@ export function insertBlock(text: string, selection: Selection, kind: BlockInser
   let [start, end] = block.select;
   if (wraps) {
     const inner = text.slice(from, to);
-    body = kind === 'code' ? `\`\`\`\n${inner}\n\`\`\`` : `+++ Title\n${inner}\n+++`;
+    // Longer than any fence in the text, which would otherwise end the block early.
+    const longest = Math.max(2, ...Array.from(inner.matchAll(/^[ \t]*(`{3,})/gm), (found) => found[1]?.length ?? 0));
+    const fence = '`'.repeat(longest + 1);
+    body = kind === 'code' ? `${fence}\n${inner}\n${fence}` : `+++ Title\n${inner}\n+++`;
   }
   const kept = wraps ? '' : line.trimEnd();
   const above = kept === '' ? text.slice(0, from) : `${text.slice(0, from)}${kept}\n`;

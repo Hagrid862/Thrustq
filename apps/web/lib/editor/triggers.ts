@@ -13,8 +13,9 @@ export type Trigger = { kind: TriggerKind; start: number; query: string };
 const QUERY_MAX = 40;
 
 const patterns: Record<Exclude<TriggerKind, 'mention'>, { char: string; query: RegExp }> = {
-  // Not after a space, so `# Heading` is a heading.
-  issue: { char: '#', query: /^[^\s#[\]()][^\n\r#[\]()]{0,39}$/ },
+  // Not after a space, so `# Heading` is a heading. One that starts with a digit is a number and ends at a space, so
+  // "#1 in the list" is prose.
+  issue: { char: '#', query: /^(?:\d[^\s#[\]()]{0,39}|[^\s\d#[\]()][^\n\r#[\]()]{0,39})$/ },
   // Two characters at least, so `:)` and a time are left alone.
   emoji: { char: ':', query: /^[A-Za-z0-9_+-]{2,32}$/ },
   command: { char: '/', query: /^(?:[A-Za-z0-9]{1,20}(?: [A-Za-z0-9]{0,20})?)?$/ },

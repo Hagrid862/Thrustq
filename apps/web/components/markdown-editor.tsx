@@ -36,7 +36,7 @@ import { useFieldControl } from './field';
 import { FormatToolbar } from './format-toolbar';
 import type { MarkdownHeadingLevel } from './markdown';
 import { SegmentedControl } from './segmented-control';
-import { StatusIcon } from './status-icon';
+import { StatusIcon, statusNames } from './status-icon';
 import { type Suggestion, SuggestionList, suggestionOptionId } from './suggestion-list';
 
 export type MarkdownEditorMode = 'write' | 'preview';
@@ -236,6 +236,7 @@ export function MarkdownEditor({
       return (findIssues?.(query) ?? []).map((issue) => ({
         key: issue.key,
         label: `${issue.key} ${issue.title}`,
+        said: statusNames[issue.status],
         leading: <StatusIcon status={issue.status} />,
         insert: issue.key,
       }));
@@ -273,10 +274,16 @@ export function MarkdownEditor({
     setTrigger(next);
   };
 
-  const refreshTrigger = (element: HTMLTextAreaElement) => {
+  /** `typed`: the text changed at the caret. Without it the caret only moved. */
+  const refreshTrigger = (element: HTMLTextAreaElement, typed: boolean) => {
     // An empty list counts: the people may arrive after the `@` was typed, and the picker opens then.
-    const next = !element.readOnly && !composing.current ? findTrigger(element, element.value) : null;
+    let next = !element.readOnly && !composing.current ? findTrigger(element, element.value) : null;
     const before = triggerRef.current;
+    // `#`, `:` and `/` open as their text is typed, not for a caret that arrives at one already there: the next
+    // `Enter` after "see /table" is a new line, not a table.
+    const arrived =
+      !typed && next?.kind !== 'mention' && (before?.kind !== next?.kind || before?.start !== next?.start);
+    if (arrived) next = null;
     if (before?.start !== next?.start || before?.query !== next?.query || before?.kind !== next?.kind) {
       show(next);
       setActive(0);
@@ -426,7 +433,7 @@ export function MarkdownEditor({
     show(null);
     apply(element, change);
     // A command that asks for a person leaves the caret after an `@`: its list opens.
-    refreshTrigger(element);
+    refreshTrigger(element, true);
     rememberSelection(element);
   };
 
@@ -443,7 +450,9 @@ export function MarkdownEditor({
     if (event.key === 'Escape' && trigger?.kind === 'mention' && !mentionPeople?.length) setDismissed(trigger.start);
 
     // The `:` that closes a name, `:smile:`, puts the emoji in.
-    if (event.key === ':' && trigger?.kind === 'emoji' && !element.readOnly && selection.start === selection.end) {
+    // Not after `Esc`: whoever closed the list wants the name as typed.
+    const closing = event.key === ':' && trigger?.kind === 'emoji' && trigger.start !== dismissed;
+    if (closing && !element.readOnly && selection.start === selection.end) {
       const name = trigger.query.toLowerCase();
       const found = emoji?.find((entry) => entry.names.includes(name));
       if (found && selection.start === trigger.start + 1 + trigger.query.length) {
@@ -576,12 +585,12 @@ export function MarkdownEditor({
           onChange={(event) => {
             remember(event.currentTarget);
             changed(event.currentTarget.value);
-            refreshTrigger(event.currentTarget);
+            refreshTrigger(event.currentTarget, true);
             rememberSelection(event.currentTarget);
           }}
           onSelect={(event) => {
             remember(event.currentTarget);
-            refreshTrigger(event.currentTarget);
+            refreshTrigger(event.currentTarget, false);
             rememberSelection(event.currentTarget);
             onSelect?.(event);
           }}
@@ -601,7 +610,7 @@ export function MarkdownEditor({
           }}
           onCompositionEnd={(event) => {
             composing.current = false;
-            refreshTrigger(event.currentTarget);
+            refreshTrigger(event.currentTarget, true);
             onCompositionEnd?.(event);
           }}
           onKeyDown={handleKeyDown}

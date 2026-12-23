@@ -1,6 +1,7 @@
 'use client';
 
 import { useIssueRefs, useMentionNames } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
 import { Markdown } from './markdown';
 
 type Props = Omit<React.ComponentProps<typeof Markdown>, 'mentions' | 'issues'>;
@@ -11,8 +12,9 @@ type Props = Omit<React.ComponentProps<typeof Markdown>, 'mentions' | 'issues'>;
  * "Unknown person" for each mention, and keys as text.
  */
 export function MentionMarkdown({ children, ...props }: Props) {
+  const userId = useSyncIdentity()?.userId;
   return (
-    <Markdown {...props} mentions={useMentionNames(children)} issues={useIssueRefs(children)}>
+    <Markdown {...props} mentions={useMentionNames(children)} issues={useIssueRefs(children, userId)}>
       {children}
     </Markdown>
   );

@@ -183,6 +183,10 @@ describe('TeamCycleSettings', () => {
     const { user, mutate } = setup();
     await user.click(screen.getByRole('button', { name: 'End Cycle 2' }));
     const dialog = screen.getByRole('alertdialog', { name: 'End Cycle 2 now?' });
+    // Each button's name holds the text on it (WCAG 2.5.3).
+    for (const button of within(cycleList() as HTMLElement).getAllByRole('button', { hidden: true })) {
+      expect(button.getAttribute('aria-label')).toContain(button.textContent);
+    }
     expect(mutate).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'End cycle' }));
     expect(mutate).toHaveBeenCalledWith('cycle.end', { cycle_id: CURRENT_CYCLE });

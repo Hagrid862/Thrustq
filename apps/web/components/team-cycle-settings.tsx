@@ -309,7 +309,7 @@ function CycleListRow({ cycle, today, online }: { cycle: SyncRow<'cycle'>; today
                   aria-disabled={online ? undefined : true}
                   onClick={unlessOffline(() => setEnding(true))}
                 >
-                  End now
+                  End
                 </Button>
                 <ConfirmDialog
                   title={`End ${label} now?`}

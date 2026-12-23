@@ -1,0 +1,263 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { SyncRow } from '@thrustq/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { id, rows } from '../lib/local-db/testing';
+import { StoreProvider } from '../lib/store/hooks';
+import { ANA, BEN, OLD, sidebarRows, sidebarStore, WEBSITE, WORKSPACE } from '../lib/store/sidebar-fixture';
+import type { TableRows } from '../lib/store/tables';
+import type { MutationOutcome } from '../lib/sync';
+import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { setViewportWidth } from '../lib/testing/viewport';
+import { toast } from '../lib/toast';
+import { fakeEngine, IDLE, OFFLINE } from './issue-picker-testing';
+import { ProjectOverview } from './project-overview';
+
+// #696: a project's overview, `/{workspace}/project/SITE/overview`.
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/acme/project/SITE/overview',
+  useParams: () => ({ workspace: 'acme' }),
+  useRouter: () => ({ push: vi.fn() }),
+}));
+vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
+
+const at = '2026-12-08T09:00:00.000Z';
+const ALPHA = id('f1');
+const ALPHAS_UPDATE = id('f2');
+const BENS_UPDATE = id('f3');
+
+const milestone: SyncRow<'milestone'> = {
+  id: ALPHA,
+  workspace_id: WORKSPACE,
+  project_id: WEBSITE,
+  name: 'Alpha',
+  target_date: '2026-12-31',
+  created_at: at,
+  updated_at: at,
+};
+
+const update = (updateId: string, author: string, body: string, createdAt: string): SyncRow<'project_update'> => ({
+  id: updateId,
+  workspace_id: WORKSPACE,
+  project_id: WEBSITE,
+  author_id: author,
+  health: author === BEN ? 'at_risk' : 'on_track',
+  body,
+  edited_at: null,
+  created_at: createdAt,
+});
+
+const extra: TableRows = {
+  milestone: [milestone],
+  project_update: [
+    update(ALPHAS_UPDATE, ANA, 'Kick off done', '2026-12-09T09:00:00.000Z'),
+    update(BENS_UPDATE, BEN, 'Waiting on design', '2026-12-10T09:00:00.000Z'),
+  ],
+  issue: [
+    { ...rows.issue(id('d1'), WEBSITE, 1), milestone_id: ALPHA, status: 'done' },
+    { ...rows.issue(id('d2'), WEBSITE, 2), milestone_id: ALPHA },
+    { ...rows.issue(id('d3'), WEBSITE, 3), milestone_id: ALPHA, status: 'canceled' },
+  ],
+};
+
+const rejected = (code: string) => ({ status: 'rejected', code, message: code }) as unknown as MutationOutcome;
+
+function setup({
+  userId = ANA,
+  prefix = 'SITE',
+  store = sidebarStore(extra),
+  answer = { status: 'applied', result: {} } as MutationOutcome,
+  status = IDLE,
+} = {}) {
+  const fake = fakeEngine(answer, status);
+  const user = userEvent.setup();
+  render(
+    <StoreProvider store={store}>
+      <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>
+        <SyncEngineProvider value={fake.engine}>
+          <ProjectOverview workspace="acme" prefix={prefix} />
+        </SyncEngineProvider>
+      </SyncIdentityProvider>
+    </StoreProvider>,
+  );
+  return { user, store, mutate: fake.mutate };
+}
+
+const combobox = (name: string) => screen.getByRole('combobox', { name }) as HTMLSelectElement;
+
+describe('ProjectOverview', () => {
+  beforeEach(() => setViewportWidth(1440));
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('shows the health of the newest update, the milestones with their progress and the updates', () => {
+    setup();
+    expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBe('page');
+    const milestones = screen.getByRole('list', { name: 'Milestones' });
+    expect(within(milestones).getByText('Alpha')).toBeDefined();
+    // The canceled issue counts in neither number.
+    expect(within(milestones).getByText('1 of 2 done (50%)')).toBeDefined();
+    const updates = within(screen.getByRole('list', { name: 'Project updates' })).getAllByRole('listitem');
+    expect(updates.map((entry) => entry.textContent)).toEqual([
+      expect.stringContaining('Waiting on design'),
+      expect.stringContaining('Kick off done'),
+    ]);
+    expect(screen.getAllByText('At risk').length).toBeGreaterThan(1);
+  });
+
+  it('is Not found for a project the person can’t see', () => {
+    setup({ prefix: 'OPS', userId: BEN });
+    expect(screen.queryByRole('heading', { name: 'Properties' })).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('sends a changed property, offering as lead only who can see the project', async () => {
+    const { user, mutate } = setup();
+    await user.selectOptions(combobox('Status'), 'in_progress');
+    expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, status: 'in_progress' });
+    // The row has not come back with the pull yet: the choice stays on screen.
+    expect(combobox('Status').value).toBe('in_progress');
+    expect([...combobox('Lead').options].map((option) => option.text)).toEqual(['No lead', 'Ana', 'Ben']);
+    await user.selectOptions(combobox('Lead'), BEN);
+    expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, lead_id: BEN });
+    await user.selectOptions(combobox('Priority'), 'high');
+    await user.selectOptions(combobox('Icon'), 'rocket');
+    await user.selectOptions(combobox('Color'), 'blue');
+    expect(mutate.mock.calls.slice(-3).map(([, args]) => args)).toEqual([
+      { project_id: WEBSITE, priority: 'high' },
+      { project_id: WEBSITE, icon: 'rocket' },
+      { project_id: WEBSITE, color: 'blue' },
+    ]);
+  });
+
+  it('puts the value back and says why when the server refuses it', async () => {
+    const { user } = setup({ answer: rejected('assignee_no_access') });
+    await user.selectOptions(combobox('Lead'), BEN);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('That person can’t see this project.'));
+    expect(combobox('Lead').value).toBe('');
+  });
+
+  it('sends a date only once its year is whole, and clears it with null', () => {
+    const { mutate } = setup();
+    const target = screen.getByLabelText('Target date');
+    fireEvent.change(target, { target: { value: '0002-01-05' } });
+    expect(mutate).not.toHaveBeenCalled();
+    fireEvent.change(target, { target: { value: '2027-01-05' } });
+    expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, target_date: '2027-01-05' });
+  });
+
+  it('edits the description behind Edit, and keeps the saved text until the pull brings it', async () => {
+    const { user, mutate } = setup();
+    expect(screen.getByText('No description.')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Edit description' }));
+    await user.type(screen.getByRole('textbox', { name: 'Description' }), 'The public site');
+    await user.click(screen.getByRole('button', { name: 'Save description' }));
+    expect(mutate).toHaveBeenCalledWith('project.set_overview', {
+      project_id: WEBSITE,
+      description: 'The public site',
+    });
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull());
+    expect(screen.getByText('The public site')).toBeDefined();
+  });
+
+  it('adds, renames and deletes a milestone', async () => {
+    const { user, mutate } = setup();
+    await user.click(screen.getByRole('button', { name: 'Add milestone' }));
+    expect(screen.getByRole('alert').textContent).toContain('Enter a name');
+    expect(mutate).not.toHaveBeenCalled();
+    await user.type(screen.getByRole('textbox', { name: 'Milestone name' }), 'Beta');
+    await user.click(screen.getByRole('button', { name: 'Add milestone' }));
+    expect(mutate).toHaveBeenLastCalledWith(
+      'milestone.create',
+      expect.objectContaining({ project_id: WEBSITE, name: 'Beta', target_date: null }),
+    );
+    await waitFor(() =>
+      expect((screen.getByRole('textbox', { name: 'Milestone name' }) as HTMLInputElement).value).toBe(''),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Edit Alpha' }));
+    const name = screen.getAllByRole('textbox', { name: 'Milestone name' })[0] as HTMLInputElement;
+    await user.clear(name);
+    await user.type(name, 'Alpha 2');
+    await user.click(screen.getByRole('button', { name: 'Save milestone' }));
+    expect(mutate).toHaveBeenLastCalledWith('milestone.update', {
+      milestone_id: ALPHA,
+      name: 'Alpha 2',
+      target_date: '2026-12-31',
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Delete Alpha' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete milestone' }));
+    expect(mutate).toHaveBeenLastCalledWith('milestone.delete', { milestone_id: ALPHA });
+  });
+
+  it('posts an update with its health, and lets its author edit it', async () => {
+    const { user, mutate } = setup();
+    await user.click(screen.getByRole('radio', { name: 'Off track' }));
+    await user.type(screen.getByRole('textbox', { name: 'Project update' }), 'Blocked');
+    await user.click(screen.getByRole('button', { name: 'Post update' }));
+    expect(mutate).toHaveBeenLastCalledWith(
+      'project_update.create',
+      expect.objectContaining({ project_id: WEBSITE, health: 'off_track', body: 'Blocked' }),
+    );
+    // Ana's own update can be edited; Ben's only deleted, because she is an owner.
+    expect(screen.queryByRole('button', { name: 'Edit the update by Ben' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Delete the update by Ben' })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Edit the update by Ana' }));
+    const boxes = screen.getAllByRole('textbox', { name: 'Project update' });
+    await user.type(boxes[boxes.length - 1] as HTMLElement, ' and agreed');
+    await user.click(screen.getByRole('button', { name: 'Save update' }));
+    expect(mutate).toHaveBeenLastCalledWith('project_update.edit', {
+      project_update_id: ALPHAS_UPDATE,
+      health: 'on_track',
+      body: 'Kick off done and agreed',
+    });
+  });
+
+  it('offers a member no way to change or delete another’s update', () => {
+    setup({ userId: BEN });
+    expect(screen.getByRole('button', { name: 'Delete the update by Ben' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Delete the update by Ana' })).toBeNull();
+  });
+
+  it('is read-only while the project is archived; an owner unarchives it', async () => {
+    const { user, mutate } = setup({ prefix: 'OLD' });
+    expect(screen.getByText('This project is archived. It is read-only.')).toBeDefined();
+    expect(combobox('Status').disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Add milestone' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Post update' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit description' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Unarchive' }));
+    expect(mutate).toHaveBeenCalledWith('project.unarchive', { project_id: OLD });
+  });
+
+  it('offers no Unarchive to a member', () => {
+    const store = sidebarStore({
+      project: sidebarRows.project.map((row) => (row.id === WEBSITE ? { ...row, archived_at: at } : row)),
+    });
+    setup({ store, userId: BEN });
+    expect(screen.queryByRole('button', { name: 'Unarchive' })).toBeNull();
+  });
+
+  it('can’t be changed without a connection', () => {
+    setup({ status: OFFLINE });
+    expect(combobox('Status').disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Add milestone' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Post update' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('follows the pull: a new health and a deleted milestone', () => {
+    const { store } = setup();
+    act(() => {
+      store.batch((tx) =>
+        tx.replaceConfirmed({ ...sidebarRows, project_update: [update(BENS_UPDATE, ANA, 'Fine', at)] }),
+      );
+    });
+    expect(screen.getByText('No milestones.')).toBeDefined();
+    expect(screen.getAllByText('On track').length).toBeGreaterThan(0);
+  });
+});

@@ -17,7 +17,7 @@ import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { FirstRunEmptyState } from './first-run-empty-state';
 import { ListStateBody } from './list-state-body';
 import { ProjectBoard } from './project-board';
-import { ProjectActions, ProjectBreadcrumb, ProjectViews } from './project-header';
+import { ProjectActions, ProjectBreadcrumb, ProjectTabs, ProjectViews } from './project-header';
 import { ProjectIssueList } from './project-issue-list';
 import { SaveViewButton } from './save-view-button';
 import { ShellContent } from './shell-content';
@@ -133,7 +133,14 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
     >
       <ShellHeader
         title={project ? <ProjectBreadcrumb workspace={workspace} team={team} project={project} /> : prefix}
-        views={project && <ProjectViews layout={layout} onLayoutChange={setLayout} />}
+        views={
+          project && (
+            <>
+              <ProjectTabs workspace={workspace} prefix={project.prefix} current="issues" />
+              <ProjectViews layout={layout} onLayoutChange={setLayout} />
+            </>
+          )
+        }
         actions={
           project && (
             <ProjectActions

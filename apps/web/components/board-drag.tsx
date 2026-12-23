@@ -3,8 +3,7 @@
 import { Accessibility, PointerActivationConstraints } from '@dnd-kit/dom';
 import { type DragDropProvider, PointerSensor } from '@dnd-kit/react';
 import type { ComponentProps } from 'react';
-import { dropTargetStatus, isDragData, statusToSet } from '../lib/board/drag';
-import { statusNames } from './status-icon';
+import { columnToSet, dropTarget, isDragData } from '../lib/board/drag';
 
 type Announcements = NonNullable<NonNullable<ConstructorParameters<typeof Accessibility>[1]>['announcements']>;
 type Plugins = Exclude<NonNullable<ComponentProps<typeof DragDropProvider>['plugins']>, (...args: never[]) => unknown>;
@@ -20,22 +19,23 @@ export const dragAnnouncements: Announcements = {
   },
   dragover({ operation: { source, target } }) {
     if (!isDragData(source?.data)) return undefined;
-    const status = dropTargetStatus(target?.data);
-    return status === null ? 'Not over a status.' : `Over ${statusNames[status]}.`;
+    const column = dropTarget(target?.data);
+    if (column !== null) return `Over ${column.name}.`;
+    return source.data.grouping === 'status' ? 'Not over a status.' : 'Not over a column.';
   },
   dragend({ operation: { source, target }, canceled }) {
     const data = source?.data;
     if (!isDragData(data)) return undefined;
-    const status = canceled ? null : statusToSet(data, target?.data);
-    if (status !== null) return `Moved ${data.key} to ${statusNames[status]}.`;
-    return `${canceled ? 'Move canceled. ' : ''}${data.key} stays in ${statusNames[data.status]}.`;
+    const column = canceled ? null : columnToSet(data, target?.data);
+    if (column !== null) return `Moved ${data.key} to ${column.name}.`;
+    return `${canceled ? 'Move canceled. ' : ''}${data.key} stays in ${data.name}.`;
   },
 };
 
 /** Read with each card: what dragging it does, with a pointer or the keyboard (#191, `useKeyboardDrag`). */
 const instructions = {
   draggable:
-    'Press Space to pick the card up, the left and right arrows to choose a status and Space to drop it. Escape cancels.',
+    'Press Space to pick the card up, the left and right arrows to choose a column and Space to drop it. Escape cancels.',
 };
 
 /**

@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { issueOfItemKey, issuesOfItemKeys } from '../display/groups';
 import { ARCHIVED_TEXT, skippedText } from '../issue/archived';
 import { assigneeRequests, bulkAnnouncement } from '../issue/bulk';
 import { assigneeChangeText } from '../issue/change-announcement';
@@ -18,7 +19,7 @@ const NO_IDS: readonly string[] = [];
 export type RowPicker = 'status' | 'priority' | 'assignee' | 'labels';
 
 type Options = {
-  /** The keyboard-selected row, which the keys act on. `null` for none. */
+  /** The keyboard-selected row (its item key: the issue's ID, but under label grouping), which the keys act on. */
   selectedId: string | null;
   /** Puts focus on the selected row first, so the browser scrolls it into view before a picker opens beside it. */
   reveal: () => void;
@@ -29,14 +30,14 @@ type Options = {
   /** `false` stops every key: a board card is picked up (#191). */
   enabled?: boolean;
   /**
-   * Bulk edit (#453): the marked issues, in reading order. While there are any the keys act on them, not on the selected row
+   * Bulk edit (#453): the marked rows, in reading order. While there are any the keys act on their issues, not on the selected row
    * (which still is where a picker opens), and a mouse click on a cell of a marked row does too.
    */
   markedIds?: readonly string[];
 };
 
 /** The picker that is open: whose row it hangs from, and which issues a pick changes (`null`: that row's issue only). */
-export type OpenRowPicker = { issueId: string; picker: RowPicker; targets: readonly string[] | null };
+export type OpenRowPicker = { itemKey: string; picker: RowPicker; targets: readonly string[] | null };
 
 /**
  * `S P A L I` on the selected row of a list (F8, #109), the same keys and rules as the issue view's properties. The
@@ -56,17 +57,20 @@ export function useRowShortcuts({
   const { canEdit, mutate } = useIssueMutation();
   const bulk = useBulkChange();
   const store = useStore();
+  // An issue grouped by label has a row under each: the keys change it once.
+  const markedIssueIds = useMemo(() => issuesOfItemKeys(markedIds), [markedIds]);
+  const selectedIssueId = selectedId === null ? null : issueOfItemKey(selectedId);
   // A bulk change leaves out the issues of archived projects: they are read-only.
-  const targets = useEditableIssueIds(markedIds);
-  const selectedArchived = useIssueArchived(selectedId);
+  const targets = useEditableIssueIds(markedIssueIds);
+  const selectedArchived = useIssueArchived(selectedIssueId);
   // The latest marks for the mouse's `setPickerOpen`, which stays the same function for the life of the hook.
-  const marks = useRef<readonly string[]>(targets);
-  marks.current = targets;
-  const skipped = markedIds.length - targets.length;
+  const marks = useRef({ keys: markedIds, targets });
+  marks.current = { keys: markedIds, targets };
+  const skipped = markedIssueIds.length - targets.length;
   const skippedNow = useRef(skipped);
   skippedNow.current = skipped;
   const myId = useSyncIdentity()?.userId;
-  const selected = useIssue(selectedId);
+  const selected = useIssue(selectedIssueId);
   // Who can be assigned is the selected issue's project: a list of My issues or a team spans several.
   const viewers = useProjectViewers(selected?.project_id ?? '');
 
@@ -84,9 +88,9 @@ export function useRowShortcuts({
     reveal();
     if (bulkMode && skipped > 0) toast(skippedText(skipped));
     setOpen((current) =>
-      current?.issueId === anchorId && current.picker === picker
+      current?.itemKey === anchorId && current.picker === picker
         ? null
-        : { issueId: anchorId, picker, targets: bulkMode ? targets : null },
+        : { itemKey: anchorId, picker, targets: bulkMode ? targets : null },
     );
   };
   const enabled = active && canEdit && anchorId !== null;
@@ -118,11 +122,11 @@ export function useRowShortcuts({
         if (skipped > 0) toast(skippedText(skipped));
         return true;
       }
-      if (!selectedId) return false;
+      if (!selectedIssueId) return false;
       const me = viewers.find((user) => user.id === myId);
       void mutate(
         'issue.set_assignee',
-        { issue_id: selectedId, assignee_id: myId },
+        { issue_id: selectedIssueId, assignee_id: myId },
         assigneeChangeText(me ? personLabel(me) : null),
       );
     },
@@ -130,12 +134,14 @@ export function useRowShortcuts({
   );
 
   /** A picker opened or closed by the mouse, or closed by `Esc` or a pick. */
-  const setPickerOpen = useCallback((issueId: string, picker: RowPicker, next: boolean) => {
-    if (next && skippedNow.current > 0 && marks.current.includes(issueId)) toast(skippedText(skippedNow.current));
+  const setPickerOpen = useCallback((itemKey: string, picker: RowPicker, next: boolean) => {
+    const { keys, targets: editable } = marks.current;
+    const marked = keys.includes(itemKey) && editable.includes(issueOfItemKey(itemKey));
+    if (next && skippedNow.current > 0 && marked) toast(skippedText(skippedNow.current));
     setOpen((current) => {
       // A cell of a marked row changes every marked issue, one of any other row only its own.
-      if (next) return { issueId, picker, targets: marks.current.includes(issueId) ? marks.current : null };
-      return current?.issueId === issueId && current.picker === picker ? null : current;
+      if (next) return { itemKey, picker, targets: marked ? editable : null };
+      return current?.itemKey === itemKey && current.picker === picker ? null : current;
     });
   }, []);
 

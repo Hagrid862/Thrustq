@@ -52,6 +52,8 @@ type Options = {
    * clears). `false` (phone web) keeps one selection and binds none of those keys.
    */
   multi?: boolean;
+  /** How many things the marked ids are, for the count that is said: several rows can be one issue (#694). */
+  countMarked?: (ids: ReadonlySet<string>) => number;
 };
 
 const NO_MARKS: ReadonlySet<string> = new Set();
@@ -80,7 +82,15 @@ export type SelectionItemProps = {
  * selection to one that isn't yet, it takes focus (and the browser scrolls to it) as soon as it is.
  * `itemProps(id)` returns the same object while its values hold, so a memoized row doesn't re-render for it.
  */
-export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true, multi = false }: Options) {
+export function useSelection({
+  kind,
+  columns,
+  onOpen,
+  memoryKey,
+  enabled = true,
+  multi = false,
+  countMarked,
+}: Options) {
   const remembered = () => (memoryKey ? (memory.get(memoryKey) ?? null) : null);
   const [state, setState] = useState(() => ({ key: memoryKey, selection: remembered() }));
   const stored = state.key === memoryKey ? state.selection : remembered();
@@ -126,12 +136,13 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true,
 
   // The count is said when it changes: the bar shows it, a screen reader needs it said (accessibility.md).
   const announced = useRef(0);
+  const count = countMarked ? countMarked(marked) : marked.size;
   useEffect(() => {
     const before = announced.current;
-    announced.current = marked.size;
-    if (marked.size === before) return;
-    announce(marked.size === 0 ? 'Selection cleared' : `${marked.size} selected`);
-  }, [marked.size]);
+    announced.current = count;
+    if (count === before) return;
+    announce(count === 0 ? 'Selection cleared' : `${count} selected`);
+  }, [count]);
 
   // Focus follows the selection: to an item a key just moved it to (once it is drawn), to one that moved on its own
   // (its item left the list), to one a reorder took out of the page for a moment, and back with the list.

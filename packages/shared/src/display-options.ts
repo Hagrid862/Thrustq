@@ -39,7 +39,9 @@ export const HIDDEN_COLUMNS_MAX = 100;
  * A board column or a list group: the grouping and the value, `status:done`, `assignee:<user id>`, `cycle:none`. The
  * grouping is part of the key, so a column hidden while grouped one way stays out of the way of the others.
  */
-export const displayColumnKeySchema = z.string().regex(/^(status|assignee|priority|project|label|cycle):[0-9a-z_-]{1,64}$/);
+export const displayColumnKeySchema = z
+  .string()
+  .regex(/^(status|assignee|priority|project|label|cycle):[0-9a-z_-]{1,64}$/);
 
 export const displayOptionsSchema = z.strictObject({
   version: z.literal(DISPLAY_OPTIONS_VERSION),

@@ -105,6 +105,14 @@ export function useLocalCopyProblem(): LocalCopyState {
 /** `GET /api/auth/me` failed without saying who is signed in: the indicator shows the offline line. */
 const UnreachableContext = createContext(false);
 
+/** `GET /api/auth/me` answered, and the person is not in the workspace of the address. */
+const NoAccessContext = createContext(false);
+
+/** Whether the session has answered and there is nothing of this workspace for the person, now or later (#689). */
+export function useNoWorkspaceAccess(): boolean {
+  return useContext(NoAccessContext);
+}
+
 /** The running sync engine, for `mutate`; `null` until `/api/auth/me` confirmed the person and their copy is loaded. */
 export function useSyncEngine(): SyncEngine | null {
   return useContext(SyncEngineContext);
@@ -218,9 +226,11 @@ export function SyncProvider({
   const [session, setSession] = useState<Session>({ store: attempt.store, engine: null, identity: null });
   const [problem, setProblem] = useState<LocalCopyProblem | null>(null);
   const [unreachable, setUnreachable] = useState(false);
+  const [noAccess, setNoAccess] = useState(false);
   const retry = useCallback(() => {
     const store = new Store();
     setSession({ store, engine: null, identity: null });
+    setNoAccess(false);
     setAttempt({ store });
   }, []);
   const localCopy = useMemo(() => ({ problem, retry }), [problem, retry]);
@@ -501,7 +511,10 @@ export function SyncProvider({
           settled = true;
           setUnreachable(false);
           // Signed in, but not to this workspace: show nothing of it.
-          if (!identity) return nothingToShow();
+          if (!identity) {
+            setNoAccess(true);
+            return nothingToShow();
+          }
           const condemned = conflicted;
           if (!condemned) return confirm(identity);
           // Someone else: nothing of it shows. What becomes of the copy is decision 57's.
@@ -561,7 +574,9 @@ export function SyncProvider({
       <SyncIdentityContext.Provider value={session.identity}>
         <SyncEngineContext.Provider value={session.engine}>
           <UnreachableContext.Provider value={unreachable}>
-            <LocalCopyContext.Provider value={localCopy}>{children}</LocalCopyContext.Provider>
+            <NoAccessContext.Provider value={noAccess}>
+              <LocalCopyContext.Provider value={localCopy}>{children}</LocalCopyContext.Provider>
+            </NoAccessContext.Provider>
           </UnreachableContext.Provider>
         </SyncEngineContext.Provider>
       </SyncIdentityContext.Provider>

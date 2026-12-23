@@ -11,8 +11,8 @@ import { NotReadyLine } from './not-ready-line';
 type Props = { issueId: string; title: string };
 
 /**
- * The issue title, edited in place (components.md, `issue/title`; prototype default): `Enter` or leaving the field saves,
- * `Esc` restores the title and leaves the field, an empty title is not saved (the old one comes back). It is the
+ * The issue title, edited in place (components.md, `issue/title`; prototype default): `Enter` or leaving the field saves
+ * (also when the page goes from under it), `Esc` restores the title and leaves the field, an empty title is not saved (the old one comes back). It is the
  * page's `h1`. A save is `issue.set_title`, which works offline; while sync can't take a change the field is read-only.
  *
  * `Enter` and `Esc` leave the field for the heading around it, so focus is not dropped on the page (where the next `Tab`
@@ -47,20 +47,27 @@ export function IssueTitle({ issueId, title }: Props) {
   const live = useRef({ editing, draft, title });
   live.current = { editing, draft, title };
 
-  // The page reloads for a newer build while the person is in the field (#601): the title is saved before it does.
+  const handOver = useRef(() => {});
+  handOver.current = () => {
+    const { editing, draft, title } = live.current;
+    if (!editing || draft.trim() === entered.current.trim()) return;
+    const parsed = titleSchema.safeParse(draft);
+    if (!parsed.success) return;
+    // Saved now: leaving the field must not send it again.
+    entered.current = draft;
+    if (parsed.data !== title) void mutate('issue.set_title', { issue_id: issueId, title: parsed.data });
+  };
+
+  // The title is saved before the page reloads for a newer build (#601), and when the field leaves the page while the
+  // person is in it: going back in the browser removes it without a blur (#689).
   useEffect(() => {
-    const handOver = () => {
-      const { editing, draft, title } = live.current;
-      if (!editing || draft.trim() === entered.current.trim()) return;
-      const parsed = titleSchema.safeParse(draft);
-      if (!parsed.success) return;
-      // Saved now: leaving the field must not send it again.
-      entered.current = draft;
-      if (parsed.data !== title) void mutate('issue.set_title', { issue_id: issueId, title: parsed.data });
+    const run = () => handOver.current();
+    window.addEventListener(HAND_OVER_EVENT, run);
+    return () => {
+      window.removeEventListener(HAND_OVER_EVENT, run);
+      run();
     };
-    window.addEventListener(HAND_OVER_EVENT, handOver);
-    return () => window.removeEventListener(HAND_OVER_EVENT, handOver);
-  }, [issueId, mutate]);
+  }, []);
 
   const save = () => {
     if (discard.current) {

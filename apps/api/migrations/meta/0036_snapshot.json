@@ -1,5 +1,5 @@
 {
-  "id": "1e479176-3325-4e04-8ea4-bf44a3094db5",
+  "id": "929663d8-6719-42fd-a22c-0da0194a40ef",
   "prevId": "6ce6d0a3-3184-41eb-9bae-d6bf6b5745bc",
   "version": "7",
   "dialect": "postgresql",
@@ -126,7 +126,7 @@
       "checkConstraints": {
         "activity_event_kind_check": {
           "name": "activity_event_kind_check",
-          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'relation_added', 'relation_removed', 'milestone_changed')"
+          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'relation_added', 'relation_removed')"
         }
       },
       "isRLSEnabled": false
@@ -601,7 +601,7 @@
         },
         "change_entity_check": {
           "name": "change_entity_check",
-          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse')"
+          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse')"
         },
         "change_op_check": {
           "name": "change_op_check",
@@ -1483,12 +1483,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "milestone_id": {
-          "name": "milestone_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1517,22 +1511,6 @@
           ],
           "isUnique": false,
           "where": "\"issue\".\"cycle_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "issue_milestone_id_idx": {
-          "name": "issue_milestone_id_idx",
-          "columns": [
-            {
-              "expression": "milestone_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"issue\".\"milestone_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1745,21 +1723,6 @@
           ],
           "columnsTo": [
             "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "issue_milestone_fk": {
-          "name": "issue_milestone_fk",
-          "tableFrom": "issue",
-          "tableTo": "milestone",
-          "columnsFrom": [
-            "milestone_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "id",
-            "project_id"
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
@@ -2433,121 +2396,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.milestone": {
-      "name": "milestone",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "target_date": {
-          "name": "target_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "milestone_project_id_idx": {
-          "name": "milestone_project_id_idx",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "milestone_workspace_id_workspace_id_fk": {
-          "name": "milestone_workspace_id_workspace_id_fk",
-          "tableFrom": "milestone",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "milestone_project_id_project_id_fk": {
-          "name": "milestone_project_id_project_id_fk",
-          "tableFrom": "milestone",
-          "tableTo": "project",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "milestone_id_project_id_unique": {
-          "name": "milestone_id_project_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "project_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "milestone_name_check": {
-          "name": "milestone_name_check",
-          "value": "char_length(btrim(\"milestone\".\"name\", E' \\t\\n\\r')) between 1 and 80"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.notification": {
       "name": "notification",
       "schema": "",
@@ -2944,57 +2792,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "icon": {
-          "name": "icon",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "color": {
-          "name": "color",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'backlog'"
-        },
-        "priority": {
-          "name": "priority",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'none'"
-        },
-        "lead_id": {
-          "name": "lead_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "start_date": {
-          "name": "start_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "target_date": {
-          "name": "target_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
         "next_issue_number": {
           "name": "next_issue_number",
           "type": "integer",
@@ -3041,19 +2838,6 @@
           "tableTo": "workspace",
           "columnsFrom": [
             "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "project_lead_id_user_id_fk": {
-          "name": "project_lead_id_user_id_fk",
-          "tableFrom": "project",
-          "tableTo": "user",
-          "columnsFrom": [
-            "lead_id"
           ],
           "columnsTo": [
             "id"
@@ -3109,30 +2893,6 @@
         "project_access_check": {
           "name": "project_access_check",
           "value": "\"project\".\"access\" in ('public', 'private')"
-        },
-        "project_description_check": {
-          "name": "project_description_check",
-          "value": "char_length(\"project\".\"description\") <= 100000"
-        },
-        "project_icon_check": {
-          "name": "project_icon_check",
-          "value": "\"project\".\"icon\" in ('folder', 'rocket', 'target', 'flag', 'star', 'bolt', 'bulb', 'bug', 'code', 'database', 'globe', 'device-mobile', 'shield', 'tool', 'chart-bar', 'users')"
-        },
-        "project_color_check": {
-          "name": "project_color_check",
-          "value": "\"project\".\"color\" in ('red', 'blue', 'purple', 'orange', 'green')"
-        },
-        "project_status_check": {
-          "name": "project_status_check",
-          "value": "\"project\".\"status\" in ('backlog', 'planned', 'in_progress', 'paused', 'completed', 'canceled')"
-        },
-        "project_priority_check": {
-          "name": "project_priority_check",
-          "value": "\"project\".\"priority\" in ('urgent', 'high', 'medium', 'low', 'none')"
-        },
-        "project_dates_check": {
-          "name": "project_dates_check",
-          "value": "\"project\".\"target_date\" >= \"project\".\"start_date\""
         }
       },
       "isRLSEnabled": false
@@ -3226,134 +2986,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.project_update": {
-      "name": "project_update",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "author_id": {
-          "name": "author_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "health": {
-          "name": "health",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "edited_at": {
-          "name": "edited_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "project_update_project_id_idx": {
-          "name": "project_update_project_id_idx",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "project_update_workspace_id_workspace_id_fk": {
-          "name": "project_update_workspace_id_workspace_id_fk",
-          "tableFrom": "project_update",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "project_update_project_id_project_id_fk": {
-          "name": "project_update_project_id_project_id_fk",
-          "tableFrom": "project_update",
-          "tableTo": "project",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "project_update_author_id_user_id_fk": {
-          "name": "project_update_author_id_user_id_fk",
-          "tableFrom": "project_update",
-          "tableTo": "user",
-          "columnsFrom": [
-            "author_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "project_update_health_check": {
-          "name": "project_update_health_check",
-          "value": "\"project_update\".\"health\" in ('on_track', 'at_risk', 'off_track')"
-        },
-        "project_update_body_check": {
-          "name": "project_update_body_check",
-          "value": "char_length(\"project_update\".\"body\") between 1 and 100000"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.rate_limit_counter": {
@@ -3459,6 +3091,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "display": {
+          "name": "display",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -3594,6 +3232,10 @@
         "saved_view_filters_check": {
           "name": "saved_view_filters_check",
           "value": "jsonb_typeof(\"saved_view\".\"filters\") = 'object'"
+        },
+        "saved_view_display_check": {
+          "name": "saved_view_display_check",
+          "value": "\"saved_view\".\"display\" is null or jsonb_typeof(\"saved_view\".\"display\") = 'object'"
         },
         "saved_view_scope_target_check": {
           "name": "saved_view_scope_target_check",

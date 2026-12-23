@@ -2,6 +2,7 @@
 // (sync-protocol.md#arguments-and-results, data-model.md#named-mutations).
 import { z } from 'zod';
 import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
+import { displayOptionsSchema } from '../display-options.js';
 import { setGroupCollapsedSchema } from '../group-collapse.js';
 import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
@@ -321,6 +322,18 @@ export const savedViewDelete = defineMutation({
 });
 
 /**
+ * How a saved view groups, orders and shows its issues (#694); `null` is the default. Its own mutation, not a key of
+ * create and update: a server before it answers `unknown_mutation` and refuses the rest of the queue nothing
+ * (sync-protocol.md, Versioning). Creator only.
+ */
+export const savedViewSetDisplay = defineMutation({
+  name: 'saved_view.set_display',
+  args: z.strictObject({ saved_view_id: uuidSchema, display: displayOptionsSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
+/**
  * Shares a saved view with a team, or makes it personal again (`team_id: null`). P5, #444. The team is the view's own
  * team, or the team of its project: the server refuses another. Creator only.
  */
@@ -603,6 +616,7 @@ export const mutationRegistry = createMutationRegistry([
   savedViewUpdate,
   savedViewDelete,
   savedViewSetSharing,
+  savedViewSetDisplay,
   notificationMarkRead,
   notificationMarkUnread,
   notificationMarkAllRead,

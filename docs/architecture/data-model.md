@@ -446,6 +446,7 @@ Saved views (Should, F19): personal, and, from #444, shareable with the team (po
 | `team_id` | `uuid` | Null. FK `team`. Set only when `scope = team` |
 | `filters` | `jsonb` | Validated by a shared zod schema, in one of two shapes. **v2** (written by every current client, #420): `{ version: 2, match: "all" \| "any", conditions: [...] }`, see [filters v2](#filters-v2). **MVP** (rows saved before, and older clients): `{ status?, priority?, label_ids?, assignee_ids?, project_ids? }`, each an array, `null` in `assignee_ids` for "Unassigned". Both are read; no migration rewrites the old ones |
 | `layout` | `text` | `list`, `board` |
+| `display` | `jsonb` | Null for the default. The view's [display options](#display-options) ([#694](https://github.com/Hagrid862/Thrustq/issues/694), migration `0036`); a check requires an object when set |
 | `shared_with_team_id` | `uuid` | Null while the view is personal. FK `team`, `ON DELETE RESTRICT`. The team the view is shared with, added by [#444](https://github.com/Hagrid862/Thrustq/issues/444) (migration `0022`), see [shared views](#shared-views) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
@@ -453,6 +454,23 @@ Saved views (Should, F19): personal, and, from #444, shareable with the team (po
 - A check keeps `shared_with_team_id` to a view that can be shared: null, or `scope = project`, or `scope = team` with the same team in `team_id`. My issues is never shared. For a view of a project the team is the project's, which the `saved_view.set_sharing` handler checks (a check can't see through `project_id`); a project never changes team.
 - Index `(user_id)`, and a partial index `(shared_with_team_id) WHERE shared_with_team_id IS NOT NULL` for the team scope's snapshot.
 - IDs inside `filters` have no foreign keys. A view whose project or label the person can't see any more simply matches nothing (F19).
+
+##### Display options
+
+How a view's list or board is drawn ([#694](https://github.com/Hagrid862/Thrustq/issues/694)), validated by `displayOptionsSchema` of the shared package. All keys are required and an unknown one is refused:
+
+| Key | Values |
+| --- | --- |
+| `version` | `1` |
+| `group_by` | `status`, `assignee`, `priority`, `project`, `label`, `cycle`, `none` |
+| `order_by` | `priority`, `created`, `updated`, `due_date`, `title` |
+| `reverse` | `false` is the ordering's own direction: most urgent, newest, latest change, earliest due date (no date stays last), A to Z |
+| `show_completed` | Whether Done and Canceled issues show |
+| `show_empty_groups` | `true`, `false`, or `null`: only statuses and priorities show their empty ones |
+| `properties` | The row and card properties switched on or off by hand; one that isn't named follows the page's default |
+| `hidden_columns` | Board columns hidden, as `grouping:value` (`status:done`, `assignee:none`), at most 100 |
+
+A page offers only the groupings that make sense on it (a project's none by project, a cycle's none by cycle, My issues none by assignee, a board none ungrouped); a stored one it doesn't offer reads as `status`. A value a build can't read reads as `null`, the default. The built-in pages (a project, a team, My issues, a cycle) keep their options in the browser, like the List | Board choice; only a saved view stores them on the server.
 
 ##### Shared views
 
@@ -969,6 +987,7 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | --- | --- | --- | --- |
 | `saved_view.create` | `id`, `name`, `scope`, `project_id` / `team_id`, `filters`, `layout` | yes | Should. Always personal |
 | `saved_view.update` | `saved_view_id`, any of `name`, `filters`, `layout` | yes | Should. Creator only: `forbidden` for somebody a view is shared with. A shared view needs access to its project or team, else `not_found` |
+| `saved_view.set_display` | `saved_view_id`, `display` or null | yes | [#694](https://github.com/Hagrid862/Thrustq/issues/694). As `saved_view.update`: creator only. Stores the view's [display options](#display-options); `null` is the default |
 | `saved_view.delete` | `saved_view_id` | yes | Should. The creator (a personal view also after losing its project or team), or an owner of the workspace for a shared view whose creator lost access to it |
 | `saved_view.set_sharing` | `saved_view_id`, `team_id` or null | yes | Post-MVP (P5). Creator only. Shares the view with its own team (or its project's), or `null` makes it personal again. Another team, or any team for My issues, is `validation_failed`; a team the person can't see is `not_found`. Needs access to the view's project or team, else `not_found`. Setting what it is is a no-op |
 

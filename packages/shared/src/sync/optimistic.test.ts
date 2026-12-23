@@ -373,6 +373,7 @@ describe('optimistic mutators', () => {
       shared_with_team_id: null,
       filters: {},
       layout: 'list',
+      display: null,
       created_at: EARLIER,
       updated_at: EARLIER,
       ...overrides,

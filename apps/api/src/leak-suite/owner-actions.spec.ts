@@ -588,6 +588,7 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         for (const [name, args] of [
           ['saved_view.update', { saved_view_id: view?.id, name: 'zq-planted rename' }],
           ['saved_view.delete', { saved_view_id: view?.id }],
+          ['saved_view.set_display', { saved_view_id: view?.id, display: null }],
         ] as const) {
           const [result] = await push(app, world.people[viewer], world.workspaceId, [{ name, args }]);
           expect(result, `${label(viewer)} ${name}`).toMatchObject({ status: 'rejected', code: 'not_found' });
@@ -598,7 +599,7 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
     });
   });
 
-  it('saved_view.update, .delete and .set_sharing on a view shared with T: forbidden to those who receive it, not_found to the rest, nothing written', async () => {
+  it('saved_view.update, .delete, .set_sharing and .set_display on a view shared with T: forbidden to those who receive it, not_found to the rest, nothing written', async () => {
     // Shared with T, so the people of T and the owners name it (P5); only its creator changes it (#444).
     const [view] = world.rows.filter(
       (row) => row.entity === 'saved_view' && row.name === 'saved view of T shared with T',
@@ -608,6 +609,7 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       ['saved_view.update', { saved_view_id: view?.id, name: 'zq-planted rename' }],
       ['saved_view.delete', { saved_view_id: view?.id }],
       ['saved_view.set_sharing', { saved_view_id: view?.id, team_id: null }],
+      ['saved_view.set_display', { saved_view_id: view?.id, display: null }],
     ] as const;
     for (const viewer of ['owner', 'projectMember', 'nonMember', 'otherTeamMember'] as const) {
       for (const [name, args] of calls) {

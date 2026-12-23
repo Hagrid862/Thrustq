@@ -372,6 +372,7 @@ export const optimisticMutators: OptimisticMutators = {
       shared_with_team_id: null,
       filters: args.filters,
       layout: args.layout,
+      display: null,
       created_at: at,
       updated_at: at,
     });
@@ -388,6 +389,11 @@ export const optimisticMutators: OptimisticMutators = {
       layout: args.layout ?? saved.layout,
       updated_at: at,
     });
+  },
+  'saved_view.set_display': (view, args, { userId, at }) => {
+    const saved = view.get('saved_view', args.saved_view_id);
+    if (!saved || saved.user_id !== userId) return;
+    view.put('saved_view', { ...saved, display: args.display, updated_at: at });
   },
   'saved_view.delete': (view, args, { userId }) => {
     if (view.get('saved_view', args.saved_view_id)?.user_id === userId) view.delete('saved_view', args.saved_view_id);

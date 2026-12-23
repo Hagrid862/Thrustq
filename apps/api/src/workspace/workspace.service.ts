@@ -44,15 +44,20 @@ export class WorkspaceService {
 
   /**
    * Whether the person may create a workspace now (D13, D17): not a current member of one, and either on the
-   * allowlist or the first user, which for a workspace means that none exists yet (data-model.md, D17).
+   * allowlist or the first user: none exists yet and theirs is the oldest account (data-model.md, D17). The second
+   * half matters since workspaces can be deleted (#700): deleting the only one must not let every account that is
+   * left make a new one on an invite-only instance.
    */
   async eligibility(client: Client, userId: string, email: string): Promise<Eligibility> {
     if (await this.permissions.currentWorkspace(client, userId)) return 'in_workspace';
     if (this.allowlist.has(email)) return 'allowed';
-    const { rows } = await client.execute<{ none: boolean }>(
-      sql`select not exists(select 1 from ${workspace}) as none`,
-    );
-    return rows[0]?.none === true ? 'allowed' : 'not_allowed';
+    const { rows } = await client.execute<{ first: boolean }>(sql`
+      select not exists(select 1 from ${workspace})
+        and not exists(
+          select 1 from ${user} as older, ${user} as me
+          where me.id = ${userId} and (older.created_at, older.id) < (me.created_at, me.id)
+        ) as first`);
+    return rows[0]?.first === true ? 'allowed' : 'not_allowed';
   }
 
   /**

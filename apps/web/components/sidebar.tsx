@@ -3,9 +3,11 @@
 import {
   IconBell,
   IconBellCog,
+  IconBrandGithub,
   IconCalendarEvent,
   IconChevronDown,
   IconDevices,
+  IconDoorExit,
   IconEdit,
   IconFilter2,
   IconInbox,
@@ -25,7 +27,7 @@ import {
   IconUsers,
   IconWebhook,
 } from '@tabler/icons-react';
-import type { SyncRow } from '@thrustq/shared';
+import { picturePath, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
@@ -65,6 +67,7 @@ import { ShortcutSheet } from './shortcut-sheet';
 import { SidebarItem, sidebarRow } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
 import { SyncIndicator } from './sync-indicator';
+import { useLeaveWorkspace } from './use-leave-workspace';
 import { useSignOut } from './use-sign-out';
 
 type Props = {
@@ -85,13 +88,24 @@ function isAt(pathname: string | null, href: string) {
  * bottom of the sidebar and in `⌘K`. Choosing an item that opens a page also closes the phone drawer, which a link
  * click does by itself (`SidebarDrawer`).
  */
-function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: string; owner: boolean }) {
+function WorkspaceMenu({
+  workspace,
+  name,
+  logoId,
+  owner,
+}: {
+  workspace: string;
+  name: string;
+  logoId: string | null | undefined;
+  owner: boolean;
+}) {
   const router = useRouter();
   const sidebar = useSidebar();
   const { start, dialog } = useSignOut();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const leave = useLeaveWorkspace(trigger);
 
   const open = (href: string) => () => {
     sidebar?.setDrawerOpen(false);
@@ -106,6 +120,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
           ? [
               { id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) },
               { id: 'webhooks', label: 'Webhooks', icon: IconWebhook, onSelect: open(routes.webhooks(workspace)) },
+              { id: 'github', label: 'GitHub', icon: IconBrandGithub, onSelect: open(routes.github(workspace)) },
             ]
           : []),
       ],
@@ -135,7 +150,18 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
     },
     {
       id: 'session',
-      items: [{ id: 'sign-out', label: 'Sign out', icon: IconLogout, tone: 'danger', onSelect: () => void start() }],
+      items: [
+        {
+          id: 'leave',
+          label: 'Leave workspace',
+          icon: IconDoorExit,
+          tone: 'danger',
+          disabled: leave.disabled !== undefined,
+          disabledReason: leave.disabled,
+          onSelect: leave.start,
+        },
+        { id: 'sign-out', label: 'Sign out', icon: IconLogout, tone: 'danger', onSelect: () => void start() },
+      ],
     },
   ];
 
@@ -150,13 +176,20 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
             type="button"
             className={cx(sidebarRow, 'flex-1 text-text-primary hover:bg-surface-hover')}
           >
-            <Avatar name={name} userId={workspace} size={20} aria-hidden />
+            <Avatar
+              name={name}
+              userId={workspace}
+              src={logoId ? picturePath(logoId) : undefined}
+              size={20}
+              aria-hidden
+            />
             <span className="min-w-0 truncate text-body-medium">{name}</span>
             <Icon as={IconChevronDown} className="shrink-0 text-text-secondary" />
           </button>
         }
       />
       {dialog}
+      {leave.dialog}
       <ShortcutSheet open={keyboardOpen} onOpenChange={setKeyboardOpen} returnFocus={trigger} />
       <AppearanceDialog open={themeOpen} onOpenChange={setThemeOpen} returnFocus={trigger} />
     </>
@@ -530,7 +563,7 @@ export function Sidebar({ workspace, className }: Props) {
       className={cx('relative flex min-w-0 flex-1 flex-col gap-16 overflow-y-auto px-12', className)}
     >
       <div className="flex h-header shrink-0 items-center gap-4">
-        <WorkspaceMenu workspace={workspace} name={row?.name ?? workspace} owner={owner} />
+        <WorkspaceMenu workspace={workspace} name={row?.name ?? workspace} logoId={row?.logo_id} owner={owner} />
         <IconButton
           icon={IconEdit}
           label="Create issue"

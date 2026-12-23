@@ -155,6 +155,13 @@ export const shortcuts = defineShortcuts({
   'issue.assign': letter('issue', 'a', 'Assign to…'),
   'issue.assign-to-me': letter('issue', 'i', 'Assign to me'),
   'issue.add-labels': letter('issue', 'l', 'Add labels'),
+  /** #693, as in Linear. */
+  'issue.copy-branch': {
+    scope: 'issue',
+    label: 'Copy git branch name',
+    keys: [{ key: '.', mod: true, shift: true, code: 'Period' }],
+    whileTyping: true,
+  },
   /** On the issue page, through the list it was opened from (#699). */
   'issue.next': letter('issue', 'j', 'Next issue (on an issue’s page)'),
   'issue.previous': letter('issue', 'k', 'Previous issue (on an issue’s page)'),

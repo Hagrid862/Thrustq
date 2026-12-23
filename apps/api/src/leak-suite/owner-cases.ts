@@ -1,4 +1,6 @@
 import type { MutationName } from '@thrustq/shared';
+import { eq } from 'drizzle-orm';
+import { workspace } from '../database/schema.js';
 import {
   createCycle,
   createProject,
@@ -52,6 +54,33 @@ export const ownerCases: readonly OwnerCase[] = [
     denied: () => ({ name: 'zq-hijacked workspace' }),
     sees: () => currentMembers,
     allowed: async () => ({ name: 'Leak suite workspace, renamed' }),
+    namesRow: false,
+  },
+  {
+    name: 'workspace.delete',
+    // The right name, so that the role is what refuses it.
+    denied: () => ({ name: 'Leak suite workspace' }),
+    sees: () => currentMembers,
+    allowed: async (world) => {
+      const [row] = await world.db
+        .select({ name: workspace.name })
+        .from(workspace)
+        .where(eq(workspace.id, world.workspaceId));
+      return { name: row?.name ?? '' };
+    },
+    namesRow: false,
+  },
+  {
+    name: 'workspace.restore',
+    denied: () => ({}),
+    sees: () => currentMembers,
+    allowed: async (world) => {
+      await world.db
+        .update(workspace)
+        .set({ deleteAfter: new Date(Date.now() + 86_400_000) })
+        .where(eq(workspace.id, world.workspaceId));
+      return {};
+    },
     namesRow: false,
   },
   {

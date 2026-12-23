@@ -74,6 +74,7 @@ describe('the issue menu: relations (P15)', () => {
       'Set parent…',
       'Copy issue ID',
       'Copy link',
+      'Copy git branch nameCtrl Shift .',
       'Copy as Markdown',
       'Copy prompt',
     ]);
@@ -100,6 +101,7 @@ describe('the issue menu: relations (P15)', () => {
       'Move to project',
       'Copy issue ID',
       'Copy link',
+      'Copy git branch nameCtrl Shift .',
       'Copy as Markdown',
       'Copy prompt',
     ]);

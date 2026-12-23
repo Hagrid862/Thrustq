@@ -117,4 +117,48 @@ describe.runIf(hasTestDatabase)('workspace.rename', () => {
     }
     expect(await current()).toMatchObject({ name: 'Renamed', slug: fixture.workspace.slug });
   });
+
+  describe('workspace.delete and workspace.restore (#700)', () => {
+    const push = async (userId: string, name: string, args: Record<string, unknown>) => {
+      const mutation: MutationEnvelope = { mutation_id: uuid7(), name, args };
+      const response = await request(app.getHttpServer())
+        .post('/api/sync/push')
+        .set(TEST_USER_HEADER, userId)
+        .send({ protocol_version: 1, workspace_id: fixture.workspace.id, client_id: uuid7(), mutations: [mutation] })
+        .expect(200);
+      const parsed = pushResponseSchema.parse(response.body);
+      if (parsed.type !== 'results' || !parsed.results[0]) throw new Error('expected one result');
+      return parsed.results[0] satisfies MutationResultEntry;
+    };
+    const owner = () => fixture.viewers.owner.actor.userId;
+
+    it('refuses a name that is not the workspace’s', async () => {
+      const result = await push(owner(), 'workspace.delete', { name: 'renamed' });
+      expect(result).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+      expect((await current()).deleteAfter).toBeNull();
+    });
+
+    it('schedules the deletion 14 days ahead, keeps that date when asked again, and takes it back', async () => {
+      const changesBefore = (await workspaceChanges()).length;
+      expect(await push(owner(), 'workspace.delete', { name: ' Renamed ' })).toMatchObject({ status: 'applied' });
+      const scheduled = (await current()).deleteAfter;
+      const days = ((scheduled?.getTime() ?? 0) - Date.now()) / 86_400_000;
+      expect(days).toBeGreaterThan(13.99);
+      expect(days).toBeLessThanOrEqual(14);
+      expect(await workspaceChanges()).toHaveLength(changesBefore + 1);
+
+      expect(await push(owner(), 'workspace.delete', { name: 'Renamed' })).toMatchObject({ status: 'applied' });
+      expect((await current()).deleteAfter).toEqual(scheduled);
+      expect(await workspaceChanges()).toHaveLength(changesBefore + 1);
+
+      // The workspace works as before while it waits.
+      expect(await rename(owner(), { name: 'Still here' })).toMatchObject({ status: 'applied' });
+
+      expect(await push(owner(), 'workspace.restore', {})).toMatchObject({ status: 'applied' });
+      expect((await current()).deleteAfter).toBeNull();
+      const changesAfter = (await workspaceChanges()).length;
+      expect(await push(owner(), 'workspace.restore', {})).toMatchObject({ status: 'applied' });
+      expect(await workspaceChanges()).toHaveLength(changesAfter);
+    });
+  });
 });

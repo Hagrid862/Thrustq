@@ -89,8 +89,7 @@ function detailsOf(found: Found): InvitationDetails {
   return {
     kind: row.kind,
     workspace: found.workspace,
-    // An invitation always gives the Member role (D18).
-    role: 'member' satisfies WorkspaceRole,
+    role: row.role,
     team: row.teamId && found.teamName ? { id: row.teamId, name: found.teamName } : null,
     project: found.project,
     invitedBy: found.inviter,
@@ -157,7 +156,8 @@ export class InvitationAcceptService {
    * invitation. Every answer for a token that exists is 200 and says what happened (F3); an unknown token is 404.
    *
    * Someone already in the workspace, team or project is fine: the missing memberships are added and the invitation
-   * is used. The role is never changed: an owner stays one. A former member of the workspace joins again as a Member.
+   * is used. A current member's role is never changed: an owner stays one, and a member is not made an owner this way.
+   * A new or former member gets the invitation's role (#700).
    */
   async accept(userId: string, token: string): Promise<AcceptInvitationResult> {
     let result: AcceptInvitationResult;
@@ -200,7 +200,12 @@ export class InvitationAcceptService {
           sql`${invitation.expiresAt} > now()`,
         ),
       )
-      .returning({ workspaceId: invitation.workspaceId, teamId: invitation.teamId, projectId: invitation.projectId });
+      .returning({
+        workspaceId: invitation.workspaceId,
+        teamId: invitation.teamId,
+        projectId: invitation.projectId,
+        role: invitation.role,
+      });
     if (!used) {
       // Another accept, a revocation or the clock got there first: what the row says now is the answer.
       const now = await findByToken(tx, token);
@@ -272,7 +277,7 @@ export class InvitationAcceptService {
   private async join(
     tx: Transaction,
     userId: string,
-    scope: { workspaceId: string; teamId: string | null; projectId: string | null },
+    scope: { workspaceId: string; teamId: string | null; projectId: string | null; role: WorkspaceRole },
   ): Promise<string | null> {
     const [existing] = await tx
       .select()
@@ -283,17 +288,17 @@ export class InvitationAcceptService {
     if (!existing) {
       const [created] = await tx
         .insert(workspaceMember)
-        .values({ workspaceId: scope.workspaceId, userId, role: 'member' })
+        .values({ workspaceId: scope.workspaceId, userId, role: scope.role })
         .returning({ id: workspaceMember.id });
       joinedId = created?.id ?? null;
       if (!joinedId) throw new Error('The workspace member was not written');
     } else if (existing.removedAt) {
-      // Joining again clears `removed_at` on the same row. Their old role doesn't come back: an invitation is Member.
+      // Joining again clears `removed_at` on the same row. Their old role doesn't come back: the invitation's does.
       // First, while `removed_at` still says which links were made before the removal.
       await closeLinksMadeBeforeRemoval(tx, scope.workspaceId, userId);
       await tx
         .update(workspaceMember)
-        .set({ removedAt: null, role: 'member' })
+        .set({ removedAt: null, role: scope.role })
         .where(eq(workspaceMember.id, existing.id));
       joinedId = existing.id;
     }

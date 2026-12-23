@@ -6,6 +6,7 @@ import {
   type MutationResultEntry,
   pullResponseSchema,
   pushResponseSchema,
+  DEFAULT_DISPLAY_OPTIONS,
 } from '@thrustq/shared';
 import { asc, eq } from 'drizzle-orm';
 import request from 'supertest';
@@ -836,6 +837,53 @@ describe.runIf(hasTestDatabase)('saved view mutations', () => {
           sharedWithTeamId: fixture.team.id,
         }),
       ).resolves.toBeDefined();
+    });
+  });
+
+  describe('saved_view.set_display (#694)', () => {
+    const display = { ...DEFAULT_DISPLAY_OPTIONS, group_by: 'assignee', order_by: 'due_date', reverse: true };
+    const setDisplay = (userId: string, savedViewId: string, value: unknown) =>
+      run(userId, 'saved_view.set_display', { saved_view_id: savedViewId, display: value });
+
+    it('stores the options, delivers them to the owner, clears them with null and writes nothing for no change', async () => {
+      const id = await makeView(owner());
+      const from = await baseline(owner());
+      expect(await setDisplay(owner(), id, display)).toMatchObject({ status: 'applied', result: {} });
+      expect((await rowOf(id))?.display).toEqual(display);
+      const [delivered] = viewChanges(await since(owner(), from));
+      expect(delivered).toMatchObject({ id, op: 'upsert', row: { display } });
+
+      const logged = (await changesOf(id)).length;
+      expect(code(await setDisplay(owner(), id, display))).toBe('applied');
+      expect(await changesOf(id)).toHaveLength(logged);
+
+      expect(code(await setDisplay(owner(), id, null))).toBe('applied');
+      expect((await rowOf(id))?.display).toBeNull();
+    });
+
+    it('refuses options the schema does not know, and somebody else’s view', async () => {
+      const id = await makeView(owner());
+      for (const bad of [
+        { ...display, group_by: 'milestone' },
+        { ...display, version: 2 },
+        { ...display, extra: true },
+        { ...display, hidden_columns: ['nope'] },
+        { ...display, properties: { mood: true } },
+        {},
+      ]) {
+        expect(code(await setDisplay(owner(), id, bad)), JSON.stringify(bad)).toBe('validation_failed');
+      }
+      expect(code(await setDisplay(teamMember(), id, display))).toBe('not_found');
+      expect((await rowOf(id))?.display).toBeNull();
+    });
+
+    it('lets only the creator change a shared view', async () => {
+      const id = await makeView(teamMember(), { scope: 'team', team_id: fixture.team.id });
+      expect(
+        code(await run(teamMember(), 'saved_view.set_sharing', { saved_view_id: id, team_id: fixture.team.id })),
+      ).toBe('applied');
+      expect(code(await setDisplay(projectMemberId(), id, display))).toBe('forbidden');
+      expect((await rowOf(id))?.display).toBeNull();
     });
   });
 });

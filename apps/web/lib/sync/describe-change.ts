@@ -88,6 +88,7 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'saved_view.update': (query, args) => `Changes to the ${savedView(query, args.saved_view_id)}`,
   'saved_view.delete': (query, args) => `Deletion of the ${savedView(query, args.saved_view_id)}`,
   'saved_view.set_sharing': (query, args) => `Sharing of the ${savedView(query, args.saved_view_id)}`,
+  'saved_view.set_display': (query, args) => `Display options of the ${savedView(query, args.saved_view_id)}`,
   'notification.mark_read': () => 'A notification marked as read',
   'notification.mark_unread': () => 'A notification marked as unread',
   'notification.mark_all_read': () => 'All notifications marked as read',

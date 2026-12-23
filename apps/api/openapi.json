@@ -17052,6 +17052,76 @@
                                     "board"
                                   ]
                                 },
+                                "display": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "version": {
+                                      "type": "number",
+                                      "enum": [
+                                        1
+                                      ]
+                                    },
+                                    "group_by": {
+                                      "type": "string",
+                                      "enum": [
+                                        "status",
+                                        "assignee",
+                                        "priority",
+                                        "project",
+                                        "label",
+                                        "cycle",
+                                        "none"
+                                      ]
+                                    },
+                                    "order_by": {
+                                      "type": "string",
+                                      "enum": [
+                                        "priority",
+                                        "created",
+                                        "updated",
+                                        "due_date",
+                                        "title"
+                                      ]
+                                    },
+                                    "reverse": {
+                                      "type": "boolean"
+                                    },
+                                    "show_completed": {
+                                      "type": "boolean"
+                                    },
+                                    "show_empty_groups": {
+                                      "nullable": true,
+                                      "type": "boolean"
+                                    },
+                                    "properties": {
+                                      "type": "object",
+                                      "additionalProperties": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "hidden_columns": {
+                                      "maxItems": 100,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^(status|assignee|priority|project|label|cycle):[0-9a-z_-]{1,64}$"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "version",
+                                    "group_by",
+                                    "order_by",
+                                    "reverse",
+                                    "show_completed",
+                                    "show_empty_groups",
+                                    "properties",
+                                    "hidden_columns"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 "created_at": {
                                   "type": "string",
                                   "format": "date-time",
@@ -17074,6 +17144,7 @@
                                 "shared_with_team_id",
                                 "filters",
                                 "layout",
+                                "display",
                                 "created_at",
                                 "updated_at"
                               ],
@@ -21240,6 +21311,94 @@
         "additionalProperties": false
       },
       "SyncMutationResult.saved_view.set_sharing": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.saved_view.set_display": {
+        "type": "object",
+        "properties": {
+          "saved_view_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "display": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "number",
+                "enum": [
+                  1
+                ]
+              },
+              "group_by": {
+                "type": "string",
+                "enum": [
+                  "status",
+                  "assignee",
+                  "priority",
+                  "project",
+                  "label",
+                  "cycle",
+                  "none"
+                ]
+              },
+              "order_by": {
+                "type": "string",
+                "enum": [
+                  "priority",
+                  "created",
+                  "updated",
+                  "due_date",
+                  "title"
+                ]
+              },
+              "reverse": {
+                "type": "boolean"
+              },
+              "show_completed": {
+                "type": "boolean"
+              },
+              "show_empty_groups": {
+                "nullable": true,
+                "type": "boolean"
+              },
+              "properties": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              },
+              "hidden_columns": {
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(status|assignee|priority|project|label|cycle):[0-9a-z_-]{1,64}$"
+                }
+              }
+            },
+            "required": [
+              "version",
+              "group_by",
+              "order_by",
+              "reverse",
+              "show_completed",
+              "show_empty_groups",
+              "properties",
+              "hidden_columns"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "saved_view_id",
+          "display"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.saved_view.set_display": {
         "type": "object",
         "properties": {},
         "additionalProperties": false

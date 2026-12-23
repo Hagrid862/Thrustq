@@ -5,7 +5,8 @@ import { useCallback, useMemo } from 'react';
 import type { IssueFilters } from '../filters/model';
 import { useIssueMutation } from '../issue/use-issue-mutation';
 import { uuid7 } from '../local-db/uuid7';
-import { type SavedViewTarget, toStoredFilters } from './model';
+import { toast } from '../toast';
+import { type SavedViewTarget, toStoredFilters, viewFiltersMessage } from './model';
 
 /** What a view is made of: the name, what it is a view of, the filters and the layout on screen now. */
 export type NewSavedView = {
@@ -32,6 +33,13 @@ export type SavedViewActions = {
   setSharing: (viewId: string, teamId: string | null) => Promise<boolean>;
 };
 
+/** Says why the filters are too big for a view, if they are; then nothing is sent. */
+function refused(filters: IssueFilters): boolean {
+  const message = viewFiltersMessage(filters);
+  if (message) toast(message);
+  return message !== undefined;
+}
+
 /**
  * The saved view mutations (#128, #444) for the UI (F19). All are offline mutations: the change is in the local copy
  * before the call returns and syncs when it can. A refusal later is rolled back with a toast by the engine.
@@ -41,6 +49,7 @@ export function useSavedViewActions(): SavedViewActions {
 
   const create = useCallback(
     async ({ name, target, filters, layout, display }: NewSavedView) => {
+      if (refused(filters)) return null;
       const id = uuid7();
       const base = { id, name: name.trim(), filters: toStoredFilters(filters), layout };
       const args: MutationArgs<'saved_view.create'> =
@@ -70,6 +79,7 @@ export function useSavedViewActions(): SavedViewActions {
 
   const update = useCallback(
     async (viewId: string, { filters, layout }: { filters: IssueFilters; layout: SavedViewLayout }) =>
+      !refused(filters) &&
       (await mutate('saved_view.update', {
         saved_view_id: viewId,
         filters: toStoredFilters(filters),

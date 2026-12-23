@@ -94,6 +94,19 @@ describe('the filter groups dialog', () => {
     titles('Fix the login');
   });
 
+  it('moves focus to the group left over when the first one is removed', async () => {
+    const group = (status: string) =>
+      encodeURIComponent(
+        JSON.stringify({ match: 'all', conditions: [{ field: 'status', op: 'is_any_of', values: [status] }] }),
+      );
+    const user = open(`?g=${group('in_progress')}&g=${group('todo')}&match=any`);
+    const [first] = screen.getAllByRole('button', { name: 'Remove Group filter' });
+    await user.click(first as HTMLElement);
+
+    expect(new URLSearchParams(window.location.search).getAll('g')).toHaveLength(1);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove Group filter' }));
+  });
+
   it('takes a custom range of dates in a section of the panel', async () => {
     const user = open();
     await user.click(toggle());

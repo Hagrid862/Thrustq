@@ -147,8 +147,13 @@ export function FilterBar({ state, onOpenPanel, actions, keepWithoutChips = fals
     // A neighbour that is out of view can't take focus: the one before, then "+n".
     const next = index + 1 < shown ? chips[index + 1] : undefined;
     const neighbour = next ?? chips[index - 1];
+    // Groups are named by their place: the ones after a removed group move up by one.
+    const landed = (other: FilterChipModel['field']) => {
+      const at = other.startsWith('group:') ? Number(other.slice('group:'.length)) : undefined;
+      return group !== undefined && at !== undefined && at > group ? `group:${at - 1}` : other;
+    };
     refocus.current = neighbour
-      ? { field: neighbour.field }
+      ? { field: landed(neighbour.field) }
       : hidden > 0 && chips.length > 1
         ? { field: null, overflow: true }
         : { field: null };

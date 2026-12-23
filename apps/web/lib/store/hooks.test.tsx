@@ -154,9 +154,9 @@ describe('store hooks', () => {
         tx.replaceConfirmed({ user: [rows.user(ANA, 'Ana'), rows.user(BEN, null, 'ben@example.com')] });
         tx.setStatus('ready');
       });
-      const text = `${mention(ANA)} ${mention(BEN)} ${mention(id('ff'))} \`${mention(id('ee'))}\``;
+      const text = `${mention(ANA)} ${mention(BEN)} ${mention(id('ff'))}`;
       const { result } = renderHook(() => useMentionNames(text), { wrapper: wrapper(store) });
-      // A person with no name is their email; one the copy doesn't know, and one in code, are left out.
+      // A person with no name is their email; one the copy doesn't know is left out.
       expect(result.current).toEqual({ [ANA]: 'Ana', [BEN]: 'ben@example.com' });
 
       const before = result.current;
@@ -167,6 +167,18 @@ describe('store hooks', () => {
       });
       expect(result.current).toEqual({ [ANA]: 'Ana Smith', [BEN]: 'ben@example.com' });
       expect(result.current).not.toBe(before);
+    });
+
+    it('names whoever a link can point to, however the text around it is written', () => {
+      const store = new Store();
+      store.batch((tx) => {
+        tx.replaceConfirmed({ user: [rows.user(ANA, 'Ana'), rows.user(BEN, 'Ben')] });
+        tx.setStatus('ready');
+      });
+      // Neither way of writing the link is one `parseMentions` reads.
+      const text = `[x][1]\n\n[1]: mention:${ANA.toUpperCase()}\n\n# a \`\n${mention(BEN)} \``;
+      const { result } = renderHook(() => useMentionNames(text), { wrapper: wrapper(store) });
+      expect(result.current).toEqual({ [ANA]: 'Ana', [BEN]: 'Ben' });
     });
 
     it('is empty for a text with no mention, and without a provider (no one is known)', () => {

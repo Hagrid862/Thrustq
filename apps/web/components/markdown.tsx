@@ -116,38 +116,38 @@ function isExternal(href: string) {
   return /^(https?:)?\/\//i.test(href);
 }
 
-type LinkLike = { type: string; url?: string; identifier?: string; children?: unknown[] };
+type ElementLike = {
+  type: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  value?: string;
+  children?: ElementLike[];
+};
 
 /**
  * P9: a mention is `[@Name](mention:<user id>)` and shows the person's current name. This puts `@Name` (from `names`,
- * else "Unknown person") in as the whole text of each such link, whatever the writer typed, so a stale or a hostile name
- * is never shown. A reference-style link to a mention (`[x][1]`, `[1]: mention:<id>`) is the same link.
+ * else "Unknown person") in as the whole text of each link to a person, whatever the writer typed, so a stale or a
+ * hostile name is never shown. It works on the elements made from the text, not on the Markdown: a link written inline
+ * and one by reference are alike here, and the person named is the one the link goes to.
  *
  * A chip says the person was told, so only an id that `parseMentions` finds in the text gets one (the server tells
  * those). Any other way of writing the link shows the name as plain text.
  */
-function remarkMentions({ names }: { names: MentionNames }) {
-  return (tree: Root, file: { value: unknown }): Root => {
+function rehypeMentions({ names }: { names: MentionNames }) {
+  return (tree: unknown, file: { value: unknown }) => {
     const told = new Set(parseMentions(String(file.value)));
-    const definitions = new Map<string, string>();
-    const collect = (node: LinkLike) => {
-      if (node.type === 'definition' && node.identifier && node.url) definitions.set(node.identifier, node.url);
-      for (const child of node.children ?? []) collect(child as LinkLike);
-    };
-    collect(tree as LinkLike);
-
-    const label = (url: string) => [{ type: 'text', value: `@${names[mentionIdOf(url) ?? ''] ?? UNKNOWN_PERSON}` }];
-    // The tree is kept for the next draw (`trees.ts`), so what changes is a copy.
-    const named = (node: LinkLike): LinkLike => {
-      const url = node.type === 'linkReference' ? definitions.get(node.identifier ?? '') : node.url;
-      const id = mentionIdOf(url);
-      if ((node.type === 'link' || node.type === 'linkReference') && url !== undefined && id !== null) {
-        // A link with no target is shown as its text.
-        return { type: 'link', url: told.has(id) ? url : '', children: label(url) };
+    const name = (element: ElementLike) => {
+      const href = element.tagName === 'a' ? element.properties?.href : undefined;
+      const id = typeof href === 'string' ? mentionIdOf(href) : null;
+      if (id === null) {
+        element.children?.forEach(name);
+        return;
       }
-      return node.children ? { ...node, children: node.children.map((child) => named(child as LinkLike)) } : node;
+      element.children = [{ type: 'text', value: `@${names[id] ?? UNKNOWN_PERSON}` }];
+      // A link with no target is shown as its text.
+      if (!told.has(id)) element.properties = { ...element.properties, href: '' };
     };
-    return named(tree as LinkLike) as Root;
+    name(tree as ElementLike);
   };
 }
 
@@ -189,7 +189,7 @@ const cellAlign = (style: ComponentPropsWithoutRef<'td'>['style']) =>
 
 /**
  * The link of a mention is not a link: it shows the person's name, as a chip of text, and goes nowhere (a mention never navigates).
- * `remarkMentions` has already put the name in as the text of the link, so what the writer typed is not shown.
+ * `rehypeMentions` has already put the name in as the text of the link, so what the writer typed is not shown.
  */
 function Anchor({ href, title, children }: { href?: string; title?: string; children?: ReactNode }) {
   if (mentionIdOf(href) !== null) {
@@ -416,10 +416,8 @@ export function Markdown({ children, mentions, headingLevel = 3, className }: Pr
 function render(markdown: string, tree: Root, names: MentionNames, headingLevel: MarkdownHeadingLevel): ReactNode {
   // Called, not rendered as an element, so it is worked out only when what it shows changes. It has no hooks.
   return ReactMarkdown({
-    remarkPlugins: [
-      [remarkGivenTree, { tree }],
-      [remarkMentions, { names }],
-    ],
+    remarkPlugins: [[remarkGivenTree, { tree }]],
+    rehypePlugins: [[rehypeMentions, { names }]],
     allowedElements,
     unwrapDisallowed: true,
     urlTransform: markdownUrl,

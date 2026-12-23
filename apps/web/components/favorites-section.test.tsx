@@ -101,4 +101,15 @@ describe('FavoriteButton', () => {
     await removed.user.click(screen.getByRole('button', { name: 'Remove from favorites' }));
     expect(removed.mutate).toHaveBeenCalledWith('favorite.remove', { kind: 'issue', target_id: LOGIN });
   });
+
+  it('stays while changes can’t be made, so the header does not move', () => {
+    render(
+      <StoreProvider store={listStore({ favorite: [] })}>
+        <SyncIdentityProvider value={{ userId: BEN, workspaceId: WORKSPACE }}>
+          <FavoriteButton kind="issue" targetId={LOGIN} />
+        </SyncIdentityProvider>
+      </StoreProvider>,
+    );
+    expect(screen.getByRole('button', { name: 'Add to favorites' }).getAttribute('aria-disabled')).toBe('true');
+  });
 });

@@ -1,16 +1,19 @@
 import {
   addDays,
+  CYCLE_ACTIVE_STATUSES,
   CYCLE_UPCOMING_COUNT,
   type CycleSettings,
   currentCycleDates,
   cycleEndsOn,
   daysBetween,
+  type IssueStatus,
   nextCycleDates,
   onOrAfterWeekday,
+  utcDate,
 } from '@thrustq/shared';
-import { and, asc, eq, gte, isNull, lt, notInArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lt, lte, notInArray, sql } from 'drizzle-orm';
 import { isAnyUuid, type Transaction } from '../../database/database.js';
-import { activityEvent, cycle, issue, project, writeTime } from '../../database/schema.js';
+import { activityEvent, cycle, issue, project, team, writeTime } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 
 // Where a team's cycles are, kept in one place (docs/product/cycles.md). The handlers of `team.set_cycle_settings` use
@@ -340,4 +343,36 @@ export async function removeEmptyUpcomingCycles(tx: Transaction, teamId: string,
     .returning();
   await changes.delete(tx, 'cycle', deleted);
   return deleted.map((row) => row.id);
+}
+
+/**
+ * The cycle an issue of `projectId` joins when its status goes from `from` (`null` for a new issue) to `to`: the running
+ * one of its team, when the status becomes active and the team has cycles and auto-add on; else `null`. No lock: a
+ * running cycle is never removed, and one that `cycle.end` closes meanwhile is rolled over by the cycle job.
+ */
+export async function cycleToJoin(
+  { tx, now }: { readonly tx: Transaction; readonly now: Date },
+  projectId: string,
+  from: IssueStatus | null,
+  to: IssueStatus,
+): Promise<string | null> {
+  const active = (status: IssueStatus) => CYCLE_ACTIVE_STATUSES.includes(status);
+  if (!active(to) || (from !== null && active(from))) return null;
+  const today = utcDate(now);
+  const [running] = await tx
+    .select({ id: cycle.id })
+    .from(project)
+    .innerJoin(team, eq(team.id, project.teamId))
+    .innerJoin(cycle, eq(cycle.teamId, team.id))
+    .where(
+      and(
+        eq(project.id, projectId),
+        eq(team.cyclesEnabled, true),
+        eq(team.cycleAutoAdd, true),
+        lte(cycle.startsOn, today),
+        gte(cycle.endsOn, today),
+      ),
+    )
+    .limit(1);
+  return running?.id ?? null;
 }

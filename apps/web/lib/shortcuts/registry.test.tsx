@@ -9,10 +9,10 @@ import { IconButton } from '../../components/icon-button';
 import { DropdownMenu } from '../../components/menu';
 import { Picker } from '../../components/picker';
 import { Popover } from '../../components/popover';
-import { type ShortcutId, shortcuts } from './definitions';
+import { type ShortcutId, shortcutDefinition, shortcuts } from './definitions';
 import { useEscape, useShortcut } from './hooks';
 import { setSingleKeyShortcuts } from './preference';
-import { registerEscape, registerShortcut } from './registry';
+import { registerEscape, registerShortcut, SEQUENCE_TIMEOUT_MS } from './registry';
 
 const cleanups: (() => void)[] = [];
 const bind = (id: ShortcutId, handler = vi.fn(), options?: Parameters<typeof registerShortcut>[2]) => {
@@ -135,6 +135,91 @@ describe('double registration', () => {
   });
 });
 
+describe('sequences (#699)', () => {
+  const press = (key: string, init: KeyboardEventInit = {}, target: Element = document.body) =>
+    fireEvent.keyDown(target, { key, ...init });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    setSingleKeyShortcuts(true);
+  });
+
+  it('runs on the second key, and not on either key alone', () => {
+    const inbox = bind('go.inbox');
+    press('i');
+    expect(inbox).not.toHaveBeenCalled();
+    expect(press('g')).toBe(false);
+    expect(inbox).not.toHaveBeenCalled();
+    press('i');
+    expect(inbox).toHaveBeenCalledOnce();
+    press('i');
+    expect(inbox).toHaveBeenCalledOnce();
+  });
+
+  it('tells the two leaders apart, and takes the second key from a page shortcut', () => {
+    const create = bind('create-issue');
+    const cycles = bind('go.cycles');
+    const issue = bind('open.issue');
+    press('g');
+    press('c');
+    expect(cycles).toHaveBeenCalledOnce();
+    expect(create).not.toHaveBeenCalled();
+    press('o');
+    press('i');
+    expect(issue).toHaveBeenCalledOnce();
+  });
+
+  it('does nothing for a second key that names nothing', () => {
+    const create = bind('create-issue');
+    bind('open.issue');
+    press('o');
+    expect(press('c')).toBe(false);
+    expect(create).not.toHaveBeenCalled();
+    // The sequence is over: the same key is its own again.
+    press('c');
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  it('keeps waiting over a modifier key', () => {
+    const inbox = bind('go.inbox');
+    press('g');
+    press('Shift', { shiftKey: true });
+    press('i');
+    expect(inbox).toHaveBeenCalledOnce();
+  });
+
+  it('ends after the wait, on Esc and on a click', () => {
+    vi.useFakeTimers();
+    const inbox = bind('go.inbox');
+    const step = escapeStep();
+    press('g');
+    vi.advanceTimersByTime(SEQUENCE_TIMEOUT_MS);
+    press('i');
+    press('g');
+    press('Escape');
+    press('i');
+    press('g');
+    fireEvent.pointerDown(document.body);
+    press('i');
+    expect(inbox).not.toHaveBeenCalled();
+    // The `Esc` that ended the sequence did only that.
+    expect(step).not.toHaveBeenCalled();
+  });
+
+  it('does not start with single-key shortcuts turned off', () => {
+    const inbox = bind('go.inbox');
+    setSingleKeyShortcuts(false);
+    expect(press('g')).toBe(true);
+    press('i');
+    expect(inbox).not.toHaveBeenCalled();
+  });
+
+  it('does not start when nothing that follows the key is bound', () => {
+    bind('create-issue');
+    expect(press('g')).toBe(true);
+  });
+});
+
 describe('while typing', () => {
   const fields: [string, ReactElement][] = [
     ['text input', <input key="i" data-testid="field" />],
@@ -163,9 +248,15 @@ describe('while typing', () => {
         if (chord.key.length !== 1) continue;
         // `Shift+J` is the capital `J` with Shift held, as a keyboard sends it.
         const press = { key: chord.shift ? chord.key.toUpperCase() : chord.key, shiftKey: Boolean(chord.shift) };
+        // A sequence (`G` then `I`) starts with its leader, which a field keeps too.
+        const { after } = shortcutDefinition(id);
+        if (after) {
+          expect(fireEvent.keyDown(screen.getByTestId('field'), { key: after.key }), `${id} leader`).toBe(true);
+        }
         const notPrevented = fireEvent.keyDown(screen.getByTestId('field'), press);
         expect(notPrevented, `${id} swallowed "${chord.key}"`).toBe(true);
         // The same press on the page does fire, so the test can't pass by accident.
+        if (after) fireEvent.keyDown(document.body, { key: after.key });
         fireEvent.keyDown(document.body, press);
       }
       expect(handler, id).toHaveBeenCalledTimes(shortcuts[id].keys.filter((chord) => chord.key.length === 1).length);

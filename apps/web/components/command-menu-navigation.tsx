@@ -34,7 +34,7 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
   const userId = identity?.userId ?? null;
   const role = useWorkspaceRole(userId);
   const targets = useQuery(`command-menu-targets:${userId}`, (query) =>
-    userId ? selectNavigationTargets(query, userId) : { teams: [], projects: [] },
+    userId ? selectNavigationTargets(query, userId) : { teams: [], projects: [], views: [] },
   );
   const createIssue = useCreateIssue();
   const { online } = useConnectionGuard();

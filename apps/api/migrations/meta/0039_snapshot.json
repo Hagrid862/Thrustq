@@ -1,5 +1,5 @@
 {
-  "id": "cdbfabe3-59c2-425d-a497-30e5c942678f",
+  "id": "f7721793-1bf5-481b-97f5-dfd061639389",
   "prevId": "d8cd0158-55cc-4c41-9377-72b594334bdd",
   "version": "7",
   "dialect": "postgresql",
@@ -601,7 +601,7 @@
         },
         "change_entity_check": {
           "name": "change_entity_check",
-          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse')"
+          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse', 'issue_git_link', 'git_settings')"
         },
         "change_op_check": {
           "name": "change_op_check",
@@ -1003,20 +1003,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "dates_manual": {
-          "name": "dates_manual",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1098,12 +1084,262 @@
         "cycle_dates_check": {
           "name": "cycle_dates_check",
           "value": "\"cycle\".\"ends_on\" >= \"cycle\".\"starts_on\""
-        },
-        "cycle_description_check": {
-          "name": "cycle_description_check",
-          "value": "char_length(\"cycle\".\"description\") <= 100000"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.git_settings": {
+      "name": "git_settings",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_format": {
+          "name": "branch_format",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "git_settings_workspace_id_workspace_id_fk": {
+          "name": "git_settings_workspace_id_workspace_id_fk",
+          "tableFrom": "git_settings",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "git_settings_workspace_id_unique": {
+          "name": "git_settings_workspace_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "git_settings_branch_format_check": {
+          "name": "git_settings_branch_format_check",
+          "value": "char_length(\"git_settings\".\"branch_format\") <= 100"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.github_integration": {
+      "name": "github_integration",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "secret_encrypted": {
+          "name": "secret_encrypted",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "link_commits": {
+          "name": "link_commits",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_delivery_at": {
+          "name": "last_delivery_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "github_integration_workspace_id_workspace_id_fk": {
+          "name": "github_integration_workspace_id_workspace_id_fk",
+          "tableFrom": "github_integration",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "github_integration_created_by_user_id_fk": {
+          "name": "github_integration_created_by_user_id_fk",
+          "tableFrom": "github_integration",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "github_integration_workspace_id_unique": {
+          "name": "github_integration_workspace_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.github_pull_request": {
+      "name": "github_pull_request",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "repository": {
+          "name": "repository",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "review_requested": {
+          "name": "review_requested",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "merged": {
+          "name": "merged",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "base_ref": {
+          "name": "base_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "external_updated_at": {
+          "name": "external_updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "github_pull_request_workspace_id_workspace_id_fk": {
+          "name": "github_pull_request_workspace_id_workspace_id_fk",
+          "tableFrom": "github_pull_request",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "github_pull_request_key_unique": {
+          "name": "github_pull_request_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "repository",
+            "number"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.group_collapse": {
@@ -1972,6 +2208,203 @@
       },
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.issue_git_link": {
+      "name": "issue_git_link",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issue_id": {
+          "name": "issue_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "relation": {
+          "name": "relation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "repository": {
+          "name": "repository",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sha": {
+          "name": "sha",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "author": {
+          "name": "author",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "branch": {
+          "name": "branch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "issue_git_link_pull_request_idx": {
+          "name": "issue_git_link_pull_request_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "repository",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "issue_git_link_workspace_id_workspace_id_fk": {
+          "name": "issue_git_link_workspace_id_workspace_id_fk",
+          "tableFrom": "issue_git_link",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "issue_git_link_issue_id_issue_id_fk": {
+          "name": "issue_git_link_issue_id_issue_id_fk",
+          "tableFrom": "issue_git_link",
+          "tableTo": "issue",
+          "columnsFrom": [
+            "issue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "issue_git_link_number_unique": {
+          "name": "issue_git_link_number_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "issue_id",
+            "repository",
+            "number"
+          ]
+        },
+        "issue_git_link_sha_unique": {
+          "name": "issue_git_link_sha_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "issue_id",
+            "repository",
+            "sha"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "issue_git_link_kind_check": {
+          "name": "issue_git_link_kind_check",
+          "value": "\"issue_git_link\".\"kind\" in ('pull_request', 'commit')"
+        },
+        "issue_git_link_relation_check": {
+          "name": "issue_git_link_relation_check",
+          "value": "\"issue_git_link\".\"relation\" in ('closes', 'contributes', 'related')"
+        },
+        "issue_git_link_state_check": {
+          "name": "issue_git_link_state_check",
+          "value": "\"issue_git_link\".\"state\" in ('draft', 'open', 'in_review', 'merged', 'closed', 'pushed')"
+        },
+        "issue_git_link_target_check": {
+          "name": "issue_git_link_target_check",
+          "value": "(\"issue_git_link\".\"kind\" = 'pull_request' and \"issue_git_link\".\"number\" is not null and \"issue_git_link\".\"sha\" is null)\n        or (\"issue_git_link\".\"kind\" = 'commit' and \"issue_git_link\".\"sha\" is not null and \"issue_git_link\".\"number\" is null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.issue_label": {
@@ -4147,20 +4580,6 @@
           "notNull": true,
           "default": 1
         },
-        "cycle_cooldown_weeks": {
-          "name": "cycle_cooldown_weeks",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "cycle_auto_add": {
-          "name": "cycle_auto_add",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "cycle_settings_by": {
           "name": "cycle_settings_by",
           "type": "uuid",
@@ -4264,21 +4683,63 @@
       "checkConstraints": {
         "team_cycle_length_weeks_check": {
           "name": "team_cycle_length_weeks_check",
-          "value": "\"team\".\"cycle_length_weeks\" between 1 and 8"
+          "value": "\"team\".\"cycle_length_weeks\" between 1 and 4"
         },
         "team_cycle_start_weekday_check": {
           "name": "team_cycle_start_weekday_check",
           "value": "\"team\".\"cycle_start_weekday\" between 0 and 6"
-        },
-        "team_cycle_cooldown_weeks_check": {
-          "name": "team_cycle_cooldown_weeks_check",
-          "value": "\"team\".\"cycle_cooldown_weeks\" between 0 and 4"
         },
         "team_name_check": {
           "name": "team_name_check",
           "value": "char_length(btrim(\"team\".\"name\", E' \\t\\n\\r')) between 1 and 80"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.team_git_automation": {
+      "name": "team_git_automation",
+      "schema": "",
+      "columns": {
+        "team_id": {
+          "name": "team_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "rules": {
+          "name": "rules",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "team_git_automation_team_id_team_id_fk": {
+          "name": "team_git_automation_team_id_team_id_fk",
+          "tableFrom": "team_git_automation",
+          "tableTo": "team",
+          "columnsFrom": [
+            "team_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.team_member": {

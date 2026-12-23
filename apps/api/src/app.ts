@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { ConsoleLogger, type INestApplication, type LogLevel } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
-import { apiErrorSchema, ISSUE_API_BODY_BYTES, SYNC_LIMITS } from '@thrustq/shared';
+import { apiErrorSchema, GITHUB_WEBHOOK_MAX_BYTES, ISSUE_API_BODY_BYTES, SYNC_LIMITS } from '@thrustq/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { requestContext } from './common/request-context.js';
@@ -39,6 +39,12 @@ function isIssueWriteJson(incoming: IncomingMessage): boolean {
   );
 }
 
+/** A delivery from GitHub: read as bytes, because its signature is over them. */
+function isGithubDelivery(incoming: IncomingMessage): boolean {
+  const request = incoming as Request;
+  return request.method === 'POST' && /^\/api\/integrations\/github\/[^/]+\/webhook\/?$/i.test(request.path);
+}
+
 /** Settings shared by the server and the tests. */
 export function configureApp(app: INestApplication) {
   // Every route is under /api: the web app forwards /api/* here, so there is no CORS.
@@ -52,6 +58,9 @@ export function configureApp(app: INestApplication) {
       hsts: () => new URL(app.get<Pick<Config, 'PUBLIC_APP_URL'>>(CONFIG).PUBLIC_APP_URL).protocol === 'https:',
     }),
   );
+  // The GitHub deliveries first, whatever their content type, so no JSON parser reads them.
+  // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
+  (app as NestExpressApplication).useBodyParser('raw', { limit: GITHUB_WEBHOOK_MAX_BYTES, type: isGithubDelivery });
   // Three JSON parsers, all registered before Nest's own, which they then replace. The first reads only the sync
   // routes, up to the protocol's limit (4 MB, sync-protocol.md "Push request"). The second reads only the routes that
   // write an issue or a comment, up to 1 MB (`ISSUE_API_BODY_BYTES`). The third reads every other route with the

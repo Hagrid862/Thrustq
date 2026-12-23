@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { cycleCooldownWeeksSchema, cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { displayOptionsSchema } from '../display-options.js';
+import { gitLinkKindSchema, gitLinkRelationSchema, gitLinkStateSchema } from '../git.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
 import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter.js';
 import { issuePrioritySchema } from '../issue-priority.js';
@@ -287,6 +288,34 @@ export const syncRowSchemas = {
     user_id: uuidSchema,
     status: issueStatusSchema,
     collapsed: z.boolean(),
+  }),
+  // The GitHub integration (#693). Both are written by the server alone.
+  /**
+   * A pull request or commit linked to an issue, in the issue's project scope. `number` is a pull request's, `sha` a
+   * commit's; `branch` is the pull request's head branch or the branch the commit was pushed to.
+   */
+  issue_git_link: z.object({
+    id,
+    workspace_id: uuidSchema,
+    issue_id: uuidSchema,
+    kind: gitLinkKindSchema,
+    relation: gitLinkRelationSchema,
+    repository: z.string(),
+    number: z.int().positive().nullable(),
+    sha: z.string().nullable(),
+    title: z.string(),
+    url: z.string(),
+    state: gitLinkStateSchema,
+    author: z.string().nullable(),
+    branch: z.string().nullable(),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  /** The workspace's branch name format. No row means `DEFAULT_GIT_BRANCH_FORMAT`. */
+  git_settings: z.object({
+    id,
+    workspace_id: uuidSchema,
+    branch_format: z.string(),
   }),
 } as const;
 

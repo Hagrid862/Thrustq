@@ -12,7 +12,7 @@ A **cycle** is a stretch of whole weeks in which a team plans its work: its spri
 - **An issue is in at most one cycle (P2),** and only in a cycle of the team that owns its project. Any member who can see the issue sets it. The mutation is `issue.set_cycle` (offline; `issue.create` takes a `cycle_id` too), and a cycle of another team is refused with `invalid_cycle`. Moving the issue to a project of another team clears its cycle, recorded in Activity as a `cycle_changed` entry that names no cycle ([#421](https://github.com/Hagrid862/Thrustq/issues/421)).
 - **Rollover (P3).** When a cycle ends, its issues that are not Done or Canceled move to the next cycle, by a background job ([#425](https://github.com/Hagrid862/Thrustq/issues/425)). Activity has a person on every entry, so the entry names the owner who last changed the team's cycle settings (`team.cycle_settings_by`). It has its own kind, `cycle_rollover`, and reads "Moved to Cycle 5 (rollover)", not as that owner's own change. The job runs hourly ([setup](../guides/setup.md#the-cycle-job)); it also creates the missing upcoming cycles, so a team always has the current cycle and the next two.
 - **Cooldown.** Weeks without a cycle after each one. The next cycle starts on the first start day after them. During a cooldown no cycle is current, and unfinished issues move to the next cycle, as between any two cycles.
-- **Auto-add.** When an owner turns it on, an issue that gets an active status (In progress or In review) and is in no cycle joins the running one, with a `cycle_changed` entry. So does an issue created with such a status and no cycle.
+- **Auto-add.** When an owner turns it on, an issue that gets an active status (In progress or In review) and is in no cycle joins the running one, with a `cycle_changed` entry. So does an issue created with such a status and no cycle, and one the [GitHub automation](../guides/github.md) starts.
 - **Turning cycles off (P3)** keeps the current and the past cycles readable, and any upcoming cycle that already has issues. It removes the upcoming cycles that have no issues.
 
 ## What the settings do
@@ -113,4 +113,4 @@ Decided in [#705](https://github.com/Hagrid862/Thrustq/issues/705) (parity with 
 ## Related
 
 - Data: [`cycle`, `team` columns and `issue.cycle_id`](../architecture/data-model.md#cycle).
-- Sync: decisions [47](../architecture/sync-protocol.md#decisions-made-here) and 49, vectors `18-cycles`, `20-issue-cycles` and `29-cycle-parity`; decision [65](../architecture/sync-protocol.md#decisions-made-here).
+- Sync: decisions [47](../architecture/sync-protocol.md#decisions-made-here) and 49, vectors `18-cycles`, `20-issue-cycles` and `29-cycle-parity`; decision [66](../architecture/sync-protocol.md#decisions-made-here).

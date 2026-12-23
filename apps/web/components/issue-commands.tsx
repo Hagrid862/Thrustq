@@ -12,6 +12,7 @@ import {
   IconFlag,
   IconInbox,
   IconLink,
+  IconMarkdown,
   IconRefresh,
   IconSparkles,
   IconSquareRounded,
@@ -513,6 +514,7 @@ export function copyCommands({ copy, displayId }: { copy: IssueCopy; displayId: 
   return [
     ...(copy.id === null ? [] : [command('copy-id', 'Copy issue ID', IconCopy, copy.copyId)]),
     command('copy-link', 'Copy link', IconLink, copy.copyLink),
+    command('copy-markdown', 'Copy as Markdown', IconMarkdown, copy.copyMarkdown),
     command('copy-prompt', 'Copy prompt', IconSparkles, copy.copyPrompt),
   ];
 }

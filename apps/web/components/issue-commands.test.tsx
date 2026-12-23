@@ -91,6 +91,7 @@ describe('IssueCommands in the command menu', () => {
       'WEB-42Delete issue…',
       'WEB-42Copy issue ID',
       'WEB-42Copy link',
+      'WEB-42Copy as Markdown',
       'WEB-42Copy prompt',
     ]);
     // The keys are the table's, not strings of the menu's own.
@@ -100,6 +101,7 @@ describe('IssueCommands in the command menu', () => {
       'A',
       'I',
       'L',
+      null,
       null,
       null,
       null,
@@ -266,7 +268,7 @@ describe('IssueCommands in the command menu', () => {
     const { user } = setup({ store });
     await open(user);
     expect(titles().join(' ')).not.toContain('labels');
-    expect(titles()).toHaveLength(17);
+    expect(titles()).toHaveLength(18);
   });
 
   it('follows the issue in context: another issue gives its own ID and values', async () => {
@@ -282,7 +284,7 @@ describe('IssueCommands in the command menu', () => {
     await user.keyboard('status{Enter}');
     await user.keyboard('{Escape}');
     expect(chip()).toBeUndefined();
-    expect(titles()).toHaveLength(18);
+    expect(titles()).toHaveLength(19);
   });
 
   it('stops listing when the registering page goes away', async () => {
@@ -308,18 +310,23 @@ describe('IssueCommands in the command menu', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     };
 
-    it('finds the three copy commands for "copy", after the edits of the issue', async () => {
+    it('finds the four copy commands for "copy", after the edits of the issue', async () => {
       const { user } = setup();
       await open(user);
       await user.keyboard('copy');
-      expect(titles()).toEqual(['WEB-42Copy issue ID', 'WEB-42Copy link', 'WEB-42Copy prompt']);
+      expect(titles()).toEqual([
+        'WEB-42Copy issue ID',
+        'WEB-42Copy link',
+        'WEB-42Copy as Markdown',
+        'WEB-42Copy prompt',
+      ]);
     });
 
     it('does not list the copy commands for words that are no part of their titles', async () => {
       const { user } = setup();
       await open(user);
       // "link" is in the title, so Copy link answers; "url", "key" or "agent" are not, and Enter must not copy.
-      for (const word of ['url', 'key', 'agent', 'markdown', 'address']) {
+      for (const word of ['url', 'key', 'agent', 'md', 'address']) {
         await user.keyboard(word);
         expect(screen.queryAllByRole('option').filter((option) => option.textContent?.includes('Copy'))).toEqual([]);
         await user.keyboard('{Control>}a{/Control}{Backspace}');
@@ -338,6 +345,13 @@ describe('IssueCommands in the command menu', () => {
       await run(user, 'copy link');
       expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/acme/issue/WEB-42`);
       expect(toast).toHaveBeenCalledWith('Link copied');
+    });
+
+    it('copies the issue as Markdown', async () => {
+      const { user } = setup();
+      await run(user, 'copy as markdown');
+      expect(await navigator.clipboard.readText()).toContain('# WEB-42: Fix the login');
+      expect(toast).toHaveBeenCalledWith('Markdown copied');
     });
 
     it('copies the prompt, built from the local copy', async () => {
@@ -360,7 +374,12 @@ describe('IssueCommands in the command menu', () => {
     it('is listed while the person cannot change anything, and works offline from the local copy', async () => {
       const { user, mutate } = setup({ engine: null });
       await open(user);
-      expect(titles()).toEqual(['WEB-42Copy issue ID', 'WEB-42Copy link', 'WEB-42Copy prompt']);
+      expect(titles()).toEqual([
+        'WEB-42Copy issue ID',
+        'WEB-42Copy link',
+        'WEB-42Copy as Markdown',
+        'WEB-42Copy prompt',
+      ]);
       await user.keyboard('prompt{Enter}');
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Prompt copied'));
       expect(mutate).not.toHaveBeenCalled();
@@ -377,7 +396,7 @@ describe('IssueCommands in the command menu', () => {
       const { user } = setup({ store });
       await open(user);
       await user.keyboard('copy');
-      expect(titles()).toEqual(['WEB-?Copy link', 'WEB-?Copy prompt']);
+      expect(titles()).toEqual(['WEB-?Copy link', 'WEB-?Copy as Markdown', 'WEB-?Copy prompt']);
       await user.keyboard('{Enter}');
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Link copied'));
       expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/acme/issue/${ISSUE}`);

@@ -137,6 +137,6 @@ describe('Subscribe and Unsubscribe in the command menu (#442)', () => {
     const { user } = setup({ engine: null });
     await open(user);
     // Only what reads the local copy is listed then: the copy commands.
-    expect(titles()).toEqual(['WEB-42Copy issue ID', 'WEB-42Copy link', 'WEB-42Copy prompt']);
+    expect(titles()).toEqual(['WEB-42Copy issue ID', 'WEB-42Copy link', 'WEB-42Copy as Markdown', 'WEB-42Copy prompt']);
   });
 });

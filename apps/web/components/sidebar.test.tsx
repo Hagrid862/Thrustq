@@ -581,7 +581,7 @@ describe('Sidebar', () => {
         'Sessions',
         'API tokens',
         'Theme',
-        'Keyboard shortcuts',
+        'Keyboard shortcuts?',
         'Sign out',
       ]);
     });
@@ -606,7 +606,7 @@ describe('Sidebar', () => {
         'Sessions',
         'API tokens',
         'Theme',
-        'Keyboard shortcuts',
+        'Keyboard shortcuts?',
         'Sign out',
       ]);
     });

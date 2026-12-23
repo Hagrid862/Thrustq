@@ -6,7 +6,8 @@ import { Markdown } from './markdown';
 // Parse and render together, with the parser on this thread (the page gives a text of this length to a worker).
 vi.mock('../lib/markdown/trees', async () => {
   const { parseMarkdown } = await import('../lib/markdown/parse');
-  return { treeNow: parseMarkdown, parseLater: () => () => {}, startParser: () => {} };
+  const off = { parseLater: () => () => {}, startParser: () => {}, SYNC_LENGTH: 2_000, DRAW_BUDGET: 10_000 };
+  return { ...off, treeNow: parseMarkdown };
 });
 
 describe('Markdown performance', () => {

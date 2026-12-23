@@ -10,7 +10,9 @@ import { unified } from 'unified';
 const MAX_DEPTH = 300;
 /** What the page still builds from the tree: elements, and the characters of their text, links and titles. */
 const MAX_NODES = 60_000;
-const MAX_CHARS = 2_000_000;
+const MAX_CHARS = 500_000;
+/** Cells a table gets that nobody wrote: a short line can make a whole row of them. */
+const MAX_PADDED_CELLS = 2_000;
 /** Items of one list: turning it into elements looks through the whole list again for each item. */
 const MAX_LIST_ITEMS = 10_000;
 
@@ -60,11 +62,21 @@ type AnyNode = {
 const length = (node: AnyNode) =>
   (node.value?.length ?? 0) + (node.url?.length ?? 0) + (node.title?.length ?? 0) + (node.alt?.length ?? 0);
 
-/** Makes the tree ready for the page, in place, and says whether it is within the limits. */
+/** What the page does to draw the tree, roughly: an element, or fifty characters of text and addresses, is one. */
+export const treeCost = (tree: Root | null): number => (tree?.data as { cost?: number } | undefined)?.cost ?? 0;
+
+/**
+ * Makes the tree ready for the page, in place, and says whether it is within the limits. The cost of drawing it goes
+ * into the tree's `data`.
+ */
 function prepare(tree: Root, source: string): boolean {
   let nodes = 0;
   let chars = 0;
-  /** A link by reference gets the address and title of its definition, each time it is used. */
+  let padded = 0;
+  /**
+   * A link by reference gets the address and title of its definition, each time it is used. Counted with the longest
+   * definition of its name, whichever of them the renderer takes.
+   */
   const definitions = new Map<string, number>();
   const references: string[] = [];
   const open: [AnyNode, number][] = [[tree, 0]];
@@ -74,22 +86,29 @@ function prepare(tree: Root, source: string): boolean {
     delete node.position;
     nodes++;
     chars += length(node);
-    if (node.type === 'definition' && !definitions.has(node.identifier ?? '')) {
-      definitions.set(node.identifier ?? '', length(node));
+    if (node.type === 'definition') {
+      const name = (node.identifier ?? '').toUpperCase();
+      definitions.set(name, Math.max(length(node), definitions.get(name) ?? 0));
     } else if (node.type === 'linkReference' || node.type === 'imageReference') {
-      references.push(node.identifier ?? '');
+      references.push((node.identifier ?? '').toUpperCase());
     } else if (node.type === 'table') {
       // Every row gets as many cells as the header, written or not.
       const columns = node.align?.length ?? 0;
-      for (const row of node.children ?? []) nodes += Math.max(0, columns - (row.children?.length ?? 0));
+      for (const row of node.children ?? []) padded += Math.max(0, columns - (row.children?.length ?? 0));
     }
     const { children } = node;
-    if (nodes > MAX_NODES || (node.type === 'list' && (children?.length ?? 0) > MAX_LIST_ITEMS)) return false;
+    if (
+      nodes + padded > MAX_NODES ||
+      padded > MAX_PADDED_CELLS ||
+      (node.type === 'list' && (children?.length ?? 0) > MAX_LIST_ITEMS)
+    )
+      return false;
     for (let i = 0; children && i < children.length; i++) {
       children[i] = footnoteAsWritten(children[i] as RootContent, source) as AnyNode;
       open.push([children[i] as AnyNode, depth + 1]);
     }
   }
   for (const identifier of references) chars += definitions.get(identifier) ?? 0;
+  tree.data = { cost: nodes + padded + Math.ceil(chars / 50) } as Root['data'];
   return chars <= MAX_CHARS;
 }

@@ -6,7 +6,16 @@ import { type ComponentPropsWithoutRef, type ReactNode, startTransition, useEffe
 import ReactMarkdown, { type Components, type UrlTransform } from 'react-markdown';
 import type { Processor } from 'unified';
 import { cx } from '../lib/cx';
-import { parseLater, startParser, type Tree, treeNow } from '../lib/markdown/trees';
+import { treeCost } from '../lib/markdown/parse';
+import {
+  DRAW_BUDGET,
+  parseAhead,
+  parseLater,
+  SYNC_LENGTH,
+  startParser,
+  type Tree,
+  treeNow,
+} from '../lib/markdown/trees';
 
 /** The heading level a Markdown `#` becomes; deeper levels follow and stop at `h6`. */
 export type MarkdownHeadingLevel = 2 | 3 | 4 | 5 | 6;
@@ -315,8 +324,28 @@ function componentsFor(level: MarkdownHeadingLevel): Components {
   return components;
 }
 
-/** How long a long text may take to arrive formatted before it is shown as typed for the time being. */
+/** How long a text may take to arrive formatted before it is shown as typed for the time being. */
 export const PENDING_HIDDEN_MS = 300;
+/** How long after the last keystroke a long text being written is parsed, ahead of being shown. */
+const AHEAD_MS = 300;
+
+/**
+ * Parses a long text while it is still being written, so it is formatted in the first draw once it is saved. For the
+ * hosts of the editor; `null` while there is nothing being written.
+ */
+export function useParseAhead(markdown: string | null) {
+  useEffect(() => {
+    if (markdown === null || markdown.length <= SYNC_LENGTH) return;
+    let cancel = () => {};
+    const timer = setTimeout(() => {
+      cancel = parseAhead(markdown);
+    }, AHEAD_MS);
+    return () => {
+      clearTimeout(timer);
+      cancel();
+    };
+  }, [markdown]);
+}
 
 /**
  * Renders stored Markdown (issue descriptions and comments) in `type/reading`. A security boundary:
@@ -325,20 +354,21 @@ export const PENDING_HIDDEN_MS = 300;
  * and each element gets only the props picked in its component.
  * A mention link (P9) shows the current name from `mentions`, as text, and goes nowhere. `className` is for layout.
  *
- * A short text is formatted in the first draw. A long one is parsed by a worker (`lib/markdown/trees.ts`): until it is
- * back the text formatted before stays, or else the new one takes its place unseen, so ordinary text neither flashes
- * its markers nor moves the page much. A text that takes long shows as typed and is formatted when it is ready.
+ * A text the page can parse without a delay is formatted in the first draw (`lib/markdown/trees.ts`). Another comes
+ * from a worker: until then the text formatted before stays, or else the new one takes its place unseen. A text that
+ * takes long shows as typed and is formatted when it is ready.
  */
 export function Markdown({ children, mentions, headingLevel = 3, className }: Props) {
-  const [parsed, setParsed] = useState<{ markdown: string; tree: Tree }>();
-  const known = treeNow(children);
-  const tree = known !== undefined ? known : parsed?.markdown === children ? parsed.tree : undefined;
+  const names = mentions ?? noNames;
+  const [answered, setAnswered] = useState<{ markdown: string; tree: Tree }>();
+  /** The last draw, with the names it had: it stays on screen while the next text is parsed. */
+  const [drawn, setDrawn] = useState<{ markdown: string; tree: Tree; names: MentionNames }>();
+  const tree =
+    answered?.markdown === children ? answered.tree : drawn?.markdown === children ? drawn.tree : treeNow(children);
   const pending = tree === undefined;
-
-  /** The last text that was formatted, to keep on screen while the next one is parsed. */
-  const [before, setBefore] = useState<{ markdown: string; tree: Root }>();
-  const formatted = tree ? children : undefined;
-  if (!pending && before?.markdown !== formatted) setBefore(tree ? { markdown: children, tree } : undefined);
+  if (!pending && (drawn?.markdown !== children || drawn.names !== names)) {
+    setDrawn({ markdown: children, tree, names });
+  }
   /** The text that has been pending for long. */
   const [late, setLate] = useState<string>();
 
@@ -348,8 +378,10 @@ export function Markdown({ children, mentions, headingLevel = 3, className }: Pr
     const timer = setTimeout(() => setLate(children), PENDING_HIDDEN_MS);
     const cancel = parseLater(children, (next) => {
       clearTimeout(timer);
-      // A transition, so React draws a large tree in slices and the page stays usable.
-      startTransition(() => setParsed({ markdown: children, tree: next }));
+      const show = () => setAnswered({ markdown: children, tree: next });
+      // A large tree in a transition, so React draws it in slices and the page stays usable.
+      if (treeCost(next) > DRAW_BUDGET) startTransition(show);
+      else show();
     });
     return () => {
       clearTimeout(timer);
@@ -357,13 +389,13 @@ export function Markdown({ children, mentions, headingLevel = 3, className }: Pr
     };
   }, [children, pending]);
 
-  const shown = pending && late !== children && before ? before : tree ? { markdown: children, tree } : undefined;
+  const shown = !pending ? { markdown: children, tree, names } : late !== children ? drawn : undefined;
   const shownMarkdown = shown?.markdown;
   const shownTree = shown?.tree;
-  const names = mentions ?? noNames;
+  const shownNames = shown?.names;
   const rendered = useMemo(
-    () => (shownTree ? render(shownMarkdown ?? '', shownTree, names, headingLevel) : null),
-    [shownMarkdown, shownTree, names, headingLevel],
+    () => (shownTree ? render(shownMarkdown ?? '', shownTree, shownNames ?? noNames, headingLevel) : null),
+    [shownMarkdown, shownTree, shownNames, headingLevel],
   );
   return (
     <div

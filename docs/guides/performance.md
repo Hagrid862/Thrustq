@@ -431,16 +431,18 @@ Pages and their order are the same before and after: the page and the next curso
 
 ## Formatting a description or a comment
 
-A description or a comment holds up to 100,000 characters of Markdown, and how long the parser takes depends on what is in it, not only on its length. So the page only parses what is sure to be quick ([#628](https://github.com/Hagrid862/Thrustq/issues/628), `apps/web/lib/markdown/trees.ts`):
+A description or a comment holds up to 100,000 characters of Markdown, and how long the parser takes depends on what is in it, not only on its length. So the page only parses what is sure to be quick ([#628](https://github.com/Hagrid862/Thrustq/issues/628), `apps/web/lib/markdown/`):
 
-- **A text of up to 2,000 characters** is parsed on the page, and is formatted in its first draw. When many of them add up to more than 100 ms in one go, the rest go to the worker.
-- **A longer text** goes to a web worker (`parse.worker.ts`), one text at a time, with 5 seconds for each. The text takes its place unseen for up to 300 ms, so ordinary text does not flash its markers; then it shows as it was typed until the tree is back. When the parser runs out of time, the worker is ended and the text stays as typed.
-- **A tree the page would be slow to build** is not built: more than 300 levels, 60,000 elements, 10,000 items in one list, or 2,000,000 characters of text and addresses (`parse.ts`). The text shows as typed.
-- The trees are kept by their text, so a text seen before is formatted in its first draw.
+- **A text of up to 2,000 characters** is parsed on the page, and is formatted in its first draw. So is a longer one the parser was done with within 200 ms before, also after a reload: the browser keeps a hash of such texts (`quick.ts`), never the text, and sign-out deletes it.
+- **Any other text** goes to a web worker (`parse.worker.ts`), the shortest first, with 5 seconds for each. When one has kept a worker busy for 500 ms, a second worker takes the others. The text takes its place unseen for up to 300 ms; then it shows as it was typed until the tree is back. When the parser runs out of time, the worker is ended and the text stays as typed.
+- **A long text being written** is parsed by the worker when the typing pauses, so it is formatted in the first draw once saved.
+- **A tree the page would be slow to build** is not built: more than 300 levels, 60,000 elements, 2,000 table cells nobody wrote, 10,000 items in one list, or 500,000 characters of text and addresses (`parse.ts`). The text shows as typed.
+- **One go of the page is bounded too**: past 100 ms of parsing or about 10,000 elements to draw, the remaining texts come in the turns after.
+- **When the worker cannot be loaded** (offline without it, or a tab whose files a deploy replaced), the page parses texts of up to 20,000 characters itself and tries the worker again after 1, 5 and 30 seconds and when the connection returns. A longer text shows as typed until then.
 
 The shell worker keeps the parser's worker for [offline](offline-shell.md) use: it is started with the first text on the page, and reports the files it loaded.
 
-Measured on 2026-12-23 in Chromium (production build, Apple Silicon): a 99,000-character document with headings, lists and tables shows formatted 0.4 s after its place appears, and the longest task of the page is under 100 ms (under 400 ms with the CPU 4 times slower).
+Measured on 2026-12-23 in Chromium (production build, Apple Silicon): a 58,000-character document with headings, lists and tables shows formatted 0.2 s after its place appears, and in the first draw after a reload or a save. With 60 comments on one issue, including ones that make large tables, the longest task of the page is under 150 ms.
 
 ## Bundle budget
 
@@ -500,7 +502,7 @@ A route without the issue view stays under 470 kB ([#609](https://github.com/Hag
 | The Markdown renderer (`react-markdown`, `remark-gfm`) | The issue view, in its first load | `MarkdownEditor` does not import it: a host that wants Write / Preview passes `preview={MentionMarkdown}`. The editor itself (the text field) stays in quick create's first load, so typing works at once and offline |
 | The board and its drag library (`IssueBoard`, `@dnd-kit`; 38 kB) | Whoever opens a page with the List / Board switch, right after it is drawn (phone web has no board and fetches none) | `components/lazy-issue-board.tsx`. The switch fetches it at once, so the shell worker has it for offline ([offline-shell.md](offline-shell.md)). A load that fails is tried again after 1, 5 and 30 seconds and when the connection returns. The board's place says so and offers Try again. It never reloads the page, which could take text typed in a dialog over it; where only a reload helps (a new build), the message asks the person for one |
 
-The parser's worker ([below](#formatting-a-description-or-a-comment)) has a copy of the parser and the table of named characters of its own, in chunks no route loads: about 27 kB of `total` (781.3 kB with it, 754.3 kB before).
+The parser's worker ([below](#formatting-a-description-or-a-comment)) has a copy of the parser and the table of named characters of its own, in chunks no route loads: about 27 kB of `total`.
 
 ### When it fails
 

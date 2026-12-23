@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import * as quick from '../markdown/quick';
 import {
   dropOtherPages,
   keepFiles,
@@ -185,6 +186,12 @@ describe('removeShell', () => {
       },
     );
     expect(deleted).toEqual([`${SHELL_CACHE_PREFIX}b`]);
+  });
+
+  it('forgets the texts the page parses itself', async () => {
+    const forget = vi.spyOn(quick, 'forgetQuick');
+    await removeShell(undefined, null);
+    expect(forget).toHaveBeenCalledOnce();
   });
 
   it('never throws, with no cache storage, no workers or a blocked storage', async () => {

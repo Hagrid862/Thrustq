@@ -3,6 +3,7 @@
  * loaded, and delete what it kept. Nothing here throws: a browser without service workers, or a blocked one, is an app
  * that still works online.
  */
+import { forgetQuick } from '../markdown/quick';
 import type { WarmMessage } from './worker';
 
 /** The caches of the shell worker start with this (`worker.ts`); sign-out deletes every one of them (`removeShell`). */
@@ -161,6 +162,7 @@ export async function removeShell(
   storage: Storage | undefined = globalThis.caches,
   container: Registrations | null = browserContainer(),
 ) {
+  forgetQuick();
   try {
     const registrations = (await container?.getRegistrations()) ?? [];
     const ours = registrations.filter((registration) => {

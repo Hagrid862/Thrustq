@@ -3,7 +3,7 @@
  * It answers when the test says so.
  */
 import { parseMarkdown } from '../markdown/parse';
-import type { WorkerReply } from '../markdown/trees';
+import type { WorkerReply } from '../markdown/workers';
 
 export class FakeParser {
   /** Every worker the page has started, in order. */
@@ -36,8 +36,11 @@ export class FakeParser {
     this.onmessage?.({ data: { ready: true, files: [] } });
   }
 
-  /** Answers for the text it was given last, as the worker does. */
-  answer() {
-    this.onmessage?.({ data: { tree: parseMarkdown(this.texts.at(-1) ?? '') } });
+  /**
+   * Answers for the text it was given last, as the worker does. `ms` is the time it says the parser took: by default too
+   * long for the page to parse the text itself the next time.
+   */
+  answer(ms = 1_000) {
+    this.onmessage?.({ data: { tree: parseMarkdown(this.texts.at(-1) ?? ''), ms } });
   }
 }

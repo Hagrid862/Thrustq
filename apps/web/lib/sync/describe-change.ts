@@ -1,0 +1,131 @@
+/**
+ * A queued change in words (#678): what it does and to which issue, and the text the person typed into it. Pure; it
+ * reads the store, which holds the change as the person sees it, so a change of a row that is gone names less.
+ */
+import { hasIssueNumber, type IssuePriority, type IssueStatus, type MutationName } from '@thrustq/shared';
+import { priorityNames } from '../../components/priority-icon';
+import { statusNames } from '../../components/status-icon';
+import { dueLabel } from '../board/format-due';
+import { issueKey } from '../issue/issue-key';
+import type { QueueEntry } from '../local-db';
+import type { Query } from '../store/query';
+
+export type ChangeText = {
+  /** "New comment on WEB-12 “Dark mode flickers”". */
+  summary: string;
+  /** What the person typed, each under its field's name. */
+  fields: { label: string; text: string }[];
+};
+
+type Args = Record<string, unknown>;
+
+const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+const named = (name: string | null | undefined) => (name ? ` “${name}”` : '');
+
+/** "WEB-12 “Title”"; without the title where the change is about the text itself. */
+function issueName(query: Query, id: unknown, withTitle = true): string {
+  const issue = typeof id === 'string' ? query.row('issue', id) : undefined;
+  if (!issue) return 'an issue';
+  // Not numbered by the server yet: the title is all there is to call it.
+  if (!hasIssueNumber(issue)) return `the new issue${named(issue.title)}`;
+  const project = query.row('project', issue.project_id);
+  if (!project) return `the issue${named(issue.title)}`;
+  return `${issueKey(project.prefix, issue)}${withTitle ? named(issue.title) : ''}`;
+}
+
+const commentIssue = (query: Query, id: unknown) =>
+  issueName(query, typeof id === 'string' ? query.row('comment', id)?.issue_id : undefined);
+
+const label = (query: Query, id: unknown) => named(typeof id === 'string' ? query.row('label', id)?.name : null);
+
+function savedView(query: Query, id: unknown): string {
+  return `saved view${named(typeof id === 'string' ? query.row('saved_view', id)?.name : null)}`;
+}
+
+/** Every mutation has words of its own: a new one without them is a type error. */
+const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
+  'issue.create': (query, args) => {
+    const project = typeof args.project_id === 'string' ? query.row('project', args.project_id) : undefined;
+    return `New issue${named(text(args.title))}${project ? ` in ${project.name}` : ''}`;
+  },
+  'issue.set_title': (query, args) => `New title of ${issueName(query, args.issue_id, false)}`,
+  'issue.set_description': (query, args) => `Description of ${issueName(query, args.issue_id)}`,
+  'issue.set_status': (query, args) => {
+    const status = statusNames[args.status as IssueStatus];
+    return `Status of ${issueName(query, args.issue_id)}${status ? `, changed to ${status}` : ''}`;
+  },
+  'issue.set_priority': (query, args) => {
+    const priority = priorityNames[args.priority as IssuePriority];
+    return `Priority of ${issueName(query, args.issue_id)}${priority ? `, changed to ${priority}` : ''}`;
+  },
+  'issue.set_assignee': (query, args) => {
+    const issue = issueName(query, args.issue_id);
+    if (args.assignee_id === null) return `Assignee of ${issue} removed`;
+    const person = typeof args.assignee_id === 'string' ? query.row('user', args.assignee_id) : undefined;
+    const name = person?.name ?? person?.email;
+    return `Assignee of ${issue}${name ? `, changed to ${name}` : ''}`;
+  },
+  'issue.add_label': (query, args) => `Label${label(query, args.label_id)} added to ${issueName(query, args.issue_id)}`,
+  'issue.remove_label': (query, args) =>
+    `Label${label(query, args.label_id)} removed from ${issueName(query, args.issue_id)}`,
+  'issue.set_due_date': (query, args) => {
+    const issue = issueName(query, args.issue_id);
+    const due = text(args.due_date);
+    return due ? `Due date of ${issue}, changed to ${dueLabel(due)}` : `Due date of ${issue} removed`;
+  },
+  'issue.set_parent': (query, args) => `Parent of ${issueName(query, args.issue_id)}`,
+  'issue.set_cycle': (query, args) => `Cycle of ${issueName(query, args.issue_id)}`,
+  'issue.move': (query, args) => `Move of ${issueName(query, args.issue_id)} to another project`,
+  'issue_relation.add': (query, args) => `New relation of ${issueName(query, args.issue_id)}`,
+  'issue_relation.remove': (query, args) => `Removal of a relation of ${issueName(query, args.issue_id)}`,
+  'comment.create': (query, args) => `New comment on ${issueName(query, args.issue_id)}`,
+  'comment.edit': (query, args) => `Edit of a comment on ${commentIssue(query, args.comment_id)}`,
+  'comment.delete': (query, args) => `Deletion of a comment on ${commentIssue(query, args.comment_id)}`,
+  'label.create': (_, args) => `New label${named(text(args.name))}`,
+  'assignment.mark_seen': (query, args) => `“New” marker of ${issueName(query, args.issue_id)}`,
+  'assignment.mark_all_seen': () => 'All “New” markers marked as seen',
+  'saved_view.create': (_, args) => `New saved view${named(text(args.name))}`,
+  'saved_view.update': (query, args) => `Changes to the ${savedView(query, args.saved_view_id)}`,
+  'saved_view.delete': (query, args) => `Deletion of the ${savedView(query, args.saved_view_id)}`,
+  'saved_view.set_sharing': (query, args) => `Sharing of the ${savedView(query, args.saved_view_id)}`,
+  'notification.mark_read': () => 'A notification marked as read',
+  'notification.mark_unread': () => 'A notification marked as unread',
+  'notification.mark_all_read': () => 'All notifications marked as read',
+  'issue.subscribe': (query, args) => `Subscription to ${issueName(query, args.issue_id)}`,
+  'issue.unsubscribe': (query, args) => `End of the subscription to ${issueName(query, args.issue_id)}`,
+  'notification_preference.set': () => 'A notification setting',
+  'preference.set_group_collapsed': () => 'A collapsed or open group of a list',
+  'user.set_name': () => 'New name of yours',
+  'workspace.rename': () => 'New name of the workspace',
+  'workspace_member.set_role': () => 'New role of a member',
+  'workspace_member.remove': () => 'Removal of a member from the workspace',
+  'team.create': (_, args) => `New team${named(text(args.name))}`,
+  'team.rename': () => 'New name of a team',
+  'team_member.add': () => 'New member of a team',
+  'team_member.remove': () => 'Removal of a team member',
+  'team.set_cycle_settings': () => 'Cycle settings of a team',
+  'cycle.rename': () => 'New name of a cycle',
+  'project.create': (_, args) => `New project${named(text(args.name))}`,
+  'project.rename': () => 'New name of a project',
+  'project.set_access': () => 'Access to a project',
+  'project.archive': () => 'Archiving of a project',
+  'project_member.add': () => 'New member of a project',
+  'project_member.remove': () => 'Removal of a project member',
+};
+
+const FIELDS = [
+  ['title', 'Title'],
+  ['name', 'Name'],
+  ['description', 'Description'],
+  ['body', 'Comment'],
+] as const;
+
+export function describeChange(query: Query, { name, args }: Pick<QueueEntry, 'name' | 'args'>): ChangeText {
+  // An entry of an older build may name a mutation this one does not have.
+  const summary = Object.hasOwn(summaries, name) ? summaries[name as MutationName](query, args) : 'A change';
+  const fields = FIELDS.flatMap(([key, field]) => {
+    const value = text(args[key]);
+    return value === null ? [] : [{ label: field, text: value }];
+  });
+  return { summary, fields };
+}

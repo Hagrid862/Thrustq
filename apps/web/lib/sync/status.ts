@@ -12,10 +12,20 @@
  * - `idle`: everything is synced. The indicator shows nothing.
  */
 
+import type { RefusedChange } from './refused';
+
 export type SyncStatusState = 'idle' | 'syncing' | 'offline' | 'error';
 
 /** Why sync stopped for good, until the app reloads or the person signs in again. */
-export type SyncStopReason = 'unauthorized' | 'removed' | 'conflict' | 'client_error' | 'upgrade_required' | 'closed';
+export type SyncStopReason =
+  | 'unauthorized'
+  | 'removed'
+  | 'conflict'
+  | 'client_error'
+  /** The server refuses one queued change (#678): sync goes on once the person discards it. */
+  | 'refused'
+  | 'upgrade_required'
+  | 'closed';
 
 /**
  * Sync stopped and stays stopped on this page, and only a reload can start it again: a client error, or an upgrade that
@@ -38,6 +48,8 @@ export type SyncStatus = {
   hasCopy: boolean;
   /** Set while the API is too busy to send a new device its first sync: the page says so (#629). */
   waiting?: true;
+  /** The queued change the server refuses, with what discarding it takes with it (#678). */
+  refused?: RefusedChange;
 };
 
 /** What the status is computed from. */
@@ -52,10 +64,11 @@ export type SyncStatusInputs = {
   hasCopy: boolean;
   /** The last pull was told to wait, and no answer has started since. */
   waiting?: boolean;
+  refused?: RefusedChange | null;
 };
 
 export function computeSyncStatus(inputs: SyncStatusInputs): SyncStatus {
-  const { online, pending, failing, catchingUp, stopped, hasCopy, waiting } = inputs;
+  const { online, pending, failing, catchingUp, stopped, hasCopy, waiting, refused } = inputs;
   let state: SyncStatusState;
   if (!online) state = 'offline';
   else if (stopped !== null || failing) state = 'error';
@@ -63,6 +76,7 @@ export function computeSyncStatus(inputs: SyncStatusInputs): SyncStatus {
   else state = 'idle';
   const status: SyncStatus = { state, pending, stopped, hasCopy };
   if (waiting && !hasCopy && state === 'syncing') status.waiting = true;
+  if (refused) status.refused = refused;
   return status;
 }
 
@@ -103,7 +117,8 @@ export class SyncStatusTracker {
       next.pending === current.pending &&
       next.stopped === current.stopped &&
       next.hasCopy === current.hasCopy &&
-      next.waiting === current.waiting;
+      next.waiting === current.waiting &&
+      next.refused === current.refused;
     if (same) return;
     this.current = next;
     for (const listener of this.listeners) listener();

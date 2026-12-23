@@ -124,7 +124,7 @@ A fresh browser profile (nothing on the device), the owner opens a project: the 
 | Of it, the pull request | slow | 8 | 549 | 565 | 565 |
 | Reload with the local copy: to the first row | slow | 8 | 719 | 747 | 747 |
 
-The answer is about 8,287 rows, 3.13 MB of JSON and 572 kB on the wire (gzip). On the server the same pull is held to a budget by `apps/api/src/sync/pull-budget.spec.ts` (5,000 issues: under 1 s, 8 MB, 25 statements, see [below](#the-pulls-statements); [decision 31](../architecture/sync-protocol.md)). The first sync is one answer without paging, so its size grows with the workspace: 5,000 issues are about 6.9 MB of JSON (that spec's figure). It is sent while it is read ([a large first sync](#a-large-first-sync)).
+The answer is about 8,287 rows, 3.13 MB of JSON and 572 kB on the wire (gzip). On the server the same pull is held to a budget by `apps/api/src/sync/pull-budget.spec.ts` (5,000 issues: under 1 s, 8 MB, 27 statements, see [below](#the-pulls-statements); [decision 31](../architecture/sync-protocol.md)). The first sync is one answer without paging, so its size grows with the workspace: 5,000 issues are about 6.9 MB of JSON (that spec's figure). It is sent while it is read ([a large first sync](#a-large-first-sync)).
 
 A push has a budget of its own: [Push budget](#push-budget).
 
@@ -338,7 +338,7 @@ A warm start is a new browser process with the local copy already in IndexedDB. 
 
 ## The pull's statements
 
-`pull-budget.spec.ts` holds a pull to **25 statements**, whatever the size of the workspace: the transaction, the checks, one read for each synced entity outside the user scope and **one read for the whole user scope** (#484). A snapshot (a first sync, or a bootstrap) reads the eight entities that grow with the workspace through a cursor (#617): a declare and one fetch per 2,000 rows each instead of the one read, and one statement to plan the cursors, 41 for the spec’s 5,000 issues.
+`pull-budget.spec.ts` holds a pull to **29 statements**, whatever the size of the workspace: the transaction, the checks, one read for each synced entity outside the user scope and **one read for the whole user scope** (#484). A snapshot (a first sync, or a bootstrap) reads the nine entities that grow with the workspace through a cursor (#617): a declare and one fetch per 2,000 rows each instead of the one read, and one statement to plan the cursors, 46 for the spec’s 5,000 issues.
 
 **When the budget still has to change.**
 

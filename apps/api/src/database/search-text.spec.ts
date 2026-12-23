@@ -110,6 +110,7 @@ describe.runIf(config)('the keys of the search indexes', () => {
       'Straße ÆTHER İstanbul',
       'ΑΘΗΝΑ σοφός, Привет мир',
       '中文检索测试 fix🚀🚀now\tnext\nline  aaaaaa',
+      'a-a 0-a -0 ab- -ab a0 0a aa-0a ci/cd v1.2 c++ x½y ½½',
     ];
     const { rows } = await database.db.execute<{ word: string }>(sql`
       select substr(text, "from", length) as "word"
@@ -121,13 +122,16 @@ describe.runIf(config)('the keys of the search indexes', () => {
     expect(rows).toEqual([]);
   });
 
-  it('are the trigrams inside the word, and differ between workspaces', async () => {
+  it('are the trigrams every text with the word has, and differ between workspaces', async () => {
     const { rows } = await database.db.execute(sql`
       select cardinality(thrustq_word_keys(a, 'zadanie')) as latin, cardinality(thrustq_word_keys(a, 'привет')) as other,
         cardinality(thrustq_word_keys(a, 'ab')) as short,
+        cardinality(thrustq_word_keys(a, '½½½')) as signs,
+        -- The end of "ba" and the start of "1", which the punctuation between them fixes.
+        cardinality(thrustq_word_keys(a, 'ba-1')) as punctuated,
         thrustq_word_keys(a, 'zadanie') && thrustq_word_keys(b, 'zadanie') as shared
       from (select gen_random_uuid() as a, gen_random_uuid() as b) as workspaces`);
-    expect(rows).toEqual([{ latin: 5, other: 4, short: 0, shared: false }]);
+    expect(rows).toEqual([{ latin: 5, other: 4, short: 0, signs: 0, punctuated: 2, shared: false }]);
   });
 });
 

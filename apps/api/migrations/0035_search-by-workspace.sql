@@ -30,9 +30,11 @@ FROM "issue" AS i JOIN "project" AS p ON p."id" = i."project_id" WHERE i."id" = 
 ALTER TABLE "issue_search" ALTER COLUMN "workspace_id" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "comment_search" ALTER COLUMN "workspace_id" SET NOT NULL;--> statement-breakpoint
 -- `thrustq_trigram_keys` gives the keys of a text: its trigrams as `pg_trgm` makes them, each hashed with the workspace.
--- `thrustq_word_keys` gives the keys every text that contains the word has: for each three characters of the word, the
--- trigram they are by themselves, without the ones `pg_trgm` pads a word's ends with (a word it can take no such
--- trigram from has no keys, which every text has: the search does not look such a word up). `pg_trgm` may have been
+-- `thrustq_word_keys` gives the keys every text that contains the word has: the trigrams `pg_trgm` takes from the word
+-- whatever stands before and after it. Those are the ones it has by itself and also between two letters and between two
+-- digits: all inside the word, and those at an end of one of its parts that punctuation closes (`ba ` and `  1` of
+-- `ba-1`), not the ones it pads the word's own ends with. A word with no such trigram has no keys, which every text has:
+-- the search does not look such a word up. `pg_trgm` may have been
 -- installed before, in a schema outside the search path, so it is named with that schema. The bodies are in the SQL
 -- standard form (`RETURN`), parsed here: they keep referring to the same functions whatever the search path of the
 -- caller (an index build, `pg_restore`), and if the extension is moved to another schema.
@@ -51,11 +53,10 @@ BEGIN
     CREATE FUNCTION "public"."thrustq_word_keys"(workspace uuid, word text) RETURNS bigint[]
     LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
     RETURN ARRAY(SELECT pg_catalog.hashtextextended(own.trigram, pg_catalog.uuid_hash_extended(workspace, 0))
-      FROM pg_catalog.generate_series(1, pg_catalog.length(word) - 2) AS at,
-      LATERAL (
-        SELECT pg_catalog.unnest(%1$I.show_trgm(pg_catalog.substr(word, at, 3)))
-        EXCEPT SELECT pg_catalog.unnest(%1$I.show_trgm(pg_catalog.substr(word, at, 2)))
-        EXCEPT SELECT pg_catalog.unnest(%1$I.show_trgm(pg_catalog.substr(word, at + 1, 2)))
+      FROM (
+        SELECT pg_catalog.unnest(%1$I.show_trgm(word))
+        INTERSECT SELECT pg_catalog.unnest(%1$I.show_trgm(pg_catalog.concat('a', word, 'a')))
+        INTERSECT SELECT pg_catalog.unnest(%1$I.show_trgm(pg_catalog.concat('0', word, '0')))
       ) AS own(trigram))
   $def$, trgm);
 END

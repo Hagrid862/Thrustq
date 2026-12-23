@@ -69,6 +69,8 @@ const corpus: readonly Written[] = [
   { title: 'Plan b for łódźqq' },
   // Numbers to JavaScript, not to `pg_trgm`, which takes no trigram from them.
   { title: 'Half a cup ½½½', description: 'x²²² qq', comments: ['step ①②③ qq'] },
+  // Words with fewer than three letters or digits in a row, which the punctuation still gives trigrams.
+  { title: 'Pipeline ci/cd', description: 'version v1.2 of ab.1', comments: ['qa: ok'] },
   { title: 'Before the cut', description: `edgeqq ${'ą '.repeat(27_500)}` },
   { title: 'Past the cut', description: `${'ą '.repeat(27_500)}edgeqq` },
   { title: 'Long comment before', comments: [`rimqq ${'ę '.repeat(27_500)}`] },
@@ -115,6 +117,10 @@ const queries = [
   'x²²²',
   '①②③',
   'cup ½½½',
+  'ci/cd',
+  'v1.2',
+  'ab.1',
+  'qa: ok',
 ];
 
 describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
@@ -336,7 +342,7 @@ describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
   });
 
   // An issue has several texts, so a word can be in many texts of few issues. Those are still found from the word.
-  it('reads the issues of a word that many texts of few issues have, not every issue', async () => {
+  it('reads the issues of a word few issues have, not every issue', async () => {
     const db = database.db;
     const fill = await createProject(db, { teamId, prefix: 'MANY' });
     await db.execute(sql`insert into ${issue} (id, project_id, number, title, creator_id, updated_at)
@@ -346,14 +352,20 @@ describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
     await db.execute(sql`insert into ${comment} (id, issue_id, author_id, body)
       select uuidv7(), id, ${ownerId}, 'clumpqq' from ${issue}, generate_series(1, 150)
       where project_id = ${fill.id} and title = 'Clumped'`);
+    // A word without three letters or digits in a row is looked up too, when punctuation gives it trigrams.
+    await db.execute(
+      sql`update ${issue} set title = 'Clumped zq/jx' where project_id = ${fill.id} and title = 'Clumped'`,
+    );
     await db.execute(sql`analyze`);
 
-    let found = 0;
-    const read = await rowsRead(async () => {
-      found = (await app.get(IssueSearch).search(ownerId, workspaceId, 'clumpqq', 50)).items.length;
-    }, ['issue', 'issue_search']);
-    expect(found).toBe(10);
-    expect(read).toBeLessThan(100);
+    for (const word of ['clumpqq', 'zq/jx']) {
+      let found = 0;
+      const read = await rowsRead(async () => {
+        found = (await app.get(IssueSearch).search(ownerId, workspaceId, word, 50)).items.length;
+      }, ['issue', 'issue_search']);
+      expect(found, word).toBe(10);
+      expect(read, word).toBeLessThan(100);
+    }
 
     await db.execute(
       sql`delete from ${comment} where issue_id in (select id from ${issue} where project_id = ${fill.id})`,

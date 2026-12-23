@@ -247,6 +247,54 @@ describe.runIf(hasTestDatabase)('invitations of a removed or demoted person', { 
     });
   });
 
+  // While migration 0034 is applied the API from before it still serves: its removals write no invitation.
+  describe('a removal that closed no link', () => {
+    /** As that API removes: `removed_at` set and the memberships gone, nothing written to the invitations. */
+    async function removeWithoutClosing(userId: string) {
+      const db = database.db;
+      await db.delete(projectMember).where(eq(projectMember.userId, userId));
+      await db.delete(teamMember).where(eq(teamMember.userId, userId));
+      await db.update(workspaceMember).set({ removedAt: sql`now()` }).where(eq(workspaceMember.userId, userId));
+    }
+    const lookup = async (userId: string, token: string) =>
+      (await http().post('/api/invitations/lookup').set(TEST_USER_HEADER, userId).send({ token }).expect(200)).body
+        .status as string;
+    const excluded = async (id: string) =>
+      (await database.db.select().from(invitation).where(eq(invitation.id, id)))[0]?.excludedUserIds;
+
+    it('keeps a link made before it from them, while they are out and after they join again', async () => {
+      const s = await setup();
+      const person = await teammate(s);
+      const earlier = await invite(s, s.owner, null, { teamId: s.team.id });
+      await removeWithoutClosing(person.userId);
+      expect(await lookup(person.userId, earlier.token)).toBe('revoked');
+      expect(await accept(person.userId, earlier.token)).toBe('revoked');
+
+      const later = await invite(s, s.owner, null);
+      expect(await accept(person.userId, later.token)).toBe('accepted');
+
+      expect(await excluded(earlier.id)).toEqual([person.userId]);
+      expect(await lookup(person.userId, earlier.token)).toBe('revoked');
+      expect(await accept(person.userId, earlier.token)).toBe('revoked');
+      expect(await database.db.select().from(teamMember).where(eq(teamMember.userId, person.userId))).toEqual([]);
+      const someone = await createUser(database.db, { email: address() });
+      expect(await accept(someone.id, earlier.token)).toBe('accepted');
+    });
+
+    it('leaves a link made after it open to them when they join by email', async () => {
+      const s = await setup();
+      const person = await teammate(s);
+      await removeWithoutClosing(person.userId);
+      const link = await invite(s, s.owner, null, { teamId: s.team.id });
+      const byEmail = await invite(s, s.owner, person.address);
+
+      expect(await accept(person.userId, byEmail.token)).toBe('accepted');
+
+      expect(await excluded(link.id)).toEqual([]);
+      expect(await accept(person.userId, link.token)).toBe('accepted');
+    });
+  });
+
   describe('turning a project private', () => {
     const setAccess = (s: Setup, projectId: string, access: 'public' | 'private') =>
       run(

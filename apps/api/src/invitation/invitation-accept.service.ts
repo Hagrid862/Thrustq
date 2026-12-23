@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import type { AcceptInvitationResult, InvitationDetails, InvitationLookupResult, WorkspaceRole } from '@thrustq/shared';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { ipRateLimitSubject } from '../common/client-ip.js';
 import { RateLimitedException } from '../common/errors.js';
@@ -15,12 +15,12 @@ import {
   workspace,
   workspaceMember,
 } from '../database/schema.js';
-import { sentByCurrentOwner } from '../permission/invitation-sender.js';
+import { madeBeforeRemovalOf, sentByCurrentOwner } from '../permission/invitation-sender.js';
 import { PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { changes } from '../sync/change-writer.js';
 import { WORKSPACE_CREATION_LOCK } from '../workspace/workspace.service.js';
-import { lockForInvitationUse } from './invitation-access.js';
+import { closeLinksMadeBeforeRemoval, lockForInvitationRevocation, lockForInvitationUse } from './invitation-access.js';
 import { hashInvitationToken } from './invitation-token.js';
 
 /**
@@ -108,8 +108,9 @@ function detailsOf(found: Found): InvitationDetails {
  * find nothing to update and answer `used`. The update comes first and the checks that may still refuse (D19) after
  * it: a refusal rolls the transaction back, and the invitation stays pending for the person it is meant for.
  *
- * Lock order: the workspace's invitation lock, shared (`invitation-access.ts`, so no removal or demotion runs
- * meanwhile), the invitation row (the update), the project row, the workspace creation lock, the membership rows,
+ * Lock order: the workspace's invitation lock (`invitation-access.ts`): shared, so no removal or demotion runs
+ * meanwhile, and exclusive for a former member, who closes other links as they join. Then the invitation row (the
+ * update), the project row, the workspace creation lock, the membership rows,
  * then the change counter. Creating a workspace takes the same creation lock, so "in no workspace yet" (D13) holds
  * for one of them at a time.
  */
@@ -174,7 +175,11 @@ export class InvitationAcceptService {
   private async acceptInTransaction(tx: Transaction, userId: string, token: string): Promise<AcceptInvitationResult> {
     const seen = await findByToken(tx, token);
     if (!seen) throw new NotFoundException();
-    await lockForInvitationUse(tx, seen.row.workspaceId);
+    // A former member's accept may close other links to them (`join`), so it runs alone, as a removal does.
+    const lock = (await this.isFormerMember(tx, seen.row.workspaceId, userId))
+      ? lockForInvitationRevocation
+      : lockForInvitationUse;
+    await lock(tx, seen.row.workspaceId);
     // Read again: a removal or a demotion that held the lock before has committed, and none can start now.
     const found = await findByToken(tx, token);
     if (!found) throw new NotFoundException();
@@ -227,10 +232,36 @@ export class InvitationAcceptService {
     // D18: an email invitation works only for the address it was sent to.
     if (found.row.kind === 'email' && found.row.email !== person.email) return 'wrong_account';
     // A link has no address a removal could take back, so the removal closes it to the person (`invitation-access.ts`).
-    if (found.row.excludedUserIds.includes(userId)) return 'revoked';
+    // While they are still out, when the link was made says it too: that holds for a removal that closed nothing.
+    if (found.row.kind === 'link') {
+      const closed = found.row.excludedUserIds.includes(userId);
+      if (closed || (await this.madeBeforeRemoval(client, found.row.id, userId))) return 'revoked';
+    }
     // D19: one workspace per person (D13); leave it first.
     if (await this.permissions.isInOtherWorkspace(client, found.row.workspaceId, userId)) return 'blocked';
     return null;
+  }
+
+  private async madeBeforeRemoval(client: Client, invitationId: string, userId: string): Promise<boolean> {
+    const [row] = await client
+      .select({ id: invitation.id })
+      .from(invitation)
+      .where(and(eq(invitation.id, invitationId), madeBeforeRemovalOf(userId)));
+    return row !== undefined;
+  }
+
+  private async isFormerMember(client: Client, workspaceId: string, userId: string): Promise<boolean> {
+    const [row] = await client
+      .select({ id: workspaceMember.id })
+      .from(workspaceMember)
+      .where(
+        and(
+          eq(workspaceMember.workspaceId, workspaceId),
+          eq(workspaceMember.userId, userId),
+          isNotNull(workspaceMember.removedAt),
+        ),
+      );
+    return row !== undefined;
   }
 
   /**
@@ -258,6 +289,8 @@ export class InvitationAcceptService {
       if (!joinedId) throw new Error('The workspace member was not written');
     } else if (existing.removedAt) {
       // Joining again clears `removed_at` on the same row. Their old role doesn't come back: an invitation is Member.
+      // First, while `removed_at` still says which links were made before the removal.
+      await closeLinksMadeBeforeRemoval(tx, scope.workspaceId, userId);
       await tx
         .update(workspaceMember)
         .set({ removedAt: null, role: 'member' })

@@ -6,6 +6,17 @@ const ben = '0193f800-0000-7000-8000-00000000000b';
 const cleo = '0193f800-0000-7000-8000-00000000000c';
 const mention = (name: string, id: string) => `[@${name}](mention:${id})`;
 
+/** The milliseconds of the fastest of three runs, so a busy machine does not count against a tight limit. */
+function fastest(read: () => void): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (let run = 0; run < 3; run++) {
+    const start = performance.now();
+    read();
+    best = Math.min(best, performance.now() - start);
+  }
+  return best;
+}
+
 describe('parseMentions', () => {
   it('finds a mention, whatever the name in the text says', () => {
     expect(parseMentions(`Hi ${mention('Ana', ana)}, please look.`)).toEqual([ana]);
@@ -59,12 +70,27 @@ describe('parseMentions', () => {
     ['~', 'U+2028', '\u2028'],
     ['~', 'U+2029', '\u2029'],
   ])('reads a long run of %s with text and %s quickly', (char, _name, separator) => {
-    // Neither character ends a line, so the run opens a fence and the mention is in its first line.
-    const text = `${char.repeat(100_000)}a${separator} ${mention('Ana', ana)}\n\n${mention('Ben', ben)}`;
-    const start = performance.now();
-    expect(parseMentions(text)).toEqual([]);
-    // Quadratic reading would take minutes; the margin is for a busy machine.
-    expect(performance.now() - start).toBeLessThan(1_000);
+    const run = char.repeat(100_000);
+    // Neither character ends a line: at its start the run opens a fence, closed by the run below it; after a word it
+    // is read as text of the paragraph.
+    const fenced = `${run}a${separator} ${mention('Ana', ana)}\n${run}\n${mention('Ben', ben)}`;
+    const inLine = `x ${run}a${separator} ${mention('Ana', ana)}`;
+    expect(fastest(() => expect(parseMentions(fenced)).toEqual([ben]))).toBeLessThan(100);
+    expect(fastest(() => expect(parseMentions(inLine)).toEqual([ana]))).toBeLessThan(100);
+  });
+
+  it.each([
+    ['spaces', ' '],
+    ['tabs', '\t'],
+  ])('reads many titles in parentheses and %s quickly', (_name, space) => {
+    const starts = '[](a ('.repeat(8_300);
+    const text = `${mention('Ana', ana)} ${starts})${space.repeat(49_900)}x`;
+    expect(fastest(() => expect(parseMentions(text)).toEqual([ana]))).toBeLessThan(100);
+  });
+
+  it.each(['- ', '* ', '- * '])('reads a long line of %j list markers once', (markers) => {
+    const text = `${markers.repeat(100_000 / markers.length)}x ${mention('Ana', ana)}`;
+    expect(fastest(() => parseMentions(text))).toBeLessThan(40);
   });
 
   it('stays fast when many backtick runs have no closer', () => {
@@ -156,6 +182,8 @@ describe('parseMentions reads a text as the page shows it', () => {
     ['a footnote call before it', '[^1] A\n\n[^1]: a note'],
     ['a name that is not defined, before it', '[x]A'],
     ['a tag name that is no HTML', '<1>\nA'],
+    ['a slash that ends the value of an attribute, so there is no tag', `<a b=[/](mention:${ana})>`],
+    ['a numbered line that does not start at a plain 1', 'text\n01.     A'],
   ])('tells the person with %s', (_name, text) => {
     expect(read(text)).toEqual([ana]);
   });
@@ -184,6 +212,8 @@ describe('parseMentions reads a text as the page shows it', () => {
     ['an address with a path, run into it', 'see https://example.com/A'],
     ['a code span over its pipe, outside a table', '`a | A`'],
     ['a fence after U+2028 in the line', '~~~a\u2028 A'],
+    ['an address in an attribute that is no tag', '<a href=http://example.com/>A</a>'],
+    ['code in quotes nested deep', `${'>'.repeat(250)} \`A\``],
   ])('tells nobody for a mention in %s', (_name, text) => {
     expect(read(text)).toEqual([]);
   });

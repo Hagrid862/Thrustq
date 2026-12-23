@@ -17,9 +17,9 @@ export interface Blocks {
 
 /**
  * How many containers are inside each other. The page shows a text nested this deep as it was typed, and without a
- * limit every blank line of a hostile text would look through all of them.
+ * limit every line of a hostile text could look through all of them.
  */
-const MAX_CONTAINERS = 200;
+const MAX_CONTAINERS = 300;
 
 /** A block that holds blocks, and whether it holds anything yet. A list item's later lines are indented by `width`. */
 type Container = { empty: boolean } & ({ kind: 'quote' } | { kind: 'item'; width: number } | { kind: 'footnote' });
@@ -130,15 +130,20 @@ export function labelKey(label: string): string {
     .toUpperCase();
 }
 
-function isThematicBreak(line: string, from: number): boolean {
+/**
+ * -1 when the line from `from` on is a thematic break. Else the place before which no later start on this line can be
+ * one, so a line of many list markers is not read again for each.
+ */
+function thematicBreakFails(line: string, from: number): number {
   const char = line[from];
-  if (char !== '*' && char !== '-' && char !== '_') return false;
+  if (char !== '*' && char !== '-' && char !== '_') return from;
   let count = 0;
-  for (let i = from; i < line.length; i++) {
+  let i = from;
+  for (; i < line.length; i++) {
     if (line[i] === char) count++;
-    else if (line[i] !== ' ' && line[i] !== '\t') return false;
+    else if (line[i] !== ' ' && line[i] !== '\t') break;
   }
-  return count >= 3;
+  return i === line.length && count >= 3 ? -1 : i;
 }
 
 /** The cells of a table row: split at each `|` with no backslash before it, without the outer ones. */
@@ -175,6 +180,8 @@ export function readBlocks(markdown: string): Blocks {
   let hidden = 0;
   /** Whether the last container that was closed held nothing, and nothing has followed it. */
   let afterEmpty = false;
+  /** Whether the line above was blank. */
+  let afterBlank = false;
 
   const show = (text: string) => {
     if (hidden === 0) inline.push(text);
@@ -233,6 +240,9 @@ export function readBlocks(markdown: string): Blocks {
 
   for (const line of text.split(/\r\n|\r|\n/)) {
     const cursor = new Cursor(line);
+    // A blank line after another changes nothing: a text of them is not read against every open container.
+    if (cursor.blank && afterBlank) continue;
+    afterBlank = cursor.blank;
 
     // 1. Which of the open containers this line continues.
     let matched = 0;
@@ -276,6 +286,7 @@ export function readBlocks(markdown: string): Blocks {
     if (open && open.kind !== 'paragraph' && (!all || open.kind !== 'table')) leaf = null;
 
     // 3. The blocks that start on this line.
+    let noBreakBefore = 0;
     let opened = false;
     let done = false;
     while (!cursor.blank) {
@@ -340,10 +351,13 @@ export function readBlocks(markdown: string): Blocks {
         // Nothing but definitions above it: the line is read as if they had ended.
         continue;
       }
-      if (isThematicBreak(line, at)) {
-        closeTo(matched);
-        done = true;
-        break;
+      if (at >= noBreakBefore) {
+        noBreakBefore = thematicBreakFails(line, at);
+        if (noBreakBefore === -1) {
+          closeTo(matched);
+          done = true;
+          break;
+        }
       }
       const marker = containers.length < MAX_CONTAINERS ? cursor.match(listMarker) : null;
       if (marker) {
@@ -351,7 +365,7 @@ export function readBlocks(markdown: string): Blocks {
         rest.skip(marker[0].length);
         const empty = rest.blank;
         // A paragraph is interrupted only by an item with text, and by a numbered one only when it starts at 1.
-        if (!(afterText && (empty || (marker[1] !== undefined && Number(marker[1]) !== 1)))) {
+        if (!(afterText && (empty || (marker[1] !== undefined && marker[1] !== '1')))) {
           const offset = cursor.indent;
           const spaces = empty || rest.indent > 4 ? 1 : rest.indent;
           cursor.skip(marker[0].length);

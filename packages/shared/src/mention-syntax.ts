@@ -29,7 +29,9 @@ const emailAutolink =
   /<[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*>/y;
 const tagName = /[a-zA-Z][a-zA-Z0-9-]*/y;
 const attributeName = /[a-zA-Z_:][a-zA-Z0-9_.:-]*/y;
-const unquotedValue = /[^ \t\n"'=<>`]+/y;
+// In a line a `/` ends a value, except as its first character. At the start of a block it ends it there too.
+const inlineValue = /[^ \t\n"'=<>`][^ \t\n"'=<>`/]*/y;
+const blockValue = /[^ \t\n"'=<>`/]+/y;
 
 function matchEnd(pattern: RegExp, text: string, at: number): number {
   pattern.lastIndex = at;
@@ -42,8 +44,11 @@ function skipSpace(text: string, at: number): number {
   return i;
 }
 
-/** The end of the open or closing tag at `at`, or -1. */
-function tagEnd(text: string, at: number, find: (needle: string, from: number) => number): number {
+/**
+ * The end of the open or closing tag at `at`, or -1. The renderer's parser reads a tag that starts a `block` a little
+ * differently from one in a line: a value without quotes can't start with `/`, and another `=` may follow it.
+ */
+function tagEnd(text: string, at: number, find: (needle: string, from: number) => number, block: boolean): number {
   const closing = text[at + 1] === '/';
   let i = matchEnd(tagName, text, at + (closing ? 2 : 1));
   if (i === -1) return -1;
@@ -57,17 +62,27 @@ function tagEnd(text: string, at: number, find: (needle: string, from: number) =
     if (text[next] === '/' && text[next + 1] === '>') return next + 2;
     const name = next > i ? matchEnd(attributeName, text, next) : -1;
     if (name === -1) return -1;
-    i = name;
-    const equals = skipSpace(text, name);
-    if (text[equals] !== '=') continue;
+    i = valuesEnd(text, name, find, block);
+    if (i === -1) return -1;
+  }
+}
+
+/** Where what follows the attribute name that ends at `at` ends: its `="value"` if it has one. -1 when that is broken. */
+function valuesEnd(text: string, at: number, find: (needle: string, from: number) => number, block: boolean): number {
+  let i = at;
+  for (;;) {
+    const equals = skipSpace(text, i);
+    if (text[equals] !== '=') return i;
     const value = skipSpace(text, equals + 1);
     const quote = text[value];
     if (quote === '"' || quote === "'") {
       const close = find(quote, value + 1);
-      i = close === -1 ? -1 : close + 1;
-    } else {
-      i = matchEnd(unquotedValue, text, value);
+      return close === -1 ? -1 : close + 1;
     }
+    if (!block) return matchEnd(inlineValue, text, value);
+    // Before a `/` the value is empty: only `>` may follow the `/`.
+    if (quote === '/') return value;
+    i = matchEnd(blockValue, text, value);
     if (i === -1) return -1;
   }
 }
@@ -91,7 +106,7 @@ export function angleEnd(text: string, at: number, find: (needle: string, from: 
   const autolink = matchEnd(uriAutolink, text, at);
   if (autolink !== -1) return autolink;
   const email = matchEnd(emailAutolink, text, at);
-  return email !== -1 ? email : tagEnd(text, at, find);
+  return email !== -1 ? email : tagEnd(text, at, find, false);
 }
 
 const rawTagStart = /<(?:script|pre|style|textarea)(?=[ \t>]|$)/iy;
@@ -112,7 +127,7 @@ export function htmlBlockEnd(line: string, at: number, inParagraph: boolean): Re
   if (matchEnd(blockTagStart, line, at) !== -1) return null;
   // Any other tag, alone on its line. It does not interrupt a paragraph.
   if (inParagraph) return undefined;
-  const end = tagEnd(line, at, finder(line));
+  const end = tagEnd(line, at, finder(line), true);
   return end !== -1 && skipSpace(line, end) === line.length ? null : undefined;
 }
 
@@ -163,13 +178,32 @@ function closerAt(text: string, from: number, close: string): number {
 }
 
 /**
- * The `)` found last for a title in parentheses, which may hold `(`: a later title that starts before it ends at the
- * same one, so a text of nothing but such starts is read once. A quoted title ends at the latest at the next one.
+ * What titles share within one text, so a text of nothing but starts of titles is read once. A title in parentheses may
+ * hold `(`, so many of them can end at the same `)`: the one found last is kept, and so is where the white space after
+ * it ends. A quoted title ends at the latest at the next quote, so no two end at the same one.
  */
-export type ParenTitles = { from: number; to: number };
+export type Titles = {
+  /** Every `(` between these has its title end at `to`. */
+  from: number;
+  to: number;
+  /** A title's end, and the end of the white space after it. */
+  end: number;
+  after: number;
+};
+
+export const noTitles = (): Titles => ({ from: 0, to: 0, end: -1, after: -1 });
+
+/** `skipSpace` after a title that ends at `end`. */
+function afterTitle(text: string, end: number, seen: Titles): number {
+  if (end !== seen.end) {
+    seen.end = end;
+    seen.after = skipSpace(text, end);
+  }
+  return seen.after;
+}
 
 /** The end of the title at `at`, or -1. */
-function titleEnd(text: string, at: number, seen?: ParenTitles): number {
+function titleEnd(text: string, at: number, seen?: Titles): number {
   const open = text[at];
   if (open !== '"' && open !== "'" && open !== '(') return -1;
   if (open !== '(' || !seen) {
@@ -185,7 +219,7 @@ function titleEnd(text: string, at: number, seen?: ParenTitles): number {
 }
 
 /** The end of `(destination "title")` at `at`, the part of an inline link after its `]`, or -1. */
-export function inlineTargetEnd(text: string, at: number, titles: ParenTitles): number {
+export function inlineTargetEnd(text: string, at: number, titles: Titles): number {
   if (text[at] !== '(') return -1;
   let i = skipSpace(text, at + 1);
   if (text[i] === ')') return i + 1;
@@ -195,7 +229,7 @@ export function inlineTargetEnd(text: string, at: number, titles: ParenTitles): 
   if (i > destination && text[i] !== ')') {
     const title = titleEnd(text, i, titles);
     if (title === -1) return -1;
-    i = skipSpace(text, title);
+    i = afterTitle(text, title, titles);
   }
   return text[i] === ')' ? i + 1 : -1;
 }

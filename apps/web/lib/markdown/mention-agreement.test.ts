@@ -40,6 +40,7 @@ const lineStarts = [
     '|',
   ),
   '|',
+  '01. ',
 ];
 const blockPieces = [
   ...'M M M a ` `` ``` [ ] ( ) < > ! \\ - : " \' * _ ~~ # [x] [^x] [@a] --> </pre> ?> <b> </b> <http:// www.a.com http://a.b/ a@b.co ]( mention: = / &#96; { } ![ . `a` :- > -'.split(
@@ -73,6 +74,12 @@ const inlinePieces = [
   '<a b="',
   "<a b='",
   '<a ',
+  '<a b=',
+  '<x ',
+  '=',
+  '/',
+  '/>',
+  '>',
   '[ y ]',
   '|',
 ];

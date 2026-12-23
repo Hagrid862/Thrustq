@@ -10,7 +10,7 @@
 
 import { literalReader } from './mention-autolink.js';
 import { labelKey, readBlocks } from './mention-blocks.js';
-import { angleEnd, finder, inlineTargetEnd, isEscapable, labelEnd } from './mention-syntax.js';
+import { angleEnd, finder, inlineTargetEnd, isEscapable, labelEnd, noTitles } from './mention-syntax.js';
 
 /** The scheme of a mention's link target: `mention:<user id>`. */
 export const MENTION_SCHEME = 'mention:';
@@ -57,7 +57,7 @@ function scanInline(
   const runs = backtickRuns(text);
   const find = finder(text);
   const literalEnd = literalReader(text);
-  const titles = { from: 0, to: 0 };
+  const titles = noTitles();
   /** The `[` and `![` that may still start a link or an image. */
   const open: { at: number; image: boolean }[] = [];
   /** A `[` before this place in `open` is before a link, and links don't hold links. */

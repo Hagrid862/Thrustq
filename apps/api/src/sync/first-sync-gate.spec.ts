@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServerBusyException } from '../common/errors.js';
 import {
+  FIRST_SYNC_PLACE_KEPT_MS,
   FIRST_SYNC_SEND_FLOOR_BYTES_PER_SECOND,
   FIRST_SYNC_SEND_GRACE_MS,
+  FIRST_SYNC_TURN_MEMORY_MS,
   FIRST_SYNC_UNSENT_BYTES,
   FirstSyncGate,
   type FirstSyncPlace,
@@ -157,5 +159,95 @@ describe('the first sync gate', () => {
     await settled();
     expect(granted).toEqual(['a', 'c']);
     await expect(of.enter('d', gone.signal)).rejects.toBeInstanceOf(ServerBusyException);
+  });
+
+  it('gives the next turn to a person who has had none, however early the others asked again', async () => {
+    vi.useFakeTimers();
+    const { granted, enter, at } = queue(gate(1));
+    void enter('ana 1', 'ana');
+    void enter('ben 1', 'ben');
+    await vi.advanceTimersByTimeAsync(1000);
+    at('ana 1').done();
+    await vi.advanceTimersByTimeAsync(1000);
+    void enter('ana 2', 'ana');
+    await vi.advanceTimersByTimeAsync(1000);
+    void enter('nora');
+    await vi.advanceTimersByTimeAsync(0);
+    at('ben 1').done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(granted).toEqual(['ana 1', 'ben 1', 'nora']);
+    at('nora').done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(granted).toEqual(['ana 1', 'ben 1', 'nora', 'ana 2']);
+  });
+
+  it('among those who had a turn, takes the one who had it longest ago, and forgets it in time', async () => {
+    vi.useFakeTimers();
+    const { granted, enter, at } = queue(gate(1));
+    for (const person of ['ana', 'ben']) {
+      void enter(person);
+      await vi.advanceTimersByTimeAsync(1000);
+      at(person).done();
+    }
+    void enter('holder');
+    void enter('ben again', 'ben');
+    void enter('ana again', 'ana');
+    await vi.advanceTimersByTimeAsync(0);
+    at('holder').done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(granted.at(-1)).toBe('ana again');
+
+    // Long enough later, a turn counts for nothing: the order is that of arrival again.
+    at('ana again').done();
+    await vi.advanceTimersByTimeAsync(0);
+    at('ben again').done();
+    await vi.advanceTimersByTimeAsync(FIRST_SYNC_TURN_MEMORY_MS);
+    void enter('holder 2');
+    void enter('ana 3', 'ana');
+    void enter('nora');
+    await vi.advanceTimersByTimeAsync(0);
+    at('holder 2').done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(granted.at(-1)).toBe('ana 3');
+  });
+
+  it('keeps the place in the line of one that was told to come back, for a while', async () => {
+    vi.useFakeTimers();
+    for (const [pause, first] of [
+      [5000, 'ana'],
+      [FIRST_SYNC_PLACE_KEPT_MS, 'ben'],
+    ] as const) {
+      const of = gate(1, 15);
+      const holder = await of.enter('holder', never);
+      const refused = expect(of.enter('ana', never)).rejects.toBeInstanceOf(ServerBusyException);
+      await vi.advanceTimersByTimeAsync(15_000);
+      await refused;
+      await vi.advanceTimersByTimeAsync(pause);
+      const { granted, enter } = queue(of);
+      // One of the two is never reached, and is told to come back.
+      const ask = (name: string) => void enter(name).catch(() => {});
+      ask('ben');
+      await vi.advanceTimersByTimeAsync(1);
+      ask('ana');
+      await vi.advanceTimersByTimeAsync(0);
+      holder.done();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(granted).toEqual([first]);
+      await vi.advanceTimersByTimeAsync(15_000);
+    }
+  });
+
+  it('waits as long as it is asked to, and counts who is waiting', async () => {
+    vi.useFakeTimers();
+    const of = gate(1, 15);
+    await of.enter('a', never);
+    let refused = false;
+    void of.enter('b', never, 60).catch(() => (refused = true));
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(refused).toBe(false);
+    expect(of.waitingFor('b')).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(refused).toBe(true);
+    expect(of.waitingFor('b')).toBe(0);
   });
 });

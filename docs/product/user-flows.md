@@ -416,6 +416,7 @@ flowchart LR
 - A queued change is rejected (lost access, issue moved or deleted, conflict): rolled back with a toast that names the issue. A description changed by someone else meanwhile is kept as your draft ([conflict rules](../architecture/decisions/0002-offline-and-sync-model.md#conflicts)).
 - Tab closed while offline: the queue survives and syncs on next open (success criterion 9).
 - Offline for a long time: still works with the local copy. Full long-term offline is later (D11).
+- A new device while the server is busy: it keeps loading, and the page says it is waiting for its turn ([layout](../design/layout.md#sync-indicator-441)).
 
 **Screens:** `[SHELL]` offline / syncing indicator, toast for rejected changes, disabled states.
 

@@ -69,7 +69,9 @@ describe('a first sync as lines', () => {
     });
     const signal = new AbortController().signal;
 
-    expect(((await sendPull(request(null), signal)) as ParsedPull).response).toEqual(answer);
+    const answering = vi.fn();
+    expect(((await sendPull(request(null), signal, answering)) as ParsedPull).response).toEqual(answer);
+    expect(answering).toHaveBeenCalledOnce();
     expect(await sendPull(request(null), signal)).toEqual(answer);
     expect(await sendPull(request('1042'), signal)).toEqual(answer);
     const asked = `${PULL_LINES_TYPE}, application/json`;

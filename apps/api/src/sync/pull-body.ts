@@ -1,6 +1,6 @@
 import { once } from 'node:events';
-import { createGzip, type Gzip } from 'node:zlib';
-import type { SyncChange } from '@thrustq/shared';
+import { constants, createGzip, type Gzip } from 'node:zlib';
+import type { PullResponse, SyncChange } from '@thrustq/shared';
 import type { FirstSyncSink } from './pull.service.js';
 
 /** Text is handed on once it is this long: a few milliseconds of work between two turns of the event loop. */
@@ -24,6 +24,8 @@ export class PullBodyWriter implements FirstSyncSink {
   private readonly ended: Promise<unknown> | null;
   private text = '';
   private count = 0;
+  /** The answer was written as one value: nothing closes it. */
+  private closedByValue = false;
   /** Bytes handed to `write` so far. */
   length = 0;
 
@@ -52,9 +54,26 @@ export class PullBodyWriter implements FirstSyncSink {
     }
   }
 
+  /** An answer that has no `changes`, such as `reset`, as one value. */
+  async value(response: PullResponse): Promise<void> {
+    this.text += JSON.stringify(response);
+    this.closedByValue = true;
+  }
+
+  /**
+   * A space, sent at once, ahead of the answer: JSON allows any number of them. It keeps a connection open whose answer
+   * is not built yet. Only for `json`, and only before `head` or `value`.
+   */
+  pad(): void {
+    if (this.zip) {
+      this.zip.write(' ');
+      this.zip.flush(constants.Z_SYNC_FLUSH);
+    } else this.send(Buffer.from(' '));
+  }
+
   /** The end of the answer. Resolves when every byte has been given to `write`. */
   async end(): Promise<void> {
-    this.text += this.options.format === 'ndjson' ? `{"end":${this.count}}\n` : ']}';
+    if (!this.closedByValue) this.text += this.options.format === 'ndjson' ? `{"end":${this.count}}\n` : ']}';
     await this.flush();
     this.zip?.end();
     await this.ended;

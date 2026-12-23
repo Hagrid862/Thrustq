@@ -9,7 +9,9 @@ import {
   parsePullResponse,
   pullLinesReader,
   pullResponseSchema,
+  SYNC_USER_HEADER,
 } from '@thrustq/shared';
+import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ActorResolver, TEST_USER_HEADER } from '../actor/actor-resolver.js';
@@ -18,9 +20,15 @@ import { AppModule } from '../app.module.js';
 import { ServerBusyException } from '../common/errors.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
-import { createWorkspace, createWorkspaceMember } from '../test/factories.js';
+import {
+  createComment,
+  createIssue,
+  createProject,
+  createWorkspace,
+  createWorkspaceMember,
+} from '../test/factories.js';
 import { FIRST_SYNC_UNSENT_BYTES, FirstSyncGate } from './first-sync-gate.js';
-import { PullService } from './pull.service.js';
+import { LARGE_PULL_CHANGES, LARGE_PULL_ROWS, PullService } from './pull.service.js';
 
 // First syncs over HTTP when every place is taken (#616): the gate's own rules are in `first-sync-gate.spec.ts`.
 describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () => {
@@ -50,11 +58,20 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
     await app?.close();
   });
 
-  const pull = (cursor: string | null) =>
+  type Held = { teams: string[]; projects: string[] };
+  const nothing: Held = { teams: [], projects: [] };
+
+  /** A pull from an earlier web build, which names no person. */
+  const earlierPull = (cursor: string | null, who = userId, held = nothing) =>
     request(app.getHttpServer())
       .post('/api/sync/pull')
-      .set(TEST_USER_HEADER, userId)
-      .send({ protocol_version: 1, workspace_id: workspaceId, cursor, held: { teams: [], projects: [] } });
+      .set(TEST_USER_HEADER, who)
+      .send({ protocol_version: 1, workspace_id: workspaceId, cursor, held });
+
+  const pull = (cursor: string | null, who = userId, held = nothing) =>
+    earlierPull(cursor, who, held).set(SYNC_USER_HEADER, who);
+
+  const takePlace = () => app.get(FirstSyncGate).enter('someone else', new AbortController().signal);
 
   it('answers a first sync compressed, and frees the place once it is sent', async () => {
     for (let round = 0; round < 3; round++) {
@@ -125,6 +142,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
       'POST /api/sync/pull HTTP/1.1',
       'Host: localhost',
       `${TEST_USER_HEADER}: ${who}`,
+      `${SYNC_USER_HEADER}: ${who}`,
       'Content-Type: application/json',
       `Content-Length: ${Buffer.byteLength(payload)}`,
       '',
@@ -171,7 +189,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
       spy.mockRestore();
     }
     try {
-      await vi.waitFor(() => pull(null).set(TEST_USER_HEADER, other).expect(200), { timeout: 15_000 });
+      await vi.waitFor(() => pull(null, other).expect(200), { timeout: 15_000 });
     } finally {
       Object.assign(app.get(CONFIG), { FIRST_SYNC_WAIT_SECONDS: 0 });
     }
@@ -236,7 +254,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
       const late = Date.now() + 365 * 24 * 60 * 60 * 1000;
       const clock = vi.spyOn(Date, 'now').mockReturnValue(late);
       try {
-        await pull(null).set(TEST_USER_HEADER, other).expect(200);
+        await pull(null, other).expect(200);
       } finally {
         clock.mockRestore();
       }
@@ -279,7 +297,98 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
 
   it('frees the place when the pull fails', async () => {
     const stranger = (await createWorkspaceMember(database.db, {})).userId;
-    for (let round = 0; round < 2; round++) await pull(null).set(TEST_USER_HEADER, stranger).expect(404);
+    for (let round = 0; round < 2; round++) await pull(null, stranger).expect(404);
     await pull(null).expect(200);
+  });
+
+  /** Runs `during` while every place is taken, then frees it and returns what `during` started. */
+  async function whileTaken<T>(during: () => Promise<T>): Promise<T> {
+    const taken = await takePlace();
+    try {
+      return await during();
+    } finally {
+      taken.done();
+    }
+  }
+
+  /** Sends a request now and resolves once it waits in line. */
+  async function inLine(test: request.Test, who = userId) {
+    const gate = app.get(FirstSyncGate);
+    const before = gate.waitingFor(who);
+    const answered = test.then((response) => response);
+    await vi.waitFor(() => expect(gate.waitingFor(who)).toBeGreaterThan(before), { timeout: 5000 });
+    return { answered };
+  }
+
+  it.each(['gzip', 'identity'])(
+    'holds the answer for an earlier web build until its turn, instead of a 503: %s',
+    async (encoding) => {
+      const { answered } = await whileTaken(() => inLine(earlierPull(null).set('accept-encoding', encoding)));
+      const response = await answered;
+      expect(response.status).toBe(200);
+      expect(pullResponseSchema.parse(response.body)).toMatchObject({ type: 'changes' });
+    },
+  );
+
+  it('holds only so many requests of one person, and none for one who is not a member', async () => {
+    const stranger = (await createWorkspaceMember(database.db, {})).userId;
+    const held = await whileTaken(async () => {
+      await earlierPull(null, stranger).expect(404);
+      const waiting = [];
+      for (let i = 0; i < 4; i++) waiting.push(await inLine(earlierPull(null)));
+      await earlierPull(null).expect(503);
+      return waiting;
+    });
+    for (const { answered } of held) expect((await answered).status).toBe(200);
+  });
+
+  it('makes a pull that bootstraps a large project wait its turn, and answers it the same', async () => {
+    const project = await createProject(database.db, { workspaceId });
+    const issue = await createIssue(database.db, { projectId: project.id });
+    const first = await createComment(database.db, { issueId: issue.id });
+    const current = (await pull(null).expect(200)).body as { cursor: string };
+    const held = async (projects: string[]) => {
+      const all = (await pull(null).expect(200)).body as { bootstrap: Held };
+      return { teams: all.bootstrap.teams, projects: all.bootstrap.projects.filter((id) => !projects.includes(id)) };
+    };
+    const without = await held([project.id]);
+    const whole = await held([]);
+    // Small, so at once, taken places or not.
+    await whileTaken(() => pull(current.cursor, userId, without).expect(200));
+
+    await database.db.execute(sql`
+      insert into comment
+      select (jsonb_populate_record(c, jsonb_build_object('id', uuidv7()))).*
+      from comment c, generate_series(1, ${LARGE_PULL_ROWS})
+      where c.id = ${first.id}
+    `);
+    await whileTaken(async () => {
+      await pull(current.cursor, userId, without).expect(503);
+      // Held whole, the same project is not read, however large.
+      await pull(current.cursor, userId, whole).expect(200);
+    });
+    const answer = await pull(current.cursor, userId, without).expect(200);
+    const expected = await app
+      .get(PullService)
+      .pull(userId, { protocol_version: 1, workspace_id: workspaceId, cursor: current.cursor, held: without });
+    expect(parsePullResponse(answer.body)).toEqual(parsePullResponse(expected));
+  });
+
+  it('makes a pull that is far behind wait its turn', async () => {
+    // As if this many changes had been written since the client's cursor.
+    // Only the number moves: the rows of so many changes are not needed to see who waits.
+    const counter = sql.identifier('workspace_counter');
+    await database.db.execute(
+      sql`update ${counter} set last_seq = last_seq + ${LARGE_PULL_CHANGES + 1} where workspace_id = ${workspaceId}`,
+    );
+    // A client that holds every scope, so nothing is bootstrapped.
+    const { cursor, bootstrap } = (await pull(null).expect(200)).body as { cursor: string; bootstrap: Held };
+    const { teams, projects } = bootstrap;
+    const behind = (by: number) => pull(String(Number(cursor) - by), userId, { teams, projects });
+    await whileTaken(async () => {
+      await behind(LARGE_PULL_CHANGES + 1).expect(503);
+      await behind(LARGE_PULL_CHANGES).expect(200);
+    });
+    await behind(LARGE_PULL_CHANGES + 1).expect(200);
   });
 });

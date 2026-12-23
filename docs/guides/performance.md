@@ -493,6 +493,35 @@ The shell worker keeps the parser's worker for [offline](offline-shell.md) use: 
 
 Measured on 2026-12-23 in Chromium (production build, Apple Silicon): a 58,000-character document with headings, lists and tables shows formatted 0.2 s after its place appears, and in the first draw after a reload or a save. With 60 comments on one issue, including ones that make large tables, the longest task of the page is under 150 ms.
 
+## A long Activity
+
+An issue's Activity has no paging: a comment or an entry that was never drawn could not be found with the browser's search or read by a screen reader. What keeps a thread of thousands usable ([#610](https://github.com/Hagrid862/Thrustq/issues/610), `apps/web/components/issue-comments.tsx`):
+
+- **One list, and a row that changes place is moved, not made anew.** An edit that is open keeps its text, focus, caret and undo history, however the thread is reordered. Do not group the rows into elements of their own: a row that moved from one group to another would be made anew.
+- **A row follows neither the clock nor the sync status as a whole**: it is drawn again when the words of its time change, or when sync stops.
+- **The browser lays each row out on its own** (CSS `contain`), so a new or changed row does not cost the whole list. A comment keeps its containment while it is edited, as starting or ending it costs a layout of the list; the edited one is raised, so the `@` picker reaches over the rows below.
+- **A long thread goes into the page in steps**: the oldest 100 rows and the newest 50 at once, then 200 at a time, with `aria-busy` on the list until the last is in. Rows of a later step go in above what the person may be reading, and the browser's scroll anchoring holds that still; a browser without it (`overflow-anchor`: Safari and iOS before 27) draws every row at once instead, as moving the page by script fought the person's own scrolling there. A kept edit of this thread that is coming back after a reload draws every row at once.
+
+Measured on 2026-12-23 in headless Chromium against the production build, one issue with 1,000 comments and 3,000 other entries (about 4,000 rows), on an Apple M3 Ultra that was busy with other work (load average 8 to 45), so read the times as approximate. `4x` is the CPU slowed 4 times. Medians of 3 alternating runs, in milliseconds.
+
+| What | `dev` | Now | `dev`, 4x | Now, 4x |
+| --- | --- | --- | --- | --- |
+| Add a comment (`⌘Enter`) to the next paint | 76 | 23 | 460 | 112 |
+| Its longest task | 61 | under 50 | 344 | 60 |
+| Open the editor of a comment | 31 | 23 | 156 | 80 |
+| Save an edited comment | 36 | 25 | 526 | 120 |
+| A key in the comment box to the next paint | 14 | 14 | 37 | 25 |
+| Reload: the first comment in the document | 660 | 510 | 1,340 | 820 |
+| Reload: every row in and painted | 810 | 950 | 1,990 | 3,130 |
+| Reload: the longest task | 196 | under 50 | 642 | 133 |
+| A fast scroll with the wheel, 95th percentile frame | 22 | 22 | 44 | 48 |
+
+**The cost is the time until the last row is in**: the steps let the page answer in between, and on a slow CPU they take about a second longer in total. Until then the browser's search does not find the rows still to come. `content-visibility: auto` would make adds and scrolling cheaper still, but is not used: rows the browser had never laid out were missing from an accessibility tree switched on after the load, and scrolling up over them moved the page.
+
+In Chromium and WebKit 27, driven by Playwright: the browser's `find` reaches a comment off screen; once every row is in, scrolling up from the bottom moves the rows by what was scrolled and no more; the comment box stays on screen when the person jumps to the bottom, or picks "Comment" from `⌘K`, while rows are still arriving, and a row being read above it stays where it is, as does a comment whose editor is opened then; an open edit keeps its text field, focus and caret while a waiting comment gets the server's time and changes place; the `@` picker of an edited comment is drawn over the rows below. Chromium's accessibility tree, switched on after the load, lists every row. WebKit 26 (no scroll anchoring) draws every row at once, and what is on screen moves there as it does on `dev`. A real screen reader, the find bar itself, Safari and Firefox were not tried.
+
+Two limits while rows are still arriving. The room kept for rows still to come is left out of scroll anchoring, so that the browser holds a row on screen below it; a screen that shows only that room has no row to hold, stays as far from the top, and ends further from the newest rows than where the person scrolled to (about 15,000 px in the thread above), as rows are taller than the room they were given. In WebKit 27, fast scrolling with the wheel can still overshoot by thousands of px, or lose turns and leave the page short of where it was sent.
+
 ## Bundle budget
 
 The web app is a client for a local database, so the JavaScript people download is most of its start-up cost. CI checks it on every pull request and fails when it grows past the budget, so growth is seen when it happens and not at the end.

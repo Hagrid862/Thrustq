@@ -37,11 +37,20 @@ export type IssueMutation = {
 
 /** The engine and the connection, for a picker that changes an issue. */
 export function useIssueMutation(): IssueMutation {
+  const { canEdit, online } = useConnectionGuard();
+  const mutate = useIssueMutate();
+  return { canEdit, online, mutate };
+}
+
+/**
+ * `mutate` alone, without following the sync status: for the rows of a long list, which would all be drawn again for
+ * each push and pull. They ask `useCanEdit` whether they can change things.
+ */
+export function useIssueMutate(): IssueMutation['mutate'] {
   const engine = useSyncEngine();
   const store = useStore();
-  const { canEdit, online } = useConnectionGuard();
 
-  const mutate = useCallback(
+  return useCallback(
     async <N extends MutationName>(
       name: N,
       args: MutationArgs<N>,
@@ -71,6 +80,4 @@ export function useIssueMutation(): IssueMutation {
     },
     [engine, store],
   );
-
-  return { canEdit, online, mutate };
 }

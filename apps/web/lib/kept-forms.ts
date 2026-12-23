@@ -47,6 +47,19 @@ export function readKeptForm(owner: FormOwner, name: string): Record<string, unk
   }
 }
 
+/** The names of the kept forms that start with `prefix`: the page draws what will take one back at once. */
+export function keptFormNames(owner: FormOwner, prefix: string): string[] {
+  const start = keyOf(owner, prefix);
+  const skip = keyOf(owner, '').length;
+  try {
+    return Object.keys(window.sessionStorage)
+      .filter((key) => key.startsWith(start))
+      .map((key) => key.slice(skip));
+  } catch {
+    return [];
+  }
+}
+
 export function forgetKeptForm(owner: FormOwner, name: string): void {
   try {
     window.sessionStorage.removeItem(keyOf(owner, name));

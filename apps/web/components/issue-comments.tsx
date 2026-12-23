@@ -2,9 +2,10 @@
 
 import { IconMessage } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
 import { type ThreadItem, useThread } from '../lib/issue/activity';
+import { type FormOwner, keptFormNames } from '../lib/kept-forms';
 import { useCommentIds, useRow, useStorePartial } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useRegisterCommands } from './command-menu-provider';
@@ -13,6 +14,90 @@ import { IssueActivity } from './issue-activity';
 import { IssueComment } from './issue-comment';
 
 type Props = { issue: Pick<SyncRow<'issue'>, 'id' | 'project_id'> };
+
+const NO_ROWS: readonly ThreadItem[] = [];
+
+/*
+ * A thread can hold thousands of rows. All of them are in the page, in one list, so the browser's search and a screen
+ * reader reach each one, and a row that changes place is moved, not made anew: an edit that is open in it keeps its
+ * text. What keeps that usable: a row is drawn again only when its own data changes, it follows neither the clock nor
+ * the sync status as a whole, the browser lays each row out on its own (`contain`), and a long thread goes into the page
+ * a step at a time (`useDrawnRows`).
+ */
+
+/** The oldest rows drawn with the thread itself, more than a screen holds, and how many each step after that adds. */
+export const FIRST_ROWS = 100;
+export const ROWS_PER_STEP = 200;
+/** The newest rows are drawn from the start too: they are what is next to the composer. */
+export const NEWEST_ROWS = 50;
+
+/** About how tall a row is in px: the room it is given until it is drawn. */
+const EVENT_HEIGHT = 32;
+const COMMENT_HEIGHT = 80;
+const ROW_GAP = 8;
+
+const keyOf = (item: ThreadItem) => `${item.type}:${item.id}`;
+
+/** A row of the list: one of the thread, or the room for a run of rows that are not in the page yet. */
+type Drawn = { key: string; item: ThreadItem } | { key: string; height: number };
+
+/**
+ * How many of the oldest rows the thread starts with. Rows that arrive later go in above what the person may be reading,
+ * and the browser has to hold that still (`overflow-anchor`). Safari and iOS before 27 do not: they draw every row at
+ * once, as moving the page by hand would fight the person's own scrolling.
+ */
+const firstLimit = () =>
+  typeof CSS !== 'undefined' && CSS.supports?.('overflow-anchor', 'auto') === true
+    ? FIRST_ROWS
+    : Number.POSITIVE_INFINITY;
+
+/**
+ * The rows of the thread to draw: the oldest and the newest at once, and the rest a step at a time, so that the page
+ * answers in between. A row that was drawn stays. Once all are in, so is every row that comes later.
+ */
+function useDrawnRows(thread: readonly ThreadItem[]) {
+  const [limit, setLimit] = useState(firstLimit);
+  const identity = useSyncIdentity();
+  const drawn = useRef(new Set<string>());
+  const total = thread.length;
+
+  useEffect(() => {
+    // No rows yet, or none any more (the copy is still being read, or was reset): the next ones arrive in steps again.
+    if (total === 0) {
+      drawn.current.clear();
+      return setLimit(firstLimit());
+    }
+    if (limit === Number.POSITIVE_INFINITY) return;
+    // An edit that is coming back after a reload takes focus when its row is drawn, which must not be later.
+    if (limit >= total || (identity && editComingBack(identity, thread))) return setLimit(Number.POSITIVE_INFINITY);
+    const timer = setTimeout(() => setLimit(limit + ROWS_PER_STEP));
+    return () => clearTimeout(timer);
+  }, [limit, total, thread, identity]);
+
+  const rows: Drawn[] = [];
+  let height = -ROW_GAP;
+  for (const [index, item] of thread.entries()) {
+    const key = keyOf(item);
+    if (index < limit || index >= total - NEWEST_ROWS || drawn.current.has(key)) {
+      if (height > 0) rows.push({ key: `before:${key}`, height });
+      height = -ROW_GAP;
+      drawn.current.add(key);
+      rows.push({ key, item });
+    } else {
+      height += (item.type === 'event' ? EVENT_HEIGHT : COMMENT_HEIGHT) + ROW_GAP;
+    }
+  }
+  return { rows, drawing: height > 0 || rows.some((row) => 'height' in row) };
+}
+
+const composerField = (section: HTMLElement | null) =>
+  section?.querySelector<HTMLElement>('[aria-label="Add a comment"]');
+
+/** Whether an edit of one of these comments was open when the app loaded again, and is still to come back. */
+function editComingBack(owner: FormOwner, thread: readonly ThreadItem[]): boolean {
+  const kept = new Set(keptFormNames(owner, 'comment:'));
+  return kept.size > 0 && thread.some((item) => item.type === 'comment' && kept.has(`comment:${item.id}`));
+}
 
 /**
  * The issue's Activity (F13, components.md `issue/activity`): the comments and the entries of Activity in one stream,
@@ -29,6 +114,7 @@ export function IssueComments({ issue }: Props) {
   const myId = useSyncIdentity()?.userId ?? null;
   const archived = project?.archived_at != null;
   const section = useRef<HTMLElement>(null);
+  const { rows, drawing } = useDrawnRows(partial ? NO_ROWS : thread);
 
   const source = useMemo<CommandSource>(
     () => ({
@@ -46,7 +132,7 @@ export function IssueComments({ issue }: Props) {
           run: (menu) => {
             menu.close();
             menu.afterClose(() => {
-              const composer = section.current?.querySelector<HTMLElement>('[aria-label="Add a comment"]');
+              const composer = composerField(section.current);
               composer?.focus();
               composer?.scrollIntoView?.({ block: 'center' });
             });
@@ -65,12 +151,16 @@ export function IssueComments({ issue }: Props) {
       </h2>
       {partial && <p className="m-0 text-small text-text-tertiary">Loading…</p>}
       {!partial && thread.length > 0 && (
-        <ul className="m-0 flex list-none flex-col gap-8 p-0">
-          {thread.map((item) => (
-            <li key={`${item.type}:${item.id}`}>
-              <ThreadEntry item={item} myId={myId} open={!archived} />
-            </li>
-          ))}
+        <ul aria-busy={drawing || undefined} className="m-0 flex list-none flex-col gap-8 p-0">
+          {rows.map((row) =>
+            'height' in row ? (
+              <li key={row.key} aria-hidden className="[overflow-anchor:none]" style={{ height: row.height }} />
+            ) : row.item.type === 'event' ? (
+              <EventRow key={row.key} id={row.item.id} />
+            ) : (
+              <CommentRow key={row.key} id={row.item.id} myId={myId} open={!archived} />
+            ),
+          )}
         </ul>
       )}
       <CommentComposer issueId={issue.id} archived={archived} />
@@ -80,18 +170,19 @@ export function IssueComments({ issue }: Props) {
   );
 }
 
-function ThreadEntry({ item, myId, open }: { item: ThreadItem; myId: string | null; open: boolean }) {
-  return item.type === 'event' ? (
-    <IssueActivity eventId={item.id} />
-  ) : (
-    <CommentById id={item.id} myId={myId} open={open} />
+const EventRow = memo(function EventRow({ id }: { id: string }) {
+  return (
+    // A change elsewhere in the list then costs the browser nothing here. A comment does the same for itself.
+    <li className="[contain:content]">
+      <IssueActivity eventId={id} />
+    </li>
   );
-}
+});
 
-function CommentById({ id, myId, open }: { id: string; myId: string | null; open: boolean }) {
+const CommentRow = memo(function CommentRow({ id, myId, open }: { id: string; myId: string | null; open: boolean }) {
   const comment = useRow('comment', id);
-  return comment ? <IssueComment comment={comment} myId={myId} open={open} /> : null;
-}
+  return <li>{comment && <IssueComment comment={comment} myId={myId} open={open} />}</li>;
+});
 
 const RECENT_MS = 2 * 60_000;
 

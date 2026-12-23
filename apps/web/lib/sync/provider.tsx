@@ -147,9 +147,14 @@ const serverUnreachable = { subscribe: subscribeToConnection, get: () => readOnl
  * can't be reached.
  */
 export function useSyncStatus(): SyncStatus {
-  const engine = useSyncEngine();
+  const source = useStatusSource(useSyncEngine());
+  return useSyncExternalStore(source.subscribe, source.get, () => readOnlyOnline);
+}
+
+/** Where the status comes from: the engine, or the browser's connection while there is none. */
+function useStatusSource(engine: SyncEngine | null) {
   const unreachable = useContext(UnreachableContext);
-  const source = useMemo(
+  return useMemo(
     () =>
       engine
         ? { subscribe: (listener: () => void) => engine.subscribeStatus(listener), get: () => engine.getStatus() }
@@ -158,7 +163,6 @@ export function useSyncStatus(): SyncStatus {
           : noEngine,
     [engine, unreachable],
   );
-  return useSyncExternalStore(source.subscribe, source.get, () => readOnlyOnline);
 }
 
 /**
@@ -168,8 +172,14 @@ export function useSyncStatus(): SyncStatus {
  */
 export function useCanEdit(): boolean {
   const engine = useSyncEngine();
-  const { stopped } = useSyncStatus();
-  return engine !== null && stopped === null;
+  const source = useStatusSource(engine);
+  // Only whether sync has stopped, not the whole status: a row of a long list is not drawn again for each push and pull.
+  const running = useSyncExternalStore(
+    source.subscribe,
+    () => source.get().stopped === null,
+    () => true,
+  );
+  return engine !== null && running;
 }
 
 /**

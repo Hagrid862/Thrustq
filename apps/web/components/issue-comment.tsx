@@ -2,14 +2,14 @@
 
 import { bodySchema, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { takePendingPost } from '../lib/issue/comment-drafts';
-import { relativeTime } from '../lib/issue/relative-time';
-import { useIssueMutation } from '../lib/issue/use-issue-mutation';
-import { useNow } from '../lib/issue/use-now';
+import { useIssueMutate } from '../lib/issue/use-issue-mutation';
+import { useRelativeTime } from '../lib/issue/use-now';
 import { forgetKeptForm, readKeptForm } from '../lib/kept-forms';
 import { fullDate } from '../lib/list/format-date';
 import { useCommentAuthor } from '../lib/store';
-import { useSyncIdentity } from '../lib/sync/provider';
+import { useCanEdit, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useKeptForm } from '../lib/use-kept-form';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
@@ -55,8 +55,9 @@ function CommentEditor({
  */
 export function IssueComment({ comment, myId, open }: Props) {
   const author = useCommentAuthor(comment.author_id);
-  const { canEdit, mutate } = useIssueMutation();
-  const now = useNow();
+  const canEdit = useCanEdit();
+  const mutate = useIssueMutate();
+  const postedAgo = useRelativeTime(comment.created_at);
   const identity = useSyncIdentity();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -120,7 +121,16 @@ export function IssueComment({ comment, myId, open }: Props) {
   };
 
   return (
-    <article aria-label={`Comment by ${name}`} className="group/comment flex items-start gap-12 rounded-6 p-8">
+    // Contained, so that a change elsewhere in the thread costs the browser nothing here. Always, as starting or ending
+    // containment costs a layout of the whole list. It makes each comment a layer of its own, so the edited one is raised:
+    // the `@` picker of its editor reaches over the comments below, also over one that is edited too.
+    <article
+      aria-label={`Comment by ${name}`}
+      className={cx(
+        'group/comment flex items-start gap-12 rounded-6 p-8 [contain:layout_style]',
+        editing && 'relative z-10 focus-within:z-20',
+      )}
+    >
       <span className="flex h-20 shrink-0 items-center">
         {author && <Avatar name={author.name} userId={comment.author_id} size={18} />}
       </span>
@@ -135,7 +145,7 @@ export function IssueComment({ comment, myId, open }: Props) {
             title={fullDate(comment.created_at)}
             className="shrink-0 text-small text-text-tertiary"
           >
-            {relativeTime(comment.created_at, new Date(now))}
+            {postedAgo}
           </time>
           {comment.edited_at && (
             <span title={fullDate(comment.edited_at)} className="shrink-0 text-small text-text-tertiary">

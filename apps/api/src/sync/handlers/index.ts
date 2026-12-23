@@ -1,7 +1,7 @@
 import type { MutationHandlers, MutationName } from '@thrustq/shared';
 import type { MutationContext } from '../mutation.js';
 import { assignmentMarkAllSeen, assignmentMarkSeen } from './assignment.js';
-import { commentCreate, commentDelete, commentEdit } from './comment.js';
+import { commentCreate, commentDelete, commentEdit, commentSetResolved } from './comment.js';
 import { cycleRename, teamSetCycleSettings } from './cycle.js';
 import { preferenceSetGroupCollapsed } from './group-collapse.js';
 import {
@@ -11,6 +11,7 @@ import {
   issueSetCycle,
   issueSetDescription,
   issueSetDueDate,
+  issueSetMilestone,
   issueSetParent,
   issueSetPriority,
   issueSetStatus,
@@ -19,6 +20,7 @@ import {
 import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
 import { issueRelationAdd, issueRelationRemove } from './issue-relation.js';
 import { labelCreate } from './label.js';
+import { milestoneCreate, milestoneDelete, milestoneUpdate } from './milestone.js';
 import {
   issueSubscribe,
   issueUnsubscribe,
@@ -27,9 +29,18 @@ import {
   notificationMarkUnread,
   notificationPreferenceSet,
 } from './notification.js';
-import { projectArchive, projectCreate, projectRename, projectSetAccess } from './project.js';
+import { projectArchive, projectCreate, projectRename, projectSetAccess, projectUnarchive } from './project.js';
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
-import { savedViewCreate, savedViewDelete, savedViewSetSharing, savedViewUpdate } from './saved-view.js';
+import { projectSetOverview } from './project-overview.js';
+import { projectUpdateCreate, projectUpdateDelete, projectUpdateEdit } from './project-update.js';
+import { reactionAdd, reactionRemove } from './reaction.js';
+import {
+  savedViewCreate,
+  savedViewDelete,
+  savedViewSetDisplay,
+  savedViewSetSharing,
+  savedViewUpdate,
+} from './saved-view.js';
 import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename } from './team.js';
 import { userSetName } from './user.js';
 import { workspaceDelete, workspaceRename, workspaceRestore } from './workspace.js';
@@ -57,6 +68,7 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.set_due_date': issueSetDueDate,
   'issue.set_parent': issueSetParent,
   'issue.set_cycle': issueSetCycle,
+  'issue.set_milestone': issueSetMilestone,
   'issue.move': issueMove,
   'issue.add_label': issueAddLabel,
   'issue.remove_label': issueRemoveLabel,
@@ -65,11 +77,15 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'comment.create': commentCreate,
   'comment.edit': commentEdit,
   'comment.delete': commentDelete,
+  'comment.set_resolved': commentSetResolved,
+  'reaction.add': reactionAdd,
+  'reaction.remove': reactionRemove,
   'label.create': labelCreate,
   'saved_view.create': savedViewCreate,
   'saved_view.update': savedViewUpdate,
   'saved_view.delete': savedViewDelete,
   'saved_view.set_sharing': savedViewSetSharing,
+  'saved_view.set_display': savedViewSetDisplay,
   'notification.mark_read': notificationMarkRead,
   'notification.mark_unread': notificationMarkUnread,
   'notification.mark_all_read': notificationMarkAllRead,
@@ -96,4 +112,12 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'team_member.remove': teamMemberRemove,
   'team.set_cycle_settings': teamSetCycleSettings,
   'cycle.rename': cycleRename,
+  'project.set_overview': projectSetOverview,
+  'project.unarchive': projectUnarchive,
+  'milestone.create': milestoneCreate,
+  'milestone.update': milestoneUpdate,
+  'milestone.delete': milestoneDelete,
+  'project_update.create': projectUpdateCreate,
+  'project_update.edit': projectUpdateEdit,
+  'project_update.delete': projectUpdateDelete,
 };

@@ -21,12 +21,15 @@ const READ_TOOLS = [
 ];
 const WRITE_TOOLS = [
   'add_comment',
+  'add_reaction',
   'add_relation',
   'assign_issue',
   'create_issue',
   'create_label',
   'mark_notifications_read',
+  'remove_reaction',
   'remove_relation',
+  'resolve_comment',
   'set_issue_status',
   'update_issue',
 ];

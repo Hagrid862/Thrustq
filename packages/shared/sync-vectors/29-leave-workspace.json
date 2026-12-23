@@ -1,8 +1,8 @@
 {
   "format": 1,
   "protocol_version": 1,
-  "name": "27-delete-workspace",
-  "title": "Deleting a workspace: only an owner, only with its name typed; everyone gets the date and the owner can take it back",
+  "name": "29-leave-workspace",
+  "title": "Leaving a workspace: the only owner can't, a member can, and their next pull is refused",
   "source": "Leave and delete a workspace (#700)",
   "actors": {
     "nora": {
@@ -325,61 +325,16 @@
     },
     {
       "do": "act",
-      "actor": "ana",
-      "mutation": {
-        "mutation_id": "0193a000-0000-7000-8000-000000002701",
-        "name": "workspace.delete",
-        "args": {
-          "name": "Acme"
-        }
-      }
-    },
-    {
-      "do": "push",
-      "note": "A member may not",
-      "actor": "ana",
-      "request": {
-        "protocol_version": 1,
-        "workspace_id": "01939000-0000-7000-8000-000000000001",
-        "client_id": "01939000-0000-7000-8000-00000000c1a1",
-        "mutations": [
-          {
-            "mutation_id": "0193a000-0000-7000-8000-000000002701",
-            "name": "workspace.delete",
-            "args": {
-              "name": "Acme"
-            }
-          }
-        ]
-      },
-      "response": {
-        "status": 200,
-        "body": {
-          "type": "results",
-          "results": [
-            {
-              "mutation_id": "0193a000-0000-7000-8000-000000002701",
-              "status": "rejected",
-              "code": "forbidden",
-              "message": "Forbidden"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "do": "act",
       "actor": "nora",
       "mutation": {
-        "mutation_id": "0193a000-0000-7000-8000-000000002703",
-        "name": "workspace.delete",
-        "args": {
-          "name": "Acme"
-        }
+        "mutation_id": "0193a000-0000-7000-8000-000000002601",
+        "name": "workspace.leave",
+        "args": {}
       }
     },
     {
       "do": "push",
+      "note": "The only owner stays: last_owner",
       "actor": "nora",
       "request": {
         "protocol_version": 1,
@@ -387,11 +342,9 @@
         "client_id": "01939000-0000-7000-8000-00000000c1a0",
         "mutations": [
           {
-            "mutation_id": "0193a000-0000-7000-8000-000000002703",
-            "name": "workspace.delete",
-            "args": {
-              "name": "Acme"
-            }
+            "mutation_id": "0193a000-0000-7000-8000-000000002601",
+            "name": "workspace.leave",
+            "args": {}
           }
         ]
       },
@@ -401,11 +354,71 @@
           "type": "results",
           "results": [
             {
-              "mutation_id": "0193a000-0000-7000-8000-000000002703",
+              "mutation_id": "0193a000-0000-7000-8000-000000002601",
+              "status": "rejected",
+              "code": "last_owner",
+              "message": "A workspace needs at least one owner"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000002602",
+        "name": "workspace.leave",
+        "args": {}
+      }
+    },
+    {
+      "do": "push",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a1",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000002602",
+            "name": "workspace.leave",
+            "args": {}
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000002602",
               "status": "applied",
               "result": {}
             }
           ]
+        }
+      }
+    },
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-1",
+        "held": {
+          "teams": [],
+          "projects": []
+        }
+      },
+      "response": {
+        "status": 404,
+        "body": {
+          "code": "not_found",
+          "message": "Not found",
+          "requestId": "0193b000-0000-7000-8000-000000000001"
         }
       }
     },
@@ -437,62 +450,17 @@
           },
           "changes": [
             {
-              "entity": "workspace",
-              "id": "01939000-0000-7000-8000-000000000001",
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a4",
               "op": "upsert",
               "row": {
-                "id": "01939000-0000-7000-8000-000000000001",
-                "name": "Acme",
-                "slug": "acme",
-                "logo_id": null,
-                "delete_after": "2027-01-06T20:57:41.515Z",
+                "id": "01939000-0000-7000-8000-0000000000a4",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "role": "member",
+                "removed_at": "2026-12-23T20:57:41.403Z",
                 "created_at": "2026-12-01T08:00:00.000Z",
-                "updated_at": "2026-12-23T20:57:41.515Z"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "do": "pull",
-      "actor": "ana",
-      "request": {
-        "protocol_version": 1,
-        "workspace_id": "01939000-0000-7000-8000-000000000001",
-        "cursor": "ana-1",
-        "held": {
-          "teams": [],
-          "projects": []
-        }
-      },
-      "response": {
-        "status": 200,
-        "body": {
-          "type": "changes",
-          "cursor": "ana-2",
-          "purge": {
-            "teams": [],
-            "projects": []
-          },
-          "bootstrap": {
-            "workspace": false,
-            "teams": [],
-            "projects": []
-          },
-          "changes": [
-            {
-              "entity": "workspace",
-              "id": "01939000-0000-7000-8000-000000000001",
-              "op": "upsert",
-              "row": {
-                "id": "01939000-0000-7000-8000-000000000001",
-                "name": "Acme",
-                "slug": "acme",
-                "logo_id": null,
-                "delete_after": "2027-01-06T20:57:41.515Z",
-                "created_at": "2026-12-01T08:00:00.000Z",
-                "updated_at": "2026-12-23T20:57:41.515Z"
+                "updated_at": "2026-12-23T20:57:41.403Z"
               }
             }
           ]
@@ -503,171 +471,14 @@
       "do": "expect_client",
       "actor": "nora",
       "view": {
-        "workspace": [
+        "workspace_member": [
           {
-            "id": "01939000-0000-7000-8000-000000000001",
-            "delete_after": "2026-12-20T00:00:00.000Z"
-          }
-        ]
-      },
-      "pending": 0
-    },
-    {
-      "do": "act",
-      "actor": "nora",
-      "mutation": {
-        "mutation_id": "0193a000-0000-7000-8000-000000002704",
-        "name": "workspace.restore",
-        "args": {}
-      }
-    },
-    {
-      "do": "act",
-      "actor": "nora",
-      "mutation": {
-        "mutation_id": "0193a000-0000-7000-8000-000000002705",
-        "name": "workspace.restore",
-        "args": {}
-      }
-    },
-    {
-      "do": "push",
-      "note": "The second changes nothing",
-      "actor": "nora",
-      "request": {
-        "protocol_version": 1,
-        "workspace_id": "01939000-0000-7000-8000-000000000001",
-        "client_id": "01939000-0000-7000-8000-00000000c1a0",
-        "mutations": [
-          {
-            "mutation_id": "0193a000-0000-7000-8000-000000002704",
-            "name": "workspace.restore",
-            "args": {}
+            "id": "01939000-0000-7000-8000-0000000000a4",
+            "removed_at": "2026-12-20T00:00:00.000Z"
           },
           {
-            "mutation_id": "0193a000-0000-7000-8000-000000002705",
-            "name": "workspace.restore",
-            "args": {}
-          }
-        ]
-      },
-      "response": {
-        "status": 200,
-        "body": {
-          "type": "results",
-          "results": [
-            {
-              "mutation_id": "0193a000-0000-7000-8000-000000002704",
-              "status": "applied",
-              "result": {}
-            },
-            {
-              "mutation_id": "0193a000-0000-7000-8000-000000002705",
-              "status": "applied",
-              "result": {}
-            }
-          ]
-        }
-      }
-    },
-    {
-      "do": "pull",
-      "actor": "nora",
-      "request": {
-        "protocol_version": 1,
-        "workspace_id": "01939000-0000-7000-8000-000000000001",
-        "cursor": "nora-2",
-        "held": {
-          "teams": [],
-          "projects": []
-        }
-      },
-      "response": {
-        "status": 200,
-        "body": {
-          "type": "changes",
-          "cursor": "nora-3",
-          "purge": {
-            "teams": [],
-            "projects": []
-          },
-          "bootstrap": {
-            "workspace": false,
-            "teams": [],
-            "projects": []
-          },
-          "changes": [
-            {
-              "entity": "workspace",
-              "id": "01939000-0000-7000-8000-000000000001",
-              "op": "upsert",
-              "row": {
-                "id": "01939000-0000-7000-8000-000000000001",
-                "name": "Acme",
-                "slug": "acme",
-                "logo_id": null,
-                "delete_after": null,
-                "created_at": "2026-12-01T08:00:00.000Z",
-                "updated_at": "2026-12-23T20:57:41.535Z"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "do": "pull",
-      "actor": "ana",
-      "request": {
-        "protocol_version": 1,
-        "workspace_id": "01939000-0000-7000-8000-000000000001",
-        "cursor": "ana-2",
-        "held": {
-          "teams": [],
-          "projects": []
-        }
-      },
-      "response": {
-        "status": 200,
-        "body": {
-          "type": "changes",
-          "cursor": "ana-3",
-          "purge": {
-            "teams": [],
-            "projects": []
-          },
-          "bootstrap": {
-            "workspace": false,
-            "teams": [],
-            "projects": []
-          },
-          "changes": [
-            {
-              "entity": "workspace",
-              "id": "01939000-0000-7000-8000-000000000001",
-              "op": "upsert",
-              "row": {
-                "id": "01939000-0000-7000-8000-000000000001",
-                "name": "Acme",
-                "slug": "acme",
-                "logo_id": null,
-                "delete_after": null,
-                "created_at": "2026-12-01T08:00:00.000Z",
-                "updated_at": "2026-12-23T20:57:41.535Z"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "do": "expect_client",
-      "actor": "nora",
-      "view": {
-        "workspace": [
-          {
-            "id": "01939000-0000-7000-8000-000000000001",
-            "delete_after": null
+            "id": "01939000-0000-7000-8000-0000000000a3",
+            "removed_at": null
           }
         ]
       },
@@ -676,10 +487,14 @@
     {
       "do": "expect_server",
       "rows": {
-        "workspace": [
+        "workspace_member": [
           {
-            "id": "01939000-0000-7000-8000-000000000001",
-            "delete_after": null
+            "id": "01939000-0000-7000-8000-0000000000a4",
+            "removed_at": "2026-12-20T00:00:00.000Z"
+          },
+          {
+            "id": "01939000-0000-7000-8000-0000000000a3",
+            "removed_at": null
           }
         ]
       }

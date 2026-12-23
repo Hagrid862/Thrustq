@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { picture, user, workspace } from '../database/schema.js';
+import { githubIntegration, githubPullRequest, gitSettings, picture, user, workspace } from '../database/schema.js';
 import { cleanUp } from '../jobs/cleanup.js';
 import { createWorld, startApp, type World } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -26,6 +26,22 @@ describe.runIf(hasTestDatabase)('purging a deleted workspace', () => {
       .values({ contentType: 'image/png', data: pngBytes() })
       .returning({ id: picture.id });
     await database.db.update(workspace).set({ logoId: logo?.id }).where(eq(workspace.id, world.workspaceId));
+    // What the GitHub integration (#693) keeps of a workspace and its teams, beyond the links the world has.
+    await database.db
+      .insert(githubIntegration)
+      .values({ workspaceId: world.workspaceId, secretEncrypted: Buffer.from('s'), createdBy: world.people.owner })
+      .onConflictDoNothing();
+    await database.db
+      .insert(gitSettings)
+      .values({ workspaceId: world.workspaceId, branchFormat: '{key}' })
+      .onConflictDoNothing();
+    await database.db
+      .insert(githubPullRequest)
+      .values({ workspaceId: world.workspaceId, repository: 'acme/purged', number: 1 })
+      .onConflictDoNothing();
+    await database.db.execute(sql`
+      insert into team_git_automation (team_id, rules)
+      select id, '{}' from team where workspace_id = ${world.workspaceId} on conflict do nothing`);
   });
   afterAll(() => app?.close());
 
@@ -80,6 +96,18 @@ describe.runIf(hasTestDatabase)('purging a deleted workspace', () => {
     for (const table of ['issue', 'comment', 'activity_event', 'team', 'project', 'label', 'change']) {
       expect(before[table], `the world has rows of ${table}`).toBeGreaterThan(0);
     }
+    // These go by `ON DELETE CASCADE` or are new with the comments, projects and GitHub work.
+    const later = [
+      'reaction',
+      'milestone',
+      'project_update',
+      'github_integration',
+      'github_pull_request',
+      'issue_git_link',
+      'git_settings',
+      'team_git_automation',
+    ];
+    for (const table of later) expect(await count(table), `rows of ${table} before`).toBeGreaterThan(0);
     await schedule(world.workspaceId, new Date(Date.now() - 1000));
     // As the scheduled job runs it.
     expect((await cleanUp(database.db)).workspaces).toBe(1);
@@ -103,6 +131,8 @@ describe.runIf(hasTestDatabase)('purging a deleted workspace', () => {
       expect(after[table], table).toBeGreaterThan(0);
     }
     expect(await count('user')).toBe(users);
+    // No `workspace_id` to look for, and only the purged workspace had rules.
+    expect(await count('team_git_automation')).toBe(0);
     expect(await database.db.select().from(picture)).toEqual([]);
     expect(await database.db.select({ id: user.id }).from(user).where(eq(user.id, world.people.owner))).toHaveLength(1);
 

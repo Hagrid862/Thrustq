@@ -27,6 +27,8 @@ Not in the file: webhooks (#440; their secrets, even encrypted, never leave the 
 
 Cycles are in the file ([#473](https://github.com/Hagrid862/Thrustq/issues/473), [cycles](../product/cycles.md)): each team's cycle settings, the `cycles` list and each issue's `cycleId`. This made the file `version` `2`; see [`format`, `version`](#format-version).
 
+Each project's overview, the milestones, the project updates and each issue's `milestoneId` are in the file ([#696](https://github.com/Hagrid862/Thrustq/issues/696)). They are new members, so `version` stays `2`: nobody could set any of them before they were exported, so a file without them says the truth.
+
 Relations between issues are in the file ([#430](https://github.com/Hagrid862/Thrustq/issues/430), roadmap rule P15): the `relations` list at the end. It is a new member, so `version` stays `1`: a reader that knows version 1 ignores it, as the format promises.
 
 The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/export.ts`](../../packages/shared/src/export.ts); a file validates against it.
@@ -42,12 +44,14 @@ The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/e
   "projects": [ /* … */ ],
   "labels": [ /* … */ ],
   "cycles": [ /* … */ ],
+  "milestones": [ /* … */ ],
+  "projectUpdates": [ /* … */ ],
   "issues": [ /* … */ ],
   "relations": [ /* … */ ]
 }
 ```
 
-The file starts with the small lists (`members`, `teams`, `projects`, `labels`, `cycles`) and ends with `issues`, the large one, and `relations`, which can be long too. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
+The file starts with the small lists (`members`, `teams`, `projects`, `labels`, `cycles`, `milestones`, `projectUpdates`) and ends with `issues`, the large one, and `relations`, which can be long too. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
 
 All ids are UUIDs. All timestamps are UTC, ISO 8601 with milliseconds. A reference to a person or a row is its `id`.
 
@@ -93,6 +97,20 @@ In the order of their prefixes.
 | `access` | `public` or `private` | |
 | `archivedAt` | timestamp or null | |
 | `memberIds` | uuid[] | The people listed on a private project. Empty for a public one, which everyone in its team sees |
+| `description` | string | Markdown, empty when there is none |
+| `icon`, `color` | string or null | The project's icon name and one of the label colors |
+| `status` | string | `backlog`, `planned`, `in_progress`, `paused`, `completed`, `canceled` |
+| `priority` | string | `urgent`, `high`, `medium`, `low`, `none` |
+| `leadId` | uuid or null | A `userId` |
+| `startDate`, `targetDate` | `YYYY-MM-DD` or null | |
+
+### `milestones`
+
+Every milestone of every project: `id`, `projectId`, `name`, `targetDate` (`YYYY-MM-DD` or null), `createdAt`.
+
+### `projectUpdates`
+
+Every status report, oldest first: `id`, `projectId`, `authorId`, `health` (`on_track`, `at_risk`, `off_track`), `body` (Markdown), `createdAt`, `editedAt`.
 
 ### `labels`
 
@@ -130,11 +148,13 @@ Grouped by project in the order of `projects`, then by number.
 | `dueDate` | `YYYY-MM-DD` or null | No time zone |
 | `labelIds` | uuid[] | |
 | `cycleId` | uuid or null | The `id` of an entry of `cycles` (version 2). Null: in no cycle |
+| `milestoneId` | uuid or null | The `id` of an entry of `milestones` |
+| `reactions` | array | The reactions on the description, `{ "userId", "emoji" }` |
 | `createdAt`, `updatedAt` | timestamp | |
 | `comments` | array | Oldest first, below |
 | `activity` | array | Oldest first, below |
 
-**`comments[]`:** `id`, `authorId`, `body` (Markdown), `createdAt`, `editedAt` (null when never edited). A deleted comment is gone; its Activity entry stays.
+**`comments[]`:** `id`, `authorId`, `body` (Markdown), `createdAt`, `editedAt` (null when never edited), and since [threads](https://github.com/Hagrid862/Thrustq/issues/695) `parentId` (the first comment of the thread a reply is in, which may have been deleted), `resolvedAt` and `resolvedById` (set on a resolved thread's first comment) and `reactions`. A deleted comment is gone, with its reactions; its Activity entry stays. A reaction, here and in an issue's `reactions` (the ones on its description), is `{ "userId", "emoji" }`, oldest first. These members did not bump `version`: a file without them has top-level comments with no reactions.
 
 **`activity[]`:** one entry per change, never edited.
 
@@ -142,7 +162,7 @@ Grouped by project in the order of `projects`, then by number.
 | --- | --- | --- |
 | `id`, `createdAt` | | |
 | `actorId` | uuid | Who made the change. For an automatic unassignment, the person whose action caused it |
-| `kind` | string | `issue_created`, `title_changed`, `description_changed`, `status_changed`, `priority_changed`, `assignee_changed`, `label_added`, `label_removed`, `due_date_changed`, `parent_changed`, `cycle_changed`, `cycle_rollover`, `moved`, `comment_created`, `comment_edited`, `comment_deleted`, `relation_added`, `relation_removed` |
+| `kind` | string | `issue_created`, `title_changed`, `description_changed`, `status_changed`, `priority_changed`, `assignee_changed`, `label_added`, `label_removed`, `due_date_changed`, `parent_changed`, `cycle_changed`, `cycle_rollover`, `milestone_changed`, `moved`, `comment_created`, `comment_edited`, `comment_deleted`, `comment_resolved`, `comment_unresolved`, `relation_added`, `relation_removed` |
 | `data` | object | Old and new values; the shape follows from `kind`, as in the [data model](../architecture/data-model.md#activity_event) (`{ "from": "todo", "to": "done" }`; `label_*` carry `label_id`) |
 | `commentId` | uuid or null | For the comment kinds. The comment may be deleted |
 | `relatedIssue` | object or null | For `relation_added` and `relation_removed`: `{ "projectId", "identifier" }`, the issue at the other end and its ID then. `data` says only how this issue read the relation, so this is what names the other issue, also after the relation was removed. `null` for the other kinds |

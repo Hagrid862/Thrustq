@@ -62,7 +62,7 @@ async function readOwnMeta(db: LocalDatabase): Promise<SyncMeta> {
 }
 
 /**
- * Deletes issues and every row under them: aliases, labels, comments, Activity with its refs, markers, the person's
+ * Deletes issues and every row under them: aliases, labels, comments, reactions, Activity with its refs, markers, the person's
  * notifications and subscriptions, and the relations that name them on either end (a relation is held only while
  * both of its issues are).
  */
@@ -76,6 +76,8 @@ async function deleteIssues(db: LocalDatabase, issueIds: string[]): Promise<void
   await db.issue_relation.where('issue_id').anyOf(issueIds).delete();
   await db.issue_relation.where('related_issue_id').anyOf(issueIds).delete();
   await db.comment.where('issue_id').anyOf(issueIds).delete();
+  await db.reaction.where('issue_id').anyOf(issueIds).delete();
+  await db.issue_git_link.where('issue_id').anyOf(issueIds).delete();
   await db.assignment_marker.where('issue_id').anyOf(issueIds).delete();
   await db.notification.where('issue_id').anyOf(issueIds).delete();
   await db.issue_subscription.where('issue_id').anyOf(issueIds).delete();
@@ -88,6 +90,8 @@ export async function purgeScopes(db: LocalDatabase, purge: PullChanges['purge']
   if (projects.length > 0) {
     await deleteIssues(db, await db.issue.where('project_id').anyOf(projects).primaryKeys());
     await db.project_member.where('project_id').anyOf(projects).delete();
+    await db.milestone.where('project_id').anyOf(projects).delete();
+    await db.project_update.where('project_id').anyOf(projects).delete();
     await db.project.bulkDelete(projects);
     // References from issues the person still sees (spike finding 1).
     await db.activity_event_ref.where('project_id').anyOf(projects).delete();

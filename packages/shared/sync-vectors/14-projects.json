@@ -142,6 +142,14 @@
         "prefix": "WEB",
         "access": "public",
         "archived_at": null,
+        "description": "",
+        "icon": null,
+        "color": null,
+        "status": "backlog",
+        "priority": "none",
+        "lead_id": null,
+        "start_date": null,
+        "target_date": null,
         "created_at": "2026-12-01T08:00:00.000Z",
         "updated_at": "2026-12-01T08:00:00.000Z"
       }
@@ -161,6 +169,7 @@
         "parent_id": null,
         "due_date": null,
         "cycle_id": null,
+        "milestone_id": null,
         "created_at": "2026-12-02T08:00:00.000Z",
         "updated_at": "2026-12-02T08:00:00.000Z"
       }
@@ -390,6 +399,14 @@
                 "prefix": "WEB",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -412,6 +429,7 @@
                 "parent_id": null,
                 "due_date": null,
                 "cycle_id": null,
+                "milestone_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -649,6 +667,14 @@
                 "prefix": "WEB",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -671,6 +697,7 @@
                 "parent_id": null,
                 "due_date": null,
                 "cycle_id": null,
+                "milestone_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -908,6 +935,14 @@
                 "prefix": "WEB",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -930,6 +965,7 @@
                 "parent_id": null,
                 "due_date": null,
                 "cycle_id": null,
+                "milestone_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -1478,6 +1514,14 @@
                 "prefix": "WEB",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1494,6 +1538,14 @@
                 "prefix": "DOC",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1510,6 +1562,14 @@
                 "prefix": "SEC",
                 "access": "private",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1569,6 +1629,14 @@
                 "prefix": "WEB",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1585,6 +1653,14 @@
                 "prefix": "DOC",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1601,6 +1677,14 @@
                 "prefix": "SEC",
                 "access": "private",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1660,6 +1744,14 @@
                 "prefix": "WEB",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1676,6 +1768,14 @@
                 "prefix": "DOC",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1976,6 +2076,14 @@
                 "prefix": "SEC",
                 "access": "private",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -2061,6 +2169,14 @@
                 "prefix": "DOC",
                 "access": "private",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -2230,6 +2346,14 @@
                 "prefix": "DOC",
                 "access": "private",
                 "archived_at": "2026-12-09T10:00:00.000Z",
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -2344,6 +2468,14 @@
                 "prefix": "SEC",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -2397,6 +2529,14 @@
                 "prefix": "SEC",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }

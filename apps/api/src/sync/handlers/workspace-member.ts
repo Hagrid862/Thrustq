@@ -22,12 +22,16 @@ import {
 import { visibleProjectIdsOf } from '../../permission/visibility.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
-import { unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
+import { clearLostLeads, unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
 
 // The workspace member mutations (data-model.md, "Named mutations", online): `workspace_member.set_role` and
 // `workspace_member.remove` for owners, and `workspace.leave` for anyone (#700). All keep at least one owner (D10) and apply D9: what the person can no longer see
 // is unassigned. The list of members needs no endpoint: `workspace_member` and `user` rows reach every current member
 // through sync (data-model.md, "Sync scopes").
+
+/** The projects of the workspace the person leads: where losing access takes the lead away. */
+const projectsLedBy = (workspaceId: string, userId: string): SQL =>
+  and(eq(project.workspaceId, workspaceId), eq(project.leadId, userId)) as SQL;
 
 /** The issues of this workspace assigned to `userId`: where losing access can unassign something. */
 export const issuesAssignedInWorkspace = (workspaceId: string, userId: string): SQL =>
@@ -166,12 +170,14 @@ export const workspaceMemberSetRole: MutationHandler<'workspace_member.set_role'
 
   await tx.update(workspaceMember).set({ role }).where(eq(workspaceMember.id, member.id));
   if (role === 'member') await revokeInvitations(tx, actor.workspaceId, sentBy(user_id));
+  const leadless = role === 'member' ? await clearLostLeads(tx, projectsLedBy(actor.workspaceId, user_id)) : [];
   const lost =
     role === 'member'
       ? await unassignLostAccess(tx, actor.userId, issuesAssignedInWorkspace(actor.workspaceId, user_id))
       : { issueIds: [], markers: [], eventIds: [] };
 
   await changes.upsert(tx, 'workspace_member', member.id);
+  if (leadless.length > 0) await changes.upsert(tx, 'project', leadless);
   await writeLostAccessChanges(tx, lost);
   return {};
 };
@@ -210,11 +216,13 @@ export const workspaceMemberRemove: MutationHandler<'workspace_member.remove'> =
 async function takeOut({ tx, actor }: MutationContext, userId: string): Promise<void> {
   const removed = await removeFromWorkspace(tx, actor.workspaceId, userId);
   await withdrawInvitations(tx, actor.workspaceId, userId, { alsoRevoke: sentBy(userId) });
+  const leadless = await clearLostLeads(tx, projectsLedBy(actor.workspaceId, userId));
   const lost = await unassignLostAccess(tx, actor.userId, issuesAssignedInWorkspace(actor.workspaceId, userId));
 
   await changes.upsert(tx, 'workspace_member', removed.member.id);
   if (removed.teamMembers.length > 0) await changes.delete(tx, 'team_member', [...removed.teamMembers]);
   if (removed.projectMembers.length > 0) await changes.delete(tx, 'project_member', [...removed.projectMembers]);
+  if (leadless.length > 0) await changes.upsert(tx, 'project', leadless);
   await writeLostAccessChanges(tx, lost);
 }
 

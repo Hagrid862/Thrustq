@@ -104,6 +104,8 @@ class Cursor {
 }
 
 const atxHeading = /#{1,6}(?=[ \t]|$)/y;
+/** A marker of a collapsible section (`+++ Title`, `+++`): a block of one line, as a heading is. */
+const sectionMarker = /\+\+\+(?=[ \t]|$)/y;
 // The lookaheads keep the run whole: no shorter run is tried, so a line is read once, whatever follows the run.
 const fenceOpen = /(`{3,}(?!`)|~{3,}(?!~))/y;
 const fenceClose = /(`{3,}(?!`)|~{3,}(?!~))[ \t]*$/y;
@@ -310,7 +312,7 @@ export function readBlocks(markdown: string): Blocks {
         opened = true;
         continue;
       }
-      const atx = cursor.match(atxHeading);
+      const atx = cursor.match(atxHeading) ?? cursor.match(sectionMarker);
       if (atx) {
         closeTo(matched);
         show(trimmed(line.slice(at + atx[0].length)));

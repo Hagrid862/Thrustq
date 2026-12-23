@@ -2,19 +2,25 @@
 
 import { useMemo } from 'react';
 import { useMarkAllSeen } from '../lib/assignment/use-mark-seen';
+import { useDisplayOptions } from '../lib/display/use-display-options';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { myIssuesViewState } from '../lib/list/view-state';
+import { useProjectLayout } from '../lib/project/layout-preference';
 import { MY_ISSUES_FILTER_FIELDS } from '../lib/saved-views/model';
 import { useScopeIssueCount, useScopeMatchCount, useSidebarTeams, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { useNoBoard } from '../lib/use-phone';
+import { DisplayButton } from './display-menu';
 import { EmptyState } from './empty-state';
 import { FilterBar } from './filter-bar';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { IssueList } from './issue-list';
+import { LazyIssueBoard } from './lazy-issue-board';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
 import { MarkAllSeenAnnouncement, MarkAllSeenButton, useMarkAllSeenCommand } from './mark-all-seen';
+import { ProjectViews } from './project-header';
 import { SaveViewButton } from './save-view-button';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -45,6 +51,9 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
   const teams = useSidebarTeams(userId);
   const markAll = useMarkAllSeen();
   useMarkAllSeenCommand(markAll);
+  const [chosenLayout, setLayout] = useProjectLayout('my-issues');
+  const layout = useNoBoard() ? 'list' : chosenLayout;
+  const display = useDisplayOptions('my-issues');
 
   const { kind } = myIssuesViewState({
     identified: identity !== null,
@@ -76,14 +85,36 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
             onToggleFilters={panel.toggle}
             panelOpen={panel.open}
             leading={<MarkAllSeenButton markAll={markAll} />}
+            display={<DisplayButton display={display} kind="mine" layout={layout} onLayoutChange={setLayout} />}
           />
         }
+        views={<ProjectViews layout={layout} onLayoutChange={setLayout} />}
       />
       <MarkAllSeenAnnouncement markAll={markAll} />
-      <ShellContent>
+      <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>
         <ListStateBody
-          state={kind}
-          list={<IssueList scope={scope} workspace={workspace} filters={filterState.filters} />}
+          // A board that nothing matches keeps its columns, each saying "No issues" (F9).
+          state={kind === 'no-results' && layout === 'board' ? 'list' : kind}
+          list={
+            layout === 'board' ? (
+              <LazyIssueBoard
+                scope={scope}
+                workspace={workspace}
+                filters={filterState.filters}
+                create={{ assigneeId: userId }}
+                options={display.options}
+                onHiddenColumns={(keys) => display.update({ hidden_columns: keys })}
+              />
+            ) : (
+              <IssueList
+                scope={scope}
+                workspace={workspace}
+                filters={filterState.filters}
+                options={display.options}
+                create={{ assigneeId: userId }}
+              />
+            )
+          }
           empty={<EmptyState kind={teams.length === 0 ? 'no-team' : 'my-issues'} />}
           onClearFilters={filterState.clear}
           filterBar={
@@ -95,7 +126,8 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
                   workspace={workspace}
                   target={{ scope: 'my_issues' }}
                   filters={filterState.filters}
-                  layout="list"
+                  layout={layout}
+                  display={display.options}
                 />
               }
             />

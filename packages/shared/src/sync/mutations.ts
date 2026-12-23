@@ -2,6 +2,7 @@
 // (sync-protocol.md#arguments-and-results, data-model.md#named-mutations).
 import { z } from 'zod';
 import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
+import { displayOptionsSchema } from '../display-options.js';
 import { setGroupCollapsedSchema } from '../group-collapse.js';
 import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
@@ -9,6 +10,8 @@ import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
 import { notificationTypeSchema } from '../notification.js';
 import { personNameSchema, projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
+import { projectHealthSchema, projectIconSchema, projectStatusSchema } from '../project.js';
+import { emojiSchema } from '../reaction.js';
 import { createMutationRegistry, defineMutation } from './registry.js';
 import { savedViewFiltersSchema } from './rows.js';
 import {
@@ -121,6 +124,14 @@ export const issueSetCycle = defineMutation({
   online: false,
 });
 
+/** A milestone of the issue's project, or `null` to take the issue out of its milestone. */
+export const issueSetMilestone = defineMutation({
+  name: 'issue.set_milestone',
+  args: issueField({ milestone_id: uuidSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
 /** The result is the number in the new project. */
 export const issueMove = defineMutation({
   name: 'issue.move',
@@ -156,7 +167,13 @@ export const issueRelationRemove = defineMutation({
 
 export const commentCreate = defineMutation({
   name: 'comment.create',
-  args: z.strictObject({ id: uuid7Schema, issue_id: uuidSchema, body: bodySchema }),
+  args: z.strictObject({
+    id: uuid7Schema,
+    issue_id: uuidSchema,
+    body: bodySchema,
+    /** The first comment of the thread this one replies in (#695): threads are one level deep. */
+    parent_id: uuidSchema.nullable().optional(),
+  }),
   result: empty,
   online: false,
 });
@@ -171,6 +188,31 @@ export const commentEdit = defineMutation({
 export const commentDelete = defineMutation({
   name: 'comment.delete',
   args: z.strictObject({ comment_id: uuidSchema }),
+  result: empty,
+  online: false,
+});
+
+/** Resolves or reopens a thread (#695): any member who sees the issue, on the first comment of the thread. */
+export const commentSetResolved = defineMutation({
+  name: 'comment.set_resolved',
+  args: z.strictObject({ comment_id: uuidSchema, resolved: z.boolean() }),
+  result: empty,
+  online: false,
+});
+
+/** One person's emoji on a comment, or, without `comment_id`, on the issue's description (#695). */
+const reactionTarget = { comment_id: uuidSchema.nullable().optional(), emoji: emojiSchema };
+
+export const reactionAdd = defineMutation({
+  name: 'reaction.add',
+  args: z.strictObject({ id: uuid7Schema, issue_id: uuidSchema, ...reactionTarget }),
+  result: empty,
+  online: false,
+});
+
+export const reactionRemove = defineMutation({
+  name: 'reaction.remove',
+  args: issueField(reactionTarget),
   result: empty,
   online: false,
 });
@@ -307,6 +349,18 @@ export const savedViewUpdate = defineMutation({
 export const savedViewDelete = defineMutation({
   name: 'saved_view.delete',
   args: z.strictObject({ saved_view_id: uuidSchema }),
+  result: empty,
+  online: false,
+});
+
+/**
+ * How a saved view groups, orders and shows its issues (#694); `null` is the default. Its own mutation, not a key of
+ * create and update: a server before it answers `unknown_mutation` and refuses the rest of the queue nothing
+ * (sync-protocol.md, Versioning). Creator only.
+ */
+export const savedViewSetDisplay = defineMutation({
+  name: 'saved_view.set_display',
+  args: z.strictObject({ saved_view_id: uuidSchema, display: displayOptionsSchema.nullable() }),
   result: empty,
   online: false,
 });
@@ -498,6 +552,105 @@ export const projectMemberRemove = defineMutation({
   online: true,
 });
 
+// The overview, milestones and updates of a project: any member who can see the project.
+
+/** The overview fields to change; a field left out stays as it is. */
+export const projectSetOverview = defineMutation({
+  name: 'project.set_overview',
+  args: z
+    .strictObject({
+      project_id: uuidSchema,
+      description: textSchema.optional(),
+      icon: projectIconSchema.nullable().optional(),
+      color: labelColorSchema.nullable().optional(),
+      status: projectStatusSchema.optional(),
+      priority: issuePrioritySchema.optional(),
+      lead_id: uuidSchema.nullable().optional(),
+      start_date: dateSchema.nullable().optional(),
+      target_date: dateSchema.nullable().optional(),
+    })
+    .refine((args) => Object.keys(args).length > 1, { message: 'Needs at least one field to change' })
+    .refine((args) => !args.start_date || !args.target_date || args.start_date <= args.target_date, {
+      message: 'The target date is before the start date',
+      path: ['target_date'],
+    }),
+  result: empty,
+  online: true,
+});
+
+export const projectUnarchive = defineMutation({
+  name: 'project.unarchive',
+  args: z.strictObject({ project_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+export const milestoneCreate = defineMutation({
+  name: 'milestone.create',
+  args: z.strictObject({
+    id: uuid7Schema,
+    project_id: uuidSchema,
+    name: syncNameSchema,
+    target_date: dateSchema.nullable().optional(),
+  }),
+  result: empty,
+  online: true,
+});
+
+export const milestoneUpdate = defineMutation({
+  name: 'milestone.update',
+  args: z
+    .strictObject({
+      milestone_id: uuidSchema,
+      name: syncNameSchema.optional(),
+      target_date: dateSchema.nullable().optional(),
+    })
+    .refine((args) => args.name !== undefined || args.target_date !== undefined, {
+      message: 'Needs at least one of name, target_date',
+    }),
+  result: empty,
+  online: true,
+});
+
+/** Its issues stay, without a milestone. */
+export const milestoneDelete = defineMutation({
+  name: 'milestone.delete',
+  args: z.strictObject({ milestone_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+export const projectUpdateCreate = defineMutation({
+  name: 'project_update.create',
+  args: z.strictObject({ id: uuid7Schema, project_id: uuidSchema, health: projectHealthSchema, body: bodySchema }),
+  result: empty,
+  online: true,
+});
+
+/** By its author. */
+export const projectUpdateEdit = defineMutation({
+  name: 'project_update.edit',
+  args: z
+    .strictObject({
+      project_update_id: uuidSchema,
+      health: projectHealthSchema.optional(),
+      body: bodySchema.optional(),
+    })
+    .refine((args) => args.health !== undefined || args.body !== undefined, {
+      message: 'Needs at least one of health, body',
+    }),
+  result: empty,
+  online: true,
+});
+
+/** By its author or an owner. */
+export const projectUpdateDelete = defineMutation({
+  name: 'project_update.delete',
+  args: z.strictObject({ project_update_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
 /** Every mutation of protocol version 1. Server handlers and client mutators are keyed by these names. */
 export const mutationRegistry = createMutationRegistry([
   issueCreate,
@@ -511,12 +664,16 @@ export const mutationRegistry = createMutationRegistry([
   issueSetDueDate,
   issueSetParent,
   issueSetCycle,
+  issueSetMilestone,
   issueMove,
   issueRelationAdd,
   issueRelationRemove,
   commentCreate,
   commentEdit,
   commentDelete,
+  commentSetResolved,
+  reactionAdd,
+  reactionRemove,
   labelCreate,
   assignmentMarkSeen,
   assignmentMarkAllSeen,
@@ -524,6 +681,7 @@ export const mutationRegistry = createMutationRegistry([
   savedViewUpdate,
   savedViewDelete,
   savedViewSetSharing,
+  savedViewSetDisplay,
   notificationMarkRead,
   notificationMarkUnread,
   notificationMarkAllRead,
@@ -550,6 +708,14 @@ export const mutationRegistry = createMutationRegistry([
   projectArchive,
   projectMemberAdd,
   projectMemberRemove,
+  projectSetOverview,
+  projectUnarchive,
+  milestoneCreate,
+  milestoneUpdate,
+  milestoneDelete,
+  projectUpdateCreate,
+  projectUpdateEdit,
+  projectUpdateDelete,
 ]);
 
 type Definition = (typeof mutationRegistry.definitions)[number];

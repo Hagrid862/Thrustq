@@ -124,6 +124,14 @@
         "prefix": "WEB",
         "access": "public",
         "archived_at": null,
+        "description": "",
+        "icon": null,
+        "color": null,
+        "status": "backlog",
+        "priority": "none",
+        "lead_id": null,
+        "start_date": null,
+        "target_date": null,
         "created_at": "2026-12-01T08:00:00.000Z",
         "updated_at": "2026-12-01T08:00:00.000Z"
       }
@@ -301,6 +309,14 @@
                 "prefix": "WEB",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -480,6 +496,14 @@
                 "prefix": "WEB",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }

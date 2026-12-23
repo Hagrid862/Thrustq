@@ -3,8 +3,16 @@
 import { ContextMenu as BaseContextMenu } from '@base-ui/react/context-menu';
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import type { BaseUIEvent } from '@base-ui/react/types';
-import { IconChevronRight, type Icon as TablerIcon } from '@tabler/icons-react';
-import { type KeyboardEvent, type ReactElement, type Ref, useRef } from 'react';
+import { IconCheck, IconChevronRight, type Icon as TablerIcon } from '@tabler/icons-react';
+import {
+  createContext,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  useContext,
+  useRef,
+} from 'react';
 import { cx } from '../lib/cx';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
@@ -25,6 +33,15 @@ export type MenuItem = {
   label: string;
   /** The 16 × 16 leading icon, decorative. */
   icon?: TablerIcon;
+  /** A ready-made leading element instead of `icon` (a status icon, an avatar), decorative. */
+  leading?: ReactNode;
+  /**
+   * Makes it a value that is on or off (`menuitemcheckbox`): a check at the end when it is on, such as the issue's
+   * status or a label it has.
+   */
+  checked?: boolean;
+  /** With `checked`: the value is one choice of its list (`menuitemradio`), not one that is on or off by itself. */
+  exclusive?: boolean;
   /**
    * The action's shortcut in the registry: a keycap ("S" on "Set status") and `aria-keyshortcuts`. A hint
    * only: the screen binds the key.
@@ -98,8 +115,14 @@ function ItemContent({ item, submenu = false }: { item: MenuItem; submenu?: bool
           )}
         />
       )}
+      {!item.icon && item.leading !== undefined && (
+        <span aria-hidden className="flex size-16 shrink-0 items-center justify-center">
+          {item.leading}
+        </span>
+      )}
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {item.shortcut && <ShortcutKeys shortcut={item.shortcut} aria-hidden />}
+      {item.checked && <Icon as={IconCheck} className="shrink-0 text-text-secondary" />}
       {submenu && (
         <Icon
           as={IconChevronRight}
@@ -176,6 +199,34 @@ function Row({ item }: { item: MenuItem }) {
       </BaseMenu.SubmenuRoot>
     );
   }
+  if (item.checked !== undefined && item.exclusive) {
+    return (
+      <BaseMenu.RadioItem
+        value={item.id}
+        label={item.label}
+        aria-keyshortcuts={aria}
+        closeOnClick
+        onClick={() => item.onSelect?.()}
+        className={itemClass(item)}
+      >
+        <ItemContent item={item} />
+      </BaseMenu.RadioItem>
+    );
+  }
+  if (item.checked !== undefined) {
+    return (
+      <BaseMenu.CheckboxItem
+        label={item.label}
+        aria-keyshortcuts={aria}
+        checked={item.checked}
+        closeOnClick
+        onClick={() => item.onSelect?.()}
+        className={itemClass(item)}
+      >
+        <ItemContent item={item} />
+      </BaseMenu.CheckboxItem>
+    );
+  }
   return (
     <BaseMenu.Item
       label={item.label}
@@ -189,13 +240,29 @@ function Row({ item }: { item: MenuItem }) {
 }
 
 /** `menu` (components.md): level 3, 240 wide, `space/4` padding, `picker/item` rows, `border/default` dividers. */
-function Popup({ label, items, ref }: { label?: string; items: MenuItems; ref?: Ref<HTMLDivElement> }) {
+function Popup({
+  label,
+  items,
+  ref,
+  finalFocus,
+}: {
+  label?: string;
+  items: MenuItems;
+  ref?: Ref<HTMLDivElement>;
+  finalFocus?: () => HTMLElement | boolean;
+}) {
   return (
     <BaseMenu.Popup
       ref={ref}
+      finalFocus={finalFocus}
       aria-label={label}
       onKeyDown={jkToArrows}
-      className={cx(overlaySurface, overlayMotion, 'flex w-240 flex-col p-4')}
+      // A long list (labels, people, projects) scrolls inside the space the window leaves.
+      className={cx(
+        overlaySurface,
+        overlayMotion,
+        'flex max-h-(--available-height) w-240 flex-col overflow-y-auto p-4',
+      )}
     >
       {toSections(items).map((section, index) => (
         <MenuGroup key={section.id} section={section} divider={index > 0} />
@@ -205,7 +272,15 @@ function Popup({ label, items, ref }: { label?: string; items: MenuItems; ref?: 
 }
 
 function MenuGroup({ section, divider }: { section: MenuSection; divider: boolean }) {
-  const rows = section.items.map((item) => <Row key={item.id} item={item} />);
+  let rows: ReactNode = section.items.map((item) => <Row key={item.id} item={item} />);
+  if (section.items.some((item) => item.exclusive)) {
+    const chosen = section.items.find((item) => item.checked)?.id ?? null;
+    rows = (
+      <BaseMenu.RadioGroup value={chosen} className="flex flex-col">
+        {rows}
+      </BaseMenu.RadioGroup>
+    );
+  }
   return (
     <>
       {divider && <BaseMenu.Separator className="-mx-4 my-4 h-px shrink-0 bg-border-default" />}
@@ -248,6 +323,11 @@ type DropdownMenuProps = SharedProps & {
   trigger: ReactElement;
   side?: 'top' | 'bottom' | 'left' | 'right';
   align?: 'start' | 'center' | 'end';
+  /**
+   * What gets focus when the menu closes, when it isn't the trigger: an element, or `true` for the trigger. For an
+   * item that takes the trigger away, or opens something that takes focus.
+   */
+  finalFocus?: () => HTMLElement | boolean;
 };
 
 /**
@@ -266,13 +346,14 @@ export function DropdownMenu({
   disabled,
   side = 'bottom',
   align = 'start',
+  finalFocus,
 }: DropdownMenuProps) {
   return (
     <BaseMenu.Root open={open} onOpenChange={(next) => onOpenChange?.(next)} disabled={disabled}>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
         <BaseMenu.Positioner side={side} align={align} sideOffset={4} collisionPadding={8} className="z-50">
-          <Popup label={label} items={items} />
+          <Popup label={label} items={items} finalFocus={finalFocus} />
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>
@@ -284,33 +365,73 @@ function isContextMenuKey(event: KeyboardEvent) {
   return event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
 }
 
-type ContextMenuProps = SharedProps & {
+type ContextMenuProps = Omit<SharedProps, 'items'> & {
+  /** The menu is closed and gone, or open and in place. */
+  onOpenChangeComplete?: (open: boolean) => void;
   /**
    * The area that opens the menu on right-click, long press, `Shift+F10` or the `ContextMenu` key: an
    * issue row, a sidebar item. One element; it keeps its own role and focus, and gets focus back on close.
    */
   children: ReactElement;
-};
+} & (
+    | { items: MenuItems; popup?: never }
+    /** A `ContextMenuPopup` of the caller's own, for items that are read only while the menu is open. */
+    | { items?: never; popup: ReactNode }
+  );
+
+/** The open popup of the context menu around it, for the keyboard's first row. */
+const ContextPopupRef = createContext<Ref<HTMLDivElement> | undefined>(undefined);
+
+/** The popup of a `ContextMenu`, for its `popup` prop. `finalFocus` says where focus goes when it closes. */
+export function ContextMenuPopup({
+  items,
+  label,
+  finalFocus,
+}: {
+  items: MenuItems;
+  label?: string;
+  finalFocus?: () => HTMLElement | boolean;
+}) {
+  const ref = useContext(ContextPopupRef);
+  return (
+    <BaseContextMenu.Portal>
+      <BaseContextMenu.Positioner collisionPadding={8} className="z-50">
+        <Popup ref={ref} label={label} items={items} finalFocus={finalFocus} />
+      </BaseContextMenu.Positioner>
+    </BaseContextMenu.Portal>
+  );
+}
 
 /**
  * `menu` as a context menu (components.md `issue`): the same rows and keys as `DropdownMenu`, opened
  * at the pointer by a right-click, or under the focused element by `Shift+F10` or the `ContextMenu`
  * key (browsers don't all fire `contextmenu` for those). Built on Base UI `ContextMenu`.
  */
-export function ContextMenu({ children, items, label, open, onOpenChange, disabled }: ContextMenuProps) {
+export function ContextMenu({
+  children,
+  items,
+  popup,
+  label,
+  open,
+  onOpenChange,
+  onOpenChangeComplete,
+  disabled,
+}: ContextMenuProps) {
   const popupRef = useRef<HTMLDivElement>(null);
   const fromKeyboard = useRef(false);
 
   const openFromKeyboard = (event: KeyboardEvent<HTMLElement>) => {
     if (disabled || !isContextMenuKey(event)) return;
-    event.preventDefault();
     fromKeyboard.current = true;
     const target = event.target as HTMLElement;
     const rect = target.getBoundingClientRect();
     // Base UI opens at the event's point: the focused element's bottom-left corner.
-    target.dispatchEvent(
+    const taken = !target.dispatchEvent(
       new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: rect.left, clientY: rect.bottom }),
     );
+    // Nothing to open here (a caller stopped it): the key stays the browser's, which then shows its own menu.
+    if (taken) event.preventDefault();
+    else fromKeyboard.current = false;
   };
 
   return (
@@ -323,15 +444,14 @@ export function ContextMenu({ children, items, label, open, onOpenChange, disabl
           popupRef.current?.dispatchEvent(new globalThis.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
         }
         fromKeyboard.current = false;
+        onOpenChangeComplete?.(next);
       }}
       disabled={disabled}
     >
       <BaseContextMenu.Trigger render={children} onKeyDown={openFromKeyboard} />
-      <BaseContextMenu.Portal>
-        <BaseContextMenu.Positioner collisionPadding={8} className="z-50">
-          <Popup ref={popupRef} label={label} items={items} />
-        </BaseContextMenu.Positioner>
-      </BaseContextMenu.Portal>
+      <ContextPopupRef value={popupRef}>
+        {items ? <ContextMenuPopup label={label} items={items} /> : popup}
+      </ContextPopupRef>
     </BaseContextMenu.Root>
   );
 }

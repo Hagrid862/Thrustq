@@ -6,6 +6,7 @@ import {
   type Issue,
   type IssueSummary,
   type PersonRef,
+  type ReactionSummary,
 } from '@thrustq/shared';
 
 const person = (value: PersonRef | null) => (value ? { id: value.id, name: value.name } : null);
@@ -89,6 +90,7 @@ export function describeIssue(issue: Issue, links: Links, descriptionOffset = 0)
     creator: person(issue.creator),
     created_at: issue.created_at,
     ...describeText(issue, descriptionOffset),
+    ...describeReactions(issue.reactions),
     sub_issues: issue.sub_issues.map((sub) => ({ key: sub.key, title: sub.title, status: sub.status })),
     // How this issue reads each relation (`blocked_by`, `duplicate_of`, …), only to issues the token's person can see.
     relations: issue.relations.map((relation) => ({
@@ -98,6 +100,13 @@ export function describeIssue(issue: Issue, links: Links, descriptionOffset = 0)
   };
 }
 
+/** Emoji with who used them. Left out when there are none. */
+function describeReactions(reactions: readonly ReactionSummary[]) {
+  if (reactions.length === 0) return {};
+  return { reactions: reactions.map(({ emoji, count, users }) => ({ emoji, count, by: users.map(person) })) };
+}
+
+/** `parent_id` only for a reply, `resolved` only for a resolved thread's first comment. */
 export function describeComment(comment: Comment) {
   return {
     id: comment.id,
@@ -105,5 +114,8 @@ export function describeComment(comment: Comment) {
     body: comment.body,
     created_at: comment.created_at,
     edited_at: comment.edited_at,
+    ...(comment.parent_id && { parent_id: comment.parent_id }),
+    ...(comment.resolved_at && { resolved: { at: comment.resolved_at, by: person(comment.resolved_by) } }),
+    ...describeReactions(comment.reactions),
   };
 }

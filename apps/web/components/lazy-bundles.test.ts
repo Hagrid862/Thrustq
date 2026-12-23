@@ -65,8 +65,8 @@ const importsOf = (file: string) => {
   return imports;
 };
 
-/** The packages a file brings with it, each with the chain of files that leads to it. */
-function packagesOf(entry: string) {
+/** The files a file brings with it, each with the chain of files that leads to it, and their packages the same way. */
+function reach(entry: string) {
   const chains = new Map([[path.join(root, entry), [entry]]]);
   const packages = new Map<string, string>();
   // A `Map` also visits what is added while it is walked.
@@ -82,8 +82,10 @@ function packagesOf(entry: string) {
       if (next && !chains.has(next)) chains.set(next, [...chain, path.relative(root, next)]);
     }
   }
-  return packages;
+  return { files: [...chains.keys()].map((file) => path.relative(root, file).split(path.sep).join('/')), packages };
 }
+
+const packagesOf = (entry: string) => reach(entry).packages;
 
 /** Every file of the app that the build may start from, the development pages aside. */
 const entries = readdirSync(path.join(root, 'app'), { recursive: true, encoding: 'utf8' })
@@ -117,6 +119,13 @@ describe('first load', () => {
     expect(bringing(renderer, [ISSUE_PAGE])).toEqual([]);
     // The walk finds it where it belongs, so an empty answer above means something.
     expect([...packagesOf(ISSUE_PAGE).keys()]).toContain('react-markdown');
+  });
+
+  it('has the code highlighter and the emoji list on no page', () => {
+    for (const lazy of ['lib/markdown/highlight.ts', 'lib/editor/emoji-data.ts']) {
+      expect(existsSync(path.join(root, lazy))).toBe(true);
+      expect(entries.filter((entry) => reach(entry).files.includes(lazy))).toEqual([]);
+    }
   });
 
   it('has the board’s drag library on no page', () => {

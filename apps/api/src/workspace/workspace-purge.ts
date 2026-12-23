@@ -16,6 +16,7 @@ export const PURGED_TABLES = [
   'activity_event_ref',
   'activity_event',
   'assignment_marker',
+  'reaction',
   'comment',
   'issue_relation',
   'issue_subscription',
@@ -29,6 +30,8 @@ export const PURGED_TABLES = [
   'issue',
   'label',
   'cycle',
+  'project_update',
+  'milestone',
   'project',
   'team',
   'workspace_member',
@@ -47,6 +50,7 @@ async function removeRows(tx: Transaction, workspaceId: string, logoId: string |
     or activity_event_id in (select id from activity_event where issue_id in ${issues})`);
   await run(sql`delete from activity_event where issue_id in ${issues}`);
   await run(sql`delete from assignment_marker where issue_id in ${issues}`);
+  await run(sql`delete from reaction where issue_id in ${issues}`);
   await run(sql`delete from comment where issue_id in ${issues}`);
   await run(sql`delete from issue_relation where workspace_id = ${workspaceId}`);
   await run(sql`delete from issue_subscription where issue_id in ${issues}`);
@@ -62,6 +66,9 @@ async function removeRows(tx: Transaction, workspaceId: string, logoId: string |
   await run(sql`delete from issue where project_id in ${projects}`);
   await run(sql`delete from label where workspace_id = ${workspaceId}`);
   await run(sql`delete from cycle where workspace_id = ${workspaceId}`);
+  // After the issues, which name their milestone.
+  await run(sql`delete from project_update where workspace_id = ${workspaceId}`);
+  await run(sql`delete from milestone where workspace_id = ${workspaceId}`);
   // A team points at its Triage project and every project at its team: both go in one statement.
   await run(sql`with gone as (delete from project where workspace_id = ${workspaceId})
     delete from team where workspace_id = ${workspaceId}`);

@@ -257,22 +257,50 @@
     {
       "idx": 36,
       "version": "7",
-      "when": 1798058200657,
-      "tag": "0036_add-invitation-role",
+      "when": 1798057949365,
+      "tag": "0036_add-saved-view-display",
       "breakpoints": true
     },
     {
       "idx": 37,
       "version": "7",
-      "when": 1798058512491,
-      "tag": "0037_add-pictures",
+      "when": 1798062561890,
+      "tag": "0037_add-project-overview-milestones-updates",
       "breakpoints": true
     },
     {
       "idx": 38,
       "version": "7",
-      "when": 1798059306796,
-      "tag": "0038_add-workspace-deletion",
+      "when": 1798063922007,
+      "tag": "0038_add-comment-threads-and-reactions",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798066331132,
+      "tag": "0039_add-github-integration",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798068916520,
+      "tag": "0040_add-invitation-role",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798069041160,
+      "tag": "0041_add-pictures",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798069168694,
+      "tag": "0042_add-workspace-deletion",
       "breakpoints": true
     }
   ]

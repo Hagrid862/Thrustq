@@ -169,6 +169,14 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'project_member',
     rows.project_member.filter((row) => projects.has(row.project_id)),
   );
+  add(
+    'milestone',
+    rows.milestone.filter((row) => projects.has(row.project_id)),
+  );
+  add(
+    'project_update',
+    rows.project_update.filter((row) => projects.has(row.project_id)),
+  );
   const issues = byId(rows.issue.filter((row) => projects.has(row.project_id)));
   add('issue', [...issues.values()]);
   add(
@@ -190,6 +198,10 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
   add(
     'comment',
     rows.comment.filter((row) => issues.has(row.issue_id)),
+  );
+  add(
+    'reaction',
+    rows.reaction.filter((row) => issues.has(row.issue_id)),
   );
   const events = byId(rows.activity_event.filter((row) => issues.has(row.issue_id)));
   add('activity_event', [...events.values()]);
@@ -229,6 +241,14 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
   add(
     'group_collapse',
     rows.group_collapse.filter((row) => row.user_id === userId && row.workspace_id === workspaceId),
+  );
+  add(
+    'issue_git_link',
+    rows.issue_git_link.filter((row) => issues.has(row.issue_id)),
+  );
+  add(
+    'git_settings',
+    rows.git_settings.filter((row) => row.workspace_id === workspaceId),
   );
   return out;
 }
@@ -290,6 +310,8 @@ export class LocalCopy {
     for (const row of issues) this.delete('issue', row.id as string);
     this.removeWhere('project', (row) => projects.has(row.id as string));
     this.removeWhere('project_member', (row) => projects.has(row.project_id as string));
+    this.removeWhere('milestone', (row) => projects.has(row.project_id as string));
+    this.removeWhere('project_update', (row) => projects.has(row.project_id as string));
     // The references: every alias and every Activity reference that names a purged project, wherever its issue is.
     this.removeWhere('activity_event_ref', (row) => projects.has(row.project_id as string));
     this.removeWhere('issue_alias', (row) => projects.has(row.project_id as string));
@@ -314,7 +336,9 @@ export class LocalCopy {
       for (const child of [
         'issue_alias',
         'issue_label',
+        'issue_git_link',
         'comment',
+        'reaction',
         'activity_event',
         'assignment_marker',
         'notification',
@@ -373,6 +397,8 @@ function outOfScope(
   switch (entity) {
     case 'workspace':
       return row.id === workspaceId ? null : 'another workspace';
+    case 'git_settings':
+      return row.workspace_id === workspaceId ? null : 'another workspace';
     case 'user':
       return world.rows.workspace_member.some((m) => m.workspace_id === workspaceId && m.user_id === row.id)
         ? null
@@ -389,6 +415,8 @@ function outOfScope(
     case 'project':
       return seen.projects.has(row.id as string) ? null : 'a project the person cannot see';
     case 'project_member':
+    case 'milestone':
+    case 'project_update':
       return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
     case 'issue':
       return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
@@ -401,7 +429,9 @@ function outOfScope(
         ? null
         : 'an issue in a project the person cannot see';
     case 'issue_label':
+    case 'issue_git_link':
     case 'comment':
+    case 'reaction':
     case 'activity_event':
       return issueSeen(row.issue_id) ? null : 'an issue in a project the person cannot see';
     case 'activity_event_ref': {
@@ -634,6 +664,10 @@ export function checkActivity(before: World, after: World, actorIds: readonly st
     if (!old) expect(comment.issue_id, 'comment_created', `comment ${comment.id} created`, (_, id) => about(id));
     else if (old.body !== comment.body || old.edited_at !== comment.edited_at) {
       expect(comment.issue_id, 'comment_edited', `comment ${comment.id} edited`, (_, id) => about(id));
+    }
+    if (old && (old.resolved_at === null) !== (comment.resolved_at === null)) {
+      const kind = comment.resolved_at === null ? 'comment_unresolved' : 'comment_resolved';
+      expect(comment.issue_id, kind, `comment ${comment.id} ${kind}`, (_, id) => about(id));
     }
   }
   for (const comment of before.rows.comment) {

@@ -9,11 +9,13 @@ import {
   comment,
   issue,
   issueAlias,
+  issueGitLink,
   issueLabel,
   issueRelation,
   issueSubscription,
   notification,
   project,
+  reaction,
   workspaceCounter,
   writeTimeSoFar,
 } from '../database/schema.js';
@@ -226,6 +228,9 @@ async function issueMoved(tx: Transaction, moved: { issueId: string; fromProject
     comment: await ids(
       tx.select({ id: comment.id }).from(comment).where(eq(comment.issueId, issueId)).orderBy(comment.id),
     ),
+    reaction: await ids(
+      tx.select({ id: reaction.id }).from(reaction).where(eq(reaction.issueId, issueId)).orderBy(reaction.id),
+    ),
     activity_event: await ids(
       tx
         .select({ id: activityEvent.id })
@@ -244,6 +249,13 @@ async function issueMoved(tx: Transaction, moved: { issueId: string; fromProject
           ),
         )
         .orderBy(activityEventRef.id),
+    ),
+    issue_git_link: await ids(
+      tx
+        .select({ id: issueGitLink.id })
+        .from(issueGitLink)
+        .where(eq(issueGitLink.issueId, issueId))
+        .orderBy(issueGitLink.id),
     ),
     assignment_marker: await ids(
       tx

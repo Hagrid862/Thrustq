@@ -70,6 +70,25 @@ function Remote({ next }: { next: string }) {
   );
 }
 
+/** A field with a picker whose text another source replaces while it keeps the focus. */
+function Synced({
+  to,
+  people,
+}: {
+  to: (value: string) => string;
+  people: ComponentProps<typeof MarkdownEditor>['mentionPeople'];
+}) {
+  const [value, setValue] = useState('');
+  return (
+    <>
+      <MarkdownEditor aria-label="Add a comment" value={value} onChange={setValue} mentionPeople={people} />
+      <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setValue(to)}>
+        Sync
+      </button>
+    </>
+  );
+}
+
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox');
 
 /** Puts the caret or selection, like a click or `Shift+arrow` would. */
@@ -545,6 +564,55 @@ describe('MarkdownEditor', () => {
       expect(options()).toEqual(['Ben Builderben@acme.dev']);
       await user.keyboard('{Enter}');
       expect(area().value).toBe(`Hi [@Ben Builder](mention:${BEN}) `);
+    });
+
+    it('closes when the text it was opened for is replaced from outside: Enter is a new line again', async () => {
+      const user = userEvent.setup();
+      render(<Synced people={mentionPeople} to={() => 'hello world'} />);
+      await user.type(area(), '@b');
+      expect(list()).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Sync' }));
+      expect(document.activeElement).toBe(area());
+      expect(list()).toBeNull();
+      await user.keyboard('{Enter}');
+      expect(area().value).toBe('hello world\n');
+    });
+
+    it('stays on its @ when the text changes elsewhere from outside, also when it was closed with Esc', async () => {
+      const user = userEvent.setup();
+      render(<Synced people={mentionPeople} to={(value) => `Then. ${value}`} />);
+      await user.type(area(), 'Hi @b');
+      await user.click(screen.getByRole('button', { name: 'Sync' }));
+      expect(options()).toEqual(['Ben Builderben@acme.dev']);
+      await user.keyboard('{Escape}');
+      await user.click(screen.getByRole('button', { name: 'Sync' }));
+      await user.keyboard('e');
+      expect(list()).toBeNull();
+      await user.type(area(), ' and @');
+      await user.keyboard('{Enter}');
+      expect(area().value).toBe(`Then. Then. Hi @be and [@Ada Lovelace](mention:${ADA}) `);
+    });
+
+    it('closes when the field turns read-only: Enter inserts nothing', async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(<Host mentionPeople={mentionPeople} />);
+      await user.type(area(), 'Hi @b');
+      expect(list()).toBeTruthy();
+      rerender(<Host mentionPeople={mentionPeople} readOnly />);
+      expect(list()).toBeNull();
+      await user.keyboard('{Enter}');
+      expect(area().value).toBe('Hi @b');
+    });
+
+    it('stays closed after Esc pressed before the people arrived, which is still the editor’s own Esc', async () => {
+      const user = userEvent.setup();
+      const onEscape = vi.fn();
+      const { rerender } = render(<Host mentionPeople={[]} onEscape={onEscape} />);
+      await user.type(area(), 'Hi @b');
+      await user.keyboard('{Escape}');
+      expect(onEscape).toHaveBeenCalledTimes(1);
+      rerender(<Host mentionPeople={mentionPeople} onEscape={onEscape} />);
+      expect(list()).toBeNull();
     });
 
     it('filters as the person types, and closes when nobody matches', async () => {

@@ -1,7 +1,7 @@
 import { signInCodeSchema, signInTokenSchema } from '@thrustq/shared';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
-import { clearIdentityHints, markSignIn } from '../sync/identity-hint';
+import { clearIdentityHints, markSignIn, whileSigningIn } from '../sync/identity-hint';
 import { safeReturnTo } from './return-to';
 import { formatWait } from './sign-in-request';
 import { clearSignOutPending } from './sign-out-state';
@@ -44,7 +44,15 @@ export function tokenFromHash(hash: string): string | undefined {
   return signInTokenSchema.safeParse(value).success ? value : undefined;
 }
 
-async function confirm(
+function confirm(
+  body: { token: string } | { email: string; code: string },
+  send: Send,
+  invalid: SignInConfirmOutcome,
+): Promise<SignInConfirmOutcome> {
+  return whileSigningIn(() => sendConfirm(body, send, invalid));
+}
+
+async function sendConfirm(
   body: { token: string } | { email: string; code: string },
   send: Send,
   invalid: SignInConfirmOutcome,

@@ -157,7 +157,7 @@ PostgreSQL 18 with [Drizzle](https://orm.drizzle.team/) (ADR 0003). The schema i
 
 1. Edit `schema.ts`.
 2. Run `pnpm --filter @thrustq/api db:generate --name <what-changed>`, for example `--name add-issue-labels`. It writes `migrations/NNNN_<what-changed>.sql` and updates `migrations/meta`.
-3. Read the SQL. Edit it if needed (a data backfill, say), but never edit a migration that is already on `dev`: add a new one.
+3. Read the SQL. Edit it if needed (a data backfill, say), but never edit a migration that is already on `dev`: add a new one. A migration that locks more than one existing table against writes (two `alter table`s, say, or a foreign key to another table) must take those locks up front: add it to `MIGRATION_LOCKS` in `apps/api/src/database/migrate.ts`. `migrate-runner.spec.ts` fails until you do.
 4. Run `pnpm --filter @thrustq/api migrate` to apply it to your local database, then `pnpm test`.
 5. Commit the schema and the migration together. CI fails when the schema has changes without a migration.
 
@@ -181,7 +181,9 @@ Each of these also creates or upgrades pg-boss's schema ([Background jobs](#back
 - **CI:** applies them to an empty PostgreSQL 18, checks they match the schema, then the tests apply them again to their own databases.
 - **Railway:** `node dist/database/migrate.js` is the pre-deploy step of `api`, so a failed migration stops the deploy. The smoke test (`compose.smoke.yaml`) runs the same command.
 
-After the migrations, `migrate.js` fills in the [search's folded texts](../architecture/data-model.md#issue_search-comment_search) (#615) of the rows that are older than their triggers, 200 rows per transaction, while the running API keeps writing. Only the first run after that migration has anything to do: about a minute, and 250 MB of disk, for 50,000 issues with 2 KB descriptions and 65,000 comments. If it stops, the deploy stops, and the next run takes up what is left. The migration needs the `pg_trgm` extension, which a database owner may create.
+Each pending migration runs in a transaction of its own, oldest first, and is recorded with it. A migration that fails leaves the ones before it applied, and the next run goes on from there. A migration waits at most 2 s for a lock, then lets go of everything and is run again, for up to a minute. So every migration must work with the running API [on its own](#expand-then-contract), not only together with the others of its release.
+
+After the migrations, `migrate.js` fills in the [search's folded texts](../architecture/data-model.md#issue_search-comment_search) (#615) of the rows that are older than their triggers, 200 rows per transaction, while the running API keeps writing. Only the first run after that migration has anything to do: about a minute, and 250 MB of disk, for 50,000 issues with 2 KB descriptions and 65,000 comments. If it stops, the deploy stops, and the next run takes up what is left. It records that it has finished, and [`health`](#smoke-test) answers `pending` until then. The migration needs the `pg_trgm` extension, which a database owner may create.
 
 ### Tests
 
@@ -543,7 +545,7 @@ Secrets:
 - With `SMOKE_EMAIL` or `SMOKE_SESSION_COOKIE` set, `SMOKE_BASE_URL` must be `https` (plain `http` only for `localhost`), and the script follows no redirect of the API, so neither goes anywhere else.
 - A session cookie works like a password for its 30 days. Sign out in the browser when you are done (that revokes it), or use a session you made for this.
 
-**Migrations.** `GET /api/health` answers `migrations`: `current` when every migration shipped in the running API's `apps/api/migrations` is recorded in the database, `pending` when one is not, `unknown` when that could not be read. The route is public, so it names no migration and gives no count. The status stays 200 either way, so Railway's health check and uptime monitoring are not affected; the smoke test is what fails. It says nothing about a newer version whose deploy stopped: if the pre-deploy step fails, the old version keeps serving and reports `current`, so look at the deployment's status in Railway too. The script also requires the `migrations` field, so against an image from before [#509](https://github.com/Hagrid862/Thrustq/issues/509) (after a rollback, say) `health` fails with `unexpected answer`.
+**Migrations.** `GET /api/health` answers `migrations`: `current` when every migration shipped in the running API's `apps/api/migrations` is recorded in the database and `migrate.js` has finished the backfill after them, `pending` when not, `unknown` when that could not be read. The route is public, so it names no migration and gives no count. The status stays 200 either way, so Railway's health check and uptime monitoring are not affected; the smoke test is what fails. It says nothing about a newer version whose deploy stopped: if the pre-deploy step fails, the old version keeps serving and reports `current`, so look at the deployment's status in Railway too. The script also requires the `migrations` field, so against an image from before [#509](https://github.com/Hagrid862/Thrustq/issues/509) (after a rollback, say) `health` fails with `unexpected answer`.
 
 ## Email (Resend)
 

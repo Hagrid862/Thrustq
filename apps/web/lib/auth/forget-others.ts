@@ -1,13 +1,13 @@
 /**
  * What this browser keeps of anyone but the person the session names (sync-protocol.md, decision 57): their local
- * databases with the queues and description drafts, their identity hints, comment drafts and kept create forms. The same for a workspace
+ * databases with the queues and description drafts, their identity hints, comment drafts and kept forms. The same for a workspace
  * the person is no longer in. Call it only with what `GET /api/auth/me` answered.
  */
 import { clearCommentDrafts } from '../issue/comment-drafts';
-import { clearKeptCreateDrafts } from '../issue/create-issue';
+import { clearKeptForms } from '../kept-forms';
 import { countUnsentChanges, deleteAllLocalDatabases } from '../local-db';
 import { safeReportError } from '../report-error';
-import { clearIdentityHints, identityHints, signInMark } from '../sync/identity-hint';
+import { clearIdentityHints, identityHints, signInMark, whileNobodySignsIn } from '../sync/identity-hint';
 import { toast } from '../toast';
 
 const DISCARDED_KEY = 'thrustq:discarded-unsent';
@@ -15,8 +15,15 @@ const DISCARDED_KEY = 'thrustq:discarded-unsent';
 /** `workspaceId` is `null` for a person in no workspace. */
 export type Confirmed = { userId: string; workspaceId: string | null };
 
-/** `stale` says that someone signed in since `confirmed` was asked for: it is asked before anything goes. */
-export async function forgetOthers({ userId, workspaceId }: Confirmed, stale = () => false): Promise<void> {
+/**
+ * `stale` says that someone signed in since `confirmed` was asked for: it is asked before anything goes. No sign-in of
+ * this browser runs while something is being deleted (`whileNobodySignsIn`).
+ */
+export function forgetOthers(confirmed: Confirmed, stale = () => false): Promise<void> {
+  return whileNobodySignsIn(() => forget(confirmed, stale));
+}
+
+async function forget({ userId, workspaceId }: Confirmed, stale: () => boolean): Promise<void> {
   if (stale()) return;
   const kept = (other: { userId: string; workspaceId: string }) =>
     other.userId === userId && other.workspaceId === workspaceId;
@@ -24,7 +31,7 @@ export async function forgetOthers({ userId, workspaceId }: Confirmed, stale = (
   clearIdentityHints(kept);
   const own = workspaceId === null ? undefined : { userId, workspaceId };
   clearCommentDrafts(own);
-  clearKeptCreateDrafts(own);
+  clearKeptForms(own);
   if (typeof indexedDB === 'undefined') return;
   // Only the person's own: they are told. Nothing about someone else's is shown to them.
   // A count that fails must not keep the data on disk.

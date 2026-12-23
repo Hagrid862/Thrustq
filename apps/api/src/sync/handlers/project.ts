@@ -1,6 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { isAnyUuid, type Transaction } from '../../database/database.js';
 import {
+  invitation,
   issue,
   type NewProject,
   type ProjectMember,
@@ -9,6 +10,7 @@ import {
   team,
   teamMember,
 } from '../../database/schema.js';
+import { lockForInvitationRevocation, revokeInvitations } from '../../invitation/invitation-access.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { lockVisibleTeam } from './checks.js';
@@ -211,15 +213,23 @@ export async function changeAccess(
  * `project.set_access` (F5, D2, D9, D20, D21): who sees the project, and so who loses it. Making it private keeps the
  * people on the list and the owners; everyone else is unassigned from its issues, one Activity entry each (D9), and
  * their next pull purges the project. Making it public takes the member list away and gives the whole team access: the
- * next pull of each bootstraps it. See `changeAccess` for the checks and the lock order; then the issues to unassign
- * in id order, then the change writer's counter.
+ * next pull of each bootstraps it. Making it private also revokes the pending invitations for the project.
+ *
+ * See `changeAccess` for the checks and the lock order. Going private takes the workspace's invitation lock
+ * (`invitation-access.ts`) before them; after them come the issues to unassign in id order, then the change writer's
+ * counter.
  */
 export const projectSetAccess: MutationHandler<'project.set_access'> = async (args, context) => {
   const { tx, actor } = context;
   const request: AccessChangeRequest =
     args.access === 'private' ? { access: 'private', member_ids: args.member_ids } : { access: 'public' };
+  // Before any row lock (`invitation-access.ts`).
+  if (request.access === 'private') await lockForInvitationRevocation(tx, actor.workspaceId);
   const done = await changeAccess(context, args.project_id, request);
   if (!done.changed) return {};
+  if (request.access === 'private') {
+    await revokeInvitations(tx, actor.workspaceId, eq(invitation.projectId, args.project_id));
+  }
   const lost = await unassignLostAccess(tx, actor.userId, eq(issue.projectId, args.project_id));
 
   await changes.upsert(tx, 'project', args.project_id);

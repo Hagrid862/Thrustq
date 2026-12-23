@@ -93,6 +93,11 @@ export type DescriptionDraft = {
    * later save replaces only the one it was typed on. Absent when `text` is one.
    */
   parts?: string[];
+  /**
+   * The lengths of earlier texts of this draft that the person typed on at the end of: each is still its beginning. It
+   * tells a text typed further from one that only happens to be longer (`foldSave`).
+   */
+  grew_from?: number[];
   /** The `description_version` the text was written against. */
   base_version: number;
   /** The version the server had when it refused the save (`details.current_version`). */

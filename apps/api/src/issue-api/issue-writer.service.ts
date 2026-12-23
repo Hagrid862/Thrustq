@@ -339,8 +339,9 @@ export class IssueWriter {
 
   /**
    * Runs a create, with the id the key gives its row. When a row of someone else holds that id, it runs again with the
-   * spare one (idempotency.ts). The person's own row at either id stays `id_conflict`: an earlier request with this key
-   * made it, and its stored result is gone. The answer names a row at the spare id, which the client can't work out.
+   * spare one (idempotency.ts). The person's own row at either id stays `id_conflict` (`isOwnRow`): an earlier request
+   * with this key made it, and its stored result is gone. The answer names an issue or comment at the spare id, which
+   * the client can't work out.
    */
   private async make(
     user: RequestUser,
@@ -354,12 +355,12 @@ export class IssueWriter {
     const id = ids.row(row);
     const claim = this.claim(user, ids, print, made);
     const first = await this.send(user, workspaceId, ids, part, part, { id, ...args }, claim);
-    if (!idTaken(first) || ids.key === undefined || (await this.isOwnRow(user.userId, row, id))) {
+    if (!idTaken(first) || ids.key === undefined || (await this.isOwnRow(user.userId, workspaceId, row, id))) {
       return { id, replayed: this.settle(first) };
     }
     const other = ids.spareRow(this.spareRowKey, row);
     const second = await this.send(user, workspaceId, ids, spare(part), part, { id: other, ...args }, claim);
-    const mine = idTaken(second) && (await this.isOwnRow(user.userId, row, other));
+    const mine = row !== 'label' && idTaken(second) && (await this.isOwnRow(user.userId, workspaceId, row, other));
     if (mine && (await this.isInWorkspace(workspaceId, row, other))) throw this.createdEarlier(second, other);
     return { id: other, replayed: this.settle(second) };
   }
@@ -397,10 +398,20 @@ export class IssueWriter {
     return noteRefusedWrite(new CreatedEarlierException(message, id), { replayed: stored });
   }
 
-  /** Whether the person made the row with this id. A label has no maker, and its name is unique anyway. */
-  private async isOwnRow(userId: string, row: Made['row'], id: string): Promise<boolean> {
+  /**
+   * Whether the row with this id counts as the person's own: they made it. A label has no maker, so every label of the
+   * workspace counts. A create sent again after its stored result is gone is then a conflict, also when the label was
+   * renamed since.
+   */
+  private async isOwnRow(userId: string, workspaceId: string, row: Made['row'], id: string): Promise<boolean> {
     const db = this.database.db;
-    if (row === 'label') return false;
+    if (row === 'label') {
+      const [found] = await db
+        .select({ id: label.id })
+        .from(label)
+        .where(and(eq(label.id, id), eq(label.workspaceId, workspaceId)));
+      return found !== undefined;
+    }
     if (row === 'issue') {
       const [found] = await db.select({ by: issue.creatorId }).from(issue).where(eq(issue.id, id));
       return found?.by === userId;

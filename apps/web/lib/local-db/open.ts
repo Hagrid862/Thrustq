@@ -71,12 +71,13 @@ function toQueueEntry(value: unknown): QueueEntry | null {
 /** A description draft written by another version, in this version's shape; `null` when it isn't one. */
 function toDraft(value: unknown): DescriptionDraft | null {
   if (!isRecord(value)) return null;
-  const { issue_id, text, parts, base_version, server_version, source, updated_at } = value;
+  const { issue_id, text, parts, grew_from, base_version, server_version, source, updated_at } = value;
   if (typeof issue_id !== 'string' || typeof text !== 'string' || typeof base_version !== 'number') return null;
   return {
     issue_id,
     text,
     ...(Array.isArray(parts) && parts.every((part) => typeof part === 'string') && { parts }),
+    ...(Array.isArray(grew_from) && grew_from.every((length) => typeof length === 'number') && { grew_from }),
     base_version,
     server_version: typeof server_version === 'number' ? server_version : null,
     source: source === 'edited' ? 'edited' : 'rejected',

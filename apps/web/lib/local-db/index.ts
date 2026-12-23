@@ -13,6 +13,7 @@ export {
   deleteDraft,
   descriptionSaveOf,
   foldSave,
+  grownFrom,
   mergeIntoDraft,
   pruneDrafts,
   putDraft,

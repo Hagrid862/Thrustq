@@ -40,6 +40,7 @@ export const ENTITY_INDEXES = {
   issue_label: ['issue_id'],
   issue_relation: ['issue_id', 'related_issue_id'],
   comment: ['issue_id'],
+  reaction: ['issue_id'],
   activity_event: ['issue_id'],
   activity_event_ref: ['activity_event_id', 'project_id'],
   assignment_marker: ['issue_id'],

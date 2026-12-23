@@ -16,6 +16,7 @@ import {
   issueSubscription,
   notification,
   project,
+  reaction,
   team,
   writeTime,
 } from '../database/schema.js';
@@ -170,6 +171,8 @@ async function purgeBatch(db: Db, now: Date, batchSize: number): Promise<number>
     const events = tx.select({ id: activityEvent.id }).from(activityEvent).where(isAnyUuid(activityEvent.issueId, ids));
     await tx.delete(activityEventRef).where(inArray(activityEventRef.activityEventId, events));
     await tx.delete(activityEvent).where(isAnyUuid(activityEvent.issueId, ids));
+    // Before the comments: a reaction points at its comment as well as at its issue.
+    await tx.delete(reaction).where(isAnyUuid(reaction.issueId, ids));
     await tx.delete(comment).where(isAnyUuid(comment.issueId, ids));
     await tx.delete(assignmentMarker).where(isAnyUuid(assignmentMarker.issueId, ids));
     await tx.delete(notification).where(isAnyUuid(notification.issueId, ids));

@@ -21,6 +21,7 @@ import {
   project,
   projectMember,
   projectUpdate,
+  reaction,
   savedView,
   team,
   teamMember,
@@ -99,6 +100,7 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   issue_label: 'project',
   issue_relation: 'project',
   comment: 'project',
+  reaction: 'project',
   activity_event: 'project',
   activity_event_ref: 'project',
   assignment_marker: 'user',
@@ -174,6 +176,7 @@ export interface ScopeRows {
   /** Project, with a reference: the project of `issueId`, and the project of `relatedIssueId` when it is another one. */
   issue_relation: { id: string; issueId: string; relatedIssueId: string };
   comment: { id: string; issueId: string };
+  reaction: { id: string; issueId: string };
   activity_event: { id: string; issueId: string };
   /** `projectId` is the project the reference names. */
   activity_event_ref: { id: string; activityEventId: string; projectId: string };
@@ -293,7 +296,7 @@ async function workspacesOfUsers(client: Client, ids: readonly string[]): Promis
 }
 
 /** A row under an issue: the issue's current project. */
-function underIssue<E extends 'issue_label' | 'comment' | 'activity_event'>(
+function underIssue<E extends 'issue_label' | 'comment' | 'reaction' | 'activity_event'>(
   load: EntityScope<E>['load'],
 ): EntityScope<E> {
   return {
@@ -508,6 +511,9 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
   ),
   comment: underIssue((client, ids) =>
     client.select({ id: comment.id, issueId: comment.issueId }).from(comment).where(isAnyUuid(comment.id, ids)),
+  ),
+  reaction: underIssue((client, ids) =>
+    client.select({ id: reaction.id, issueId: reaction.issueId }).from(reaction).where(isAnyUuid(reaction.id, ids)),
   ),
   activity_event: underIssue((client, ids) =>
     client
@@ -730,6 +736,8 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
     )} ${fromUnderIssue(issueRelation, issueRelation.issueId)} join ${issue} as ${sql.identifier(RELATED)} on ${relatedIssue.id} = ${issueRelation.relatedIssueId}`,
   comment: (also) =>
     sql`${scopeColumns(comment.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} ${fromUnderIssue(comment, comment.issueId)}`,
+  reaction: (also) =>
+    sql`${scopeColumns(reaction.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} ${fromUnderIssue(reaction, reaction.issueId)}`,
   activity_event: (also) =>
     sql`${scopeColumns(activityEvent.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} ${fromUnderIssue(activityEvent, activityEvent.issueId)}`,
   activity_event_ref: (also) =>

@@ -204,6 +204,10 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'comment',
     rows.comment.filter((row) => issues.has(row.issue_id)),
   );
+  add(
+    'reaction',
+    rows.reaction.filter((row) => issues.has(row.issue_id)),
+  );
   const events = byId(rows.activity_event.filter((row) => issues.has(row.issue_id)));
   add('activity_event', [...events.values()]);
   add(
@@ -330,6 +334,7 @@ export class LocalCopy {
         'issue_alias',
         'issue_label',
         'comment',
+        'reaction',
         'activity_event',
         'assignment_marker',
         'notification',
@@ -420,6 +425,7 @@ function outOfScope(
         : 'an issue in a project the person cannot see';
     case 'issue_label':
     case 'comment':
+    case 'reaction':
     case 'activity_event':
       return issueSeen(row.issue_id) ? null : 'an issue in a project the person cannot see';
     case 'activity_event_ref': {
@@ -657,6 +663,10 @@ export function checkActivity(before: World, after: World, actorIds: readonly st
     if (!old) expect(comment.issue_id, 'comment_created', `comment ${comment.id} created`, (_, id) => about(id));
     else if (old.body !== comment.body || old.edited_at !== comment.edited_at) {
       expect(comment.issue_id, 'comment_edited', `comment ${comment.id} edited`, (_, id) => about(id));
+    }
+    if (old && (old.resolved_at === null) !== (comment.resolved_at === null)) {
+      const kind = comment.resolved_at === null ? 'comment_unresolved' : 'comment_resolved';
+      expect(comment.issue_id, kind, `comment ${comment.id} ${kind}`, (_, id) => about(id));
     }
   }
   for (const comment of before.rows.comment) {

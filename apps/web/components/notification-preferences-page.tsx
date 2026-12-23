@@ -19,6 +19,10 @@ const TYPE_TEXT: Record<NotificationType, { name: string; description: string }>
   mentioned: { name: 'Mentions', description: 'Someone mentions you in a comment or in a description.' },
   commented: { name: 'New comments', description: 'A new comment on an issue you are subscribed to.' },
   status_changed: { name: 'Status changes', description: 'The status of an issue you are subscribed to changes.' },
+  reacted: {
+    name: 'Reactions',
+    description: 'Someone reacts to your comment, or to the description of an issue you created.',
+  },
 };
 
 /**

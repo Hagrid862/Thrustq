@@ -149,12 +149,13 @@ Grouped by project in the order of `projects`, then by number.
 | `labelIds` | uuid[] | |
 | `cycleId` | uuid or null | The `id` of an entry of `cycles` (version 2). Null: in no cycle |
 | `milestoneId` | uuid or null | The `id` of an entry of `milestones` |
+| `reactions` | array | The reactions on the description, `{ "userId", "emoji" }` |
 | `archivedAt` | timestamp or null | When the issue was [archived](../product/issue-lifecycle.md). Issues in the trash are not in the file |
 | `createdAt`, `updatedAt` | timestamp | |
 | `comments` | array | Oldest first, below |
 | `activity` | array | Oldest first, below |
 
-**`comments[]`:** `id`, `authorId`, `body` (Markdown), `createdAt`, `editedAt` (null when never edited). A deleted comment is gone; its Activity entry stays.
+**`comments[]`:** `id`, `authorId`, `body` (Markdown), `createdAt`, `editedAt` (null when never edited), and since [threads](https://github.com/Hagrid862/Thrustq/issues/695) `parentId` (the first comment of the thread a reply is in, which may have been deleted), `resolvedAt` and `resolvedById` (set on a resolved thread's first comment) and `reactions`. A deleted comment is gone, with its reactions; its Activity entry stays. A reaction, here and in an issue's `reactions` (the ones on its description), is `{ "userId", "emoji" }`, oldest first. These members did not bump `version`: a file without them has top-level comments with no reactions.
 
 **`activity[]`:** one entry per change, never edited.
 
@@ -162,7 +163,7 @@ Grouped by project in the order of `projects`, then by number.
 | --- | --- | --- |
 | `id`, `createdAt` | | |
 | `actorId` | uuid | Who made the change. For an automatic unassignment, the person whose action caused it |
-| `kind` | string | `issue_created`, `title_changed`, `description_changed`, `status_changed`, `priority_changed`, `assignee_changed`, `label_added`, `label_removed`, `due_date_changed`, `parent_changed`, `cycle_changed`, `cycle_rollover`, `milestone_changed`, `moved`, `comment_created`, `comment_edited`, `comment_deleted`, `relation_added`, `relation_removed`, `archived`, `unarchived`, `deleted`, `restored` |
+| `kind` | string | `issue_created`, `title_changed`, `description_changed`, `status_changed`, `priority_changed`, `assignee_changed`, `label_added`, `label_removed`, `due_date_changed`, `parent_changed`, `cycle_changed`, `cycle_rollover`, `milestone_changed`, `moved`, `comment_created`, `comment_edited`, `comment_deleted`, `comment_resolved`, `comment_unresolved`, `relation_added`, `relation_removed`, `archived`, `unarchived`, `deleted`, `restored` |
 | `data` | object | Old and new values; the shape follows from `kind`, as in the [data model](../architecture/data-model.md#activity_event) (`{ "from": "todo", "to": "done" }`; `label_*` carry `label_id`) |
 | `commentId` | uuid or null | For the comment kinds. The comment may be deleted |
 | `relatedIssue` | object or null | For `relation_added` and `relation_removed`: `{ "projectId", "identifier" }`, the issue at the other end and its ID then. `data` says only how this issue read the relation, so this is what names the other issue, also after the relation was removed. `null` for the other kinds |

@@ -183,6 +183,20 @@ export const syncRowSchemas = {
     body: z.string(),
     edited_at: timestampSchema.nullable(),
     created_at: timestampSchema,
+    // Threads (#695): a reply names the first comment of its thread, which may since be deleted. Only that first comment
+    // is resolved. A row without the keys, from a server before them, is a thread of its own and open.
+    parent_id: uuidSchema.nullable().default(null),
+    resolved_at: timestampSchema.nullable().default(null),
+    resolved_by: uuidSchema.nullable().default(null),
+  }),
+  /** One person's one emoji on a comment, or, with `comment_id` `null`, on the issue's description (#695). */
+  reaction: z.object({
+    id,
+    issue_id: uuidSchema,
+    comment_id: uuidSchema.nullable(),
+    user_id: uuidSchema,
+    emoji: z.string(),
+    created_at: timestampSchema,
   }),
   activity_event: z.object({
     id,

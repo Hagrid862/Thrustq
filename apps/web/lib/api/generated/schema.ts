@@ -449,6 +449,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/issues/{idOrKey}/comments/{commentId}/resolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["IssueApiController_resolve"];
+        post?: never;
+        delete: operations["IssueApiController_reopen"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/issues/{idOrKey}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["IssueApiController_addReaction"];
+        post?: never;
+        delete: operations["IssueApiController_removeReaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspaceId}/trash": {
         parameters: {
             query?: never;
@@ -861,7 +893,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_subscription" | "notification_preference" | "group_collapse";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_subscription" | "notification_preference" | "group_collapse";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -1181,6 +1213,30 @@ export interface components {
                     edited_at: string | null;
                     /** Format: date-time */
                     created_at: string;
+                    /** @default null */
+                    parent_id: string | null;
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
+                    resolved_at: string | null;
+                    /** @default null */
+                    resolved_by: string | null;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "reaction";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    issue_id: string;
+                    comment_id: string | null;
+                    user_id: string;
+                    emoji: string;
+                    /** Format: date-time */
+                    created_at: string;
                 };
             } | {
                 /** @enum {string} */
@@ -1193,7 +1249,7 @@ export interface components {
                     issue_id: string;
                     actor_id: string;
                     /** @enum {string} */
-                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed" | "milestone_changed" | "archived" | "unarchived" | "deleted" | "restored";
+                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed" | "archived" | "unarchived" | "deleted" | "restored";
                     data: {
                         [key: string]: unknown;
                     };
@@ -1405,7 +1461,7 @@ export interface components {
                     user_id: string;
                     issue_id: string;
                     /** @enum {string} */
-                    type: "assigned" | "mentioned" | "commented" | "status_changed";
+                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted";
                     actor_id: string;
                     comment_id: string | null;
                     data: {
@@ -1441,7 +1497,7 @@ export interface components {
                     workspace_id: string;
                     user_id: string;
                     /** @enum {string} */
-                    type: "assigned" | "mentioned" | "commented" | "status_changed";
+                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted";
                     in_app: boolean;
                     email: boolean;
                 };
@@ -1641,6 +1697,7 @@ export interface components {
             id: string;
             issue_id: string;
             body: string;
+            parent_id?: string | null;
         };
         "SyncMutationResult.comment.create": Record<string, never>;
         "SyncMutationArgs.comment.edit": {
@@ -1652,6 +1709,24 @@ export interface components {
             comment_id: string;
         };
         "SyncMutationResult.comment.delete": Record<string, never>;
+        "SyncMutationArgs.comment.set_resolved": {
+            comment_id: string;
+            resolved: boolean;
+        };
+        "SyncMutationResult.comment.set_resolved": Record<string, never>;
+        "SyncMutationArgs.reaction.add": {
+            id: string;
+            issue_id: string;
+            comment_id?: string | null;
+            emoji: string;
+        };
+        "SyncMutationResult.reaction.add": Record<string, never>;
+        "SyncMutationArgs.reaction.remove": {
+            issue_id: string;
+            comment_id?: string | null;
+            emoji: string;
+        };
+        "SyncMutationResult.reaction.remove": Record<string, never>;
         "SyncMutationArgs.label.create": {
             id: string;
             name: string;
@@ -2237,7 +2312,7 @@ export interface components {
         "SyncMutationResult.issue.unsubscribe": Record<string, never>;
         "SyncMutationArgs.notification_preference.set": {
             /** @enum {string} */
-            type: "assigned" | "mentioned" | "commented" | "status_changed";
+            type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted";
             in_app?: boolean;
             email?: boolean;
         };
@@ -4506,6 +4581,16 @@ export interface operations {
                                 status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
                             };
                         }[];
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
                     };
                 };
             };
@@ -4947,6 +5032,16 @@ export interface operations {
                                 status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
                             };
                         }[];
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
                         comments: {
                             items: {
                                 /** Format: uuid */
@@ -4963,6 +5058,32 @@ export interface operations {
                                 created_at: string;
                                 /** Format: date-time */
                                 edited_at: string | null;
+                                /**
+                                 * Format: uuid
+                                 * @default null
+                                 */
+                                parent_id: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @default null
+                                 */
+                                resolved_at: string | null;
+                                /** @default null */
+                                resolved_by: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string | null;
+                                } | null;
+                                /** @default [] */
+                                reactions: {
+                                    emoji: string;
+                                    count: number;
+                                    users: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string | null;
+                                    }[];
+                                }[];
                             }[];
                             next_cursor: string | null;
                         };
@@ -4971,7 +5092,7 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 /** @enum {string} */
-                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed" | "milestone_changed" | "archived" | "unarchived" | "deleted" | "restored";
+                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed" | "archived" | "unarchived" | "deleted" | "restored";
                                 actor: {
                                     /** Format: uuid */
                                     id: string;
@@ -5231,6 +5352,16 @@ export interface operations {
                                 status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
                             };
                         }[];
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
                     };
                 };
             };
@@ -5354,6 +5485,32 @@ export interface operations {
                             created_at: string;
                             /** Format: date-time */
                             edited_at: string | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            parent_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            resolved_at: string | null;
+                            /** @default null */
+                            resolved_by: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            } | null;
+                            /** @default [] */
+                            reactions: {
+                                emoji: string;
+                                count: number;
+                                users: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string | null;
+                                }[];
+                            }[];
                         }[];
                         next_cursor: string | null;
                     };
@@ -5426,6 +5583,7 @@ export interface operations {
             content: {
                 "application/json": {
                     body: string;
+                    parent_id?: string | null;
                 };
             };
         };
@@ -5452,6 +5610,32 @@ export interface operations {
                         created_at: string;
                         /** Format: date-time */
                         edited_at: string | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        parent_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        resolved_at: string | null;
+                        /** @default null */
+                        resolved_by: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        } | null;
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
                     };
                 };
             };
@@ -5564,7 +5748,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed" | "milestone_changed" | "archived" | "unarchived" | "deleted" | "restored";
+                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed" | "archived" | "unarchived" | "deleted" | "restored";
                             actor: {
                                 /** Format: uuid */
                                 id: string;
@@ -5812,6 +5996,16 @@ export interface operations {
                                 status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
                             };
                         }[];
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
                     };
                 };
             };
@@ -6058,6 +6252,16 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
                             };
+                        }[];
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
                         }[];
                     };
                 };
@@ -6313,6 +6517,16 @@ export interface operations {
                                 status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
                             };
                         }[];
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
                     };
                 };
             };
@@ -6560,6 +6774,16 @@ export interface operations {
                                 status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
                             };
                         }[];
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
                     };
                 };
             };
@@ -6606,6 +6830,554 @@ export interface operations {
                 };
             };
             /** @description The project of either issue is archived */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueApiController_resolve: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        issue_id: string;
+                        author: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        };
+                        body: string;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        parent_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        resolved_at: string | null;
+                        /** @default null */
+                        resolved_by: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        } | null;
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The issue is not found, or the comment is not on it */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A reply, a deleted comment, or the issue’s project is archived */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueApiController_reopen: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        issue_id: string;
+                        author: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        };
+                        body: string;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        parent_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        resolved_at: string | null;
+                        /** @default null */
+                        resolved_by: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        } | null;
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The issue is not found, or the comment is not on it */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A reply, a deleted comment, or the issue’s project is archived */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueApiController_addReaction: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+                comment_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description Not one emoji */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The issue is not found, or the comment is not on it */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A deleted comment, or the issue’s project is archived */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueApiController_removeReaction: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+                comment_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description Not one emoji */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The issue is not found, or the comment is not on it */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A deleted comment, or the issue’s project is archived */
             409: {
                 headers: {
                     /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
@@ -7368,7 +8140,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            type: "assigned" | "mentioned" | "commented" | "status_changed";
+                            type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted";
                             issue: {
                                 /** Format: uuid */
                                 id: string;

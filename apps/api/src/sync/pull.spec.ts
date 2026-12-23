@@ -164,7 +164,25 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull', () => {
       expect(sent).toMatchObject({ entity: 'project', op: 'upsert' });
       const row = sent?.op === 'upsert' ? (sent.row as Record<string, unknown>) : {};
       expect(Object.keys(row).sort()).toEqual(
-        ['access', 'archived_at', 'created_at', 'id', 'name', 'prefix', 'team_id', 'updated_at', 'workspace_id'].sort(),
+        [
+          'access',
+          'archived_at',
+          'color',
+          'created_at',
+          'description',
+          'icon',
+          'id',
+          'lead_id',
+          'name',
+          'prefix',
+          'priority',
+          'start_date',
+          'status',
+          'target_date',
+          'team_id',
+          'updated_at',
+          'workspace_id',
+        ].sort(),
       );
       expect(row.created_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
       expect(row).not.toHaveProperty('next_issue_number');

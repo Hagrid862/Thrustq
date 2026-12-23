@@ -17,10 +17,13 @@ import {
   issueRelation,
   issueSubscription,
   label,
+  milestone,
   notification,
   notificationPreference,
   project,
   projectMember,
+  projectUpdate,
+  reaction,
   savedView,
   team,
   teamMember,
@@ -90,11 +93,14 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   cycle: 'team',
   project: 'project',
   project_member: 'project',
+  milestone: 'project',
+  project_update: 'project',
   issue: 'project',
   issue_alias: 'project',
   issue_label: 'project',
   issue_relation: 'project',
   comment: 'project',
+  reaction: 'project',
   activity_event: 'project',
   activity_event_ref: 'project',
   assignment_marker: 'user',
@@ -162,6 +168,8 @@ export interface ScopeRows {
   cycle: { id: string; teamId: string };
   project: { id: string; workspaceId: string };
   project_member: { id: string; projectId: string };
+  milestone: { id: string; workspaceId: string; projectId: string };
+  project_update: { id: string; workspaceId: string; projectId: string };
   /** `projectId` is the issue's project: the current one for an upsert, the old one for a move's delete. */
   issue: { id: string; projectId: string };
   /** `projectId` is the alias's project, not necessarily the issue's. */
@@ -170,6 +178,7 @@ export interface ScopeRows {
   /** Project, with a reference: the project of `issueId`, and the project of `relatedIssueId` when it is another one. */
   issue_relation: { id: string; issueId: string; relatedIssueId: string };
   comment: { id: string; issueId: string };
+  reaction: { id: string; issueId: string };
   activity_event: { id: string; issueId: string };
   /** `projectId` is the project the reference names. */
   activity_event_ref: { id: string; activityEventId: string; projectId: string };
@@ -282,7 +291,7 @@ async function workspacesOfUsers(client: Client, ids: readonly string[]): Promis
 }
 
 /** A row under an issue: the issue's current project. */
-function underIssue<E extends 'issue_label' | 'comment' | 'activity_event' | 'issue_git_link'>(
+function underIssue<E extends 'issue_label' | 'comment' | 'reaction' | 'activity_event' | 'issue_git_link'>(
   load: EntityScope<E>['load'],
 ): EntityScope<E> {
   return {
@@ -408,6 +417,26 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       return rows.map((row) => target(row.id, found(projects, row.projectId, 'project'), { projectId: row.projectId }));
     },
   },
+  milestone: {
+    load: (client, ids) =>
+      client
+        .select({ id: milestone.id, workspaceId: milestone.workspaceId, projectId: milestone.projectId })
+        .from(milestone)
+        .where(isAnyUuid(milestone.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.projectId })),
+  },
+  project_update: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: projectUpdate.id,
+          workspaceId: projectUpdate.workspaceId,
+          projectId: projectUpdate.projectId,
+        })
+        .from(projectUpdate)
+        .where(isAnyUuid(projectUpdate.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.projectId })),
+  },
   issue: {
     load: (client, ids) =>
       client.select({ id: issue.id, projectId: issue.projectId }).from(issue).where(isAnyUuid(issue.id, ids)),
@@ -486,6 +515,9 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         .where(isAnyUuid(gitSettings.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId)),
   },
+  reaction: underIssue((client, ids) =>
+    client.select({ id: reaction.id, issueId: reaction.issueId }).from(reaction).where(isAnyUuid(reaction.id, ids)),
+  ),
   activity_event: underIssue((client, ids) =>
     client
       .select({ id: activityEvent.id, issueId: activityEvent.issueId })
@@ -665,6 +697,10 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
   project: () => sql`${scopeColumns(project.id, project.workspaceId, { projectId: project.id })} from ${project}`,
   project_member: () =>
     sql`${scopeColumns(projectMember.id, project.workspaceId, { projectId: projectMember.projectId })} from ${projectMember} join ${project} on ${project.id} = ${projectMember.projectId}`,
+  milestone: () =>
+    sql`${scopeColumns(milestone.id, milestone.workspaceId, { projectId: milestone.projectId })} from ${milestone}`,
+  project_update: () =>
+    sql`${scopeColumns(projectUpdate.id, projectUpdate.workspaceId, { projectId: projectUpdate.projectId })} from ${projectUpdate}`,
   issue: (also) =>
     sql`${scopeColumns(issue.id, project.workspaceId, { projectId: issue.projectId }, also)} from ${issue} join ${project} on ${project.id} = ${issue.projectId}`,
   issue_alias: (also) =>
@@ -691,6 +727,8 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
     )} ${fromUnderIssue(issueRelation, issueRelation.issueId)} join ${issue} as ${sql.identifier(RELATED)} on ${relatedIssue.id} = ${issueRelation.relatedIssueId}`,
   comment: (also) =>
     sql`${scopeColumns(comment.id, project.workspaceId, { projectId: issue.projectId }, also)} ${fromUnderIssue(comment, comment.issueId)}`,
+  reaction: (also) =>
+    sql`${scopeColumns(reaction.id, project.workspaceId, { projectId: issue.projectId }, also)} ${fromUnderIssue(reaction, reaction.issueId)}`,
   activity_event: (also) =>
     sql`${scopeColumns(activityEvent.id, project.workspaceId, { projectId: issue.projectId }, also)} ${fromUnderIssue(activityEvent, activityEvent.issueId)}`,
   activity_event_ref: (also) =>

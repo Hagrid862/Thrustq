@@ -56,7 +56,7 @@ describe('a first sync as bytes', () => {
   });
 
   it('as lines drops a change of an entity the client does not know', async () => {
-    const lines = (await written(answer(2), 'ndjson', false)).replace('"comment"', '"reaction"');
+    const lines = (await written(answer(2), 'ndjson', false)).replace('"comment"', '"attachment"');
     expect(read(lines)).toEqual({ ...answer(2), changes: answer(2).changes.slice(1) });
   });
 

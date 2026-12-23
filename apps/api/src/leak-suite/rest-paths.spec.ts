@@ -1,9 +1,15 @@
 import { createHmac } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import { apiErrorSchema, currentUserSchema, githubIntegrationWithSecretSchema } from '@thrustq/shared';
-import { eq } from 'drizzle-orm';
+import {
+  apiErrorSchema,
+  currentUserSchema,
+  githubIntegrationWithSecretSchema,
+  userSessionListSchema,
+} from '@thrustq/shared';
+import { eq, isNotNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { issue, issueGitLink, project } from '../database/schema.js';
+import { SessionService } from '../auth/session.service.js';
+import { issue, issueGitLink, project, session } from '../database/schema.js';
 import { createInvitationToken, hashInvitationToken } from '../invitation/invitation-token.js';
 import { deriveUnsubscribeKey, signUnsubscribeToken } from '../notification-digest/unsubscribe-token.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -271,6 +277,48 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
       // session without a link has nothing to act on.
       expect((await as_('outsider').post('/api/notifications/unsubscribe', {})).status).toBe(400);
       expect((await as_('outsider').post(`/api/notifications/unsubscribe?token=${own}`, {})).status).toBe(200);
+    });
+  });
+
+  describe('GET /api/auth/sessions, DELETE /api/auth/sessions and DELETE /api/auth/sessions/{sessionId}', () => {
+    it('lists only the person’s own sessions and ends only those, whatever their role in any workspace', async () => {
+      const made = await Promise.all(
+        viewers.map((viewer) =>
+          database.db.transaction((tx) =>
+            app.get(SessionService).create(tx, world.people[viewer], `zq-agent ${viewer}`),
+          ),
+        ),
+      );
+      expect(made).toHaveLength(viewers.length);
+      const rows = await database.db.select({ id: session.id, userId: session.userId }).from(session);
+      const sessionOf = (viewer: Viewer) => {
+        const row = rows.find((candidate) => candidate.userId === world.people[viewer]);
+        if (!row) throw new Error(`${viewer} has no session`);
+        return row.id;
+      };
+      for (const viewer of viewers) {
+        const response = await as_(viewer).get('/api/auth/sessions');
+        expect(response.status, label(viewer)).toBe(200);
+        const listed = userSessionListSchema.parse(response.body).sessions;
+        expect(
+          listed.map((row) => row.id),
+          label(viewer),
+        ).toEqual([sessionOf(viewer)]);
+        expectNothingHidden(viewer, response.text);
+        // Nobody else's session is theirs to end, not even the owner's to end a member's.
+        for (const other of viewers.filter((candidate) => candidate !== viewer)) {
+          const refused = await as_(viewer).delete(`/api/auth/sessions/${sessionOf(other)}`);
+          expect(refused.status, `${label(viewer)} ending the session of ${other}`).toBe(404);
+        }
+      }
+      expect((await as_(null).get('/api/auth/sessions')).status).toBe(401);
+      expect((await as_(null).delete('/api/auth/sessions')).status).toBe(401);
+      expect((await as_('teamMember').delete('/api/auth/sessions')).status).toBe(200);
+      const revoked = await database.db
+        .select({ userId: session.userId })
+        .from(session)
+        .where(isNotNull(session.revokedAt));
+      expect(revoked.map((row) => row.userId)).toEqual([world.people.teamMember]);
     });
   });
 

@@ -223,6 +223,7 @@ describe('Sidebar', () => {
       shared_with_team_id: null,
       filters: {},
       layout: 'list' as const,
+      display: null,
       created_at: '2026-12-01T08:00:00.000Z',
       updated_at: '2026-12-01T08:00:00.000Z',
     });
@@ -298,6 +299,7 @@ describe('Sidebar', () => {
       shared_with_team_id: teamId,
       filters: {},
       layout: 'list' as const,
+      display: null,
       created_at: '2026-12-01T08:00:00.000Z',
       updated_at: '2026-12-01T08:00:00.000Z',
       ...overrides,
@@ -575,7 +577,9 @@ describe('Sidebar', () => {
         'Webhooks',
         'Profile',
         'Notifications',
+        'Sessions',
         'API tokens',
+        'Theme',
         'Keyboard shortcuts',
         'Sign out',
       ]);
@@ -593,7 +597,16 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Profile', 'Notifications', 'API tokens', 'Keyboard shortcuts', 'Sign out']);
+      ).toEqual([
+        'Members',
+        'Profile',
+        'Notifications',
+        'Sessions',
+        'API tokens',
+        'Theme',
+        'Keyboard shortcuts',
+        'Sign out',
+      ]);
     });
 
     it('opens the members page', async () => {
@@ -674,6 +687,7 @@ describe('Sidebar', () => {
         'Search issues…',
         'Inbox',
         'My issues',
+        'Projects',
         'Create team',
         'Apps',
         'Create project in Apps',

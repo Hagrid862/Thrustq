@@ -1,9 +1,10 @@
-import { type IssueStatus, issueStatusSchema, type NotificationType, type SyncRow } from '@thrustq/shared';
+import { type IssueStatus, isEmoji, issueStatusSchema, type NotificationType, type SyncRow } from '@thrustq/shared';
 import { statusNames } from '../../components/status-icon';
 import { listDate } from '../list/format-date';
 
 /**
- * What a notification says after who did it (P7): "commented", "assigned you", "mentioned you", "Status: In Review".
+ * What a notification says after who did it (P7): "commented", "replied", "reacted 👍", "assigned you", "mentioned you",
+ * "Status: In Review".
  * The status is the one the change set (`data.to`, written by the server); a row whose `data` isn't that, which a
  * newer server could send, says "Status changed" rather than failing.
  */
@@ -12,7 +13,11 @@ export function notificationWhat(notification: Pick<SyncRow<'notification'>, 'ty
     assigned: 'assigned you',
     mentioned: 'mentioned you',
     commented: 'commented',
+    reacted: 'reacted',
   };
+  if (notification.type === 'commented' && typeof notification.data.parent_id === 'string') return 'replied';
+  const { emoji } = notification.data;
+  if (notification.type === 'reacted' && typeof emoji === 'string' && isEmoji(emoji)) return `reacted ${emoji}`;
   if (notification.type !== 'status_changed') return labels[notification.type];
   const to = issueStatusSchema.safeParse(notification.data.to);
   return to.success ? `Status: ${statusNames[to.data as IssueStatus]}` : 'Status changed';

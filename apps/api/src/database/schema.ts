@@ -11,6 +11,7 @@ import {
   CYCLE_DEFAULT_START_WEEKDAY,
   CYCLE_LENGTH_WEEKS_MAX,
   CYCLE_LENGTH_WEEKS_MIN,
+  type DisplayOptions,
   GIT_BRANCH_FORMAT_MAX_LENGTH,
   type GitAutomation,
   type GitLinkKind,
@@ -36,7 +37,13 @@ import {
   notificationTypeSchema,
   PROJECT_PREFIX_PATTERN,
   type ProjectAccess,
+  type ProjectHealth,
+  type ProjectStatus,
   projectAccessSchema,
+  projectHealthSchema,
+  projectIconSchema,
+  projectStatusSchema,
+  REACTION_EMOJI_MAX_LENGTH,
   rejectedResultSchema,
   type SavedViewFilters,
   type SavedViewLayout,
@@ -308,6 +315,18 @@ export const project = pgTable(
     prefix: text().notNull(),
     access: text().$type<ProjectAccess>().notNull(),
     archivedAt: timestamp({ withTimezone: true }),
+    /** The overview. Markdown. */
+    description: text().notNull().default(''),
+    /** A name of `projectIconSchema`. */
+    icon: text(),
+    color: text().$type<LabelColor>(),
+    status: text().$type<ProjectStatus>().notNull().default('backlog'),
+    priority: text().$type<IssuePriority>().notNull().default('none'),
+    /** Must be able to see the project: a service rule, as for an assignee. */
+    leadId: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    /** `YYYY-MM-DD`, without a time zone. */
+    startDate: date({ mode: 'string' }),
+    targetDate: date({ mode: 'string' }),
     /** The issue counter. Read and incremented under `SELECT … FOR UPDATE`. */
     nextIssueNumber: integer().notNull().default(1),
     createdAt: createdAt(),
@@ -328,6 +347,65 @@ export const project = pgTable(
     check('project_name_check', isName(t.name)),
     check('project_prefix_check', matches(t.prefix, PROJECT_PREFIX_PATTERN)),
     check('project_access_check', isOneOf(t.access, projectAccessSchema.options)),
+    check('project_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
+    check('project_icon_check', isOneOf(t.icon, projectIconSchema.options)),
+    check('project_color_check', isOneOf(t.color, labelColorSchema.options)),
+    check('project_status_check', isOneOf(t.status, projectStatusSchema.options)),
+    check('project_priority_check', isOneOf(t.priority, issuePrioritySchema.options)),
+    check('project_dates_check', sql`${t.targetDate} >= ${t.startDate}`),
+  ],
+);
+
+/** A step of a project. Progress is that of its issues, which nothing stores. */
+export const milestone = pgTable(
+  'milestone',
+  {
+    id: id(),
+    /** Copied from the project, for the change log. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'restrict' }),
+    name: text().notNull(),
+    targetDate: date({ mode: 'string' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // The target of the issue's foreign key: a milestone of another project can't be set.
+    unique('milestone_id_project_id_unique').on(t.id, t.projectId),
+    index('milestone_project_id_idx').on(t.projectId),
+    check('milestone_name_check', isName(t.name)),
+  ],
+);
+
+/** A status report on a project. The newest one gives the project's health. */
+export const projectUpdate = pgTable(
+  'project_update',
+  {
+    id: id(),
+    /** Copied from the project, for the change log. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'restrict' }),
+    authorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    health: text().$type<ProjectHealth>().notNull(),
+    /** Markdown. */
+    body: text().notNull(),
+    editedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('project_update_project_id_idx').on(t.projectId),
+    check('project_update_health_check', isOneOf(t.health, projectHealthSchema.options)),
+    check('project_update_body_check', sql`char_length(${t.body}) between 1 and ${number(MARKDOWN_MAX_LENGTH)}`),
   ],
 );
 
@@ -458,12 +536,20 @@ export const issue = pgTable(
      * Restrict: a cycle with issues is never deleted.
      */
     cycleId: uuid().references(() => cycle.id, { onDelete: 'restrict' }),
+    /** One of the project's milestones: `issue_milestone_fk`. */
+    milestoneId: uuid(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     unique('issue_project_id_number_unique').on(t.projectId, t.number),
     index('issue_cycle_id_idx').on(t.cycleId).where(sql`${t.cycleId} is not null`),
+    foreignKey({
+      name: 'issue_milestone_fk',
+      columns: [t.milestoneId, t.projectId],
+      foreignColumns: [milestone.id, milestone.projectId],
+    }).onDelete('restrict'),
+    index('issue_milestone_id_idx').on(t.milestoneId).where(sql`${t.milestoneId} is not null`),
     // The target of the parent foreign key.
     unique('issue_id_project_id_unique').on(t.id, t.projectId),
     foreignKey({
@@ -603,10 +689,48 @@ export const comment = pgTable(
     body: text().notNull(),
     editedAt: timestamp({ withTimezone: true }),
     createdAt: writtenAt(),
+    /**
+     * The first comment of the thread this one replies in (#695), of the same issue. No foreign key: the replies stay
+     * when that comment is deleted.
+     */
+    parentId: uuid(),
+    /** When the thread was resolved: only on its first comment. */
+    resolvedAt: timestamp({ withTimezone: true }),
+    resolvedBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
   },
   (t) => [
     index('comment_issue_id_created_at_idx').on(t.issueId, t.createdAt),
     check('comment_body_check', sql`${trimmed(t.body)} <> '' and ${isAtMost(t.body, MARKDOWN_MAX_LENGTH)}`),
+    check('comment_resolved_check', sql`(${t.resolvedAt} is null) = (${t.resolvedBy} is null)`),
+    check('comment_resolved_root_check', sql`${t.resolvedAt} is null or ${t.parentId} is null`),
+  ],
+);
+
+/** One person's one emoji on a comment, or, without `commentId`, on the issue's description (#695). */
+export const reaction = pgTable(
+  'reaction',
+  {
+    id: id(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    /** The handler that deletes a comment deletes its reactions first, so that each gets its `change` row. */
+    commentId: uuid().references(() => comment.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    emoji: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('reaction_issue_id_idx').on(t.issueId),
+    uniqueIndex('reaction_comment_id_user_id_emoji_unique')
+      .on(t.commentId, t.userId, t.emoji)
+      .where(sql`${t.commentId} is not null`),
+    uniqueIndex('reaction_description_user_id_emoji_unique')
+      .on(t.issueId, t.userId, t.emoji)
+      .where(sql`${t.commentId} is null`),
+    check('reaction_emoji_check', sql`char_length(${t.emoji}) between 1 and ${number(REACTION_EMOJI_MAX_LENGTH)}`),
   ],
 );
 
@@ -761,6 +885,8 @@ export const savedView = pgTable(
     /** Validated by the shared `savedViewFiltersSchema` before it is written. */
     filters: jsonb().$type<SavedViewFilters>().notNull(),
     layout: text().$type<SavedViewLayout>().notNull(),
+    /** Grouping, ordering and properties (#694), validated by the shared `displayOptionsSchema`; null is the default. */
+    display: jsonb().$type<DisplayOptions>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -772,6 +898,7 @@ export const savedView = pgTable(
     check('saved_view_scope_check', isOneOf(t.scope, savedViewScopeSchema.options)),
     check('saved_view_layout_check', isOneOf(t.layout, savedViewLayoutSchema.options)),
     check('saved_view_filters_check', sql`jsonb_typeof(${t.filters}) = 'object'`),
+    check('saved_view_display_check', sql`${t.display} is null or jsonb_typeof(${t.display}) = 'object'`),
     // Exactly one of `project_id`, `team_id`, or neither, as the scope says.
     check(
       'saved_view_scope_target_check',
@@ -1175,6 +1302,10 @@ export type Cycle = typeof cycle.$inferSelect;
 export type NewCycle = typeof cycle.$inferInsert;
 export type NewTeamMember = typeof teamMember.$inferInsert;
 export type Project = typeof project.$inferSelect;
+export type Milestone = typeof milestone.$inferSelect;
+export type ProjectUpdateRow = typeof projectUpdate.$inferSelect;
+export type NewMilestone = typeof milestone.$inferInsert;
+export type NewProjectUpdate = typeof projectUpdate.$inferInsert;
 export type NewProject = typeof project.$inferInsert;
 export type ProjectMember = typeof projectMember.$inferSelect;
 export type NewProjectMember = typeof projectMember.$inferInsert;

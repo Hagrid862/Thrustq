@@ -123,6 +123,11 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/chevron-right` | Collapsed team, collapsed status group | `chevron-right` (`IconChevronRight`) | `chevron.right` | |
 | `icon/lock` | Private project | `lock` (`IconLock`) | `lock` | |
 | `icon/filter` | Filter button | `filter-2` (`IconFilter2`) | `line.3.horizontal.decrease` | Lines, not a funnel |
+| `icon/display` | Display button ([display options](components.md#display-options-694)) | `adjustments-horizontal` (`IconAdjustmentsHorizontal`) | `slider.horizontal.3` | Not in Figma (#694), SF Symbol to verify |
+| `icon/mark-all` | "Mark all as seen" below 768 px ([layout](layout.md#breakpoints-web)) | `checks` (`IconChecks`) | `checkmark.circle` | Not in Figma (#694), SF Symbol to verify |
+| `icon/hide` | Board column header: Hide column | `eye-off` (`IconEyeOff`) | `eye.slash` | Not in Figma (#694) |
+| `icon/show` | Hidden columns: Show | `eye` (`IconEye`) | `eye` | Not in Figma (#694) |
+| `icon/label` | "No label" group of a list or board | `tag` (`IconTag`) | `tag` | Not in Figma (#694) |
 | `icon/list` | View switcher: List | `list` (`IconList`) | `list.bullet` | |
 | `icon/board` | View switcher: Board | `layout-kanban` (`IconLayoutKanban`) | `rectangle.split.3x1` | The icon name is fine; the UI says "Board" (glossary) |
 | `icon/project` | Project in the sidebar | `square-rounded` (`IconSquareRounded`) | `square` | Neutral placeholder until projects get colors |
@@ -133,6 +138,8 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/notification-settings` | Notifications (workspace menu) | `bell-cog` (`IconBellCog`) | `bell.badge` | A bell with a cog, to tell it from the Inbox. Not in Figma (#442), SF Symbol to verify |
 | `icon/profile` | Profile (workspace menu) | `user-edit` (`IconUserEdit`) | `person.text.rectangle` | A person with a pencil, to tell it from My issues and Members. Not in Figma (#585), SF Symbol to verify |
 | `icon/webhook` | Webhooks (workspace menu, owners) | `webhook` (`IconWebhook`) | `point.3.connected.trianglepath.dotted` | Not in Figma (#446), SF Symbol to verify |
+| `icon/theme` | Theme (workspace menu), "Change theme…" (`⌘K`) | `sun-moon` (`IconSunMoon`) | `circle.lefthalf.filled` | Not in Figma (#699), SF Symbol to verify |
+| `icon/theme/*` (3) | The choices Light, Dark and System | `sun`, `moon`, `device-desktop` (`IconSun`, `IconMoon`, `IconDeviceDesktop`) | `sun.max`, `moon`, `desktopcomputer` | Not in Figma (#699), SF Symbol to verify |
 | `icon/invite` | Invite people | `user-plus` (`IconUserPlus`) | `person.badge.plus` | |
 | `icon/more` | More menu, the issue view's "⋯" | `dots` (`IconDots`) | `ellipsis` | |
 | `icon/sync` | "Syncing…" indicator | `refresh` (`IconRefresh`) | `arrow.triangle.2.circlepath` | Spins only without reduced motion |

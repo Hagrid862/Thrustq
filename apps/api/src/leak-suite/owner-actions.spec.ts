@@ -474,6 +474,20 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'issue.set_due_date', args: (w) => ({ issue_id: w.ids.issueS, due_date: '2030-01-01' }) },
       { name: 'issue.set_parent', args: (w) => ({ issue_id: w.ids.issueS, parent_id: null }) },
       { name: 'issue.set_cycle', args: (w) => ({ issue_id: w.ids.issueS, cycle_id: w.ids.cycleT }) },
+      { name: 'issue.set_milestone', args: (w) => ({ issue_id: w.ids.issueS, milestone_id: w.ids.milestoneS }) },
+      { name: 'project.set_overview', args: (w) => ({ project_id: w.ids.projectS, description: 'zq-planted' }) },
+      {
+        name: 'milestone.create',
+        args: (w) => ({ id: uuid7(), project_id: w.ids.projectS, name: 'zq-planted milestone' }),
+      },
+      { name: 'milestone.update', args: (w) => ({ milestone_id: w.ids.milestoneS, name: 'zq-planted milestone' }) },
+      { name: 'milestone.delete', args: (w) => ({ milestone_id: w.ids.milestoneS }) },
+      {
+        name: 'project_update.create',
+        args: (w) => ({ id: uuid7(), project_id: w.ids.projectS, health: 'off_track', body: 'zq-planted update' }),
+      },
+      { name: 'project_update.edit', args: (w) => ({ project_update_id: w.ids.updateS, body: 'zq-planted edit' }) },
+      { name: 'project_update.delete', args: (w) => ({ project_update_id: w.ids.updateS }) },
       { name: 'issue.move', args: (w) => ({ issue_id: w.ids.issueS, project_id: w.ids.projectP }) },
       ...(built('assignment.mark_seen')
         ? [{ name: 'assignment.mark_seen', args: (w: World) => ({ issue_id: w.ids.issueS }) }]
@@ -483,6 +497,12 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'comment.create', args: (w) => ({ id: uuid7(), issue_id: w.ids.issueS, body: 'zq-planted comment' }) },
       { name: 'comment.edit', args: (w) => ({ comment_id: w.ids.commentS, body: 'zq-planted edit' }) },
       { name: 'comment.delete', args: (w) => ({ comment_id: w.ids.commentS }) },
+      { name: 'comment.set_resolved', args: (w) => ({ comment_id: w.ids.commentS, resolved: true }) },
+      {
+        name: 'reaction.add',
+        args: (w) => ({ id: uuid7(), issue_id: w.ids.issueS, comment_id: w.ids.commentS, emoji: '👍' }),
+      },
+      { name: 'reaction.remove', args: (w) => ({ issue_id: w.ids.issueS, emoji: '👍' }) },
       { name: 'issue.subscribe', args: (w) => ({ issue_id: w.ids.issueS }) },
       { name: 'issue.unsubscribe', args: (w) => ({ issue_id: w.ids.issueS }) },
       // Someone else's notification (the project member's, about the private issue): not_found, as for one that is not there.
@@ -638,6 +658,7 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         for (const [name, args] of [
           ['saved_view.update', { saved_view_id: view?.id, name: 'zq-planted rename' }],
           ['saved_view.delete', { saved_view_id: view?.id }],
+          ['saved_view.set_display', { saved_view_id: view?.id, display: null }],
         ] as const) {
           const [result] = await push(app, world.people[viewer], world.workspaceId, [{ name, args }]);
           expect(result, `${label(viewer)} ${name}`).toMatchObject({ status: 'rejected', code: 'not_found' });
@@ -648,7 +669,7 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
     });
   });
 
-  it('saved_view.update, .delete and .set_sharing on a view shared with T: forbidden to those who receive it, not_found to the rest, nothing written', async () => {
+  it('saved_view.update, .delete, .set_sharing and .set_display on a view shared with T: forbidden to those who receive it, not_found to the rest, nothing written', async () => {
     // Shared with T, so the people of T and the owners name it (P5); only its creator changes it (#444).
     const [view] = world.rows.filter(
       (row) => row.entity === 'saved_view' && row.name === 'saved view of T shared with T',
@@ -658,6 +679,7 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       ['saved_view.update', { saved_view_id: view?.id, name: 'zq-planted rename' }],
       ['saved_view.delete', { saved_view_id: view?.id }],
       ['saved_view.set_sharing', { saved_view_id: view?.id, team_id: null }],
+      ['saved_view.set_display', { saved_view_id: view?.id, display: null }],
     ] as const;
     for (const viewer of ['owner', 'projectMember', 'nonMember', 'otherTeamMember'] as const) {
       for (const [name, args] of calls) {

@@ -2,6 +2,22 @@ import { clearIdentityHints } from '../sync/identity-hint';
 import { isSignInPath, signInPath } from './return-to';
 
 let redirecting = false;
+let held = 0;
+
+/**
+ * Keeps a 401 from navigating until the returned function is called. For a page that is ending its own session
+ * ("Sign out everywhere", #700) and has the local copy to delete first: another request's 401 would leave the page
+ * before that happened.
+ */
+export function holdSignInRedirect(): () => void {
+  held += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    held -= 1;
+  };
+}
 
 /**
  * A page restored by the Back button keeps its memory, and must be able to redirect again. `pageshow` also
@@ -20,7 +36,7 @@ function reset(event: PageTransitionEvent) {
  * touched (sync protocol: a 401 keeps them), but the identity hints go: no copy opens again without a session.
  */
 export function redirectToSignIn(): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || held > 0) return;
   clearIdentityHints();
   if (redirecting) return;
   const { pathname, search, hash } = window.location;

@@ -41,7 +41,9 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "fake-indexeddb": "^6.2.9",
+    "gemoji": "^8.1.0",
     "jsdom": "^31.0.1",
+    "micromark-util-types": "^2.0.3",
     "openapi-typescript": "^7.13.0",
     "style-dictionary": "^5.8.0",
     "tailwindcss": "^4.3.5"

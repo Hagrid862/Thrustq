@@ -14,6 +14,9 @@ import {
 } from '@thrustq/shared';
 import { filterContext } from '../filters/clock';
 import { compileFilters, type IssueFilters, isFiltering } from '../filters/model';
+import { issueKey } from '../issue/issue-key';
+import type { IssueRefs } from '../markdown/issue-refs';
+import { routes } from '../routes';
 import {
   compareIssues,
   entityTopic,
@@ -414,6 +417,29 @@ export function selectCommentAuthor(query: Query, userId: string): CommentAuthor
   return { name: personLabel(user), former: membership?.removed_at != null };
 }
 
+/** One emoji on a comment or on a description: how many used it, who, and whether the person looking did. */
+export type ReactionGroup = {
+  readonly emoji: string;
+  readonly count: number;
+  readonly mine: boolean;
+  readonly names: readonly string[];
+};
+
+/** The reactions on a comment, or with the issue's ID on its description, in the order the emoji were first used. */
+export function selectReactionGroups(query: Query, targetId: string, myId: string | null): ReactionGroup[] {
+  const groups = new Map<string, { emoji: string; count: number; mine: boolean; names: string[] }>();
+  for (const id of query.ids('reactionsByTarget', targetId)) {
+    const row = query.row('reaction', id);
+    if (!row) continue;
+    const group = groups.get(row.emoji) ?? { emoji: row.emoji, count: 0, mine: false, names: [] };
+    groups.set(row.emoji, group);
+    group.count += 1;
+    group.mine ||= row.user_id === myId;
+    group.names.push(selectCommentAuthor(query, row.user_id)?.name ?? 'Unknown member');
+  }
+  return [...groups.values()];
+}
+
 /**
  * The current name of each person of `userIds` the copy knows, by id; one the directory has no entry for is left out
  * (a mention of them shows "Unknown person"). A former member keeps their name.
@@ -425,6 +451,29 @@ export function selectMentionNames(query: Query, userIds: readonly string[]): Re
     if (user) names[id] = personLabel(user);
   }
   return names;
+}
+
+/**
+ * What the links of a text to issues show (#698): for each key the copy knows, the issue's status, title and address.
+ * An old key of a moved issue leads to where it lives now. A key nobody knows is not in the answer, nor one of an issue
+ * the person can't see, even if the copy still holds it (as in the search).
+ */
+export function selectIssueRefs(query: Query, keys: readonly string[], userId: string): IssueRefs {
+  const refs: Record<string, IssueRefs[string]> = {};
+  const role = selectWorkspaceRole(query, userId);
+  if (role === null) return refs;
+  for (const key of keys) {
+    const issue = selectIssueByKey(query, key)?.issue;
+    const project = issue && query.row('project', issue.project_id);
+    const workspace = project && query.row('workspace', project.workspace_id);
+    if (!issue || !project || !workspace || !canSeeProject(query, project, userId, role)) continue;
+    refs[key] = {
+      status: issue.status,
+      title: issue.title,
+      href: routes.issue(workspace.slug, issueKey(project.prefix, issue)),
+    };
+  }
+  return refs;
 }
 
 /** A person of the workspace: the directory entry, the membership and whether they left. */
@@ -614,6 +663,58 @@ export function selectProjectByPrefix(query: Query, prefix: string, userId: stri
   const project = projectId ? query.row('project', projectId) : undefined;
   if (!project) return undefined;
   return canSeeProject(query, project, userId, selectWorkspaceRole(query, userId)) ? project : undefined;
+}
+
+/** A project's milestones, the earliest target date first and those without one last. */
+export function selectMilestonesOf(query: Query, projectId: string): SyncRow<'milestone'>[] {
+  return query.ids('milestonesByProject', projectId).flatMap((id) => query.row('milestone', id) ?? []);
+}
+
+/** A milestone's progress, counted like a project's: its issues in Done and its issues except the Canceled ones. */
+export function selectMilestoneProgress(query: Query, milestoneId: string): { done: number; total: number } {
+  const count = (status: IssueStatus) => query.ids('issuesByMilestoneStatus', `${milestoneId}:${status}`).length;
+  let total = 0;
+  for (const status of LIST_STATUS_ORDER) if (status !== 'canceled') total += count(status);
+  return { done: count('done'), total };
+}
+
+/** A project's updates, newest first. */
+export function selectProjectUpdates(query: Query, projectId: string): SyncRow<'project_update'>[] {
+  return query.ids('updatesByProject', projectId).flatMap((id) => query.row('project_update', id) ?? []);
+}
+
+/** A project's health: that of its newest update, or `null` while it has none. */
+export function selectProjectHealth(query: Query, projectId: string): SyncRow<'project_update'>['health'] | null {
+  const [newest] = query.ids('updatesByProject', projectId);
+  return (newest ? query.row('project_update', newest)?.health : undefined) ?? null;
+}
+
+/** One row of the projects page. */
+export type ProjectListRow = {
+  project: SyncRow<'project'>;
+  teamName: string;
+  leadName: string | null;
+  health: SyncRow<'project_update'>['health'] | null;
+  done: number;
+  total: number;
+};
+
+/** Every project the person can see, archived ones too: the page filters and sorts them. */
+export function selectProjectList(query: Query, userId: string): ProjectListRow[] {
+  const role = selectWorkspaceRole(query, userId);
+  return query
+    .rows('project')
+    .filter((project) => canSeeProject(query, project, userId, role))
+    .map((project) => {
+      const lead = project.lead_id ? query.row('user', project.lead_id) : undefined;
+      return {
+        project,
+        teamName: query.row('team', project.team_id)?.name ?? '',
+        leadName: lead ? personLabel(lead) : null,
+        health: selectProjectHealth(query, project.id),
+        ...selectProjectProgress(query, project.id),
+      };
+    });
 }
 
 /**

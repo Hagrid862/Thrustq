@@ -48,6 +48,10 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'POST /api/auth/sign-in/confirm': { reach: 'public', kind: 'public', testedIn: null },
   'POST /api/auth/sign-out': { reach: 'public', kind: 'public', testedIn: null },
   'GET /api/auth/me': { reach: 'read', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  // The person's own sessions (#700): where they are signed in, ending one and ending all. Never a token's.
+  'GET /api/auth/sessions': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'DELETE /api/auth/sessions': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'DELETE /api/auth/sessions/{sessionId}': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
   'POST /api/workspaces': { reach: 'cookie', kind: 'own', testedIn: null },
   'POST /api/tokens': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },
   'GET /api/tokens': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },
@@ -151,6 +155,26 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     testedIn: 'issue-api-paths.spec.ts',
   },
   'POST /api/issues/{idOrKey}/comments': { reach: 'read_write', kind: 'write', testedIn: 'issue-api-paths.spec.ts' },
+  'PUT /api/issues/{idOrKey}/comments/{commentId}/resolution': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
+  'DELETE /api/issues/{idOrKey}/comments/{commentId}/resolution': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
+  'PUT /api/issues/{idOrKey}/reactions/{emoji}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
+  'DELETE /api/issues/{idOrKey}/reactions/{emoji}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
   // The Inbox for tokens and agents (#439): the caller's own notifications, never one about an issue they can't see.
   'GET /api/workspaces/{workspaceId}/notifications': {
     reach: 'read',
@@ -163,7 +187,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
 };
 
 /**
- * - `member`: any member who can see the project the mutation names (issues, comments, labels): a hidden project is
+ * - `member`: any member who can see the project the mutation names (issues, comments, labels, a project's overview,
+ *   milestones and updates): a hidden project is
  *   `not_found`, tested in `owner-actions.spec.ts` ("writes under a hidden project").
  * - `own`: only the person's own rows (saved views, which a team that a person shares one with may name but not change, markers, notifications, subscriptions, preferences). Another person's saved view is `not_found`; another
  *   person's marker is a no-op that writes nothing, so nobody learns whom an issue is assigned to. An issue they
@@ -183,6 +208,14 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'issue.set_due_date': 'member',
   'issue.set_parent': 'member',
   'issue.set_cycle': 'member',
+  'issue.set_milestone': 'member',
+  'project.set_overview': 'member',
+  'milestone.create': 'member',
+  'milestone.update': 'member',
+  'milestone.delete': 'member',
+  'project_update.create': 'member',
+  'project_update.edit': 'member',
+  'project_update.delete': 'member',
   'issue.move': 'member',
   'issue.add_label': 'member',
   'issue.remove_label': 'member',
@@ -191,6 +224,9 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'comment.create': 'member',
   'comment.edit': 'member',
   'comment.delete': 'member',
+  'comment.set_resolved': 'member',
+  'reaction.add': 'member',
+  'reaction.remove': 'member',
   'label.create': 'member',
   'assignment.mark_seen': 'own',
   'assignment.mark_all_seen': 'own',
@@ -198,6 +234,7 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'saved_view.update': 'own',
   'saved_view.delete': 'own',
   'saved_view.set_sharing': 'own',
+  'saved_view.set_display': 'own',
   'notification.mark_read': 'own',
   'notification.mark_unread': 'own',
   'notification.mark_all_read': 'own',
@@ -219,6 +256,7 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'project.rename': 'owner',
   'project.set_access': 'owner',
   'project.archive': 'owner',
+  'project.unarchive': 'owner',
   'project_member.add': 'owner',
   'project_member.remove': 'owner',
 };

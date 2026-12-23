@@ -1,7 +1,7 @@
 'use client';
 
 import { IconDots, IconPlus, IconTrash, IconUsers, IconUsersMinus } from '@tabler/icons-react';
-import type { SavedViewLayout, SyncRow } from '@thrustq/shared';
+import type { DisplayOptions, SavedViewLayout, SyncRow } from '@thrustq/shared';
 import { useRef, useState } from 'react';
 import type { IssueFilters } from '../lib/filters/model';
 import type { SavedViewTarget } from '../lib/saved-views/model';
@@ -19,6 +19,8 @@ type Props = {
   filters: IssueFilters;
   /** The layout on screen: the new view's. */
   layout: SavedViewLayout;
+  /** The display options on screen: the new view's. */
+  display?: DisplayOptions;
   /**
    * What the person may do with the view (P5, #444). Its creator changes, shares and deletes it; a person it is shared
    * with can only save what they see as a view of their own. Leave out for a personal view of the person.
@@ -42,7 +44,7 @@ type Props = {
  * name and leaves this view as it was; "Share with team" and "Stop sharing" (its creator only, each asks first); "Delete
  * view" is last behind a divider, in the danger tone, and asks first. Somebody a view is shared with only gets the first.
  */
-export function SavedViewMenu({ workspace, view, target, filters, layout, sharing, onDelete }: Props) {
+export function SavedViewMenu({ workspace, view, target, filters, layout, display, sharing, onDelete }: Props) {
   const button = useRef<HTMLButtonElement>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -115,6 +117,7 @@ export function SavedViewMenu({ workspace, view, target, filters, layout, sharin
         target={target}
         filters={filters}
         layout={layout}
+        display={display}
         returnFocus={button}
       />
       {shareable && (

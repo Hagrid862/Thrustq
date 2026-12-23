@@ -59,6 +59,7 @@ const READ_PATHS: readonly ReadPath[] = [
     reads: entities('activity_event', 'activity_event_ref'),
   },
   { name: 'comments: under the issue’s current project', reads: entities('comment') },
+  { name: 'reactions: under the issue’s current project', reads: entities('reaction') },
   { name: 'labels on an issue: under the issue’s project', reads: entities('issue_label') },
   {
     name: 'relations: the row reaches only people who can see both issues, and follows a move',

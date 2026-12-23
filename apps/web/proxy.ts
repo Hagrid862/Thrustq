@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { contentSecurityPolicy, makeNonce } from './lib/security-headers';
+import { parseThemeChoice, THEME_COOKIE, THEME_MAX_AGE_SECONDS } from './lib/theme';
 
 /**
  * Gives every page its own Content Security Policy with a fresh nonce (#222). Next.js reads the nonce from the request's
@@ -13,7 +14,25 @@ export function proxy(request: NextRequest) {
   requestHeaders.set('Content-Security-Policy', policy);
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set('Content-Security-Policy', policy);
+  renewTheme(request, response);
   return response;
+}
+
+/**
+ * Safari keeps a cookie that a script set for 7 days only, so the chosen theme (`lib/theme.ts`) would be gone after a
+ * week: a page load sends it again from the server. Only a load asks for HTML. A client navigation does not renew it, as
+ * a choice made while one is on its way would be undone.
+ */
+function renewTheme(request: NextRequest, response: NextResponse) {
+  if (!request.headers.get('accept')?.includes('text/html')) return;
+  const theme = parseThemeChoice(request.cookies.get(THEME_COOKIE)?.value);
+  if (theme === 'system') return;
+  response.cookies.set(THEME_COOKIE, theme, {
+    path: '/',
+    maxAge: THEME_MAX_AGE_SECONDS,
+    sameSite: 'lax',
+    secure: request.nextUrl.protocol === 'https:',
+  });
 }
 
 export const config = {

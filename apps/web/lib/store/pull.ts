@@ -15,7 +15,7 @@ function deleteWhere(tx: StoreTransaction, entity: SyncEntity, matches: (row: An
 }
 
 /**
- * Deletes issues and every row under them: aliases, labels, comments, Activity with its refs, markers, the person's
+ * Deletes issues and every row under them: aliases, labels, comments, reactions, Activity with its refs, markers, the person's
  * notifications and subscriptions, and the relations that name them on either end.
  */
 function deleteIssues(tx: StoreTransaction, issueIds: ReadonlySet<string>): void {
@@ -27,6 +27,7 @@ function deleteIssues(tx: StoreTransaction, issueIds: ReadonlySet<string>): void
     'issue_alias',
     'issue_label',
     'comment',
+    'reaction',
     'assignment_marker',
     'notification',
     'issue_subscription',

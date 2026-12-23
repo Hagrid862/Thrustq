@@ -189,10 +189,21 @@ function Row({ item }: { item: MenuItem }) {
 }
 
 /** `menu` (components.md): level 3, 240 wide, `space/4` padding, `picker/item` rows, `border/default` dividers. */
-function Popup({ label, items, ref }: { label?: string; items: MenuItems; ref?: Ref<HTMLDivElement> }) {
+function Popup({
+  label,
+  items,
+  ref,
+  finalFocus,
+}: {
+  label?: string;
+  items: MenuItems;
+  ref?: Ref<HTMLDivElement>;
+  finalFocus?: () => HTMLElement | boolean;
+}) {
   return (
     <BaseMenu.Popup
       ref={ref}
+      finalFocus={finalFocus}
       aria-label={label}
       onKeyDown={jkToArrows}
       className={cx(overlaySurface, overlayMotion, 'flex w-240 flex-col p-4')}
@@ -248,6 +259,11 @@ type DropdownMenuProps = SharedProps & {
   trigger: ReactElement;
   side?: 'top' | 'bottom' | 'left' | 'right';
   align?: 'start' | 'center' | 'end';
+  /**
+   * What gets focus when the menu closes, when it isn't the trigger: an element, or `true` for the trigger. For an
+   * item that takes the trigger away, or opens something that takes focus.
+   */
+  finalFocus?: () => HTMLElement | boolean;
 };
 
 /**
@@ -266,13 +282,14 @@ export function DropdownMenu({
   disabled,
   side = 'bottom',
   align = 'start',
+  finalFocus,
 }: DropdownMenuProps) {
   return (
     <BaseMenu.Root open={open} onOpenChange={(next) => onOpenChange?.(next)} disabled={disabled}>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
         <BaseMenu.Positioner side={side} align={align} sideOffset={4} collisionPadding={8} className="z-50">
-          <Popup label={label} items={items} />
+          <Popup label={label} items={items} finalFocus={finalFocus} />
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>

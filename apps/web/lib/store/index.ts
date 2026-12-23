@@ -28,6 +28,8 @@ export {
   useProjectsOf,
   useProjectViewers,
   useQuery,
+  useReactionGroups,
+  useReplyIds,
   useRow,
   useSavedViews,
   useScopeIssueCount,

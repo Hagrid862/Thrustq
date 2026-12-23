@@ -31,6 +31,12 @@ type Props = {
   issueId: string;
   /** The project is archived: the server would refuse every comment, so the box says so and stays closed. */
   archived?: boolean;
+  /** The box replies in the thread this comment starts (#695), with a draft of its own. */
+  parentId?: string;
+  /** The box is asked for: it takes focus, with `quote` added under what is typed. A new `at` asks again. */
+  request?: { at: number; quote?: string } | null;
+  /** Closes the box, throwing its text away. */
+  onCancel?: () => void;
 };
 
 /**
@@ -38,17 +44,27 @@ type Props = {
  * the text is empty. `⌘Enter` posts. The comment is in the thread before the server answers and, offline, waits in the
  * queue (`comment.create`). The text is kept in a draft per person and issue, so a reload, or a post the server refused
  * (lost access, archived), doesn't lose it: a refused text comes back into the box, with a notice. Boxes of the issue
- * open in other tabs show the same draft.
+ * open in other tabs show the same draft. The reply box of a thread (#695) is the same box with `parentId`.
  */
-export function CommentComposer({ issueId, archived = false }: Props) {
+export function CommentComposer({ issueId, archived = false, parentId, request, onCancel }: Props) {
   const identity = useSyncIdentity();
   const engine = useSyncEngine();
   const { canEdit, mutate } = useIssueMutation();
   const mentionPeople = useIssueMentionPeople(issueId);
   const owner = useMemo(
-    () => (identity ? { userId: identity.userId, workspaceId: identity.workspaceId, issueId } : null),
-    [identity, issueId],
+    () =>
+      identity
+        ? {
+            userId: identity.userId,
+            workspaceId: identity.workspaceId,
+            issueId,
+            ...(parentId !== undefined && { threadId: parentId }),
+          }
+        : null,
+    [identity, issueId, parentId],
   );
+  const reply = parentId !== undefined;
+  const field = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(() => (owner ? readCommentDraft(owner) : ''));
   useParseAhead(text);
   const [notice, setNotice] = useState<string | null>(null);
@@ -80,6 +96,32 @@ export function CommentComposer({ issueId, archived = false }: Props) {
     setText(value);
     setNotice(null);
     if (owner) writeCommentDraft(owner, value);
+  };
+
+  const asked = useRef<number | null>(null);
+  useEffect(() => {
+    if (!request || asked.current === request.at) return;
+    asked.current = request.at;
+    const { quote } = request;
+    if (quote) {
+      const current = textRef.current;
+      const quoted = current === '' ? quote : `${current.replace(/\n*$/, '')}\n\n${quote}`;
+      textRef.current = quoted;
+      setText(quoted);
+      if (owner) writeCommentDraft(owner, quoted);
+    }
+    // Once the quote is in the field, so that the caret is after it.
+    queueMicrotask(() => {
+      const element = field.current;
+      element?.focus();
+      element?.setSelectionRange(element.value.length, element.value.length);
+    });
+  }, [request, owner]);
+
+  const cancel = () => {
+    textRef.current = '';
+    if (owner) clearCommentDraft(owner);
+    onCancel?.();
   };
 
   const writable = canEdit && !archived;
@@ -157,7 +199,12 @@ export function CommentComposer({ issueId, archived = false }: Props) {
       return;
     }
     const commentId = uuid7();
-    const sent = mutate('comment.create', { id: commentId, issue_id: issueId, body });
+    const sent = mutate('comment.create', {
+      id: commentId,
+      issue_id: issueId,
+      body,
+      ...(parentId !== undefined && { parent_id: parentId }),
+    });
     // The box empties before the queue has the comment: from this moment a reload brings the comment back (#566), so a
     // text still in the box or the draft could be posted a second time.
     textRef.current = '';
@@ -185,13 +232,14 @@ export function CommentComposer({ issueId, archived = false }: Props) {
       // Refused (lost access, archived) or given up: the engine rolled the comment back, so the text comes back.
       if (pending !== null && outcome.status !== 'applied') restore(pending);
     });
-  }, [writable, mutate, issueId, owner, restore]);
+  }, [writable, mutate, issueId, parentId, owner, restore]);
 
   return (
     <div className="flex flex-col gap-8">
       <MarkdownEditor
-        aria-label="Add a comment"
-        placeholder={archived ? 'This project is archived.' : 'Add a comment…'}
+        ref={field}
+        aria-label={reply ? 'Reply' : 'Add a comment'}
+        placeholder={archived ? 'This project is archived.' : reply ? 'Reply…' : 'Add a comment…'}
         value={text}
         onChange={(value) => {
           notReady.typed();
@@ -215,8 +263,13 @@ export function CommentComposer({ issueId, archived = false }: Props) {
             {notice}
           </p>
         )}
+        {onCancel && (
+          <Button variant="text" onClick={cancel}>
+            Cancel
+          </Button>
+        )}
         <Button variant="primary" aria-disabled={!writable || empty} onClick={() => void post()}>
-          Comment
+          {reply ? 'Reply' : 'Comment'}
         </Button>
       </div>
     </div>

@@ -58,7 +58,9 @@ export function anchorsOf(entry: Entry): Anchor[] {
   if (entry.name === 'saved_view.create') return [];
   const own = new Set(createdIds(entry));
   const anchors: Anchor[] = [];
-  for (const [key, entity] of ANCHORS) {
+  for (const [key, table] of ANCHORS) {
+    // `parent_id` of a comment names the first comment of its thread (#695), not a parent issue.
+    const entity = entry.name === 'comment.create' && key === 'parent_id' ? 'comment' : table;
     const value = entry.args[key];
     if (isId(value) && !own.has(value)) anchors.push({ entity, id: value });
   }

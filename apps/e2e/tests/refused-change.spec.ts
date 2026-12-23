@@ -14,6 +14,7 @@ const REFUSED = 'Sync stopped. A change couldn’t be sent.';
 const NEW_TITLE = 'Dark mode flickers';
 const NEW_COMMENT = 'Only in Safari, after the second reload';
 const OLD_COMMENT = 'Still reproducible on Monday';
+const BAD_COMMENT = 'Happens on the staging server too';
 
 type Mode = 'down' | 'busy' | 'refuse';
 
@@ -26,10 +27,11 @@ async function spoilPushes(context: BrowserContext) {
       return route.fulfill({ status: 503, json: { error: 'unavailable' } });
     }
     const body = route.request().postDataJSON() as {
-      mutations: { name: string; args: { title?: string }; extra?: true }[];
+      mutations: { name: string; args: { title?: string; body?: string }; extra?: true }[];
     };
     for (const mutation of body.mutations) {
-      if (mutation.name === 'issue.create' && mutation.args.title === NEW_TITLE) mutation.extra = true;
+      const { name, args } = mutation;
+      if ((name === 'issue.create' && args.title === NEW_TITLE) || args.body === BAD_COMMENT) mutation.extra = true;
     }
     return route.continue({ postData: JSON.stringify(body) });
   });
@@ -117,6 +119,10 @@ test('a change the server refuses is shown with its text and goes only when disc
     await expect(dialog(page)).toBeHidden();
   }
 
+  // The other tab has the dialog open while this one discards.
+  await review(other).click();
+  await expect(dialog(other)).toBeVisible();
+
   // By keyboard: open, read and copy the text, and confirm the discard.
   await review(page).focus();
   await page.keyboard.press('Enter');
@@ -145,6 +151,10 @@ test('a change the server refuses is shown with its text and goes only when disc
   await expect(dialog(page)).toBeHidden();
   await expect(review(page)).toHaveCount(0);
   await expect(review(other)).toHaveCount(0);
+  await expect(dialog(other)).toBeHidden();
+  await expect(
+    other.getByRole('region', { name: 'Notifications' }).getByText('This change is no longer waiting to be sent.'),
+  ).toBeVisible();
   await expect(page.locator('#content')).toBeFocused();
   await expectSynced(page);
   await expectQueued(page, 0);
@@ -155,4 +165,42 @@ test('a change the server refuses is shown with its text and goes only when disc
   await other.getByRole('textbox', { name: 'Add a comment' }).fill('And fixed on Tuesday');
   await other.getByRole('button', { name: 'Comment', exact: true }).click();
   await expect.poll(() => sql('select count(*) from comment')).toBe('2\n');
+});
+
+test('the create form leads to the refused change, and a discarded comment is back in its box', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90_000);
+  await firstRun(page, newAddress('bea'), 'Bolt Works');
+  await createIssue(page, 'Fix the login page');
+  await expectSynced(page);
+
+  const pushes = await spoilPushes(context);
+  await page.getByRole('main').getByRole('link', { name: 'Fix the login page' }).click();
+  await comment(page, BAD_COMMENT);
+  await expectQueued(page, 1);
+  // The form is open when the server refuses: the sync line is out of reach behind it.
+  await page.getByRole('textbox', { name: 'Add a comment' }).blur();
+  await page.keyboard.press('c');
+  const form = page.getByRole('dialog', { name: 'Create issue' });
+  await form.getByRole('textbox', { name: 'Issue title' }).fill('Add a dark theme');
+  pushes.mode = 'refuse';
+  await reconnect(context);
+
+  await expect(form.getByText('Sync stopped. Review the change that couldn’t be sent.')).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Refused change: create form');
+  await form.getByRole('button', { name: 'Review change' }).press('Enter');
+  await dialog(page).getByRole('button', { name: 'Discard change' }).click();
+  const confirm = page.getByRole('alertdialog', { name: 'Discard this change?' });
+  await expect(confirm).toContainText('The comment’s text stays in its comment box.');
+  await confirm.getByRole('button', { name: 'Discard', exact: true }).click();
+
+  // Back in the form, which can be sent now.
+  await expect(dialog(page)).toBeHidden();
+  await expect(form.getByRole('textbox', { name: 'Issue title' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(form).toBeHidden();
+  await expectSynced(page);
+  await expect(page.getByRole('textbox', { name: 'Add a comment' })).toHaveValue(BAD_COMMENT);
 });

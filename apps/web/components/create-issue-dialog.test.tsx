@@ -72,6 +72,27 @@ describe('CreateIssueDialog', () => {
     }
   });
 
+  it('shows the change the server refuses, with the way to review it, while that keeps the form from being sent', async () => {
+    const refused = {
+      entry: {
+        seq: 1,
+        mutation_id: 'm1',
+        name: 'issue.set_title',
+        args: { issue_id: id('d1'), title: 'New title' },
+        state: 'pending' as const,
+        result: null,
+        error_count: 0,
+        applied_mark: null,
+      },
+      dependents: [],
+      waiting: 0,
+    };
+    const { user } = setup({ status: { ...OFFLINE, state: 'error', stopped: 'refused', refused } });
+    expect(within(dialog()).getByText('Sync stopped. Review the change that couldn’t be sent.')).toBeTruthy();
+    await user.click(within(dialog()).getByRole('button', { name: 'Review change' }));
+    expect(screen.getByRole('dialog', { name: 'A change couldn’t be sent' })).toBeTruthy();
+  });
+
   it('opens collapsed: a modal with the title focused, the project chip, Add details and a disabled Create', () => {
     setup();
     expect(dialog().getAttribute('aria-modal')).toBe('true');

@@ -1,14 +1,10 @@
 import { parseMentions } from '@thrustq/shared';
 import type { Nodes } from 'mdast';
-import remarkGfm from 'remark-gfm';
-import remarkParse from 'remark-parse';
-import { unified } from 'unified';
 import { describe, expect, it } from 'vitest';
+import { parser } from './parse';
 
 // The server tells the people `parseMentions` finds; the page shows the links of the Markdown parser here. These
 // compare the two on many texts put together from pieces of Markdown, the same ones on every run.
-
-const parser = unified().use(remarkParse).use(remarkGfm).freeze();
 
 const target = /^mention:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
@@ -52,6 +48,7 @@ const blockPieces = [
   '<a b="',
   '- ',
   '> ',
+  '+++ ',
   '|',
   '|-|',
   '\0',

@@ -14,6 +14,9 @@ import {
 } from '@thrustq/shared';
 import { filterContext } from '../filters/clock';
 import { compileFilters, type IssueFilters, isFiltering } from '../filters/model';
+import { issueKey } from '../issue/issue-key';
+import type { IssueRefs } from '../markdown/issue-refs';
+import { routes } from '../routes';
 import {
   compareIssues,
   entityTopic,
@@ -425,6 +428,29 @@ export function selectMentionNames(query: Query, userIds: readonly string[]): Re
     if (user) names[id] = personLabel(user);
   }
   return names;
+}
+
+/**
+ * What the links of a text to issues show (#698): for each key the copy knows, the issue's status, title and address.
+ * An old key of a moved issue leads to where it lives now. A key nobody knows is not in the answer, nor one of an issue
+ * the person can't see, even if the copy still holds it (as in the search).
+ */
+export function selectIssueRefs(query: Query, keys: readonly string[], userId: string): IssueRefs {
+  const refs: Record<string, IssueRefs[string]> = {};
+  const role = selectWorkspaceRole(query, userId);
+  if (role === null) return refs;
+  for (const key of keys) {
+    const issue = selectIssueByKey(query, key)?.issue;
+    const project = issue && query.row('project', issue.project_id);
+    const workspace = project && query.row('workspace', project.workspace_id);
+    if (!issue || !project || !workspace || !canSeeProject(query, project, userId, role)) continue;
+    refs[key] = {
+      status: issue.status,
+      title: issue.title,
+      href: routes.issue(workspace.slug, issueKey(project.prefix, issue)),
+    };
+  }
+  return refs;
 }
 
 /** A person of the workspace: the directory entry, the membership and whether they left. */

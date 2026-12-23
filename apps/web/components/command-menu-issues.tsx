@@ -8,7 +8,7 @@ import type { Command, CommandSource, CommandStep } from '../lib/command-menu/co
 import { searchIssues } from '../lib/issue/search';
 import { routes } from '../lib/routes';
 import { useShortcut } from '../lib/shortcuts/hooks';
-import { Query, useStore } from '../lib/store';
+import { Query, useStore, useStorePartial } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useCommandMenu, useProvideIssueSearch, useRegisterCommands } from './command-menu-provider';
 import { StatusIcon } from './status-icon';
@@ -41,7 +41,10 @@ export function IssueJumpCommands({ workspace }: { workspace: string }) {
   const store = useStore();
   const userId = useSyncIdentity()?.userId ?? null;
   const menu = useCommandMenu();
+  // An open search looks again once comments and old IDs are read from the local copy.
+  const partial = useStorePartial();
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `partial` is not read: a new `find` runs the search again.
   const find = useMemo<((text: string) => Command[]) | null>(() => {
     if (!userId) return null;
     return (text) =>
@@ -63,7 +66,7 @@ export function IssueJumpCommands({ workspace }: { workspace: string }) {
           router.push(routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id));
         },
       }));
-  }, [store, userId, workspace, router]);
+  }, [store, userId, workspace, router, partial]);
 
   const searchStep = useMemo<CommandStep | null>(
     () => (find ? { title: 'Search issues', placeholder: 'Search issues…', commands: [], search: find } : null),

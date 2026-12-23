@@ -11,10 +11,11 @@
  */
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IssueJumpCommands } from '../../components/command-menu-issues';
 import { CommandMenuProvider } from '../../components/command-menu-provider';
 import { IssueView } from '../../components/issue-view';
+import { loadIssueBoard } from '../../components/lazy-issue-board';
 import { fakeEngine, ListProviders, pulled } from '../../components/list-view-testing';
 import { MyIssuesView } from '../../components/my-issues-view';
 import { ProjectView } from '../../components/project-view';
@@ -115,6 +116,9 @@ function expectNothingHidden(text: string, client: Client, where: string) {
     expect(text.includes(needle), `${NAME[client.person]}: "${needle}" in ${where}`).toBe(false);
   }
 }
+
+// The board is loaded on demand; the board's case is about what it shows once it is there (lazy-issue-board.test.tsx).
+beforeAll(() => loadIssueBoard());
 
 beforeEach(() => {
   useFreshIndexedDb();

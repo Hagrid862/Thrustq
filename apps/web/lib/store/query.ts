@@ -534,8 +534,10 @@ export function selectProjectMembers(query: Query, projectId: string): SyncRow<'
 export function countAssignedIssues(query: Query, projectId: string, userId: string): number {
   let count = 0;
   for (const status of WORKFLOW_STATUS_ORDER) {
-    for (const id of query.ids('issuesByProjectStatus', `${projectId}:${status}`)) {
-      if (query.peek('issue', id)?.assignee_id === userId) count += 1;
+    for (const index of ['issuesByProjectStatus', 'archivedByProjectStatus'] as const) {
+      for (const id of query.ids(index, `${projectId}:${status}`)) {
+        if (query.peek('issue', id)?.assignee_id === userId) count += 1;
+      }
     }
   }
   return count;
@@ -623,7 +625,9 @@ export function selectProjectByPrefix(query: Query, prefix: string, userId: stri
  * Canceled has `total` 0, and shows no progress. Sub-issues are issues of the project and count like the rest.
  */
 export function selectProjectProgress(query: Query, projectId: string): { done: number; total: number } {
-  const count = (status: IssueStatus) => query.ids('issuesByProjectStatus', `${projectId}:${status}`).length;
+  const count = (status: IssueStatus) =>
+    query.ids('issuesByProjectStatus', `${projectId}:${status}`).length +
+    query.ids('archivedByProjectStatus', `${projectId}:${status}`).length;
   let total = 0;
   for (const status of LIST_STATUS_ORDER) if (status !== 'canceled') total += count(status);
   return { done: count('done'), total };
@@ -663,6 +667,21 @@ export function selectScopeIssueCount(query: Query, scope: IssueScope): number {
  */
 export function selectTeamOfPerson(query: Query, teamId: string, userId: string): SyncRow<'team'> | undefined {
   return selectSidebarTeams(query, userId).find((team) => team.id === teamId);
+}
+
+/** The archived issues of every project in the copy, the last archived first (#697). */
+export function selectArchivedIssueIds(query: Query): string[] {
+  const rows: SyncRow<'issue'>[] = [];
+  for (const { id: projectId } of query.rows('project')) {
+    for (const status of LIST_STATUS_ORDER) {
+      for (const id of query.ids('archivedByProjectStatus', `${projectId}:${status}`)) {
+        const issue = query.row('issue', id);
+        if (issue) rows.push(issue);
+      }
+    }
+  }
+  rows.sort((a, b) => (b.archived_at ?? '').localeCompare(a.archived_at ?? '') || b.id.localeCompare(a.id));
+  return rows.map((row) => row.id);
 }
 
 /** New assignments not seen yet: the count next to My issues. */
@@ -716,7 +735,9 @@ export function selectCycleByNumber(query: Query, teamId: string, number: number
  */
 export function selectCycleProgress(query: Query, cycleId: string, viewerId?: string): { done: number; total: number } {
   const visible = cycleVisibility(query, viewerId);
-  const count = (status: IssueStatus) => visible(query.ids('issuesByCycleStatus', `${cycleId}:${status}`)).length;
+  const count = (status: IssueStatus) =>
+    visible(query.ids('issuesByCycleStatus', `${cycleId}:${status}`)).length +
+    visible(query.ids('archivedByCycleStatus', `${cycleId}:${status}`)).length;
   const done = count('done');
   const total = LIST_STATUS_ORDER.reduce((sum, status) => (status === 'canceled' ? sum : sum + count(status)), 0);
   return { done, total };

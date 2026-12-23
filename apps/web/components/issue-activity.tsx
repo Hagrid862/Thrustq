@@ -11,8 +11,9 @@ import { Avatar } from './avatar';
  * "another project", never its name (ADR 0002, "Access loss: the guarantee"). Entries are read-only and never edited.
  * A person who has left the workspace keeps their name, with "(former member)" (D9).
  *
- * The rollover of a cycle (P3) is the one entry that is not a person's action: the job wrote it, recorded as the owner of
- * the cycle settings because every entry needs a person. It reads "Moved to Cycle 5 (rollover)" with no name and no avatar.
+ * What a job did (a cycle rollover, P3; auto-close and auto-archive, #697) is not a person's action: it is recorded as the
+ * owner of the settings because every entry needs a person. It reads "Moved to Cycle 5 (rollover)", with no name and no
+ * avatar.
  */
 export function IssueActivity({ eventId }: { eventId: string }) {
   const line = useActivityLine(eventId);
@@ -22,20 +23,20 @@ export function IssueActivity({ eventId }: { eventId: string }) {
 function ActivityEntry({ line }: { line: ActivityLine }) {
   const ago = useRelativeTime(line.createdAt);
   const name = line.actor?.name ?? 'Unknown member';
-  const rollover = line.kind === 'cycle_rollover';
+  const { automatic } = line;
 
   return (
     <div className="flex items-start gap-12 rounded-6 px-8 py-6">
       <span className="flex h-20 shrink-0 items-center">
         {/* The name is in the sentence next to it. */}
-        {rollover ? (
+        {automatic ? (
           <span aria-hidden className="size-18" />
         ) : (
           line.actor && <Avatar aria-hidden name={line.actor.name} userId={line.actorId} size={18} />
         )}
       </span>
       <p className="m-0 min-h-20 min-w-0 flex-1 text-body text-text-secondary [overflow-wrap:anywhere]">
-        {rollover ? (
+        {automatic ? (
           `${line.text.charAt(0).toUpperCase()}${line.text.slice(1)}`
         ) : (
           <>

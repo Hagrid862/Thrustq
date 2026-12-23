@@ -691,6 +691,7 @@ describe('Sidebar', () => {
         'Project settings of Security',
         'Website',
         'Project settings of Website',
+        'Archive',
         'Invite people',
       ]);
     });

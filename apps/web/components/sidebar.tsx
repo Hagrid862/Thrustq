@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  IconArchive,
   IconBell,
   IconBellCog,
   IconCalendarEvent,
@@ -581,6 +582,12 @@ export function Sidebar({ workspace, className }: Props) {
       </section>
 
       <div className="flex shrink-0 flex-col gap-2">
+        <SidebarItem
+          icon={IconArchive}
+          label="Archive"
+          href={routes.archive(workspace)}
+          selected={isAt(pathname, routes.archive(workspace)) || isAt(pathname, routes.trash(workspace))}
+        />
         {owner && <InviteButton />}
         <SyncIndicator state={sync.state} stopped={needsReload(sync.stopped)} refused={refused} />
       </div>

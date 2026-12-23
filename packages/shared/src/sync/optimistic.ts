@@ -328,6 +328,14 @@ export const optimisticMutators: OptimisticMutators = {
     if (!view.get('issue', args.issue_id)) return;
     const children = [...view.rows('issue')].filter((row) => row.parent_id === args.issue_id);
     for (const child of children) view.put('issue', { ...child, parent_id: null, updated_at: at });
+    // Everything under the issue goes with it, as when the pull's `delete` arrives.
+    for (const entity of ['comment', 'issue_label', 'assignment_marker', 'notification'] as const) {
+      for (const row of [...view.rows(entity)]) if (row.issue_id === args.issue_id) view.delete(entity, row.id);
+    }
+    for (const row of [...view.rows('issue_relation')]) {
+      if (row.issue_id === args.issue_id || row.related_issue_id === args.issue_id)
+        view.delete('issue_relation', row.id);
+    }
     view.delete('issue', args.issue_id);
   },
   'issue.archive': (view, args, { at }) => {

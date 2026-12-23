@@ -1,6 +1,7 @@
 export {
   StoreProvider,
   useActivityIds,
+  useArchivedIssueIds,
   useAssignedIssueCounter,
   useCommentAuthor,
   useCommentIds,
@@ -75,6 +76,7 @@ export {
   Query,
   Selection,
   sameResult,
+  selectArchivedIssueIds,
   selectCommentAuthor,
   selectCyclesOf,
   selectHasNewAssignment,

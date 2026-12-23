@@ -3,7 +3,16 @@
  * only what they can see is listed (the sidebar's own rules: their teams, or every team for an owner; the projects
  * they can see, not archived). "Invite people" is an action, not a page: it is in `command-menu-navigation.tsx`.
  */
-import { IconBell, IconInbox, IconSettings, IconSquareRounded, IconUserCircle, IconUsers } from '@tabler/icons-react';
+import {
+  IconArchive,
+  IconBell,
+  IconInbox,
+  IconSettings,
+  IconSquareRounded,
+  IconTrash,
+  IconUserCircle,
+  IconUsers,
+} from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { routes } from '../routes';
 import { type Query, selectSidebarProjects, selectSidebarTeams } from '../store';
@@ -77,6 +86,22 @@ export function navigationCommands({ workspace, owner, targets, go }: Options): 
       icon: IconUserCircle,
       keywords: ['assigned', 'mine'],
       run: open(routes.myIssues(workspace)),
+    },
+    {
+      id: 'go:archive',
+      title: 'Go to Archive',
+      group: 'navigation',
+      icon: IconArchive,
+      keywords: ['archived'],
+      run: open(routes.archive(workspace)),
+    },
+    {
+      id: 'go:trash',
+      title: 'Go to Trash',
+      group: 'navigation',
+      icon: IconTrash,
+      keywords: ['deleted', 'restore'],
+      run: open(routes.trash(workspace)),
     },
   ];
   if (targets.teams.length > 0) {

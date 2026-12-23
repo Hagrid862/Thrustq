@@ -25,6 +25,8 @@ describe('navigation commands', () => {
     expect(resolveResults({ sources: source, query: '' }).flat.map((entry) => entry.title)).toEqual([
       'Go to Inbox',
       'Go to My issues',
+      'Go to Archive',
+      'Go to Trash',
       'Go to team…',
       'Go to project…',
       'Go to Members',
@@ -57,7 +59,13 @@ describe('navigation commands', () => {
 
   it('has no steps for someone in no team, and never lists inviting', () => {
     const { commands } = build(CAL);
-    expect(titles(commands)).toEqual(['Go to Inbox', 'Go to My issues', 'Go to Members']);
+    expect(titles(commands)).toEqual([
+      'Go to Inbox',
+      'Go to My issues',
+      'Go to Archive',
+      'Go to Trash',
+      'Go to Members',
+    ]);
     for (const entry of build(ANA, true).commands) {
       expect(`${entry.id} ${entry.title} ${entry.keywords?.join(' ') ?? ''}`).not.toMatch(/invit/i);
     }

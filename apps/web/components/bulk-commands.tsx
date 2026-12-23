@@ -1,12 +1,14 @@
 'use client';
 
 import {
+  IconArchive,
   IconArrowsExchange,
   IconCircleDashed,
   IconFlag,
   IconInbox,
   IconSquareRounded,
   IconTag,
+  IconTrash,
   IconUser,
   IconUserPlus,
 } from '@tabler/icons-react';
@@ -26,6 +28,7 @@ import {
 } from '../lib/issue/bulk';
 import { moveRequests } from '../lib/issue/bulk-move';
 import { assigneeChangeText, priorityChangeText, statusChangeText } from '../lib/issue/change-announcement';
+import { archiveRequests, deleteRequests, duplicableSubIssues } from '../lib/issue/lifecycle';
 import { useEditableIssueIds } from '../lib/issue/use-archived';
 import { useBulkChange } from '../lib/issue/use-bulk-change';
 import { personLabel, Query, selectProjectViewers, useLabels, useMoveTargets, useStore } from '../lib/store';
@@ -36,6 +39,7 @@ import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
 import { useCommonViewers, useIssues, useLabelsOf } from './bulk-pickers';
 import { useRegisterCommands } from './command-menu-provider';
 import { ConfirmDialog } from './confirm-dialog';
+import { DeleteIssueDialog } from './delete-issue-dialog';
 import { Icon } from './icon';
 import { labelItems } from './labels-picker';
 import type { PickerItem, PickerSection } from './picker';
@@ -88,6 +92,17 @@ function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[
   const viewers = useCommonViewers(projectIds);
   const moveTargets = useMoveTargets(myId, commonValue(issues, (issue) => issue.project_id) ?? '');
   const [target, setTarget] = useState<(MoveTarget & { moving: number; unassigned: number }) | null>(null);
+  /** The question before a delete: how many sub-issues stay behind, while it is asked. */
+  const [deleting, setDeleting] = useState<{ subIssues: number } | null>(null);
+
+  const requestDelete = useCallback(() => {
+    const query = new Query(store);
+    const marked = new Set(issues.map((issue) => issue.id));
+    const staying = issues
+      .flatMap((issue) => duplicableSubIssues(query, issue.id))
+      .filter((sub) => !marked.has(sub.id));
+    setDeleting({ subIssues: staying.length });
+  }, [issues, store]);
 
   const requestMove = useCallback(
     (projectId: string) => {
@@ -314,8 +329,49 @@ function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[
           ),
       });
     }
+    // Archive and delete (#697). Both change data on `Enter`, so only the start of their title finds them.
+    const toArchive = archiveRequests(issues);
+    if (toArchive.length > 0) {
+      result.push({
+        id: 'bulk-actions:archive',
+        title: 'Archive issues',
+        group: 'issue',
+        icon: IconArchive,
+        reference,
+        titleStartOnly: true,
+        run: (menu) => {
+          menu.close();
+          sent(toArchive, 'Archived');
+        },
+      });
+    }
+    result.push({
+      id: 'bulk-actions:delete',
+      title: 'Delete issues…',
+      group: 'issue',
+      icon: IconTrash,
+      reference,
+      titleStartOnly: true,
+      run: (menu) => {
+        menu.close();
+        menu.afterClose(requestDelete);
+      },
+    });
     return { id: 'bulk-actions', commands: result };
-  }, [canEdit, online, issues, labels, labelsOf, myId, viewers, moveTargets, run, requestMove, needsConnection]);
+  }, [
+    canEdit,
+    online,
+    issues,
+    labels,
+    labelsOf,
+    myId,
+    viewers,
+    moveTargets,
+    run,
+    requestMove,
+    requestDelete,
+    needsConnection,
+  ]);
 
   useRegisterCommands(source);
 
@@ -340,17 +396,29 @@ function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[
     : '';
 
   return (
-    <ConfirmDialog
-      open={target !== null}
-      onOpenChange={(next) => {
-        if (!next) setTarget(null);
-      }}
-      title={`Move ${target ? issuesText(target.moving) : ''} to ${target?.name ?? ''}?`}
-      confirmLabel="Move issues"
-      onConfirm={move}
-      unavailable={online ? undefined : needsConnection}
-    >
-      {body}
-    </ConfirmDialog>
+    <>
+      <ConfirmDialog
+        open={target !== null}
+        onOpenChange={(next) => {
+          if (!next) setTarget(null);
+        }}
+        title={`Move ${target ? issuesText(target.moving) : ''} to ${target?.name ?? ''}?`}
+        confirmLabel="Move issues"
+        onConfirm={move}
+        unavailable={online ? undefined : needsConnection}
+      >
+        {body}
+      </ConfirmDialog>
+      <DeleteIssueDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+        title={`Delete ${issuesText(issues.length)}?`}
+        count={issues.length}
+        subIssues={deleting?.subIssues ?? 0}
+        onConfirm={() => void run(deleteRequests(issues), bulkAnnouncement('Deleted', issues.length))}
+      />
+    </>
   );
 }

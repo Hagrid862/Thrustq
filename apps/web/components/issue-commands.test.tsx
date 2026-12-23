@@ -17,6 +17,11 @@ import { CommandMenuProvider } from './command-menu-provider';
 import { IssueCommands } from './issue-commands';
 import { fakeEngine, type IDLE, OFFLINE, optionTexts } from './issue-picker-testing';
 
+// The "⋯" menu and `⌘K` can leave the page (deleting and duplicating an issue), so they ask for the router.
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 
 const WEB_ISSUE = issueRows.issue[0] as SyncRow<'issue'>;
@@ -81,6 +86,9 @@ describe('IssueCommands in the command menu', () => {
       'WEB-42Relate to…',
       'WEB-42Mark as duplicate of…',
       'WEB-42Set parent…',
+      'WEB-42Duplicate issue',
+      'WEB-42Archive issue',
+      'WEB-42Delete issue…',
       'WEB-42Copy issue ID',
       'WEB-42Copy link',
       'WEB-42Copy prompt',
@@ -92,6 +100,9 @@ describe('IssueCommands in the command menu', () => {
       'A',
       'I',
       'L',
+      null,
+      null,
+      null,
       null,
       null,
       null,
@@ -255,7 +266,7 @@ describe('IssueCommands in the command menu', () => {
     const { user } = setup({ store });
     await open(user);
     expect(titles().join(' ')).not.toContain('labels');
-    expect(titles()).toHaveLength(14);
+    expect(titles()).toHaveLength(17);
   });
 
   it('follows the issue in context: another issue gives its own ID and values', async () => {
@@ -271,7 +282,7 @@ describe('IssueCommands in the command menu', () => {
     await user.keyboard('status{Enter}');
     await user.keyboard('{Escape}');
     expect(chip()).toBeUndefined();
-    expect(titles()).toHaveLength(15);
+    expect(titles()).toHaveLength(18);
   });
 
   it('stops listing when the registering page goes away', async () => {

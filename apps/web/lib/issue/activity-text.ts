@@ -170,6 +170,8 @@ export function activityText(
     case 'description_changed':
       return 'edited the description';
     case 'status_changed':
+      // The auto-close of a team (#697): a job, like the rollover, so the sentence stands without a name.
+      if (data.reason === 'auto') return 'canceled automatically (no activity)';
       return change('status', codeName(statusNames, data.from), codeName(statusNames, data.to));
     case 'priority_changed':
       return change('priority', codeName(priorityNames, data.from), codeName(priorityNames, data.to));
@@ -204,6 +206,14 @@ export function activityText(
       return 'edited a comment';
     case 'comment_deleted':
       return 'deleted a comment';
+    case 'archived':
+      return data.reason === 'auto' ? 'archived automatically (no activity)' : 'archived the issue';
+    case 'unarchived':
+      return 'unarchived the issue';
+    case 'deleted':
+      return 'deleted the issue';
+    case 'restored':
+      return 'restored the issue';
     default: {
       const unknown: never = kind;
       return `changed the issue (${String(unknown)})`;

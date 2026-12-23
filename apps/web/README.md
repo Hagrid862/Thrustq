@@ -11,6 +11,8 @@ Every page of the signed-in app sits under the workspace slug, so addresses are 
 | `/[workspace]`                              | Redirects to My issues, the start page                        | #169             |
 | `/[workspace]/inbox`                        | Inbox: the person's notifications                             | #436             |
 | `/[workspace]/my-issues`                    | My issues                                                     | #110             |
+| `/[workspace]/archive`                      | Archived issues                                               | #697             |
+| `/[workspace]/trash`                        | Deleted issues, restorable for 30 days                        | #697             |
 | `/[workspace]/team/[teamId]`                | The team list: issues of the team's projects                  | #110             |
 | `/[workspace]/team/[teamId]/settings`       | Team settings                                                 | #180             |
 | `/[workspace]/team/[teamId]/cycle/[number]` | A team's cycle: its issues, list or board, dates and progress | #427             |

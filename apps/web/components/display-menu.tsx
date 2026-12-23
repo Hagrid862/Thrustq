@@ -2,7 +2,6 @@
 
 import { IconAdjustmentsHorizontal, IconChevronDown } from '@tabler/icons-react';
 import { DISPLAY_ORDERINGS, DISPLAY_PROPERTIES, type DisplayOptions, type DisplayProperty } from '@thrustq/shared';
-import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
 import {
   DIRECTION_NAMES,
@@ -17,9 +16,12 @@ import {
   visibleProperties,
 } from '../lib/display/options';
 import type { DisplayState } from '../lib/display/use-display-options';
+import { useNoBoard } from '../lib/use-phone';
 import { Button } from './button';
 import { Icon } from './icon';
 import { Popover } from './popover';
+import { layoutOptions } from './project-header';
+import { SegmentedControl } from './segmented-control';
 import { textControlEdge } from './text-input';
 import { Toggle } from './toggle';
 
@@ -29,6 +31,8 @@ type Props = {
   /** What the page lists, which decides the groupings it offers. */
   kind: ScopeKind;
   layout: DisplayLayout;
+  /** Changes List | Board: offered in the panel where the header has no room for its switch. */
+  onLayoutChange?: (layout: DisplayLayout) => void;
 };
 
 function Choice<Value extends string>({
@@ -113,12 +117,22 @@ function Properties({ display, kind, layout }: Props) {
   );
 }
 
-function DisplayPanel({ display, kind, layout }: Props) {
+function DisplayPanel({ display, kind, layout, onLayoutChange }: Props) {
   const { options, update } = display;
+  const noBoard = useNoBoard();
   const grouping = effectiveGrouping(options.group_by, kind, layout);
   const direction = DIRECTION_NAMES[options.order_by];
   return (
     <div className="flex flex-col gap-12">
+      {/* From 480 px up the header has the switch (`ProjectViews`), and phone web has no board. */}
+      {onLayoutChange && !noBoard && (
+        <div className="flex items-center justify-between gap-12 min-[480px]:hidden">
+          <span aria-hidden className="text-small text-text-secondary">
+            Layout
+          </span>
+          <SegmentedControl label="Layout" options={layoutOptions} value={layout} onValueChange={onLayoutChange} />
+        </div>
+      )}
       <Choice
         label={layout === 'board' ? 'Columns' : 'Grouping'}
         value={grouping}
@@ -167,7 +181,7 @@ function DisplayPanel({ display, kind, layout }: Props) {
  * The header's "Display" button and its panel (#694, F9): grouping, ordering, what to leave out and what a row or card
  * shows. A change applies at once and is remembered in this browser.
  */
-export function DisplayButton({ display, kind, layout, children }: Props & { children?: ReactNode }) {
+export function DisplayButton({ display, kind, layout, onLayoutChange }: Props) {
   return (
     <Popover
       label="Display options"
@@ -186,8 +200,7 @@ export function DisplayButton({ display, kind, layout, children }: Props & { chi
         </Button>
       }
     >
-      <DisplayPanel display={display} kind={kind} layout={layout} />
-      {children}
+      <DisplayPanel display={display} kind={kind} layout={layout} onLayoutChange={onLayoutChange} />
     </Popover>
   );
 }

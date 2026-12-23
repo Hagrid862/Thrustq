@@ -156,7 +156,7 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
               filters={filterState}
               onToggleFilters={panel.toggle}
               panelOpen={panel.open}
-              display={<DisplayButton display={display} kind="project" layout={layout} />}
+              display={<DisplayButton display={display} kind="project" layout={layout} onLayoutChange={setLayout} />}
             />
           )
         }

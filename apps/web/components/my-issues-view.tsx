@@ -85,7 +85,7 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
             onToggleFilters={panel.toggle}
             panelOpen={panel.open}
             leading={<MarkAllSeenButton markAll={markAll} />}
-            display={<DisplayButton display={display} kind="mine" layout={layout} />}
+            display={<DisplayButton display={display} kind="mine" layout={layout} onLayoutChange={setLayout} />}
           />
         }
         views={<ProjectViews layout={layout} onLayoutChange={setLayout} />}

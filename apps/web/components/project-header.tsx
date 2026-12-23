@@ -5,6 +5,7 @@ import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useMemo } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
+import { cx } from '../lib/cx';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
 import type { ProjectLayout } from '../lib/project/layout-preference';
 import { projectProgressLabel, projectProgressText } from '../lib/project/progress';
@@ -19,7 +20,7 @@ import { IconButton } from './icon-button';
 import { keepLoadingIssueBoard } from './lazy-issue-board';
 import { SegmentedControl, type SegmentedOption } from './segmented-control';
 
-const views: readonly SegmentedOption<ProjectLayout>[] = [
+export const layoutOptions: readonly SegmentedOption<ProjectLayout>[] = [
   { value: 'list', label: 'List', icon: IconList },
   { value: 'board', label: 'Board', icon: IconLayoutKanban },
 ];
@@ -94,7 +95,8 @@ const NO_BOARD_VARIANT = '[@media(max-width:767px)_and_(pointer:coarse)]:hidden'
  * The List | Board switch of a project's header (layout.md, "Header contents"), drawn right after the breadcrumb. Hidden on
  * phones: the `mobile/header` there holds Filter and create only (components.md, Mobile navigation), and phone web has no
  * board. A narrow window with a mouse, which is what a laptop at 200% or 400% zoom is (WCAG 1.4.4, 1.4.10), keeps the
- * switch, icons only below `md` so it fits the 48 px header, with the 44 px hit area every control gets there. `⌘K` offers
+ * switch, icons only below `md` so it fits the 48 px header, with the 44 px hit area every control gets there; below
+ * 480 px it is "Layout" in the Display panel, so the title keeps its room. `⌘K` offers
  * the other layout as "Switch to board" or "Switch to list" (F9 step 4), so the switch needs no mouse; phone web has
  * no board, so it offers nothing there.
  */
@@ -141,11 +143,12 @@ export function ProjectViews({
   return (
     <SegmentedControl
       label="View"
-      options={views}
+      options={layoutOptions}
       value={layout}
       onValueChange={onLayoutChange}
       iconOnly={narrow}
-      className={NO_BOARD_VARIANT}
+      // Below 480 px it would leave the page's title no room: the Display panel has it there (#694).
+      className={cx(NO_BOARD_VARIANT, 'max-[480px]:hidden')}
     />
   );
 }

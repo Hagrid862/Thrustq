@@ -11,8 +11,8 @@ import {
   issuesOfItemKeys,
 } from '../lib/display/groups';
 import { effectiveGrouping, scopeKindOf, visibleProperties } from '../lib/display/options';
-import { useDisplayGroups, useGroupName } from '../lib/display/use-display-groups';
-import { type IssueFilters, isFiltering } from '../lib/filters/model';
+import { useCanCreateIn, useDisplayGroups, useGroupName } from '../lib/display/use-display-groups';
+import type { IssueFilters } from '../lib/filters/model';
 import { rememberCollapsed, rememberedCollapsed } from '../lib/list/group-memory';
 import { useGroupCollapse } from '../lib/list/use-group-collapse';
 import { useRowShortcuts } from '../lib/list/use-row-shortcuts';
@@ -88,6 +88,7 @@ function DisplayGroupHeader({
   onCreate: (group: DisplayGroup) => void;
 }) {
   const name = useGroupName(group);
+  const canCreate = useCanCreateIn(group);
   return (
     <IssueGroupHeader
       name={name}
@@ -95,7 +96,7 @@ function DisplayGroupHeader({
       count={count}
       expanded={expanded}
       onToggle={() => onToggle(group)}
-      onCreate={() => onCreate(group)}
+      onCreate={canCreate ? () => onCreate(group) : undefined}
       createLabel={createInGroupLabel(group.grouping, name)}
     />
   );
@@ -126,7 +127,6 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
   const mine = 'assigneeId' in scope;
   const kind = scopeKindOf(scope);
   const grouping = effectiveGrouping(options.group_by, kind, 'list');
-  const filtered = filters !== undefined && isFiltering(filters);
   const groups = useDisplayGroups(scope, options, 'list', filters);
   const shown = options.properties;
   const properties = useMemo(
@@ -190,6 +190,7 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
     memoryKey: selectionKey(scope),
     multi: !touchPhone,
     countMarked,
+    thingOf: issueOfItemKey,
   });
   const markedIssueIds = useMemo(() => issuesOfItemKeys(selection.markedIds), [selection.markedIds]);
   const selectedIssueId = selection.selectedId === null ? null : issueOfItemKey(selection.selectedId);
@@ -200,6 +201,7 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
     // My issues shows no assignee unless asked to, and `A` has never been a key of it (F10).
     assigneeHidden: mine && !properties.assignee,
     markedIds: selection.markedIds,
+    columns,
   });
   const pinned = indexOfRow(items, selection.selectedId);
 
@@ -264,8 +266,9 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
   }
   children.push(<div key="gap:end" aria-hidden style={{ height: listHeight(layout) - offsetAt(layout, drawnUpTo) }} />);
 
-  // Only display options can leave nothing to draw (completed issues hidden): a filtered page says so itself.
-  if (items.length === 0 && !filtered) {
+  // Only display options can leave nothing to draw (completed issues hidden). A filtered page that matches nothing says
+  // so itself and never draws the list, so here the filters matched completed issues only.
+  if (items.length === 0) {
     return (
       <p ref={ref} className="m-0 px-16 py-12 text-small text-text-tertiary">
         Nothing to show with these display options.

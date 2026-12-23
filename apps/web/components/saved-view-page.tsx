@@ -195,7 +195,9 @@ function SavedViewBody({
       onDelete={remove}
     />
   );
-  const displayButton = <DisplayButton display={display} kind={scopeKindOf(scope)} layout={layout} />;
+  const displayButton = (
+    <DisplayButton display={display} kind={scopeKindOf(scope)} layout={layout} onLayoutChange={setLayout} />
+  );
   const toolbar =
     view.scope === 'project' ? (
       <ProjectActions
@@ -222,7 +224,13 @@ function SavedViewBody({
   const hideColumns = (keys: string[]) => display.update({ hidden_columns: keys });
   const list =
     layout !== 'board' ? (
-      <IssueList scope={scope} workspace={workspace} filters={filterState.filters} options={display.options} />
+      <IssueList
+        scope={scope}
+        workspace={workspace}
+        filters={filterState.filters}
+        options={display.options}
+        create={view.scope === 'my_issues' ? { assigneeId: userId } : undefined}
+      />
     ) : view.scope === 'project' ? (
       <ProjectBoard
         projectId={view.project_id ?? ''}

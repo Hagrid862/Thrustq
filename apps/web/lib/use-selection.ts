@@ -24,6 +24,7 @@ import {
   type Selection,
   type SelectionColumns,
   type SelectionMove,
+  type ThingOf,
 } from './selection';
 import { useEscape, useShortcut } from './shortcuts/hooks';
 
@@ -54,6 +55,8 @@ type Options = {
   multi?: boolean;
   /** How many things the marked ids are, for the count that is said: several rows can be one issue (#694). */
   countMarked?: (ids: ReadonlySet<string>) => number;
+  /** What an item stands for, where several rows can be one issue (#694): the selection and the marks follow it. */
+  thingOf?: ThingOf;
 };
 
 const NO_MARKS: ReadonlySet<string> = new Set();
@@ -90,11 +93,12 @@ export function useSelection({
   enabled = true,
   multi = false,
   countMarked,
+  thingOf,
 }: Options) {
   const remembered = () => (memoryKey ? (memory.get(memoryKey) ?? null) : null);
   const [state, setState] = useState(() => ({ key: memoryKey, selection: remembered() }));
   const stored = state.key === memoryKey ? state.selection : remembered();
-  const selection = reconcileSelection(columns, stored);
+  const selection = reconcileSelection(columns, stored, thingOf);
   const selectedId = selection?.id ?? null;
   const tabStop = selectedId ?? columns.find((items) => items.length > 0)?.[0];
 
@@ -103,7 +107,10 @@ export function useSelection({
     () => ({ key: memoryKey, ids: NO_MARKS, anchor: null }),
   );
   const current = marks.key === memoryKey ? marks : { key: memoryKey, ids: NO_MARKS, anchor: null };
-  const marked = useMemo(() => (multi ? pruneMarked(columns, current.ids) : NO_MARKS), [multi, columns, current.ids]);
+  const marked = useMemo(
+    () => (multi ? pruneMarked(columns, current.ids, thingOf) : NO_MARKS),
+    [multi, columns, current.ids, thingOf],
+  );
   const markedIds = useMemo(
     () => (marked.size === 0 ? [] : flattenColumns(columns).filter((id) => marked.has(id))),
     [marked, columns],

@@ -29,7 +29,7 @@ import { useNoBoard } from '../lib/use-phone';
 import { useSelection } from '../lib/use-selection';
 import { BoardCard } from './board-card';
 import { BoardColumn } from './board-column';
-import { dragPlugins, dragSensors } from './board-drag';
+import { dragPluginsFor, dragSensors } from './board-drag';
 import { useKeyboardDrag } from './board-keyboard-drag';
 import { BulkBar } from './bulk-bar';
 import { BulkIssueCommands } from './bulk-commands';
@@ -133,6 +133,10 @@ export function IssueBoard({
   const { canEdit, mutate } = useIssueMutation();
   const board = useRef<HTMLDivElement>(null);
   const [lift, setLift] = useState<Lift | null>(null);
+  const dragPlugins = useMemo(
+    () => dragPluginsFor((issueId, column) => moveRefusal(new Query(store), issueId, column) !== null),
+    [store],
+  );
   const lifted = useIssue(lift?.issueId ?? null);
   const touchPhone = useNoBoard();
 
@@ -153,6 +157,7 @@ export function IssueBoard({
     enabled: lift === null,
     multi: !touchPhone,
     countMarked,
+    thingOf: issueOfItemKey,
   });
   const markedIssueIds = useMemo(() => issuesOfItemKeys(selection.markedIds), [selection.markedIds]);
   const selectedIssueId = selection.selectedId === null ? null : issueOfItemKey(selection.selectedId);
@@ -161,6 +166,7 @@ export function IssueBoard({
     reveal: selection.focusSelected,
     enabled: lift === null,
     markedIds: selection.markedIds,
+    columns,
   });
   // A card of an archived project can't be picked up, like it can't be dragged.
   const selectedArchived = useIssueArchived(lift?.issueId ?? selectedIssueId);

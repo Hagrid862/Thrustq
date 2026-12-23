@@ -8,6 +8,7 @@ import { assigneeChangeText } from '../issue/change-announcement';
 import { useEditableIssueIds, useIssueArchived } from '../issue/use-archived';
 import { useBulkChange } from '../issue/use-bulk-change';
 import { useIssueMutation } from '../issue/use-issue-mutation';
+import { type SelectionColumns, sameThing } from '../selection';
 import { useShortcut } from '../shortcuts/hooks';
 import { personLabel, Query, useIssue, useProjectViewers, useStore } from '../store';
 import { useSyncIdentity } from '../sync/provider';
@@ -34,6 +35,8 @@ type Options = {
    * (which still is where a picker opens), and a mouse click on a cell of a marked row does too.
    */
   markedIds?: readonly string[];
+  /** The rows or cards there are, column by column: the open picker's row can leave them (#694). */
+  columns: SelectionColumns;
 };
 
 /** The picker that is open: whose row it hangs from, and which issues a pick changes (`null`: that row's issue only). */
@@ -52,8 +55,15 @@ export function useRowShortcuts({
   assigneeHidden = false,
   enabled: active = true,
   markedIds = NO_IDS,
+  columns,
 }: Options) {
   const [open, setOpen] = useState<OpenRowPicker | null>(null);
+  // The picker's row left the page: under label grouping a change of labels moves the issue to another row, which the
+  // picker follows. With no row of the issue left it closes, so it doesn't open again when one comes back.
+  if (open && !columns.some((items) => items.includes(open.itemKey))) {
+    const next = sameThing(columns, open.itemKey, issueOfItemKey);
+    setOpen(next && { ...open, itemKey: next.id });
+  }
   const { canEdit, mutate } = useIssueMutation();
   const bulk = useBulkChange();
   const store = useStore();

@@ -1,7 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { ariaKeyShortcuts, type ShortcutId, shortcutDefinition, shortcutSpokenText, shortcutText } from './definitions';
+import {
+  ariaKeyShortcuts,
+  type ShortcutId,
+  shortcutDefinition,
+  shortcutKeycaps,
+  shortcutSpokenText,
+  shortcutText,
+} from './definitions';
 import { isCharacterKey } from './keys';
 import { isApplePlatform } from './platform';
 import { singleKeyShortcutsEnabled, subscribeToSingleKeyShortcuts } from './preference';
@@ -74,10 +81,14 @@ export function useAriaKeyShortcuts(id: ShortcutId | undefined) {
 export function useShortcutHint(id: ShortcutId | undefined) {
   const apple = useIsApplePlatform();
   const characterKeys = useSingleKeyShortcuts();
-  if (!id) return { text: undefined, spoken: undefined, aria: undefined };
+  const none = { text: undefined, spoken: undefined, keycaps: undefined };
+  if (!id) return { ...none, aria: undefined };
   const aria = ariaKeyShortcuts(id, apple, characterKeys);
-  if (!characterKeys && isCharacterKey(shortcutDefinition(id).keys[0])) {
-    return { text: undefined, spoken: undefined, aria };
-  }
-  return { text: shortcutText(id, apple), spoken: shortcutSpokenText(id, apple), aria };
+  if (!characterKeys && isCharacterKey(shortcutDefinition(id).keys[0])) return { ...none, aria };
+  return {
+    text: shortcutText(id, apple),
+    spoken: shortcutSpokenText(id, apple),
+    keycaps: shortcutKeycaps(id, apple),
+    aria,
+  };
 }

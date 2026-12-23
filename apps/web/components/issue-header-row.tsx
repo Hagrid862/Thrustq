@@ -6,6 +6,7 @@ import {
   IconBellOff,
   IconCopy,
   IconDots,
+  IconGitBranch,
   IconInbox,
   IconLink,
   IconMarkdown,
@@ -114,6 +115,15 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
       onSelect: () => copy?.copyId(),
     },
     { id: 'copy-link', label: 'Copy link', icon: IconLink, onSelect: () => copy?.copyLink() },
+    {
+      id: 'copy-branch',
+      label: 'Copy git branch name',
+      icon: IconGitBranch,
+      shortcut: 'issue.copy-branch',
+      disabled: copy?.id == null,
+      disabledReason: 'The ID comes when the issue has synced',
+      onSelect: () => copy?.copyBranch(),
+    },
     { id: 'copy-markdown', label: 'Copy as Markdown', icon: IconMarkdown, onSelect: () => copy?.copyMarkdown() },
     { id: 'copy-prompt', label: 'Copy prompt', icon: IconSparkles, onSelect: () => copy?.copyPrompt() },
   ];

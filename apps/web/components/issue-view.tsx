@@ -15,6 +15,7 @@ import { Delayed } from './delayed';
 import { IssueCommands } from './issue-commands';
 import { IssueComments } from './issue-comments';
 import { IssueDescription } from './issue-description';
+import { IssueGitLinks } from './issue-git-links';
 import { IssueHeaderRow } from './issue-header-row';
 import { IssueParentLink } from './issue-parent-link';
 import { IssueProperties } from './issue-properties';
@@ -122,6 +123,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
           <div className="flex flex-col gap-16 lg:col-start-1">
             <IssueSubIssues issue={issue} workspace={workspace} />
             <IssueRelations issue={issue} workspace={workspace} />
+            <IssueGitLinks issueId={issue.id} />
           </div>
           <div className="mt-16 lg:col-start-1">
             <IssueComments issue={issue} />

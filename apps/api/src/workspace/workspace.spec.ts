@@ -101,8 +101,16 @@ describe.runIf(hasTestDatabase)('POST /api/workspaces', () => {
     expect(await workspaceCount()).toBe(0);
   });
 
+  it('gives an empty instance to the oldest account only, so deleting the one workspace opens it to nobody else', async () => {
+    const late = await createUser(database.db);
+    expect(await workspaceCount()).toBe(0);
+    expect((await me(late.id)).canCreateWorkspace).toBe(false);
+    expectError(await create(late.id, { name: 'Late' }), 403, 'forbidden');
+  });
+
   it('lets the first user create the workspace: one owner, one team, one public Triage project, all in the log', async () => {
-    const first = await createUser(database.db, { email: 'first@example.test' });
+    // Older than the people the tests above made: the first account of the instance.
+    const first = await createUser(database.db, { email: 'first@example.test', createdAt: new Date('2026-01-01') });
     expect((await me(first.id)).canCreateWorkspace).toBe(true);
 
     const response = await create(first.id, { name: ' Acme ' }).expect(201);

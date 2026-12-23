@@ -3,6 +3,8 @@
 import { setNameMessage, setOwnName } from '../lib/profile/set-name';
 import { useStoreStatus, useUser, useWorkspaceRole } from '../lib/store';
 import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { GitBranchPreferences } from './git-branch-preferences';
+import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -17,8 +19,8 @@ type Props = {
 };
 
 /**
- * The "Profile" page (#585, no Figma frame: built from `docs/design` with the settings pages): the person's display
- * name, the field-and-Save pattern of the other renames. Every member has it, so it only waits for the local copy to
+ * The "Profile" page (#585, no Figma frame: built from `docs/design` with the settings pages): the person's picture
+ * (#700) and display name, the field-and-Save pattern of the other renames. Every member has it, so it only waits for the local copy to
  * know who they are; someone with no current membership in a copy that has had its first pull gets Not found.
  */
 export function ProfileSettings({ save = setOwnName }: Props) {
@@ -35,6 +37,14 @@ export function ProfileSettings({ save = setOwnName }: Props) {
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
+        <PictureField
+          label="Picture"
+          hint="Shown beside your name. The middle square of the file is used."
+          name={user.name ?? user.email}
+          colorKey={user.id}
+          target={{ kind: 'avatar' }}
+          pictureId={user.avatar_id}
+        />
         <RenameForm
           label="Display name"
           hint={`People see it instead of your email address, ${user.email}. It is the same in every workspace.`}
@@ -44,6 +54,7 @@ export function ProfileSettings({ save = setOwnName }: Props) {
           renamedToast="Name saved"
           autoComplete="name"
         />
+        <GitBranchPreferences />
       </ShellContent>
     </>
   );

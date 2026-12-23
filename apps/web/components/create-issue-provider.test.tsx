@@ -8,6 +8,7 @@ import { CURRENT, cyclePagesStore } from '../lib/store/cycle-pages-fixture';
 import { StoreProvider } from '../lib/store/hooks';
 import { ANA, APPS, CAL, sidebarStore, WEBSITE } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
+import { RELOAD_TEXT } from '../lib/sync/connection-guard';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { askForUnsavedText } from '../lib/sync/upgrade';
 import { NOT_READY_OFFLINE_TEXT, NOT_READY_TEXT } from '../lib/sync/use-not-ready';
@@ -210,7 +211,7 @@ describe('CreateIssueProvider', () => {
   it('says so while sync is not running (the copy is read-only)', async () => {
     const { user } = setup({ running: false });
     await user.click(screen.getByRole('button', { name: 'Create issue button' }));
-    expect(getToasts()[0]?.text).toBe('You can create issues once sync has started.');
+    expect(getToasts()[0]?.text).toBe(NOT_READY_TEXT);
     expect(dialog()).toBeNull();
   });
 
@@ -228,6 +229,16 @@ describe('CreateIssueProvider', () => {
     await user.keyboard('c');
     expect(getToasts()[0]?.text).toBe(NOT_READY_OFFLINE_TEXT);
     online.mockRestore();
+  });
+
+  it('says why the open form can’t be sent once sync has stopped (#671)', async () => {
+    const { user, engine } = setup();
+    await user.click(screen.getByRole('button', { name: 'Create issue button' }));
+    vi.spyOn(engine, 'getStatus').mockReturnValue({ ...IDLE, hasCopy: true, stopped: 'client_error' });
+    await user.type(screen.getByRole('textbox', { name: 'Issue title' }), 'Too late');
+    const create = screen.getByRole('button', { name: /^Create issue(?! button)/ });
+    const reason = document.getElementById(create.getAttribute('aria-describedby') ?? '');
+    expect(reason?.textContent).toBe(RELOAD_TEXT);
   });
 
   it('creates, closes, and the toast’s Open goes to the issue by its ID', async () => {
@@ -303,6 +314,16 @@ describe('CreateIssueProvider', () => {
       expect(window.sessionStorage.length).toBe(0);
       await first.user.type(titleField(), 'Created anyway{Enter}');
       await waitFor(() => expect(dialog()).toBeNull());
+      handOver();
+      expect(window.sessionStorage.length).toBe(0);
+    });
+
+    it('forgets a kept form once the person has emptied it (#671)', async () => {
+      const { user } = setup();
+      await user.click(screen.getByRole('button', { name: 'Create issue button' }));
+      await user.type(titleField(), 'Kept, then deleted');
+      handOver();
+      await user.clear(titleField());
       handOver();
       expect(window.sessionStorage.length).toBe(0);
     });

@@ -19,7 +19,7 @@ import { routes } from '../lib/routes';
 import { useShortcut } from '../lib/shortcuts/hooks';
 import { parseIssueKey, Query, useStore, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
-import { useNotReadyText } from '../lib/sync/use-not-ready';
+import { useCannotEditText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { CreateIssueDialog } from './create-issue-dialog';
 
@@ -75,7 +75,7 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
   if (identity) owner.current = identity;
   const { canEdit } = useIssueMutation();
   const { hasCopy } = useSyncStatus();
-  const notReady = useNotReadyText();
+  const cannotEdit = useCannotEditText();
   const storeStatus = useStoreStatus();
   const [session, setSession] = useState<{ id: number; open: boolean; initial: Draft; restored?: Draft } | null>(null);
 
@@ -104,13 +104,9 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
   const open = useCallback(
     (options: CreateIssueOptions = {}) => {
       if (session?.open) return;
-      // No copy on this device and no answer to the session check yet: whoever asks is told (#680).
-      if (!identity) {
-        toast(notReady);
-        return;
-      }
-      if (!canEdit) {
-        toast('You can create issues once sync has started.');
+      // Also with no copy on this device and no answer to the session check yet: whoever asks is told why (#680).
+      if (!identity || !canEdit) {
+        toast(cannotEdit);
         return;
       }
       const query = new Query(store);
@@ -136,7 +132,7 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
         initial: emptyDraft(project.id, options.status, cycleId),
       });
     },
-    [identity, notReady, canEdit, store, storeStatus, hasCopy, pathname, workspace, session],
+    [identity, cannotEdit, canEdit, store, storeStatus, hasCopy, pathname, workspace, session],
   );
 
   useShortcut('create-issue', () => open());

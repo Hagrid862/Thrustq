@@ -3,12 +3,13 @@
  * text still in a field when the page is about to reload, and a copy another build has taken.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiRequestError } from '../api/error';
 import { LOCAL_SCHEMA_VERSION, openLocalDatabase } from '../local-db';
 import { ANA, memoryStorage, pull, useFreshIndexedDb, WORKSPACE } from '../local-db/testing';
 import { SHELL_CACHE_PREFIX } from '../offline/register';
 import { Store } from '../store/store';
 import { openWorkspaceSync, type StartOptions } from './start';
-import { HAND_OVER_EVENT, UPGRADE_RELOAD_KEY } from './upgrade';
+import { HAND_OVER_EVENT, KEEP_FORMS_EVENT, UPGRADE_RELOAD_KEY } from './upgrade';
 
 const IDENTITY = { userId: ANA, workspaceId: WORKSPACE };
 const ORIGIN = 'https://thrustq.test';
@@ -109,5 +110,33 @@ describe('a server that needs a newer protocol', () => {
     await copy.engine.pull();
     expect(steps).toEqual(['hand over', 'reload']);
     expect(storage.getItem(UPGRADE_RELOAD_KEY)).toBe('99');
+  });
+});
+
+describe('sync stopped by a client error', () => {
+  it('asks for what is in an open form at once, and for a field’s text only as the page goes', async () => {
+    const window = new EventTarget();
+    const handOver = vi.fn();
+    const keepForms = vi.fn();
+    window.addEventListener(HAND_OVER_EVENT, handOver);
+    window.addEventListener(KEEP_FORMS_EVENT, keepForms);
+    vi.stubGlobal('window', window);
+    const copy = await open({
+      sendPull: async () => {
+        throw new ApiRequestError('No.', { status: 400, code: 'validation_failed' });
+      },
+    });
+
+    await copy.engine.pull();
+    expect(copy.engine.getStatus().stopped).toBe('client_error');
+    // A field's text is left alone while the person may still throw it away with `Esc`.
+    expect(handOver).toHaveBeenCalledTimes(0);
+    expect(keepForms).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(handOver).toHaveBeenCalledTimes(1);
+    expect(keepForms).toHaveBeenCalledTimes(2);
+    copy.stop();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(handOver).toHaveBeenCalledTimes(1);
   });
 });

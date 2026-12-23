@@ -47,9 +47,9 @@ One indicator, two places, never both. From 1024 px with the sidebar open it is 
 
 | Part | Spec |
 | --- | --- |
-| Texts | Only "Offline, changes will sync" (`icon/cloud-off`) and "Syncing…" (`icon/sync`, spins only without reduced motion). Nothing when synced. An error shows the offline line. |
+| Texts | "Offline, changes will sync" (`icon/cloud-off`) and "Syncing…" (`icon/sync`, spins only without reduced motion). Nothing when synced. An error shows the offline line. Sync stopped until a reload: "Sync stopped. Reload the page." |
 | Look | `type/small`, `text/secondary`, 28 high (`size/sidebar-item`), 8 px side padding: the sidebar line moved, not a new component. |
-| Below 768 px | The icon alone (the 48 px phone header has no room for the words); the words stay in the DOM for a screen reader and as the `title`. |
+| Below 768 px | The icon alone (the 48 px phone header has no room for the words); the words stay in the DOM for a screen reader and as the `title`. "Sync stopped. Reload the page." is not drawn in the header: at every width where the sidebar is out of sight it is a line of its own under the header card. |
 | Peek and overlay | While the collapsed sidebar peeks, or the overlay or drawer is open, both lines may be on the screen. |
 | First sync waiting | On a new device that is told to wait for its first sync, the content card says so over the loading state, at every width: "The server is busy. Your workspace will load here when it is your turn." (`icon/sync`, not spinning, `type/small`, `text/secondary`). It goes when the answer starts to arrive (#629). The indicator still says "Syncing…". |
 

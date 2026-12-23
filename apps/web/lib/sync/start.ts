@@ -19,8 +19,9 @@ import type { SyncIdentity } from './identity-hint';
 import { sharePulls } from './pull-channel';
 import { shareQueue } from './queue-channel';
 import { showRollbackNotices } from './rollbacks';
+import { needsReload } from './status';
 import { syncSenders } from './transport';
-import { askForUnsavedText, clearUpgradeReload, reloadForUpgrade } from './upgrade';
+import { askForUnsavedText, askToKeepForms, clearUpgradeReload, reloadForUpgrade } from './upgrade';
 
 export {
   clearIdentityHint,
@@ -94,6 +95,22 @@ export async function openWorkspaceSync(
       }),
   });
   stopSharing = shareQueue(db, () => void engine.refreshQueue());
+  // Sync stopped until a reload (#671), and the person is told to make one. An open form is kept right away, and again
+  // as the page goes, which is also when a field hands its text over: until then `Esc` still throws an edit away. An
+  // upgrade asks for both itself, before its own reload.
+  let keeping = false;
+  const keepUnsaved = () => askForUnsavedText();
+  const unwatchStop = engine.subscribeStatus(() => {
+    const { stopped } = engine.getStatus();
+    if (keeping || !needsReload(stopped) || typeof window === 'undefined') return;
+    keeping = true;
+    if (stopped === 'client_error') askToKeepForms();
+    window.addEventListener('pagehide', keepUnsaved);
+  });
+  const forgetUnsaved = () => {
+    unwatchStop();
+    if (keeping) window.removeEventListener('pagehide', keepUnsaved);
+  };
   try {
     await engine.load(onShown);
   } catch (error) {
@@ -107,6 +124,7 @@ export async function openWorkspaceSync(
     engine,
     start: () => engine.start(),
     stop() {
+      forgetUnsaved();
       stopSharing();
       pulls.close();
       engine.close();

@@ -8,7 +8,7 @@ import { cx } from '../lib/cx';
 import { accessImpactText } from '../lib/project/project-settings';
 import { safeReportError } from '../lib/report-error';
 import { personLabel } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { levelThree, modalMotion, scrimClass } from './overlay';
@@ -216,6 +216,7 @@ function ConfirmStep({
   onBack: () => void;
   onConfirm: () => void;
 }) {
+  const needsConnection = useNeedsConnectionText();
   const [state, setState] = useState<Impact>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const backRef = useRef<HTMLButtonElement>(null);
@@ -246,7 +247,7 @@ function ConfirmStep({
   }, [projectId, online, attempt]);
 
   const unavailable = !online
-    ? NEEDS_CONNECTION_TEXT
+    ? needsConnection
     : state.status === 'loading' || (state.status === 'ready' && state.refreshing)
       ? 'Checking who will lose access…'
       : state.status === 'failed'

@@ -8,8 +8,8 @@ import { navigationCommands, selectNavigationTargets } from '../lib/command-menu
 import { useInviteScope } from '../lib/invitation/scope';
 import { routes } from '../lib/routes';
 import { useQuery, useWorkspaceRole } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard, useSyncIdentity } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { useRegisterCommands } from './command-menu-provider';
 import { useCreateIssue } from './create-issue-provider';
 import { CreateProjectDialog } from './create-project-dialog';
@@ -26,6 +26,7 @@ import { useSignOut } from './use-sign-out';
  * they can act.
  */
 export function WorkspaceCommands({ workspace }: { workspace: string }) {
+  const needsConnection = useNeedsConnectionText();
   const router = useRouter();
   const identity = useSyncIdentity();
   const userId = identity?.userId ?? null;
@@ -67,7 +68,7 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
     ): Command => ({
       ...command,
       group: 'actions',
-      disabledReason: online ? undefined : NEEDS_CONNECTION_TEXT,
+      disabledReason: online ? undefined : needsConnection,
       run: (menu) => {
         menu.close();
         menu.afterClose(() => setDialog(kind));
@@ -104,7 +105,7 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
         ...navigationCommands({ workspace, owner, targets, go: (href) => router.push(href) }),
       ],
     };
-  }, [userId, workspace, role, targets, hasTeams, createIssue, router, online]);
+  }, [userId, workspace, role, targets, hasTeams, createIssue, router, online, needsConnection]);
 
   useRegisterCommands(source);
 

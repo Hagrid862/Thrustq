@@ -2,7 +2,7 @@
 
 import { useMemo, useRef } from 'react';
 import type { MoveTargets } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import type { IssuePickerProps } from './issue-picker';
 import { useMoveIssue } from './move-issue-dialog';
 import { Picker, type PickerSection } from './picker';
@@ -31,6 +31,7 @@ export function projectSections(targets: readonly MoveTargets[], online: boolean
  * offline the rows are disabled with "Needs a connection".
  */
 export function ProjectPicker({ issueId, trigger, open, onOpenChange }: IssuePickerProps) {
+  const needsConnection = useNeedsConnectionText();
   const returnFocus = useRef<HTMLElement | null>(null);
   const { targets, canEdit, online, request, dialog } = useMoveIssue(issueId, returnFocus);
   const sections = useMemo(() => projectSections(targets, online), [targets, online]);
@@ -50,7 +51,7 @@ export function ProjectPicker({ issueId, trigger, open, onOpenChange }: IssuePic
           if (next) returnFocus.current = document.activeElement as HTMLElement | null;
           onOpenChange?.(next);
         }}
-        footnote={online ? undefined : NEEDS_CONNECTION_TEXT}
+        footnote={online ? undefined : needsConnection}
         disabled={!canEdit}
       />
       {dialog}

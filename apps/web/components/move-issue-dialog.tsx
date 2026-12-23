@@ -14,8 +14,8 @@ import {
   useStore,
   useUser,
 } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { ConfirmDialog } from './confirm-dialog';
 
@@ -44,6 +44,7 @@ export type MoveIssue = {
  * then show the new ID (#114). `returnFocus` is where focus goes when the dialog closes, if not where it came from.
  */
 export function useMoveIssue(issueId: string, returnFocus?: RefObject<HTMLElement | null>): MoveIssue {
+  const needsConnection = useNeedsConnectionText();
   const store = useStore();
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
@@ -108,7 +109,7 @@ export function useMoveIssue(issueId: string, returnFocus?: RefObject<HTMLElemen
       title={`Move ${key} to ${target?.name ?? ''}?`}
       confirmLabel="Move issue"
       onConfirm={move}
-      unavailable={online ? undefined : NEEDS_CONNECTION_TEXT}
+      unavailable={online ? undefined : needsConnection}
       returnFocus={returnFocus}
     >
       {`${key} will get a new ID in ${target?.name ?? ''}. Links to ${key} will keep working.`}

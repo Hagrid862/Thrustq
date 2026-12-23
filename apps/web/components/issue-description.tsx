@@ -141,6 +141,7 @@ export function IssueDescription({ issue }: Props) {
   }, [persist]);
 
   const leave = () => {
+    notReady.leave();
     persist(live.current.text);
     // The window lost focus (another app, another tab): the field keeps its place for when the person is back.
     if (!document.hasFocus()) return;
@@ -151,13 +152,14 @@ export function IssueDescription({ issue }: Props) {
     // A link opens, selected text is copied: neither starts an edit.
     if ((event.target as Element).closest('a')) return;
     if (window.getSelection()?.toString()) return;
-    // Too early for an edit: the line says so.
-    if (notReady.waiting) notReady.enter();
+    // No edit can start: the line says why.
+    if (notReady.blocked) notReady.enter();
     else start();
   };
 
-  // Until the description can be edited, a click focuses it, so that going on anywhere else takes the line away.
-  const early = notReady.waiting
+  // While the description can't be edited for a reason it says, a click focuses it, so that going on anywhere else takes
+  // the line away.
+  const early = notReady.blocked
     ? {
         tabIndex: -1,
         // A code block or a table inside takes focus itself: the line goes when focus leaves the whole box.
@@ -203,6 +205,8 @@ export function IssueDescription({ issue }: Props) {
             field.current?.blur();
           }}
           onBlur={leave}
+          // Sync can stop with the field open: it turns read-only, and the line says why.
+          onFocus={notReady.enter}
           readOnly={!canEdit}
           mentionPeople={mentionPeople}
           maxLength={MARKDOWN_MAX_LENGTH}
@@ -219,11 +223,11 @@ export function IssueDescription({ issue }: Props) {
             Add a description…
           </button>
         ) : (
-          // Not in the tab order and nothing to type into. A click too early is answered by the line below.
+          // Not in the tab order and nothing to type into. A click that can't start an edit is answered by the line below.
           // biome-ignore lint/a11y/useKeyWithClickEvents: a key has nothing to open here.
           <p
             {...early}
-            onClick={notReady.waiting ? notReady.enter : undefined}
+            onClick={notReady.blocked ? notReady.enter : undefined}
             className="px-8 text-reading text-text-tertiary"
           >
             Add a description…
@@ -234,7 +238,7 @@ export function IssueDescription({ issue }: Props) {
         // biome-ignore lint/a11y/useKeyWithClickEvents: see above
         <div
           {...early}
-          onClick={canEdit || notReady.waiting ? open : undefined}
+          onClick={canEdit || notReady.blocked ? open : undefined}
           className={cx('px-8', canEdit && 'cursor-text')}
         >
           <MentionMarkdown headingLevel={3} className="text-reading text-text-primary">

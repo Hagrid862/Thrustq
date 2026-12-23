@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { SyncEngineProvider } from '../lib/sync/provider';
+import { fakeEngine, IDLE } from './issue-picker-testing';
 import { SyncAnnouncer } from './sync-announcer';
-import { OFFLINE_TEXT } from './sync-indicator';
+import { OFFLINE_TEXT, STOPPED_TEXT } from './sync-indicator';
 
 function setOnline(online: boolean) {
   Object.defineProperty(navigator, 'onLine', { value: online, configurable: true });
@@ -32,5 +34,15 @@ describe('SyncAnnouncer', () => {
     expect(region.textContent).toBe(OFFLINE_TEXT);
     setOnline(true);
     expect(region.textContent).toBe('');
+  });
+
+  it('says to reload when sync has stopped for good', () => {
+    const { engine } = fakeEngine(undefined, { ...IDLE, state: 'error', stopped: 'client_error' });
+    render(
+      <SyncEngineProvider value={engine}>
+        <SyncAnnouncer />
+      </SyncEngineProvider>,
+    );
+    expect(screen.getByRole('status').textContent).toBe(STOPPED_TEXT);
   });
 });

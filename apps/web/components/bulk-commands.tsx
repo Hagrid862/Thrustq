@@ -29,8 +29,8 @@ import { assigneeChangeText, priorityChangeText, statusChangeText } from '../lib
 import { useEditableIssueIds } from '../lib/issue/use-archived';
 import { useBulkChange } from '../lib/issue/use-bulk-change';
 import { personLabel, Query, selectProjectViewers, useLabels, useMoveTargets, useStore } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
 import { useCommonViewers, useIssues, useLabelsOf } from './bulk-pickers';
@@ -69,6 +69,7 @@ function EditableIssueCommands({ issueIds }: { issueIds: readonly string[] }) {
 }
 
 function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[]; skipped: number }) {
+  const needsConnection = useNeedsConnectionText();
   const store = useStore();
   const issues = useIssues(issueIds);
   const labels = useLabels();
@@ -288,7 +289,7 @@ function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[
         titleStartOnly: true,
         opensStep: true,
         // The new numbers come from the server (ADR 0002): offline the row says so and does nothing.
-        disabledReason: online ? undefined : NEEDS_CONNECTION_TEXT,
+        disabledReason: online ? undefined : needsConnection,
         run: () =>
           step(
             'Move to project',
@@ -314,7 +315,7 @@ function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[
       });
     }
     return { id: 'bulk-actions', commands: result };
-  }, [canEdit, online, issues, labels, labelsOf, myId, viewers, moveTargets, run, requestMove]);
+  }, [canEdit, online, issues, labels, labelsOf, myId, viewers, moveTargets, run, requestMove, needsConnection]);
 
   useRegisterCommands(source);
 
@@ -347,7 +348,7 @@ function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[
       title={`Move ${target ? issuesText(target.moving) : ''} to ${target?.name ?? ''}?`}
       confirmLabel="Move issues"
       onConfirm={move}
-      unavailable={online ? undefined : NEEDS_CONNECTION_TEXT}
+      unavailable={online ? undefined : needsConnection}
     >
       {body}
     </ConfirmDialog>

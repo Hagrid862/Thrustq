@@ -53,8 +53,8 @@ import {
   useProjectViewers,
   useRow,
 } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
 import { useRegisterCommands } from './command-menu-provider';
 import { useCycleChoices } from './cycle-picker';
@@ -100,6 +100,8 @@ type Options = {
   move?: {
     targets: readonly MoveTargets[];
     online: boolean;
+    /** What the disabled command says while it isn't online. */
+    why: string;
     /** Called once the menu is gone, so the confirmation dialog doesn't start while the menu still holds focus. */
     request: (projectId: string) => void;
   };
@@ -365,7 +367,7 @@ export function issueCommands({
   }
 
   if (move && move.targets.length > 0) {
-    const { targets, online, request } = move;
+    const { targets, online, why, request } = move;
     // The picker's labels: a name two teams share gets the team's name.
     const names = new Map(flatten(projectSections(targets, true)).map((item) => [item.value, item.label]));
     result.push({
@@ -378,7 +380,7 @@ export function issueCommands({
       titleStartOnly: true,
       opensStep: true,
       // The new number comes from the server (ADR 0002): offline the row says so and does nothing.
-      disabledReason: online ? undefined : NEEDS_CONNECTION_TEXT,
+      disabledReason: online ? undefined : why,
       run: () =>
         step(
           'Move to project',
@@ -461,6 +463,7 @@ export function copyCommands({ copy, displayId }: { copy: IssueCopy; displayId: 
  * nothing. At most one is mounted at a time: a page has one issue in context.
  */
 export function IssueCommands({ issueId, workspace }: { issueId: string | null; workspace: string }) {
+  const needsConnection = useNeedsConnectionText();
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
   const viewers = useProjectViewers(issue?.project_id ?? '');
@@ -483,7 +486,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
     const send: Send = (name, args, announcement) => void mutate(name, args, announcement);
     const move = !hasIssueNumber(issue)
       ? undefined
-      : { targets: moving.targets, online: moving.online, request: moving.request };
+      : { targets: moving.targets, online: moving.online, why: needsConnection, request: moving.request };
     const all = canEdit
       ? [
           ...issueCommands({
@@ -520,6 +523,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
     copy,
     moving.targets,
     moving.online,
+    needsConnection,
     moving.request,
     relationSteps,
     parentSteps,

@@ -5,7 +5,6 @@
 import {
   type MutationArgs,
   type MutationName,
-  type ProjectHealth,
   type ProjectStatus,
   projectHealthSchema,
   projectStatusSchema,
@@ -19,12 +18,6 @@ export const projectStatusNames: Record<ProjectStatus, string> = {
   paused: 'Paused',
   completed: 'Completed',
   canceled: 'Canceled',
-};
-
-export const healthNames: Record<ProjectHealth, string> = {
-  on_track: 'On track',
-  at_risk: 'At risk',
-  off_track: 'Off track',
 };
 
 export const PROJECT_STATUSES = projectStatusSchema.options;

@@ -34,7 +34,7 @@ import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
 import { HealthBadge } from './health-badge';
-import { Markdown } from './markdown';
+import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { priorityNames } from './priority-icon';
 import { ProjectActions, ProjectBreadcrumb, ProjectTabs } from './project-header';
@@ -345,7 +345,7 @@ function Description({ project, readOnly }: { project: SyncRow<'project'>; readO
   } else if (shown.trim() === '') {
     body = <p className="text-body text-text-tertiary">No description.</p>;
   } else {
-    body = <Markdown>{shown}</Markdown>;
+    body = <LazyMarkdown>{shown}</LazyMarkdown>;
   }
 
   return (

@@ -4,6 +4,7 @@ import { IconArrowDown, IconArrowUp } from '@tabler/icons-react';
 import { issuePrioritySchema, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { useState } from 'react';
+import { healthNames } from '../lib/project/health';
 import {
   filterProjects,
   NO_FILTERS,
@@ -14,7 +15,6 @@ import {
 } from '../lib/project/list';
 import {
   dayLabel,
-  healthNames,
   PROJECT_HEALTHS,
   PROJECT_STATUSES,
   progressSentence,

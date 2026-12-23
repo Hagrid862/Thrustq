@@ -5,7 +5,8 @@ import { useRef, useState } from 'react';
 import { useRelativeTime } from '../lib/issue/use-now';
 import { fullDate } from '../lib/list/format-date';
 import { uuid7 } from '../lib/local-db/uuid7';
-import { healthNames, PROJECT_HEALTHS, sendOverviewMutation } from '../lib/project/overview';
+import { healthNames } from '../lib/project/health';
+import { PROJECT_HEALTHS, sendOverviewMutation } from '../lib/project/overview';
 import { personLabel, useProjectUpdates, useUser } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
@@ -13,7 +14,7 @@ import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { HealthBadge } from './health-badge';
-import { Markdown } from './markdown';
+import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { SegmentedControl } from './segmented-control';
 
@@ -212,7 +213,7 @@ function UpdateEntry({
           }}
         />
       ) : (
-        <Markdown>{update.body}</Markdown>
+        <LazyMarkdown>{update.body}</LazyMarkdown>
       )}
     </li>
   );

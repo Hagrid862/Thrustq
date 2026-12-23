@@ -1,6 +1,6 @@
 import type { ProjectHealth } from '@thrustq/shared';
 import { cx } from '../lib/cx';
-import { healthNames } from '../lib/project/overview';
+import { healthNames } from '../lib/project/health';
 
 const dots: Record<ProjectHealth, string> = {
   on_track: 'bg-label-green',

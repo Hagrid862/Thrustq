@@ -578,6 +578,7 @@ A route without the issue view stays under 470 kB ([#609](https://github.com/Hag
 | What | Who gets it | How |
 | --- | --- | --- |
 | The Markdown renderer (`react-markdown`, `remark-gfm`) | The issue view, in its first load | `MarkdownEditor` does not import it: a host that wants Write / Preview passes `preview={MentionMarkdown}`. The editor itself (the text field) stays in quick create's first load, so typing works at once and offline |
+| The Markdown renderer on the project overview | Whoever opens an overview with a description or an update | `components/lazy-markdown.tsx`. Until it is there, and when it can't be fetched, the text shows as typed; the connection coming back tries again |
 | The board and its drag library (`IssueBoard`, `@dnd-kit`; 38 kB) | Whoever opens a page with the List / Board switch, right after it is drawn (phone web has no board and fetches none) | `components/lazy-issue-board.tsx`. The switch fetches it at once, so the shell worker has it for offline ([offline-shell.md](offline-shell.md)). A load that fails is tried again after 1, 5 and 30 seconds and when the connection returns. The board's place says so and offers Try again. It never reloads the page, which could take text typed in a dialog over it; where only a reload helps (a new build), the message asks the person for one |
 
 The parser's worker ([below](#formatting-a-description-or-a-comment)) has a copy of the parser and the table of named characters of its own, in chunks no route loads: about 27 kB of `total`.

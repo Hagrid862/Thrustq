@@ -10,6 +10,7 @@ import { ANA, APPS, CAL, sidebarStore, WEBSITE } from '../lib/store/sidebar-fixt
 import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { askForUnsavedText } from '../lib/sync/upgrade';
+import { NOT_READY_OFFLINE_TEXT, NOT_READY_TEXT } from '../lib/sync/use-not-ready';
 import { clearToasts, getToasts } from '../lib/toast';
 import { CreateIssueProvider, openProjectPrefix, useCreateIssue } from './create-issue-provider';
 import { fakeEngine, IDLE } from './issue-picker-testing';
@@ -54,17 +55,20 @@ function setup({
   running = true,
   store = sidebarStore(),
   hasCopy = true,
+  confirmed = true,
 }: {
   userId?: string;
   running?: boolean;
   store?: Store;
   hasCopy?: boolean;
+  /** `false`: no copy is open and the session check has not answered, so nobody is known. */
+  confirmed?: boolean;
 } = {}) {
   const user = userEvent.setup();
   const fake = fakeEngine(undefined, { ...IDLE, hasCopy });
   render(
     <StoreProvider store={store}>
-      <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>
+      <SyncIdentityProvider value={confirmed ? { userId, workspaceId: WORKSPACE } : null}>
         <SyncEngineProvider value={running ? fake.engine : null}>
           <CreateIssueProvider workspace="acme">
             <Opener />
@@ -208,6 +212,22 @@ describe('CreateIssueProvider', () => {
     await user.click(screen.getByRole('button', { name: 'Create issue button' }));
     expect(getToasts()[0]?.text).toBe('You can create issues once sync has started.');
     expect(dialog()).toBeNull();
+  });
+
+  it('says it is not ready while nobody is known yet (#680)', async () => {
+    const { user } = setup({ confirmed: false, running: false, store: new Store(), hasCopy: false });
+    await user.click(screen.getByRole('button', { name: 'Create issue button' }));
+    await user.keyboard('c');
+    expect(getToasts().map((toast) => toast.text)).toContain(NOT_READY_TEXT);
+    expect(dialog()).toBeNull();
+  });
+
+  it('says it waits for the connection when nobody is known yet and there is none (#680)', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { user } = setup({ confirmed: false, running: false, store: new Store(), hasCopy: false });
+    await user.keyboard('c');
+    expect(getToasts()[0]?.text).toBe(NOT_READY_OFFLINE_TEXT);
+    online.mockRestore();
   });
 
   it('creates, closes, and the toast’s Open goes to the issue by its ID', async () => {

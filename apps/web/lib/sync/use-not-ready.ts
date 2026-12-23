@@ -6,6 +6,11 @@ export const NOT_READY_TEXT = 'Not ready yet. Still checking your session.';
 export const NOT_READY_OFFLINE_TEXT = 'Not ready yet. Waiting for the connection.';
 export const TYPE_AGAIN_TEXT = 'Your text wasn’t added. Type it again.';
 
+/** What to say, before the session is confirmed, to whoever tries to change something. */
+export function useNotReadyText(): string {
+  return useSyncStatus().state === 'offline' ? NOT_READY_OFFLINE_TEXT : NOT_READY_TEXT;
+}
+
 /**
  * A key that would have changed the text: a character or a deletion, not a shortcut and not a key that moves. `AltGr`
  * types characters, though Windows reports it as `Ctrl`.
@@ -24,13 +29,13 @@ const changesText = (event: KeyboardEvent) =>
  */
 export function useNotReady(archived = false, field?: string) {
   const waiting = useSyncEngine() === null && !archived;
-  const offline = useSyncStatus().state === 'offline';
+  const notReady = useNotReadyText();
   const [inField, setInField] = useState(false);
   const [missed, setMissed] = useState(false);
 
   let message: string | null = null;
   if (waiting) {
-    if (inField) message = offline ? NOT_READY_OFFLINE_TEXT : NOT_READY_TEXT;
+    if (inField) message = notReady;
   } else if (missed && !archived) message = TYPE_AGAIN_TEXT;
 
   const spoken = message === TYPE_AGAIN_TEXT && field ? `${field}: ${message}` : message;

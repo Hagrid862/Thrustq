@@ -5,6 +5,7 @@ import { isAnyUuid } from '../../database/database.js';
 import {
   activityEventRef,
   assignmentMarker,
+  change,
   cycle,
   issue,
   issueAlias,
@@ -47,18 +48,37 @@ async function lockNewLabels(
       .orderBy(label.id)
       .for('share');
   const found = await inWorkspace(ids);
-  if (found.length !== ids.length) throw new MutationRejection('not_found', 'Not found');
+  if (found.length !== ids.length) {
+    // A label deleted or merged since an offline create was written is left out: the issue is still made. An id the
+    // workspace never had is refused.
+    const gone = ids.filter((id) => !found.some((row) => row.id === id));
+    const deleted = await tx
+      .selectDistinct({ id: change.entityId })
+      .from(change)
+      .where(
+        and(
+          eq(change.workspaceId, actor.workspaceId),
+          eq(change.entity, 'label'),
+          eq(change.op, 'delete'),
+          isAnyUuid(change.entityId, gone),
+        ),
+      );
+    if (deleted.length !== gone.length) throw new MutationRejection('not_found', 'Not found');
+  }
   const groups = [...new Set(found.flatMap((row) => (row.parentId ? [row.parentId] : [])))];
   if (groups.length > 0) await inWorkspace(groups);
   const byId = new Map(found.map((row) => [row.id, row]));
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
-/** A group is refused (`invalid_label`); of two labels of one group the later one asked for stays, as an add would. */
+/**
+ * A group is left out: only a client that doesn't know groups asks for one, and its issue is still made. Of two labels
+ * of one group the later one asked for stays, as an add would.
+ */
 function oneOfEachGroup(labels: readonly { id: string; parentId: string | null; isGroup: boolean }[]): string[] {
   const slots = new Map<string, string>();
   for (const found of labels) {
-    if (found.isGroup) throw new MutationRejection('invalid_label', 'A group is not put on an issue');
+    if (found.isGroup) continue;
     slots.set(found.parentId ?? found.id, found.id);
   }
   return [...slots.values()].sort();

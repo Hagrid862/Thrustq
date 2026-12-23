@@ -39,6 +39,11 @@ describe('the dangling rule', () => {
     expect(anchorsOf(entry('m', 'saved_view.create', { id: 'v', scope: 'project', project_id: PROJECT }))).toEqual([]);
   });
 
+  it('does not take the group of a label for a parent issue', () => {
+    expect(anchorsOf(entry('m', 'label.create', { id: 'l', name: 'Bug', parent_id: 'group' }))).toEqual([]);
+    expect(anchorsOf(entry('m', 'label.update', { label_id: 'l', parent_id: 'group' }))).toEqual([]);
+  });
+
   it('collects what an entry creates, the default project of a team included', () => {
     expect(createdIds(entry('m', 'team.create', { id: 't', default_project: { id: 'dp', prefix: 'X' } }))).toEqual([
       't',

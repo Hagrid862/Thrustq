@@ -1035,7 +1035,7 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `label.create` | `id`, `name`, `color` | **online** | Anyone (D22). Unique name per workspace |
 | `label.update` | `label_id`, any of `name`, `color`, `description`, `parent_id` | **online** | Any member ([labels](../product/labels.md)) |
 | `label.delete` | `label_id` | **online** | Owners |
-| `label.merge` | `label_id`, | `into_label_id` | **online** | Owners |
+| `label.merge` | `label_id`, `into_label_id` | **online** | Owners |
 | `assignment.mark_seen` | `issue_id` | yes | Own marker only |
 | `assignment.mark_all_seen` | none | yes | All own markers. Writes one change per marker |
 

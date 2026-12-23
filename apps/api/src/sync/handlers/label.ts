@@ -11,6 +11,9 @@ import { type MutationContext, type MutationHandler, MutationRejection } from '.
 // Lock order: the issue rows, then a label, then its group, then the change writer's counter. Whoever puts a label on an
 // issue takes `for share` of the label and its group; whoever changes where a label is, or removes it, takes `for update`.
 
+/** Rows of one insert: a statement takes 65535 parameters at most. */
+const INSERT_ROWS = 10_000;
+
 const nameTaken = () => new MutationRejection('label_name_taken', 'A label with this name exists');
 const invalidLabel = (message: string) => new MutationRejection('invalid_label', message);
 const notFound = () => new MutationRejection('not_found', 'Not found');
@@ -146,14 +149,20 @@ export const labelUpdate: MutationHandler<'label.update'> = async (
     if (group) {
       if (current.isGroup) throw invalidLabel('A group is in no group');
       if (await wouldHaveTwo(tx, label_id, group.id)) {
-        throw invalidLabel('Some issues already have a label of that group');
+        throw invalidLabel('Some issues, hidden or deleted ones too, already have a label of that group');
       }
     }
     changed.parentId = parent_id;
   }
   if (Object.keys(changed).length === 0) return {};
 
-  await tx.update(label).set(changed).where(eq(label.id, label_id));
+  try {
+    await tx.update(label).set(changed).where(eq(label.id, label_id));
+  } catch (error) {
+    // Someone took the name since the check above: the index decides, as for a create.
+    if ((error as { cause?: { code?: string } }).cause?.code === '23505') throw nameTaken();
+    throw error;
+  }
   await changes.upsert(tx, 'label', label_id);
   return {};
 };
@@ -197,22 +206,26 @@ export const labelDelete: MutationHandler<'label.delete'> = async ({ label_id },
   await assertOwnerOf(context, label_id);
   await lockIssuesWith(tx, label_id);
   // Children before their group, the order an add takes the two in.
-  const children = await tx
-    .select({ id: label.id })
-    .from(label)
-    .where(eq(label.parentId, label_id))
-    .orderBy(label.id)
-    .for('update');
+  await tx.select({ id: label.id }).from(label).where(eq(label.parentId, label_id)).orderBy(label.id).for('update');
   if (!(await lockLabel(context, label_id, 'update'))) throw notFound();
 
   const links = await tx.delete(issueLabel).where(eq(issueLabel.labelId, label_id)).returning();
-  const childIds = children.map((child) => child.id);
-  if (childIds.length > 0) await tx.update(label).set({ parentId: null }).where(isAnyUuid(label.id, childIds));
+  // Read again now the group is locked: a label put into it meanwhile is committed, and none can follow. Left to the
+  // foreign key, it would leave the group with no change written.
+  const freed = await tx
+    .update(label)
+    .set({ parentId: null })
+    .where(eq(label.parentId, label_id))
+    .returning({ id: label.id });
   const removed = await tx.delete(label).where(eq(label.id, label_id)).returning();
 
   if (links.length > 0) await changes.delete(tx, 'issue_label', links);
   await changes.delete(tx, 'label', removed);
-  await changes.upsert(tx, 'label', childIds);
+  await changes.upsert(
+    tx,
+    'label',
+    freed.map((child) => child.id),
+  );
   return {};
 };
 
@@ -235,7 +248,8 @@ export const labelMerge: MutationHandler<'label.merge'> = async ({ label_id, int
   const target = locked.get(into_label_id);
   if (!source || !target) throw notFound();
   if (source.isGroup || target.isGroup) throw invalidLabel('A group can’t be merged');
-  if (target.parentId) await lockGroup(context, target.parentId, 'share');
+  // `update`, not `share`: an add of another label of the group waits, so no issue ends up with two of it.
+  if (target.parentId) await lockGroup(context, target.parentId, 'update');
 
   const links = await tx.delete(issueLabel).where(eq(issueLabel.labelId, label_id)).returning();
   const issueIds = links.map((link) => link.issueId);
@@ -252,21 +266,18 @@ export const labelMerge: MutationHandler<'label.merge'> = async ({ label_id, int
     for (const row of rows) keeps.add(row.issueId);
   }
   const gets = issueIds.filter((id) => !keeps.has(id)).sort();
-  const added =
-    gets.length === 0
-      ? []
-      : await tx
-          .insert(issueLabel)
-          .values(gets.map((issueId) => ({ issueId, labelId: into_label_id })))
-          .returning({ id: issueLabel.id });
+  const added: string[] = [];
+  for (let start = 0; start < gets.length; start += INSERT_ROWS) {
+    const rows = await tx
+      .insert(issueLabel)
+      .values(gets.slice(start, start + INSERT_ROWS).map((issueId) => ({ issueId, labelId: into_label_id })))
+      .returning({ id: issueLabel.id });
+    added.push(...rows.map((row) => row.id));
+  }
   const removed = await tx.delete(label).where(eq(label.id, label_id)).returning();
 
   if (links.length > 0) await changes.delete(tx, 'issue_label', links);
   await changes.delete(tx, 'label', removed);
-  await changes.upsert(
-    tx,
-    'issue_label',
-    added.map((row) => row.id),
-  );
+  await changes.upsert(tx, 'issue_label', added);
   return {};
 };

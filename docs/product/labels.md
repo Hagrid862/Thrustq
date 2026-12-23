@@ -12,7 +12,7 @@ A **label group** is a named set of labels, for example `Type` with `Bug`, `Feat
 - A group is never on an issue itself, and it is not a filter value.
 - A group holds labels only: there are no groups inside groups. Its name and the labels' names share one namespace.
 - Where labels are picked or filtered, a grouped label reads **Type / Bug**. A row, a card and the issue's properties show its own name.
-- A label can't be moved into a group while some issue would then have two labels of that group.
+- A label can't be moved into a group while some issue would then have two labels of that group. Issues the person can't see and issues in the trash count too, so a refusal can tell a member that some issue has both.
 
 ## The Labels page
 
@@ -33,6 +33,6 @@ Neither can be undone. Neither writes Activity on the issues: it is a change of 
 ## What is left
 
 - A saved view that filters by a deleted or merged label is not rewritten: the filter matches nothing until it is changed.
-- A change queued offline that puts a since-deleted label on an issue is refused.
+- A change queued offline that puts a since-deleted label on an issue is refused. An issue created offline with one is created without it.
 - There are no REST or MCP routes to change, merge or delete labels, or to manage groups.
 - There is no Figma frame for the page or its dialogs.

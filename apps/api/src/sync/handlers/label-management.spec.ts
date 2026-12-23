@@ -90,20 +90,37 @@ describe.runIf(hasTestDatabase)('the labels of a workspace', () => {
     expect(await labelEvents(issueId)).toEqual(['label_added', 'label_removed']);
   });
 
-  it('refuses a group on an issue, at creation too', async () => {
+  it('never puts a group on an issue: an add is refused, and a new issue is made without it', async () => {
     const group = await make({ isGroup: true });
     const issueId = await issueWith();
     expect(await run(member(), 'issue.add_label', { issue_id: issueId, label_id: group.id })).toMatchObject({
       status: 'rejected',
-      code: 'invalid_label',
+      code: 'validation_failed',
     });
+    const id = uuid7();
     const created = await run(member(), 'issue.create', {
-      id: uuid7(),
+      id,
       project_id: fixture.public.project.id,
       title: 'With a group',
       label_ids: [group.id],
     });
-    expect(created).toMatchObject({ status: 'rejected', code: 'invalid_label' });
+    expect(created.status).toBe('applied');
+    expect(await labelsOf(id)).toEqual([]);
+  });
+
+  it('makes an issue without a label that was deleted or merged since it was written', async () => {
+    const [deleted, merged, kept] = [await make(), await make(), await make()];
+    await run(owner(), 'label.delete', { label_id: deleted.id });
+    await run(owner(), 'label.merge', { label_id: merged.id, into_label_id: kept.id });
+    const id = uuid7();
+    const result = await run(member(), 'issue.create', {
+      id,
+      project_id: fixture.public.project.id,
+      title: 'Written offline',
+      label_ids: [deleted.id, merged.id, kept.id],
+    });
+    expect(result.status).toBe('applied');
+    expect(await labelsOf(id)).toEqual([kept.id]);
   });
 
   it('gives a new issue the last of two labels of a group', async () => {

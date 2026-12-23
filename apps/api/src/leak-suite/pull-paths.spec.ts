@@ -75,6 +75,7 @@ const READ_PATHS: readonly ReadPath[] = [
     reads: entities('notification', 'issue_subscription', 'notification_preference'),
   },
   { name: 'collapsed list groups: the person’s own setting', reads: entities('group_collapse') },
+  { name: 'pull request panel: the links under the issue’s current project', reads: entities('issue_git_link') },
   {
     name: 'archived projects: still there for who sees them, nothing for anyone else',
     reads: (row) => row.name.includes('archived'),
@@ -83,7 +84,7 @@ const READ_PATHS: readonly ReadPath[] = [
   { name: 'teams: the team scope', reads: entities('team', 'team_member') },
   {
     name: 'workspace scope: the workspace, its people and labels',
-    reads: entities('workspace', 'user', 'workspace_member', 'label'),
+    reads: entities('workspace', 'user', 'workspace_member', 'label', 'git_settings'),
   },
   {
     name: 'search, ⌘K and assignee candidates: read the local copy, which is only what pull sent',

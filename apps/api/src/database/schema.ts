@@ -12,6 +12,14 @@ import {
   CYCLE_LENGTH_WEEKS_MAX,
   CYCLE_LENGTH_WEEKS_MIN,
   type DisplayOptions,
+  GIT_BRANCH_FORMAT_MAX_LENGTH,
+  type GitAutomation,
+  type GitLinkKind,
+  type GitLinkRelation,
+  type GitLinkState,
+  gitLinkKindSchema,
+  gitLinkRelationSchema,
+  gitLinkStateSchema,
   type InvitationKind,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
@@ -1504,6 +1512,131 @@ export const webhookDelivery = pgTable(
   ],
 );
 
+// The GitHub integration (#693; docs/guides/github.md). `issue_git_link` and `git_settings` sync; the other three are
+// the server's own.
+
+/**
+ * The repository webhook of a workspace: one endpoint and one signing secret, which any number of repositories send to.
+ * The secret is stored encrypted, as a webhook's is (`webhook-secret.ts`), with the integration's id in the additional
+ * data.
+ */
+export const githubIntegration = pgTable(
+  'github_integration',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    secretEncrypted: bytea().notNull(),
+    /** Whether a push links its commits. */
+    linkCommits: boolean().notNull().default(true),
+    /** The owner who last connected it or made its secret: the actor of the Activity entries it writes. */
+    createdBy: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    lastDeliveryAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique('github_integration_workspace_id_unique').on(t.workspaceId)],
+);
+
+/**
+ * What the server has seen of a pull request that was linked at least once: the row every delivery about it locks, and
+ * the time of the newest one, so a late or replayed delivery changes nothing.
+ */
+export const githubPullRequest = pgTable(
+  'github_pull_request',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** `owner/name`. */
+    repository: text().notNull(),
+    number: integer().notNull(),
+    /** A review was asked for or given, since it was last a draft. */
+    reviewRequested: boolean().notNull().default(false),
+    /** It was merged, which nothing undoes: a delivery that says otherwise is from before. */
+    merged: boolean().notNull().default(false),
+    /** The branch it merges into, for the team's branch rules. */
+    baseRef: text(),
+    /** `pull_request.updated_at` of the newest delivery applied. */
+    externalUpdatedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('github_pull_request_key_unique').on(t.workspaceId, t.repository, t.number)],
+);
+
+/** A pull request or commit linked to an issue. Written by the deliveries of the GitHub webhook alone. */
+export const issueGitLink = pgTable(
+  'issue_git_link',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    kind: text().$type<GitLinkKind>().notNull(),
+    relation: text().$type<GitLinkRelation>().notNull(),
+    repository: text().notNull(),
+    /** A pull request's number. */
+    number: integer(),
+    /** A commit's hash. */
+    sha: text(),
+    title: text().notNull(),
+    url: text().notNull(),
+    state: text().$type<GitLinkState>().notNull(),
+    author: text(),
+    branch: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // Each pull request and commit is linked to an issue once. A null is distinct from a null, so each constraint
+    // binds only its own kind.
+    unique('issue_git_link_number_unique').on(t.issueId, t.repository, t.number),
+    unique('issue_git_link_sha_unique').on(t.issueId, t.repository, t.sha),
+    index('issue_git_link_pull_request_idx').on(t.workspaceId, t.repository, t.number),
+    check('issue_git_link_kind_check', isOneOf(t.kind, gitLinkKindSchema.options)),
+    check('issue_git_link_relation_check', isOneOf(t.relation, gitLinkRelationSchema.options)),
+    check('issue_git_link_state_check', isOneOf(t.state, gitLinkStateSchema.options)),
+    check(
+      'issue_git_link_target_check',
+      sql`(${t.kind} = 'pull_request' and ${t.number} is not null and ${t.sha} is null)
+        or (${t.kind} = 'commit' and ${t.sha} is not null and ${t.number} is null)`,
+    ),
+  ],
+);
+
+/** The workspace's branch name format, once an owner has set one. */
+export const gitSettings = pgTable(
+  'git_settings',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    branchFormat: text().notNull(),
+  },
+  (t) => [
+    unique('git_settings_workspace_id_unique').on(t.workspaceId),
+    check('git_settings_branch_format_check', isAtMost(t.branchFormat, GIT_BRANCH_FORMAT_MAX_LENGTH)),
+  ],
+);
+
+/** A team's status automation, once an owner has changed it. No row means `DEFAULT_GIT_AUTOMATION`. */
+export const teamGitAutomation = pgTable('team_git_automation', {
+  teamId: uuid()
+    .primaryKey()
+    .references(() => team.id, { onDelete: 'cascade' }),
+  /** Validated by the shared `gitAutomationSchema` before it is written. */
+  rules: jsonb().$type<GitAutomation>().notNull(),
+  updatedAt: updatedAt(),
+});
+
 export type NewComment = typeof comment.$inferInsert;
 export type ActivityEvent = typeof activityEvent.$inferSelect;
 export type NewActivityEvent = typeof activityEvent.$inferInsert;
@@ -1536,4 +1669,5 @@ export type ApiTokenRow = typeof apiToken.$inferSelect;
 export type WebhookRow = typeof webhook.$inferSelect;
 export type NewWebhookRow = typeof webhook.$inferInsert;
 export type WebhookDeliveryRow = typeof webhookDelivery.$inferSelect;
+export type IssueGitLink = typeof issueGitLink.$inferSelect;
 export type NewWebhookDeliveryRow = typeof webhookDelivery.$inferInsert;

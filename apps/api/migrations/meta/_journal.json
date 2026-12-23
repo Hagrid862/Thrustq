@@ -278,8 +278,15 @@
     {
       "idx": 39,
       "version": "7",
-      "when": 1798066345634,
-      "tag": "0039_issue-lifecycle",
+      "when": 1798066331132,
+      "tag": "0039_add-github-integration",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798068284397,
+      "tag": "0040_issue-lifecycle",
       "breakpoints": true
     }
   ]

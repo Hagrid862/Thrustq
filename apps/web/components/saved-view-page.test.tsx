@@ -37,6 +37,7 @@ function savedView(overrides: Partial<SyncRow<'saved_view'>> = {}): SyncRow<'sav
     shared_with_team_id: null,
     filters: { status: ['todo'] },
     layout: 'list',
+    display: null,
     created_at: '2026-12-01T08:00:00.000Z',
     updated_at: '2026-12-01T08:00:00.000Z',
     ...overrides,

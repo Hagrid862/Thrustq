@@ -1,67 +1,142 @@
 /**
- * The rules of dragging a board card (#192), apart from React and the drag library. A drag changes only the card's
- * status: a column is a status, and inside it the order is always priority, then newest (F8). Nothing about where a
- * card was dropped inside a column is kept, so there is no manual ordering to store.
+ * The rules of dragging a board card (#192), apart from React and the drag library. A drag changes only what the board's
+ * columns stand for: the status, or under another grouping (#694) the priority, the assignee or the cycle. Inside a
+ * column the order is the board's ordering, so nothing about where a card was dropped there is kept.
+ *
+ * Boards grouped by project or by label don't drag: moving an issue to another project renumbers it, which asks first,
+ * and a card under several labels has no one label to trade.
  */
-import { type IssueStatus, issueStatusSchema, type SyncRow } from '@thrustq/shared';
-import { compareIssues } from '../store';
+import { type DisplayGrouping, issuePrioritySchema, issueStatusSchema, type SyncRow } from '@thrustq/shared';
+import { type GroupRef, groupKey } from '../display/groups';
+import type { IssueMutation } from '../issue/use-issue-mutation';
+import { type Query, selectProjectViewers } from '../store';
+import { compareIssues } from '../store/indexes';
 
-/** What a card carries while it is dragged: the issue, the ID people read and where it is now. */
-export type DragData = { issueId: string; key: string; status: IssueStatus };
+export type MovableGrouping = 'status' | 'priority' | 'assignee' | 'cycle';
 
-/** What a column carries as a drop target: its status. */
-export type DropData = { status: IssueStatus };
+export function canDragIn(grouping: DisplayGrouping): grouping is MovableGrouping {
+  return grouping === 'status' || grouping === 'priority' || grouping === 'assignee' || grouping === 'cycle';
+}
+
+/** What a column carries as a drop target: what it stands for and what it is called. */
+export type DropData = GroupRef & { name: string };
+
+/** What a card carries while it is dragged: the issue, the ID people read and the column it is in. */
+export type DragData = DropData & { issueId: string; key: string };
+
+/** Whether a value can be that of a column: a status and a priority are one of theirs, the others may be "none". */
+function isColumn({ grouping, value }: Partial<GroupRef>): boolean {
+  if (grouping === 'status') return issueStatusSchema.safeParse(value).success;
+  if (grouping === 'priority') return issuePrioritySchema.safeParse(value).success;
+  return (grouping === 'assignee' || grouping === 'cycle') && (value === null || typeof value === 'string');
+}
+
+/** The column, from the data of whatever the card is over. */
+export function dropTarget(data: unknown): DropData | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const column = data as Partial<DropData>;
+  return isColumn(column) && typeof column.name === 'string' ? (column as DropData) : null;
+}
 
 export function isDragData(data: unknown): data is DragData {
-  if (typeof data !== 'object' || data === null) return false;
-  const { issueId, key, status } = data as Partial<DragData>;
-  return typeof issueId === 'string' && typeof key === 'string' && issueStatusSchema.safeParse(status).success;
-}
-
-/** The status a column stands for, from the data of whatever the card is over. */
-export function dropTargetStatus(data: unknown): IssueStatus | null {
-  if (typeof data !== 'object' || data === null) return null;
-  const parsed = issueStatusSchema.safeParse((data as Partial<DropData>).status);
-  return parsed.success ? parsed.data : null;
+  if (dropTarget(data) === null) return false;
+  const { issueId, key } = data as Partial<DragData>;
+  return typeof issueId === 'string' && typeof key === 'string';
 }
 
 /**
- * The status to set when a card is dropped on `target`: `null` when nothing changes, i.e. it was dropped outside every
- * column or back on its own, where it lands in the same place anyway.
+ * The column a card dropped on `target` moves to: `null` when nothing changes, i.e. it was dropped outside every column
+ * or back on its own, where it lands in the same place anyway.
  */
-export function statusToSet(source: DragData, target: unknown): IssueStatus | null {
-  const status = dropTargetStatus(target);
-  return status !== null && status !== source.status ? status : null;
+export function columnToSet(source: DragData, target: unknown): DropData | null {
+  const column = dropTarget(target);
+  return column !== null && column.grouping === source.grouping && column.value !== source.value ? column : null;
 }
 
-/**
- * What a finished drag asks for: the issue and its new status, or `null` when nothing is to be saved (canceled,
- * dropped outside the columns or back on its own status).
- */
+/** What a finished drag asks for: the issue and the column it moves to, or `null` when nothing is to be saved. */
 export function dropChange(end: {
   canceled: boolean;
   source: { data: unknown } | null | undefined;
   target: { data: unknown } | null | undefined;
-}): { issueId: string; status: IssueStatus } | null {
+}): { issueId: string; to: GroupRef } | null {
   const data = end.source?.data;
   if (end.canceled || !isDragData(data)) return null;
-  const status = statusToSet(data, end.target?.data);
-  return status === null ? null : { issueId: data.issueId, status };
+  const column = columnToSet(data, end.target?.data);
+  return column === null ? null : { issueId: data.issueId, to: { grouping: column.grouping, value: column.value } };
+}
+
+/** The field of an issue that a column of `grouping` stands for, with `value` in it. */
+export function movePatch({ grouping, value }: GroupRef): Partial<SyncRow<'issue'>> {
+  switch (grouping) {
+    case 'status':
+      return { status: issueStatusSchema.parse(value) };
+    case 'priority':
+      return { priority: issuePrioritySchema.parse(value) };
+    case 'assignee':
+      return { assignee_id: value };
+    case 'cycle':
+      return { cycle_id: value };
+    default:
+      return {};
+  }
+}
+
+/** The key of the column the issue is in, on a board that drags. */
+export function columnKeyOf(issue: SyncRow<'issue'>, grouping: MovableGrouping): string {
+  const field = { status: 'status', priority: 'priority', assignee: 'assignee_id', cycle: 'cycle_id' } as const;
+  return groupKey(grouping, issue[field[grouping]]);
 }
 
 /**
- * Where the dragged issue would land in a column: how many of its cards sort before it (priority, then newest). The
- * insertion line sits at this index. `ids` are the column's issues in display order; `rowOf` reads an issue.
+ * Why the issue can't move to the column, or `null` when it can. The server refuses the same: saying so before the card
+ * moves is better than rolling it back.
+ */
+export function moveRefusal(query: Query, issueId: string, { grouping, value }: GroupRef): string | null {
+  if (value === null) return null;
+  const issue = query.row('issue', issueId);
+  if (!issue) return null;
+  if (grouping === 'cycle') {
+    const teamId = query.row('project', issue.project_id)?.team_id;
+    return query.row('cycle', value)?.team_id === teamId ? null : 'That cycle belongs to another team.';
+  }
+  if (grouping === 'assignee') {
+    const viewers = selectProjectViewers(query, issue.project_id);
+    return viewers.some((user) => user.id === value) ? null : "That person can't see the issue's project.";
+  }
+  return null;
+}
+
+/** Saves a move: one mutation, optimistic and offline capable, the same the pickers send. */
+export function sendMove(mutate: IssueMutation['mutate'], issueId: string, { grouping, value }: GroupRef): void {
+  switch (grouping) {
+    case 'status':
+      void mutate('issue.set_status', { issue_id: issueId, status: issueStatusSchema.parse(value) });
+      return;
+    case 'priority':
+      void mutate('issue.set_priority', { issue_id: issueId, priority: issuePrioritySchema.parse(value) });
+      return;
+    case 'assignee':
+      void mutate('issue.set_assignee', { issue_id: issueId, assignee_id: value });
+      return;
+    case 'cycle':
+      void mutate('issue.set_cycle', { issue_id: issueId, cycle_id: value });
+  }
+}
+
+/**
+ * Where the dragged issue would land in a column: how many of its cards sort before it (by default priority, then
+ * newest). The insertion line sits at this index. `ids` are the column's issues in display order.
  */
 export function landingIndex(
   ids: readonly string[],
   dragged: SyncRow<'issue'>,
   rowOf: (issueId: string) => SyncRow<'issue'> | undefined,
+  compare: (a: SyncRow<'issue'>, b: SyncRow<'issue'>) => number = compareIssues,
 ): number {
   let index = 0;
   for (const id of ids) {
     const row = rowOf(id);
-    if (row && id !== dragged.id && compareIssues(row, dragged) < 0) index++;
+    if (row && id !== dragged.id && compare(row, dragged) < 0) index++;
   }
   return index;
 }

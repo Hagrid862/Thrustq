@@ -64,7 +64,8 @@ export function hasContent(draft: Draft, initial: Draft): boolean {
     draft.priority !== initial.priority ||
     draft.assigneeId !== initial.assigneeId ||
     draft.cycleId !== initial.cycleId ||
-    draft.labelIds.length > 0
+    draft.labelIds.length !== initial.labelIds.length ||
+    draft.labelIds.some((labelId) => !initial.labelIds.includes(labelId))
   );
 }
 

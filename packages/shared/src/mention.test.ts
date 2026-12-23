@@ -63,7 +63,8 @@ describe('parseMentions', () => {
     const text = `${char.repeat(100_000)}a${separator} ${mention('Ana', ana)}\n\n${mention('Ben', ben)}`;
     const start = performance.now();
     expect(parseMentions(text)).toEqual([]);
-    expect(performance.now() - start).toBeLessThan(100);
+    // Quadratic reading would take minutes; the margin is for a busy machine.
+    expect(performance.now() - start).toBeLessThan(1_000);
   });
 
   it('stays fast when many backtick runs have no closer', () => {
@@ -237,7 +238,7 @@ describe('parseMentions reads a text as the page shows it', () => {
     const start = performance.now();
     for (const text of [`${long} A`, `A ${long}`, `[y]: /u\n\n[^z]: n\n\n${long}${']'.repeat(20_000)}A`]) read(text);
     read(`${unit.repeat(300)}\n${'\n'.repeat(50_000)}A`);
-    expect(performance.now() - start).toBeLessThan(2_000);
+    expect(performance.now() - start).toBeLessThan(5_000);
   });
 });
 

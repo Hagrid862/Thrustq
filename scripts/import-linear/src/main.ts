@@ -18,8 +18,15 @@ import {
   runVerify,
   ThrustqClient,
 } from '../../import-core/src/index.ts';
-import { checkLinearKey, LinearClient, type LinearData, parseLinearUrl, readLinear } from './linear.ts';
-import { linearSource } from './source.ts';
+import {
+  checkLinearKey,
+  LinearClient,
+  type LinearData,
+  parseLinearUrl,
+  readLinear,
+  withOutsidePlaces,
+} from './linear.ts';
+import { linearSource, outsideParents } from './source.ts';
 
 const USAGE = `Imports a Linear workspace into Thrustq, once and safely to repeat (#454).
 
@@ -129,9 +136,12 @@ export async function main(
     });
     write('Reading Linear…');
     const teams = values.team === undefined || values.team.length === 0 ? null : values.team;
-    const data = await readLinear(linear, teams);
+    const sourceOptions = { privateTeams: values['include-private-teams'] === true };
+    const data = await withOutsidePlaces(linear, await readLinear(linear, teams), (read) =>
+      outsideParents(read, mapping, sourceOptions),
+    );
     for (const line of mappingWarnings(Object.keys(mapping.projects), data, teams !== null)) write(clean(line));
-    const { source, notes } = linearSource(data, mapping, { privateTeams: values['include-private-teams'] === true });
+    const { source, notes } = linearSource(data, mapping, sourceOptions);
     const options: ImportOptions = {
       dryRun: values['dry-run'] === true,
       limit,

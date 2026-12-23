@@ -169,7 +169,7 @@ It is the core's, as in [the GitHub guide](import-github.md#how-it-stays-safe-to
 
 ## Check the result
 
-`--verify` compares every issue with what the plan says it should be (title, description, status, priority, labels, parent, comments) and every [relation](import-github.md#relations) between two imported issues, and lists the differences; then it prints 20 issues with a parent or sub-tasks, evenly spaced, as `PLAT-3 → API-7: status, parent, Jira parent, labels, comments`, to open and check by hand.
+`--verify` compares every issue with what the plan says it should be (title, description, status, priority, labels, parent, [project](import-github.md#an-issue-in-another-project), comments) and every [relation](import-github.md#relations) between two imported issues, and lists the differences; then it prints 20 issues with a parent or sub-tasks, evenly spaced, as `PLAT-3 → API-7: status, parent, Jira parent, labels, comments`, to open and check by hand.
 
 A run does not change an issue that is already there. After an import made by an earlier version of the script ([before #583](https://github.com/Hagrid862/Thrustq/issues/583)), a description with a part of the Jira format the script does not know can now be converted with other line breaks: `--verify` lists it as `description differs`, and no run removes that.
 

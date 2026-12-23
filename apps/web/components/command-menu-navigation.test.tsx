@@ -57,10 +57,10 @@ describe('WorkspaceCommands in the command menu', () => {
       'Create issueC',
       'Change theme…',
       'Sign out',
-      'Go to Inbox',
-      'Go to My issues',
-      'Go to team…',
-      'Go to project…',
+      'Go to InboxGI',
+      'Go to My issuesGM',
+      'Go to team…OT',
+      'Go to project…OP',
       'Go to Projects',
       'Go to Members',
     ]);
@@ -70,7 +70,7 @@ describe('WorkspaceCommands in the command menu', () => {
     const user = setup(BEN);
     await open(user);
     await user.keyboard('project');
-    expect(titles()).toContain('Go to project…');
+    expect(titles()).toContain('Go to project…OP');
     await user.keyboard('{Enter}');
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: /, back$/ }).textContent).toBe(
       'Go to project',
@@ -109,7 +109,7 @@ describe('WorkspaceCommands in the command menu', () => {
   it('gives an owner every team and project, and Settings', async () => {
     const user = setup(ANA);
     await open(user);
-    expect(titles()).toContain('Go to Settings');
+    expect(titles()).toContain('Go to SettingsGS');
     await user.keyboard('ops');
     expect(titles()).toEqual(['Go to project OpsWeb']);
     await user.clear(screen.getByRole('combobox'));

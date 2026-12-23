@@ -2,6 +2,18 @@
 // HTML and autolinks, link destinations and titles, and link reference definitions. Every function reads forward from
 // one place and stops early, so a whole text is read in about one pass, however hostile.
 
+/** The first of the ascending `places` that is at or after `from`, or -1. */
+function firstFrom(places: readonly number[], from: number): number {
+  let low = 0;
+  let high = places.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((places[middle] as number) < from) low = middle + 1;
+    else high = middle;
+  }
+  return places[low] ?? -1;
+}
+
 /** Where `needle` next is in a text, at or after a place. The places of each needle are looked up once. */
 export function finder(text: string): (needle: string, from: number) => number {
   const places = new Map<string, number[]>();
@@ -12,14 +24,7 @@ export function finder(text: string): (needle: string, from: number) => number {
       for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) all.push(at);
       places.set(needle, all);
     }
-    let low = 0;
-    let high = all.length;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if ((all[middle] as number) < from) low = middle + 1;
-      else high = middle;
-    }
-    return all[low] ?? -1;
+    return firstFrom(all, from);
   };
 }
 
@@ -177,59 +182,67 @@ function closerAt(text: string, from: number, close: string): number {
   return -1;
 }
 
-/**
- * What titles share within one text, so a text of nothing but starts of titles is read once. A title in parentheses may
- * hold `(`, so many of them can end at the same `)`: the one found last is kept, and so is where the white space after
- * it ends. A quoted title ends at the latest at the next quote, so no two end at the same one.
- */
-export type Titles = {
-  /** Every `(` between these has its title end at `to`. */
-  from: number;
-  to: number;
-  /** A title's end, and the end of the white space after it. */
-  end: number;
-  after: number;
-};
-
-export const noTitles = (): Titles => ({ from: 0, to: 0, end: -1, after: -1 });
-
-/** `skipSpace` after a title that ends at `end`. */
-function afterTitle(text: string, end: number, seen: Titles): number {
-  if (end !== seen.end) {
-    seen.end = end;
-    seen.after = skipSpace(text, end);
-  }
-  return seen.after;
-}
-
 /** The end of the title at `at`, or -1. */
-function titleEnd(text: string, at: number, seen?: Titles): number {
+function titleEnd(text: string, at: number): number {
   const open = text[at];
   if (open !== '"' && open !== "'" && open !== '(') return -1;
-  if (open !== '(' || !seen) {
-    const close = closerAt(text, at + 1, open === '(' ? ')' : open);
-    return close === -1 ? -1 : close + 1;
-  }
-  if (at < seen.from || at >= seen.to) {
-    const close = closerAt(text, at + 1, ')');
-    seen.from = at;
-    seen.to = close === -1 ? text.length : close;
-  }
-  return seen.to < text.length ? seen.to + 1 : -1;
+  const close = closerAt(text, at + 1, open === '(' ? ')' : open);
+  return close === -1 ? -1 : close + 1;
+}
+
+/** Every place of `close` in a text that no backslash escapes. */
+function closers(text: string, close: string): number[] {
+  const places: number[] = [];
+  for (let at = closerAt(text, 0, close); at !== -1; at = closerAt(text, at + 1, close)) places.push(at);
+  return places;
+}
+
+/**
+ * Reads what follows the destinations of the links of one text. Many starts of a title can end at the same `)`, and
+ * they need not come one after another, so nothing here remembers only what was asked last: the closers of a text are
+ * listed once, and the white space at a place is read once, in whatever order they are asked for.
+ */
+export function titleReader(text: string) {
+  const listed = new Map<string, number[]>();
+  const spaces = new Map<number, number>();
+  return {
+    /** `titleEnd` for a title after white space, where no backslash can reach its first character. */
+    end(at: number): number {
+      const open = text[at];
+      if (open !== '"' && open !== "'" && open !== '(') return -1;
+      const close = open === '(' ? ')' : open;
+      let places = listed.get(close);
+      if (!places) {
+        places = closers(text, close);
+        listed.set(close, places);
+      }
+      const found = firstFrom(places, at + 1);
+      return found === -1 ? -1 : found + 1;
+    },
+    /** `skipSpace`. */
+    space(at: number): number {
+      let end = spaces.get(at);
+      if (end === undefined) {
+        end = skipSpace(text, at);
+        spaces.set(at, end);
+      }
+      return end;
+    },
+  };
 }
 
 /** The end of `(destination "title")` at `at`, the part of an inline link after its `]`, or -1. */
-export function inlineTargetEnd(text: string, at: number, titles: Titles): number {
+export function inlineTargetEnd(text: string, at: number, titles: ReturnType<typeof titleReader>): number {
   if (text[at] !== '(') return -1;
   let i = skipSpace(text, at + 1);
   if (text[i] === ')') return i + 1;
   const destination = destinationEnd(text, i);
   if (destination === -1) return -1;
-  i = skipSpace(text, destination);
+  i = titles.space(destination);
   if (i > destination && text[i] !== ')') {
-    const title = titleEnd(text, i, titles);
+    const title = titles.end(i);
     if (title === -1) return -1;
-    i = afterTitle(text, title, titles);
+    i = titles.space(title);
   }
   return text[i] === ')' ? i + 1 : -1;
 }

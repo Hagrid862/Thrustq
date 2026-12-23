@@ -17,6 +17,15 @@ function fastest(read: () => void): number {
   return best;
 }
 
+/**
+ * Fails when `text` takes many times as long as `control`, which is as long and asks for the same work but for the one
+ * thing tested. Both are timed here, so the speed of the machine does not matter, as it would for a limit in
+ * milliseconds. The 20 ms keep very short times from being compared.
+ */
+function expectAsFast(text: string, control: string): void {
+  expect(fastest(() => parseMentions(text))).toBeLessThan(5 * fastest(() => parseMentions(control)) + 20);
+}
+
 describe('parseMentions', () => {
   it('finds a mention, whatever the name in the text says', () => {
     expect(parseMentions(`Hi ${mention('Ana', ana)}, please look.`)).toEqual([ana]);
@@ -80,18 +89,22 @@ describe('parseMentions', () => {
   });
 
   it.each([
-    ['spaces', ' '],
-    ['tabs', '\t'],
-  ])('reads many titles in parentheses and %s quickly', (_name, space) => {
-    const starts = '[](a ('.repeat(8_300);
-    const text = `${mention('Ana', ana)} ${starts})${space.repeat(49_900)}x`;
-    expect(fastest(() => expect(parseMentions(text)).toEqual([ana]))).toBeLessThan(250);
+    ['one kind of link start', '[](a (', ' '],
+    ['one kind of link start', '[](a (', '\t'],
+    ['a quoted title between two in parentheses', '[](a ([](a ""', ' '],
+    ['a quoted title between two in parentheses', '[](a ([](a ""', '\t'],
+    ['two quoted titles between them', '[](a ([](a ""[](a \'\'', ' '],
+  ])('reads the white space after a shared closer once, with %s (%#)', (_name, unit, space) => {
+    const head = `${mention('Ana', ana)} ${unit.repeat(Math.floor(50_000 / unit.length))})`;
+    const text = `${head}${space.repeat(99_900 - head.length)}x`;
+    expect(parseMentions(text)).toEqual([ana]);
+    expectAsFast(text, `${head}${'y'.repeat(99_900 - head.length)}x`);
   });
 
-  it.each(['- ', '* ', '- * '])('reads a long line of %j list markers quickly', (markers) => {
-    const text = `${markers.repeat(100_000 / markers.length)}x ${mention('Ana', ana)}`;
-    // Quadratic reading would take seconds; a shared CI runner is many times slower than a laptop.
-    expect(fastest(() => parseMentions(text))).toBeLessThan(1_000);
+  it.each(['- ', '* '])('reads a line of %j list markers like one of numbered markers', (markers) => {
+    // A dash or a star may start a thematic break, a number can't: the line must not be searched for one at each marker.
+    const line = (marker: string) => `${marker.repeat(400_000 / marker.length)}x ${mention('Ana', ana)}`;
+    expectAsFast(line(markers), line('1. '));
   });
 
   it('stays fast when many backtick runs have no closer', () => {

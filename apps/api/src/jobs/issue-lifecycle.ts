@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { ISSUE_TRASH_DAYS } from '@thrustq/shared';
-import { and, asc, eq, inArray, isNotNull, isNull, lt, notInArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { CLOCK, type Clock, ClockModule } from '../common/clock.js';
@@ -12,6 +12,7 @@ import {
   comment,
   issue,
   issueAlias,
+  issueGitLink,
   issueRelation,
   issueSubscription,
   notification,
@@ -56,22 +57,30 @@ export interface IssueLifecycleOptions {
 
 const CLOSED = ['done', 'canceled'] as const;
 
-/** Nobody has touched the issue for `months`: not its fields, and nothing in its history. */
+/** Nobody has touched the issue for `months`: not its fields, nothing in its history, and no linked commit or PR. */
 function untouched(now: Date, months: number): SQL | undefined {
   const cutoff = sql`(${now.toISOString()}::timestamptz - make_interval(months => ${months}))`;
   return and(
     lt(issue.updatedAt, cutoff),
     sql`not exists (select 1 from ${activityEvent}
       where ${activityEvent.issueId} = ${issue.id} and ${activityEvent.createdAt} >= ${cutoff})`,
+    // A push or a pull request that only links to the issue writes no Activity (docs/guides/github.md).
+    sql`not exists (select 1 from ${issueGitLink}
+      where ${issueGitLink.issueId} = ${issue.id} and ${issueGitLink.updatedAt} >= ${cutoff})`,
   );
 }
 
 const subIssue = alias(issue, 'sub_issue');
 
-/** A closed issue with an open sub-issue stays: it is still being worked on. */
+/** An issue with an open sub-issue stays: it is still being worked on. */
 const noOpenSubIssue = sql`not exists (select 1 from ${issue} as ${sql.identifier('sub_issue')}
   where ${subIssue.parentId} = ${issue.id} and ${subIssue.deletedAt} is null
     and ${notInArray(subIssue.status, [...CLOSED])})`;
+
+/** A pull request still to be merged is work under way, however old its link is. A related one says nothing. */
+const noOpenPullRequest = sql`not exists (select 1 from ${issueGitLink}
+  where ${issueGitLink.issueId} = ${issue.id} and ${issueGitLink.kind} = 'pull_request'
+    and ${issueGitLink.relation} <> 'related' and ${notInArray(issueGitLink.state, ['closed', 'merged'])})`;
 
 /** The issues of the team an automation may take, locked. One that a person is changing is left for the next run. */
 function candidates(tx: Transaction, teamId: string, batchSize: number, where: SQL | undefined) {
@@ -115,7 +124,7 @@ async function automateBatch(
       teamId,
       batchSize,
       automation === 'close'
-        ? and(notInArray(issue.status, [...CLOSED]), untouched(now, months))
+        ? and(notInArray(issue.status, [...CLOSED]), untouched(now, months), noOpenSubIssue, noOpenPullRequest)
         : and(inArray(issue.status, [...CLOSED]), untouched(now, months), noOpenSubIssue),
     );
     if (found.length === 0) return 0;
@@ -151,50 +160,96 @@ async function automateBatch(
 }
 
 /**
- * Removes for good up to `batchSize` issues that went to the trash `ISSUE_TRASH_DAYS` ago, with everything under them.
- * No change is written: every local copy dropped these rows when the issue was deleted. The issue's numbers are not
- * given out again (the project's counter).
+ * Up to `limit` issues that went to the trash before `cutoff`, in id order, locked. An issue of an archived project
+ * stays: nothing of it changes, so nobody can restore it until the project is unarchived.
  */
-async function purgeBatch(db: Db, now: Date, batchSize: number): Promise<number> {
-  const cutoff = new Date(now.getTime() - ISSUE_TRASH_DAYS * 86_400_000);
-  return db.transaction(async (tx) => {
-    const found = await tx
-      .select({ id: issue.id })
-      .from(issue)
-      .where(and(isNotNull(issue.deletedAt), lt(issue.deletedAt, cutoff)))
-      .orderBy(asc(issue.id))
-      .limit(batchSize)
-      .for('update', { skipLocked: true });
-    if (found.length === 0) return 0;
-    const ids = found.map((row) => row.id);
-
-    const events = tx.select({ id: activityEvent.id }).from(activityEvent).where(isAnyUuid(activityEvent.issueId, ids));
-    await tx.delete(activityEventRef).where(inArray(activityEventRef.activityEventId, events));
-    await tx.delete(activityEvent).where(isAnyUuid(activityEvent.issueId, ids));
-    // Before the comments: a reaction points at its comment as well as at its issue.
-    await tx.delete(reaction).where(isAnyUuid(reaction.issueId, ids));
-    await tx.delete(comment).where(isAnyUuid(comment.issueId, ids));
-    await tx.delete(assignmentMarker).where(isAnyUuid(assignmentMarker.issueId, ids));
-    await tx.delete(notification).where(isAnyUuid(notification.issueId, ids));
-    await tx.delete(issueSubscription).where(isAnyUuid(issueSubscription.issueId, ids));
-    await tx
-      .delete(issueRelation)
-      .where(or(isAnyUuid(issueRelation.issueId, ids), isAnyUuid(issueRelation.relatedIssueId, ids)));
-    await tx.delete(issueAlias).where(isAnyUuid(issueAlias.issueId, ids));
-    // Restoring a sub-issue must not look for a parent that is gone. `updated_at` stays: nothing a person sees changes.
-    await tx
-      .update(issue)
-      .set({ detachedParentId: null, updatedAt: sql`${issue.updatedAt}` })
-      .where(isAnyUuid(issue.detachedParentId, ids));
-    // Labels and the search's texts go with the row.
-    await tx.delete(issue).where(isAnyUuid(issue.id, ids));
-    return ids.length;
-  });
+async function lockExpired(tx: Transaction, cutoff: Date, where: SQL | undefined, limit: number): Promise<string[]> {
+  const found = await tx
+    .select({ id: issue.id })
+    .from(issue)
+    .innerJoin(project, eq(project.id, issue.projectId))
+    .where(and(isNotNull(issue.deletedAt), lt(issue.deletedAt, cutoff), isNull(project.archivedAt), where))
+    .orderBy(asc(issue.id))
+    .limit(limit)
+    .for('update', { of: issue, skipLocked: true });
+  return found.map((row) => row.id);
 }
 
 /**
- * One run: every team with an automation on, then the trash. Idempotent. A team that fails doesn't hold back the
- * others, or the purge: the run ends by throwing, which makes pg-boss retry it.
+ * Removes the issues for good, with everything under them. No change is written: every local copy dropped these rows
+ * when the issue was deleted. The issue's numbers are not given out again (the project's counter).
+ */
+async function removeIssues(tx: Transaction, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const events = tx.select({ id: activityEvent.id }).from(activityEvent).where(isAnyUuid(activityEvent.issueId, ids));
+  await tx.delete(activityEventRef).where(inArray(activityEventRef.activityEventId, events));
+  await tx.delete(activityEvent).where(isAnyUuid(activityEvent.issueId, ids));
+  // Before the comments: a reaction points at its comment as well as at its issue.
+  await tx.delete(reaction).where(isAnyUuid(reaction.issueId, ids));
+  await tx.delete(comment).where(isAnyUuid(comment.issueId, ids));
+  await tx.delete(assignmentMarker).where(isAnyUuid(assignmentMarker.issueId, ids));
+  await tx.delete(notification).where(isAnyUuid(notification.issueId, ids));
+  await tx.delete(issueSubscription).where(isAnyUuid(issueSubscription.issueId, ids));
+  await tx
+    .delete(issueRelation)
+    .where(or(isAnyUuid(issueRelation.issueId, ids), isAnyUuid(issueRelation.relatedIssueId, ids)));
+  await tx.delete(issueAlias).where(isAnyUuid(issueAlias.issueId, ids));
+  // Restoring a sub-issue must not look for a parent that is gone. `updated_at` stays: nothing a person sees changes.
+  await tx
+    .update(issue)
+    .set({ detachedParentId: null, updatedAt: sql`${issue.updatedAt}` })
+    .where(isAnyUuid(issue.detachedParentId, ids));
+  // Labels, git links and the search's texts go with the row.
+  await tx.delete(issue).where(isAnyUuid(issue.id, ids));
+}
+
+interface Purge {
+  readonly purged: number;
+  readonly failed: readonly { readonly issueId: string; readonly error: unknown }[];
+}
+
+/**
+ * Removes the issues that went to the trash `ISSUE_TRASH_DAYS` ago, `batchSize` a transaction. A batch that fails is
+ * taken again one issue a transaction, so an issue that can't be removed holds back no other.
+ */
+async function purgeTrash(db: Db, now: Date, batchSize: number, signal?: AbortSignal): Promise<Purge> {
+  const cutoff = new Date(now.getTime() - ISSUE_TRASH_DAYS * 86_400_000);
+  const failed: { issueId: string; error: unknown }[] = [];
+  let purged = 0;
+  let after: string | undefined;
+  while (!signal?.aborted) {
+    let ids: string[] = [];
+    try {
+      await db.transaction(async (tx) => {
+        ids = await lockExpired(tx, cutoff, after ? gt(issue.id, after) : undefined, batchSize);
+        await removeIssues(tx, ids);
+      });
+      purged += ids.length;
+    } catch (error) {
+      // The read itself failed: there is nothing to take one by one.
+      if (ids.length === 0) throw error;
+      for (const issueId of ids) {
+        try {
+          purged += await db.transaction(async (tx) => {
+            // Read again: it may have been restored since.
+            const still = await lockExpired(tx, cutoff, eq(issue.id, issueId), 1);
+            await removeIssues(tx, still);
+            return still.length;
+          });
+        } catch (one) {
+          failed.push({ issueId, error: one });
+        }
+      }
+    }
+    if (ids.length < batchSize) break;
+    after = ids.at(-1);
+  }
+  return { purged, failed };
+}
+
+/**
+ * One run: every team with an automation on, then the trash. Idempotent. A team or an issue of the trash that fails
+ * doesn't hold back the others: the run ends by throwing, which makes pg-boss retry it.
  */
 export async function runIssueLifecycle(
   db: Db,
@@ -203,13 +258,16 @@ export async function runIssueLifecycle(
 ): Promise<IssueLifecycleResult> {
   const result: IssueLifecycleResult = { closed: 0, archived: 0, purged: 0 };
   let failures = 0;
+  const failed = (what: string, error: unknown) => {
+    failures++;
+    logger?.error(`Issue lifecycle failed (${what}): ${error instanceof Error ? error.message : error}`);
+  };
   const inBatches = async (what: string, batch: () => Promise<number>): Promise<number> => {
     let total = 0;
     try {
       for (let done = batchSize; done === batchSize && !signal?.aborted; total += done) done = await batch();
     } catch (error) {
-      failures++;
-      logger?.error(`Issue lifecycle failed (${what}): ${error instanceof Error ? error.message : error}`);
+      failed(what, error);
     }
     return total;
   };
@@ -231,7 +289,13 @@ export async function runIssueLifecycle(
       );
     }
   }
-  result.purged = await inBatches('purge', () => purgeBatch(db, now, batchSize));
+  try {
+    const purge = await purgeTrash(db, now, batchSize, signal);
+    result.purged = purge.purged;
+    for (const { issueId, error } of purge.failed) failed(`purge of issue ${issueId}`, error);
+  } catch (error) {
+    failed('purge', error);
+  }
   if (failures > 0) throw new Error(`Issue lifecycle failed ${failures} times`);
   return result;
 }

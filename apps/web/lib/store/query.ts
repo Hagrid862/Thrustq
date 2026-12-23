@@ -787,7 +787,7 @@ export function selectArchivedIssueIds(query: Query): string[] {
 
 /** New assignments not seen yet: the count next to My issues. */
 export function selectNewAssignmentCount(query: Query, userId: string): number {
-  return query.ids('unseenMarkersByUser', userId).length;
+  return selectNewAssignmentIssueIds(query, userId).length;
 }
 
 /** The issues a person has a new assignment on (an unseen marker), for the dots of a list: one read for all its rows. */
@@ -795,7 +795,8 @@ export function selectNewAssignmentIssueIds(query: Query, userId: string): strin
   const issueIds: string[] = [];
   for (const id of query.ids('unseenMarkersByUser', userId)) {
     const marker = query.row('assignment_marker', id);
-    if (marker) issueIds.push(marker.issue_id);
+    // An archived issue is not in My issues, so it is not counted as new there.
+    if (marker && !query.row('issue', marker.issue_id)?.archived_at) issueIds.push(marker.issue_id);
   }
   return issueIds.sort();
 }

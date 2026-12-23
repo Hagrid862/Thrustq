@@ -1,12 +1,13 @@
 import 'reflect-metadata';
 import { ISSUE_TRASH_DAYS } from '@thrustq/shared';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   activityEvent,
   comment,
   issue,
   issueAlias,
+  issueGitLink,
   notification,
   project,
   reaction,
@@ -137,5 +138,73 @@ describe.runIf(hasTestDatabase)('the issue lifecycle job', () => {
     expect((await row(kept.id))?.detachedParentId).toBeNull();
     // Its number is not given out again.
     expect((await w.make()).number).toBeGreaterThan(kept.number);
+  });
+
+  it('closes no parent of an open sub-issue, and no issue with a pull request or a recent commit', async () => {
+    const w = await world({ close: 1 });
+    const parent = await w.make({ status: 'todo' });
+    const child = await w.make({ status: 'todo', parentId: parent.id });
+    const reviewed = await w.make({ status: 'in_progress' });
+    const pushed = await w.make({ status: 'in_progress' });
+    const now = later(70);
+    await database.db
+      .update(issue)
+      .set({ updatedAt: new Date(now.getTime() - DAY) })
+      .where(eq(issue.id, child.id));
+    const link = {
+      workspaceId: w.workspaceId,
+      relation: 'contributes' as const,
+      repository: 'acme/app',
+      title: 'A change',
+      url: 'https://github.com/acme/app',
+    };
+    await database.db.insert(issueGitLink).values([
+      { ...link, issueId: reviewed.id, kind: 'pull_request', number: 1, state: 'open' },
+      {
+        ...link,
+        issueId: pushed.id,
+        kind: 'commit',
+        sha: 'a'.repeat(40),
+        state: 'pushed',
+        updatedAt: new Date(now.getTime() - DAY),
+      },
+    ]);
+
+    expect(await runIssueLifecycle(database.db, now)).toMatchObject({ closed: 0 });
+    for (const { id } of [parent, reviewed, pushed]) expect((await row(id))?.status).not.toBe('canceled');
+  });
+
+  it('keeps the trash of an archived project, where nothing can be restored', async () => {
+    const w = await world();
+    const gone = await w.make({ deletedAt: new Date(), deletedBy: w.owner });
+    await database.db.update(project).set({ archivedAt: new Date() }).where(eq(project.id, w.projectId));
+    expect(await runIssueLifecycle(database.db, later(ISSUE_TRASH_DAYS + 1))).toMatchObject({ purged: 0 });
+    expect(await row(gone.id)).toBeDefined();
+
+    await database.db.update(project).set({ archivedAt: null }).where(eq(project.id, w.projectId));
+    expect(await runIssueLifecycle(database.db, later(ISSUE_TRASH_DAYS + 1))).toMatchObject({ purged: 1 });
+  });
+
+  it('purges the rest when one issue cannot be removed', async () => {
+    const w = await world();
+    const made = [];
+    for (let i = 0; i < 3; i++) made.push(await w.make({ deletedAt: new Date(), deletedBy: w.owner }));
+    // The first of the batch in id order, held by a foreign key the purge doesn't know.
+    const [stuck, ...others] = made.map((each) => each.id).sort();
+    await database.db.execute(sql`create table purge_blocker (issue_id uuid references issue (id))`);
+    try {
+      await database.db.execute(sql`insert into purge_blocker values (${stuck})`);
+      const errors: string[] = [];
+      const run = runIssueLifecycle(database.db, later(ISSUE_TRASH_DAYS + 1), {
+        batchSize: 2,
+        logger: { error: (message: string) => void errors.push(message) },
+      });
+      await expect(run).rejects.toThrow('Issue lifecycle failed 1 times');
+      expect(errors[0]).toContain(`purge of issue ${stuck}`);
+      expect(await row(stuck ?? '')).toBeDefined();
+      for (const id of others) expect(await row(id)).toBeUndefined();
+    } finally {
+      await database.db.execute(sql`drop table purge_blocker`);
+    }
   });
 });

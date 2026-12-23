@@ -147,6 +147,20 @@ describe.runIf(hasTestDatabase)('the lifecycle of an issue', () => {
     expect(await lastOp(parent.id)).toBe('upsert');
   });
 
+  it('links no sub-issue again that was moved away, and back, since its parent was deleted', async () => {
+    const parent = await publicIssue();
+    const child = await publicIssue({ parentId: parent.id });
+    const other = await createProject(database.db, { workspaceId: workspaceId(), teamId: fixture.team.id });
+    await on('delete', parent.id);
+    for (const projectId of [other.id, fixture.public.project.id]) {
+      expect(await run(member(), 'issue.move', { issue_id: child.id, project_id: projectId })).toMatchObject({
+        status: 'applied',
+      });
+    }
+    await on('restore', parent.id);
+    expect((await row(child.id)).parentId).toBeNull();
+  });
+
   it('leaves a sub-issue where a person put it since its parent was deleted', async () => {
     const parent = await publicIssue();
     const child = await publicIssue({ parentId: parent.id });

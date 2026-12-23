@@ -70,10 +70,20 @@ export function LabelsView() {
         title="Labels"
         actions={
           <div className="flex items-center gap-8">
-            <Button variant="secondary" size="small" aria-disabled={online ? undefined : true} onClick={create('new-group')}>
+            <Button
+              variant="secondary"
+              size="small"
+              aria-disabled={online ? undefined : true}
+              onClick={create('new-group')}
+            >
               New group
             </Button>
-            <Button variant="primary" size="small" aria-disabled={online ? undefined : true} onClick={create('new-label')}>
+            <Button
+              variant="primary"
+              size="small"
+              aria-disabled={online ? undefined : true}
+              onClick={create('new-label')}
+            >
               New label
             </Button>
           </div>

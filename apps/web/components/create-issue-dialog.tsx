@@ -6,7 +6,6 @@ import { cycleLabel, ISSUE_TITLE_MAX_LENGTH, labelColorSchema, MARKDOWN_MAX_LENG
 import { type KeyboardEvent, type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { cycleRange } from '../lib/cycle/cycles';
-import { pickedLabels } from '../lib/issue/label-groups';
 import {
   announceCreated,
   assigneeAfterMove,
@@ -17,6 +16,7 @@ import {
   titleProblem,
   writeLastProject,
 } from '../lib/issue/create-issue';
+import { pickedLabels } from '../lib/issue/label-groups';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { matchesShortcut } from '../lib/shortcuts/definitions';

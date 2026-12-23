@@ -2,7 +2,13 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { IconChevronDown } from '@tabler/icons-react';
-import { LABEL_DESCRIPTION_MAX_LENGTH, type LabelColor, labelColorSchema, nameSchema, type SyncRow } from '@thrustq/shared';
+import {
+  LABEL_DESCRIPTION_MAX_LENGTH,
+  type LabelColor,
+  labelColorSchema,
+  nameSchema,
+  type SyncRow,
+} from '@thrustq/shared';
 import { type FormEvent, type RefObject, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { sendLabelChange } from '../lib/labels/actions';
@@ -18,10 +24,7 @@ import { Picker } from './picker';
 import { TextInput } from './text-input';
 
 /** What the dialog makes or changes. */
-export type LabelFormTarget =
-  | { kind: 'new-label' }
-  | { kind: 'new-group' }
-  | { kind: 'edit'; label: SyncRow<'label'> };
+export type LabelFormTarget = { kind: 'new-label' } | { kind: 'new-group' } | { kind: 'edit'; label: SyncRow<'label'> };
 
 /** The choice of the group picker that leaves the label in no group. */
 const NO_GROUP = 'none';
@@ -61,7 +64,17 @@ function LabelDialog({ onClose, returnFocus, title, children }: DialogProps) {
 }
 
 /** The buttons under a form, with why it can't be sent. */
-function Actions({ verb, pending, note, onCancel }: { verb: string; pending: boolean; note?: string; onCancel: () => void }) {
+function Actions({
+  verb,
+  pending,
+  note,
+  onCancel,
+}: {
+  verb: string;
+  pending: boolean;
+  note?: string;
+  onCancel: () => void;
+}) {
   return (
     <div className="mt-24 flex flex-wrap items-center justify-end gap-8">
       {note && <p className="mr-auto text-small text-text-tertiary">{note}</p>}
@@ -295,12 +308,7 @@ export function MergeLabelDialog({
             {error}
           </p>
         )}
-        <Actions
-          verb="Merge"
-          pending={pending}
-          note={online ? undefined : needsConnection}
-          onCancel={onClose}
-        />
+        <Actions verb="Merge" pending={pending} note={online ? undefined : needsConnection} onCancel={onClose} />
       </form>
     </LabelDialog>
   );

@@ -37,7 +37,6 @@ import type {
   CommandStep,
 } from '../lib/command-menu/commands';
 import { cycleChangeText, cycleOptionLabel, cycleRange, cycleStage } from '../lib/cycle/cycles';
-import { withLabel } from '../lib/issue/label-groups';
 import {
   assigneeChangeText,
   labelsChangeText,
@@ -45,6 +44,7 @@ import {
   statusChangeText,
 } from '../lib/issue/change-announcement';
 import { issueKey } from '../lib/issue/issue-key';
+import { withLabel } from '../lib/issue/label-groups';
 import { useIssueArchived } from '../lib/issue/use-archived';
 import { type IssueCopy, useIssueCopy } from '../lib/issue/use-issue-copy';
 import { type IssueLifecycle, useIssueLifecycle } from '../lib/issue/use-issue-lifecycle';

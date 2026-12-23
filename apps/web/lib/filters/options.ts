@@ -1,4 +1,5 @@
 import { cycleLabel, type SyncRow } from '@thrustq/shared';
+import { applicableLabels } from '../issue/label-groups';
 import {
   type IssueScope,
   personLabel,
@@ -10,7 +11,6 @@ import {
   selectSidebarTeams,
   useQuery,
 } from '../store';
-import { applicableLabels } from '../issue/label-groups';
 
 /** One row of the panel's Label, Assignee or Project section. */
 export type FilterOption = {
@@ -77,7 +77,11 @@ export function selectFilterOptions(query: Query, scope: IssueScope, userId: str
   const sortedPeople = [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
   const teamId = scopeTeamId(query, scope);
   return {
-    label: applicableLabels(selectLabels(query)).map(({ label, name }) => ({ value: label.id, name, color: label.color })),
+    label: applicableLabels(selectLabels(query)).map(({ label, name }) => ({
+      value: label.id,
+      name,
+      color: label.color,
+    })),
     assignee: sortedPeople,
     creator: sortedPeople,
     project: projects.map((project) => ({ value: project.id, name: project.name })),

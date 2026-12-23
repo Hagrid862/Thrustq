@@ -1,6 +1,30 @@
 'use client';
 
-import { IconArchive, IconBell, IconBellCog, IconCalendarEvent, IconChevronDown, IconEdit, IconFilter2, IconInbox, IconKey, IconKeyboard, IconLock, IconLogout, IconPlus, IconRefresh, IconSearch, IconSettings, IconSquareRounded, IconUserCircle, IconUserEdit, IconUserPlus, IconUsers, IconWebhook, IconTag } from '@tabler/icons-react';
+import {
+  IconArchive,
+  IconBell,
+  IconBellCog,
+  IconCalendarEvent,
+  IconChevronDown,
+  IconEdit,
+  IconFilter2,
+  IconInbox,
+  IconKey,
+  IconKeyboard,
+  IconLock,
+  IconLogout,
+  IconPlus,
+  IconRefresh,
+  IconSearch,
+  IconSettings,
+  IconSquareRounded,
+  IconTag,
+  IconUserCircle,
+  IconUserEdit,
+  IconUserPlus,
+  IconUsers,
+  IconWebhook,
+} from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';

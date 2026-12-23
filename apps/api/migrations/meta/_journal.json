@@ -264,8 +264,15 @@
     {
       "idx": 37,
       "version": "7",
-      "when": 1798062627117,
-      "tag": "0037_issue-lifecycle",
+      "when": 1798062561890,
+      "tag": "0037_add-project-overview-milestones-updates",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798063994537,
+      "tag": "0038_issue-lifecycle",
       "breakpoints": true
     }
   ]

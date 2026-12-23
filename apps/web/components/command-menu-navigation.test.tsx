@@ -62,6 +62,7 @@ describe('WorkspaceCommands in the command menu', () => {
       'Go to Trash',
       'Go to team…',
       'Go to project…',
+      'Go to Projects',
       'Go to Members',
     ]);
   });

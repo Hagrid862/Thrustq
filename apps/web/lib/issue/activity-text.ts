@@ -11,6 +11,8 @@ export type ActivityNames = {
   issueKey(issueId: string): string | null;
   /** What people read for a cycle (`Cycle 5`, or its name). `null` for a cycle the viewer's copy doesn't hold. */
   cycle(cycleId: string): string | null;
+  /** A milestone's name. `null` for one the viewer's copy doesn't hold, such as a deleted one. */
+  milestone(milestoneId: string): string | null;
 };
 
 /**
@@ -85,6 +87,20 @@ function cycleChange(data: SyncRow<'activity_event'>['data'], names: ActivityNam
   if (to === null) return fromName ? `removed the issue from ${fromName}` : 'removed the issue from its cycle';
   if (from === null) return toName ? `added the issue to ${toName}` : 'added the issue to a cycle';
   return fromName && toName ? `moved the issue from ${fromName} to ${toName}` : 'changed the cycle';
+}
+
+function milestoneChange(data: SyncRow<'activity_event'>['data'], names: ActivityNames): string {
+  // A move to another project and a deleted milestone clear it, and the entry says which.
+  if (data.reason === 'moved') return 'removed the issue from its milestone (moved to another project)';
+  if (data.reason === 'deleted') return 'removed the issue from its milestone (milestone deleted)';
+  const from = asId(data.from);
+  const to = asId(data.to);
+  const fromName = from ? names.milestone(from) : null;
+  const toName = to ? names.milestone(to) : null;
+  if (to === null)
+    return fromName ? `removed the issue from milestone ${fromName}` : 'removed the issue from its milestone';
+  if (from === null) return toName ? `added the issue to milestone ${toName}` : 'added the issue to a milestone';
+  return fromName && toName ? `moved the issue from milestone ${fromName} to ${toName}` : 'changed the milestone';
 }
 
 /**
@@ -195,6 +211,8 @@ export function activityText(
       return cycleChange(data, names);
     case 'cycle_rollover':
       return cycleRollover(data, names);
+    case 'milestone_changed':
+      return milestoneChange(data, names);
     case 'moved':
       return moved(ends);
     case 'relation_added':

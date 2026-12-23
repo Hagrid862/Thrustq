@@ -3,6 +3,7 @@
 import type { SyncRow } from '@thrustq/shared';
 import { useParams, useRouter } from 'next/navigation';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { sendOverviewMutation } from '../lib/project/overview';
 import {
   addableToProject,
   addProjectMember,
@@ -216,6 +217,11 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
     if (workspace) router.push(routes.team(workspace, project.team_id));
   };
 
+  const unarchive = async () => {
+    const failure = await sendOverviewMutation(engine, 'project.unarchive', { project_id: project.id });
+    toast(failure ?? `${project.name} was unarchived.`);
+  };
+
   const add = async (userId: string) => {
     if (!engine) return;
     const personName = nameOf(userId);
@@ -366,9 +372,21 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
             </h2>
           </div>
           {archived ? (
-            <p className="px-12 text-body text-text-secondary">
-              This project is archived. It is hidden from navigation and read-only. Its issues keep their status.
-            </p>
+            <div className="flex flex-col items-start gap-8 px-12">
+              <p className="text-body text-text-secondary">
+                This project is archived. It is hidden from navigation and read-only. Its issues keep their status.
+              </p>
+              <div className="flex items-center gap-12">
+                <Button aria-disabled={unavailable !== null ? true : undefined} onClick={() => void unarchive()}>
+                  Unarchive project
+                </Button>
+                {unavailable && (
+                  <Tooltip label={unavailable}>
+                    <p className="text-small text-text-tertiary">{unavailable}</p>
+                  </Tooltip>
+                )}
+              </div>
+            </div>
           ) : triage ? (
             <p className="px-12 text-body text-text-secondary">The Triage project can’t be archived.</p>
           ) : (
@@ -434,7 +452,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
             if (!open) setFlow(null);
           }}
         >
-          It’s hidden from navigation and becomes read-only. Issues keep their status. A project can’t be unarchived.
+          It’s hidden from navigation and becomes read-only. Issues keep their status. An owner can unarchive it.
         </ConfirmDialog>
       )}
       {removing && (

@@ -11,6 +11,7 @@ import { issueStatusSchema } from '../issue-status.js';
 import { lifecycleMonthsSchema } from '../lifecycle.js';
 import { notificationTypeSchema } from '../notification.js';
 import { projectAccessSchema, workspaceRoleSchema } from '../organization.js';
+import { projectHealthSchema, projectStatusSchema } from '../project.js';
 import { dateSchema, savedViewLayoutSchema, savedViewScopeSchema, timestampSchema, uuidSchema } from './types.js';
 
 /**
@@ -96,10 +97,42 @@ export const syncRowSchemas = {
     prefix: z.string(),
     access: projectAccessSchema,
     archived_at: timestampSchema.nullable(),
+    // The overview. A row without these keys, from a server before them, reads as a project nobody filled in.
+    /** Markdown. */
+    description: z.string().default(''),
+    /** A name of `projectIconSchema`; a name this build doesn't know draws the default icon. */
+    icon: z.string().nullable().default(null),
+    color: labelColorSchema.nullable().default(null),
+    status: projectStatusSchema.default('backlog'),
+    priority: issuePrioritySchema.default('none'),
+    lead_id: uuidSchema.nullable().default(null),
+    start_date: dateSchema.nullable().default(null),
+    target_date: dateSchema.nullable().default(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
   project_member: z.object({ id, project_id: uuidSchema, user_id: uuidSchema, created_at: timestampSchema }),
+  /** A step of a project. Its progress is its issues', which the client counts. */
+  milestone: z.object({
+    id,
+    workspace_id: uuidSchema,
+    project_id: uuidSchema,
+    name: z.string(),
+    target_date: dateSchema.nullable(),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  /** A status report on a project, with how it is going. The newest one is the project's health. */
+  project_update: z.object({
+    id,
+    workspace_id: uuidSchema,
+    project_id: uuidSchema,
+    author_id: uuidSchema,
+    health: projectHealthSchema,
+    body: z.string(),
+    edited_at: timestampSchema.nullable(),
+    created_at: timestampSchema,
+  }),
   issue: z.object({
     id,
     project_id: uuidSchema,
@@ -115,6 +148,8 @@ export const syncRowSchemas = {
     due_date: dateSchema.nullable(),
     /** The issue's cycle, in the team that owns its project (docs/product/cycles.md, P2). */
     cycle_id: uuidSchema.nullable(),
+    /** The issue's milestone, one of its project's. */
+    milestone_id: uuidSchema.nullable().default(null),
     /** Set while the issue is archived (#697). A row without the key reads as not archived. */
     archived_at: timestampSchema.nullable().default(null),
     created_at: timestampSchema,

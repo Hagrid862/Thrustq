@@ -4,15 +4,27 @@ import { id, rows, WEB } from '../local-db/testing';
 import { Query } from '../store';
 import { ISSUE, issueRows } from '../store/issue-fixture';
 import { Store } from '../store/store';
-import { archiveRequests, deleteRequests, deleteWarning, duplicableSubIssues, duplicateArgs } from './lifecycle';
+import {
+  archiveRequests,
+  deleteRequests,
+  deleteWarning,
+  duplicableSubIssues,
+  duplicateArgs,
+  duplicateMilestones,
+} from './lifecycle';
 import { trashNote } from './trash';
 
 const SUB = id('d5');
 const ARCHIVED_SUB = id('d6');
 const AT = '2026-12-20T10:00:00.000Z';
 
-function queryWithSubIssues(): Query {
-  const sub = { ...rows.issue(SUB, WEB, 43), title: 'Sub', parent_id: ISSUE } as SyncRow<'issue'>;
+function queryWithSubIssues(subMilestone: string | null = null): Query {
+  const sub = {
+    ...rows.issue(SUB, WEB, 43),
+    title: 'Sub',
+    parent_id: ISSUE,
+    milestone_id: subMilestone,
+  } as SyncRow<'issue'>;
   const archived = {
     ...rows.issue(ARCHIVED_SUB, WEB, 44),
     title: 'Old sub',
@@ -65,6 +77,12 @@ describe('duplicate', () => {
       ['new-1', 'Fix the login', undefined],
       ['new-2', 'Sub', 'new-1'],
     ]);
+  });
+
+  it('sets each copy in the milestone of its original', () => {
+    const query = queryWithSubIssues(id('e1'));
+    const copies = duplicateArgs(query, ISSUE, { withSubIssues: true, newId: counter() }) ?? [];
+    expect(duplicateMilestones(query, ISSUE, copies)).toEqual([{ issue_id: 'new-2', milestone_id: id('e1') }]);
   });
 
   it('is nothing for an issue the copy does not hold', () => {

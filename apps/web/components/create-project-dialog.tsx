@@ -1,7 +1,6 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconChevronDown } from '@tabler/icons-react';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { type CreateProjectOutcome, createProject, type ProjectAccess } from '../lib/project/create-project';
@@ -12,11 +11,11 @@ import { nameMessage, prefixMessage, proposePrefix, suggestPrefix } from '../lib
 import { useKeptForm } from '../lib/use-kept-form';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
-import { Field, useFieldControl } from './field';
-import { Icon } from './icon';
+import { Field } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
-import { TextInput, textControlEdge } from './text-input';
+import { Select } from './select';
+import { TextInput } from './text-input';
 
 type Props = {
   open: boolean;
@@ -60,7 +59,7 @@ function formMessage(outcome: CreateProjectOutcome): string | undefined {
   return undefined;
 }
 
-/** A native `select` drawn like `input` (components.md), for the team: it has a real label and every browser's picker. */
+/** The team the project goes to. */
 function TeamSelect({
   teams,
   value,
@@ -72,31 +71,14 @@ function TeamSelect({
   onChange: (id: string) => void;
   disabled: boolean;
 }) {
-  const control = useFieldControl({ disabled });
   return (
-    <span className="relative flex">
-      <select
-        {...control}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cx(
-          'h-input w-full min-w-0 cursor-pointer appearance-none pr-32 pl-8',
-          textControlEdge,
-          'hover:border-text-tertiary disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
-          'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
-        )}
-      >
-        {teams.map((team) => (
-          <option key={team.id} value={team.id}>
-            {team.name}
-          </option>
-        ))}
-      </select>
-      <Icon
-        as={IconChevronDown}
-        className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
-      />
-    </span>
+    <Select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+      {teams.map((team) => (
+        <option key={team.id} value={team.id}>
+          {team.name}
+        </option>
+      ))}
+    </Select>
   );
 }
 

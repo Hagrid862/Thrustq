@@ -22,7 +22,8 @@ export const mutationActivityKinds = {
   'issue.set_due_date': ['due_date_changed'],
   'issue.set_parent': ['parent_changed'],
   'issue.set_cycle': ['cycle_changed'],
-  'issue.move': ['parent_changed', 'cycle_changed', 'moved', 'assignee_changed'],
+  'issue.set_milestone': ['milestone_changed'],
+  'issue.move': ['parent_changed', 'cycle_changed', 'milestone_changed', 'moved', 'assignee_changed'],
   'issue.delete': ['deleted', 'parent_changed'],
   'issue.restore': ['restored', 'parent_changed'],
   'issue.archive': ['archived'],
@@ -64,6 +65,14 @@ export const mutationActivityKinds = {
   'project.archive': [],
   'project_member.add': [],
   'project_member.remove': ['assignee_changed'],
+  'project.set_overview': [],
+  'project.unarchive': [],
+  'milestone.create': [],
+  'milestone.update': [],
+  'milestone.delete': ['milestone_changed'],
+  'project_update.create': [],
+  'project_update.edit': [],
+  'project_update.delete': [],
 } as const satisfies Record<MutationName, readonly ActivityEventKind[]>;
 
 /**

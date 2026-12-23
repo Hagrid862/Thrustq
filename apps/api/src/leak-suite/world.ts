@@ -37,10 +37,12 @@ import {
   createIssueRelation,
   createIssueSubscription,
   createLabel,
+  createMilestone,
   createNotification,
   createNotificationPreference,
   createProject,
   createProjectMember,
+  createProjectUpdate,
   createSavedView,
   createTeam,
   createTeamMember,
@@ -165,6 +167,9 @@ export interface World {
     readonly issuePToS: string;
     readonly commentS: string;
     readonly labelId: string;
+    /** The milestone and the update of S. */
+    readonly milestoneS: string;
+    readonly updateS: string;
   };
 }
 
@@ -407,6 +412,26 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     track('project_member', row.id, `member of private project ${row.projectId}`, inS, {
       projects: [row.projectId === projectS.id ? 'S' : 'A'],
     });
+  }
+
+  // Milestones and updates (#696) are in the project scope: their names and bodies are what a leak would show.
+  const milestones: Record<string, string> = {};
+  const updates: Record<string, string> = {};
+  for (const [project, label, to, tag] of [
+    [projectP, 'P', inP, 'P'],
+    [projectS, 'S', inS, 'S'],
+    [projectA, 'A', inS, 'A'],
+  ] as const) {
+    const step = await createMilestone(db, { projectId: project.id, name: `Milestone zq-milestone-${tag}` });
+    track('milestone', step.id, `milestone of ${tag}`, to, { needles: [step.name], projects: [label] });
+    milestones[tag] = step.id;
+    const report = await createProjectUpdate(db, {
+      projectId: project.id,
+      authorId: owner.userId,
+      body: `Update zq-update-${tag}`,
+    });
+    track('project_update', report.id, `update of ${tag}`, to, { needles: [report.body], projects: [label] });
+    updates[tag] = report.id;
   }
 
   /** An issue with a comment, a label, and everything `createIssue` and `createComment` write under it. */
@@ -741,6 +766,8 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
       issueSToP: sToP.issue.id,
       issuePToS: pToS.issue.id,
       commentS: secret.comment.id,
+      milestoneS: milestones.S as string,
+      updateS: updates.S as string,
       labelId: workspaceLabel.id,
     },
   };

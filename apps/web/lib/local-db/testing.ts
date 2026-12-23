@@ -87,6 +87,8 @@ export const rows = {
     cycle_length_weeks: 2,
     cycle_start_weekday: 1,
     cycle_settings_by: null,
+    cycle_cooldown_weeks: 0,
+    cycle_auto_add: false,
     created_at: at,
     updated_at: at,
   }),
@@ -104,6 +106,7 @@ export const rows = {
     name: null,
     starts_on: '2026-12-14',
     ends_on: '2026-12-27',
+    description: '',
     created_at: at,
   }),
   project: (projectId: string, prefix: string): SyncRow<'project'> => ({

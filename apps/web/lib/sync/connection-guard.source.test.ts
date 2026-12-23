@@ -23,7 +23,10 @@ const libs = sources('lib');
 
 /** The right column of the table, one name per row of actions. */
 const ONLINE_ONLY = [
+  'cycle.end',
   'cycle.rename',
+  'cycle.set_dates',
+  'cycle.set_description',
   'issue.move',
   'label.create',
   'milestone.create',
@@ -42,6 +45,7 @@ const ONLINE_ONLY = [
   'project_update.edit',
   'team.create',
   'team.rename',
+  'team.set_cycle_options',
   'team.set_cycle_settings',
   'team_member.add',
   'team_member.remove',

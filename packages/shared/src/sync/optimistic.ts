@@ -1,6 +1,7 @@
 // The optimistic mutators (sync-protocol.md, Optimistic changes): what a client shows for a queued mutation before
 // the server confirms it. One per offline mutation, replayed on top of the confirmed copy after every pull (rebase).
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
+import { CYCLE_ACTIVE_STATUSES, utcDate } from '../cycle.js';
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
 import { notificationPreferenceOf, typesWithInAppOff } from '../notification.js';
 import type { MutationResult, OfflineMutationName, ParsedMutationArgs } from './mutations.js';
@@ -158,6 +159,21 @@ function canBeInCycle(view: SyncView, projectId: string, cycleId: string): boole
   return project !== undefined && cycle !== undefined && cycle.team_id === project.team_id;
 }
 
+/**
+ * The cycle an issue of `projectId` joins on getting an active status at `at`: the running one of a team that has cycles
+ * and auto-add on, as the server adds it. `null` when nothing is added.
+ */
+function autoCycleOf(view: SyncView, projectId: string, at: string): string | null {
+  const project = view.get('project', projectId);
+  const team = project && view.get('team', project.team_id);
+  if (!team?.cycles_enabled || !team.cycle_auto_add) return null;
+  const today = utcDate(new Date(at));
+  for (const cycle of view.rows('cycle')) {
+    if (cycle.team_id === team.id && cycle.starts_on <= today && cycle.ends_on >= today) return cycle.id;
+  }
+  return null;
+}
+
 function labelRows(view: SyncView, issueId: string, labelId: string): SyncRow<'issue_label'>[] {
   const found: SyncRow<'issue_label'>[] = [];
   for (const row of view.issueLabels(issueId)) {
@@ -277,7 +293,14 @@ export const optimisticMutators: OptimisticMutators = {
       creator_id: userId,
       parent_id: args.parent_id ?? null,
       due_date: args.due_date ?? null,
-      cycle_id: args.cycle_id != null && canBeInCycle(view, args.project_id, args.cycle_id) ? args.cycle_id : null,
+      cycle_id:
+        args.cycle_id != null
+          ? canBeInCycle(view, args.project_id, args.cycle_id)
+            ? args.cycle_id
+            : null
+          : CYCLE_ACTIVE_STATUSES.includes(args.status ?? 'backlog')
+            ? autoCycleOf(view, args.project_id, at)
+            : null,
       milestone_id: null,
       created_at: at,
       updated_at: at,
@@ -295,7 +318,14 @@ export const optimisticMutators: OptimisticMutators = {
       updated_at: at,
     });
   },
-  'issue.set_status': (view, args, { at }) => setIssueField(view, args.issue_id, 'status', args.status, at),
+  'issue.set_status': (view, args, { at }) => {
+    const issue = view.get('issue', args.issue_id);
+    if (!issue || issue.status === args.status) return;
+    const started = CYCLE_ACTIVE_STATUSES.includes(args.status) && !CYCLE_ACTIVE_STATUSES.includes(issue.status);
+    const cycleId = started && issue.cycle_id === null ? autoCycleOf(view, issue.project_id, at) : null;
+    setIssueField(view, args.issue_id, 'status', args.status, at);
+    if (cycleId) setIssueField(view, args.issue_id, 'cycle_id', cycleId, at);
+  },
   'issue.set_priority': (view, args, { at }) => setIssueField(view, args.issue_id, 'priority', args.priority, at),
   'issue.set_assignee': (view, args, { at }) => setIssueField(view, args.issue_id, 'assignee_id', args.assignee_id, at),
   'issue.add_label': (view, args, { mutationId, at }) => {

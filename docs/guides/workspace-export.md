@@ -82,8 +82,10 @@ Everyone who has been in the workspace, in the order they joined, former members
 | `defaultProjectId` | uuid | The team's Triage project |
 | `memberIds` | uuid[] | Current members of the team (`userId`s) |
 | `cyclesEnabled` | boolean | Cycles are on for the team (version 2) |
-| `cycleLengthWeeks` | integer | 1 to 4. Stored also while cycles are off, for the next time (version 2) |
+| `cycleLengthWeeks` | integer | 1 to 8. Stored also while cycles are off, for the next time (version 2) |
 | `cycleStartWeekday` | integer | 0 (Sunday) to 6 (Saturday) (version 2) |
+| `cycleCooldownWeeks` | integer | 0 to 4: weeks without a cycle after each one |
+| `cycleAutoAdd` | boolean | Issues that get an active status join the running cycle |
 
 ### `projects`
 
@@ -127,6 +129,7 @@ Version 2. Every cycle that is still stored, of every team, past and upcoming on
 | `number` | integer | The team's own, from 1; never changes |
 | `name` | string or null | Null: shown as "Cycle {number}" |
 | `startsOn`, `endsOn` | `YYYY-MM-DD` | Whole days in UTC; the last day belongs to the cycle |
+| `description` | string | Markdown, empty when there is none |
 | `createdAt` | timestamp | |
 
 ### `issues`

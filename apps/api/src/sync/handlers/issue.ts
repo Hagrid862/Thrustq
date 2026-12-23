@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
-import { and, eq, or, sql } from 'drizzle-orm';
+import { CYCLE_ACTIVE_STATUSES, type IssueStatus, utcDate } from '@thrustq/shared';
+import { and, eq, gte, lte, or, sql } from 'drizzle-orm';
 import { isAnyUuid } from '../../database/database.js';
 import {
   activityEventRef,
@@ -86,6 +87,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
     throw new MutationRejection('invalid_parent', "Can't make this a sub-issue");
   }
   if (cycleRow) assertCycleInTeam(cycleRow, inProject.teamId);
+  // Without a cycle of its own, an issue created as started joins the running one, where the team asks for that.
+  const joins = cycleId ?? (await cycleToJoin(context, projectId, null, args.status ?? 'backlog'));
 
   // The counter is not synced data: `updated_at` stays, so the project's row on the wire doesn't change.
   const [counter] = await tx
@@ -112,7 +115,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
       creatorId: actor.userId,
       parentId,
       dueDate: args.due_date ?? null,
-      cycleId,
+      cycleId: joins,
     })
     .onConflictDoNothing()
     .returning({ id: issue.id });
@@ -179,6 +182,38 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
 };
 
 /**
+ * The cycle an issue of `projectId` joins when its status goes from `from` (`null` for a new issue) to `to`: the running
+ * one of its team, when the status becomes active and the team has cycles and auto-add on; else `null`. No lock: a
+ * running cycle is never removed, and one that `cycle.end` closes meanwhile is rolled over by the cycle job.
+ */
+async function cycleToJoin(
+  { tx, now }: MutationContext,
+  projectId: string,
+  from: IssueStatus | null,
+  to: IssueStatus,
+): Promise<string | null> {
+  const active = (status: IssueStatus) => CYCLE_ACTIVE_STATUSES.includes(status);
+  if (!active(to) || (from !== null && active(from))) return null;
+  const today = utcDate(now);
+  const [running] = await tx
+    .select({ id: cycle.id })
+    .from(project)
+    .innerJoin(team, eq(team.id, project.teamId))
+    .innerJoin(cycle, eq(cycle.teamId, team.id))
+    .where(
+      and(
+        eq(project.id, projectId),
+        eq(team.cyclesEnabled, true),
+        eq(team.cycleAutoAdd, true),
+        lte(cycle.startsOn, today),
+        gte(cycle.endsOn, today),
+      ),
+    )
+    .limit(1);
+  return running?.id ?? null;
+}
+
+/**
  * A cycle of the workspace, found and then locked through its team: the team row, `no key update`, the lock that
  * `team.set_cycle_settings` takes before it lays out or removes cycles. Turning cycles off deletes the upcoming cycles
  * that have no issue, so an issue joining one has to hold the team until it commits, or the delete would run into the
@@ -235,8 +270,13 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issu
   const current = await lockVisibleIssue(context, issue_id);
   if (current.status === status) return {};
 
-  await context.tx.update(issue).set({ status }).where(eq(issue.id, issue_id));
+  const joins = current.cycleId === null ? await cycleToJoin(context, current.projectId, current.status, status) : null;
+  await context.tx
+    .update(issue)
+    .set({ status, ...(joins && { cycleId: joins }) })
+    .where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'status_changed', { from: current.status, to: status });
+  const joinedId = joins ? await writeActivity(context, issue_id, 'cycle_changed', { from: null, to: joins }) : null;
   const notified = await createNotifications(context, {
     issueId: issue_id,
     projectId: current.projectId,
@@ -244,7 +284,7 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issu
     data: { from: current.status, to: status },
   });
   await changes.upsert(context.tx, 'issue', issue_id);
-  await changes.upsert(context.tx, 'activity_event', eventId);
+  await changes.upsert(context.tx, 'activity_event', joinedId ? [eventId, joinedId] : eventId);
   await recordNotifications(context.tx, notified);
   return {};
 };

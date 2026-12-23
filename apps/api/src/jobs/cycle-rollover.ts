@@ -1,12 +1,11 @@
 import { Inject, Injectable, Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { utcDate } from '@thrustq/shared';
-import { and, asc, eq, gte, isNull, lt, notInArray, sql } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { CLOCK, type Clock, ClockModule } from '../common/clock.js';
-import { Database, type Db, isAnyUuid } from '../database/database.js';
-import { activityEvent, cycle, issue, project, team, writeTime } from '../database/schema.js';
-import { changes } from '../sync/change-writer.js';
-import { keepCyclesLaidOut } from '../sync/handlers/cycle-layout.js';
+import { Database, type Db } from '../database/database.js';
+import { team } from '../database/schema.js';
+import { cycleSettingsOf, keepCyclesLaidOut, moveUnfinishedIssues } from '../sync/handlers/cycle-layout.js';
 import { defineJob } from './job.js';
 import { Jobs } from './jobs.js';
 
@@ -78,65 +77,16 @@ async function rollOverBatch(db: Db, teamId: string, today: string, batchSize: n
     const [row] = await tx.select().from(team).where(eq(team.id, teamId)).for('no key update');
     if (!row?.cyclesEnabled) return { cyclesWritten: 0, issuesMoved: 0, more: false };
 
-    const settings = { lengthWeeks: row.cycleLengthWeeks, startWeekday: row.cycleStartWeekday };
+    const settings = cycleSettingsOf(row);
     const where = { workspaceId: row.workspaceId, teamId };
     const written = await keepCyclesLaidOut(tx, where, settings, today);
 
-    // The first cycle that has not ended: the running one, or in a gap the next to start. P3's "next cycle".
-    const [target] = await tx
-      .select({ id: cycle.id })
-      .from(cycle)
-      .where(and(eq(cycle.teamId, teamId), gte(cycle.endsOn, today)))
-      .orderBy(asc(cycle.startsOn))
-      .limit(1);
     // The actor of the entries is the owner who last changed the settings (P3). A team that has cycles on has one.
     const actorId = row.cycleSettingsBy;
-    if (!target || !actorId) {
-      return { cyclesWritten: written.length, issuesMoved: 0, more: false, noActor: !actorId };
-    }
+    if (!actorId) return { cyclesWritten: written.length, issuesMoved: 0, more: false, noActor: true };
 
-    const stale = await tx
-      .select({ id: issue.id, cycleId: issue.cycleId })
-      .from(issue)
-      .innerJoin(cycle, eq(cycle.id, issue.cycleId))
-      .innerJoin(project, eq(project.id, issue.projectId))
-      .where(
-        and(
-          eq(cycle.teamId, teamId),
-          lt(cycle.endsOn, today),
-          notInArray(issue.status, ['done', 'canceled']),
-          isNull(project.archivedAt),
-        ),
-      )
-      .orderBy(asc(issue.id))
-      .limit(batchSize)
-      .for('update', { of: issue, skipLocked: true });
-    if (stale.length === 0) return { cyclesWritten: written.length, issuesMoved: 0, more: false };
-
-    const ids = stale.map((moved) => moved.id);
-    await tx.update(issue).set({ cycleId: target.id }).where(isAnyUuid(issue.id, ids));
-    // Read once and bound to every row: `writeTime`, the column's default, in each of hundreds of rows is slow.
-    const { rows: clock } = await tx.execute<{ at: string }>(sql`select ${writeTime}::text as at`);
-    const createdAt = sql`${clock[0]?.at}`;
-    const events = await tx
-      .insert(activityEvent)
-      .values(
-        stale.map((moved) => ({
-          createdAt,
-          issueId: moved.id,
-          actorId,
-          kind: 'cycle_rollover' as const,
-          data: { from: moved.cycleId, to: target.id },
-        })),
-      )
-      .returning({ id: activityEvent.id });
-    await changes.upsert(tx, 'issue', ids);
-    await changes.upsert(
-      tx,
-      'activity_event',
-      events.map((event) => event.id),
-    );
-    return { cyclesWritten: written.length, issuesMoved: ids.length, more: ids.length === batchSize };
+    const moved = await moveUnfinishedIssues(tx, teamId, today, actorId, batchSize);
+    return { cyclesWritten: written.length, issuesMoved: moved, more: moved === batchSize };
   });
 }
 

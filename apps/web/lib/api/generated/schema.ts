@@ -926,6 +926,10 @@ export interface components {
                     cycle_length_weeks: number;
                     cycle_start_weekday: number;
                     cycle_settings_by: string | null;
+                    /** @default 0 */
+                    cycle_cooldown_weeks: number;
+                    /** @default false */
+                    cycle_auto_add: boolean;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -960,6 +964,8 @@ export interface components {
                     starts_on: string;
                     /** Format: date */
                     ends_on: string;
+                    /** @default  */
+                    description: string;
                     /** Format: date-time */
                     created_at: string;
                 };
@@ -2260,6 +2266,29 @@ export interface components {
             name: string | null;
         };
         "SyncMutationResult.cycle.rename": Record<string, never>;
+        "SyncMutationArgs.team.set_cycle_options": {
+            team_id: string;
+            cooldown_weeks?: number;
+            auto_add?: boolean;
+        };
+        "SyncMutationResult.team.set_cycle_options": Record<string, never>;
+        "SyncMutationArgs.cycle.set_description": {
+            cycle_id: string;
+            description: string;
+        };
+        "SyncMutationResult.cycle.set_description": Record<string, never>;
+        "SyncMutationArgs.cycle.set_dates": {
+            cycle_id: string;
+            /** Format: date */
+            starts_on: string;
+            /** Format: date */
+            ends_on: string;
+        };
+        "SyncMutationResult.cycle.set_dates": Record<string, never>;
+        "SyncMutationArgs.cycle.end": {
+            cycle_id: string;
+        };
+        "SyncMutationResult.cycle.end": Record<string, never>;
         "SyncMutationArgs.project.create": {
             id: string;
             team_id: string;

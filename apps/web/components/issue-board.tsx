@@ -76,19 +76,12 @@ function HiddenColumn({ group, onShow }: { group: DisplayGroup; onShow?: (group:
 }
 
 /**
- * The cards' context menu (#694). On a touch screen the long press that opens it has also picked the card up (a drag
- * starts first): the card is put back down.
+ * The cards' context menu (#694). On a touch screen a long press first picks the card up, so the menu waits to see
+ * whether the finger lifts where it was or drags the card.
  */
-function CardContextMenu(props: Omit<ComponentProps<typeof IssueContextMenu>, 'onOpen'>) {
+function CardContextMenu(props: Omit<ComponentProps<typeof IssueContextMenu>, 'held'>) {
   const manager = useDragDropManager();
-  return (
-    <IssueContextMenu
-      {...props}
-      onOpen={() => {
-        if (manager && !manager.dragOperation.status.idle) manager.actions.stop({ canceled: true });
-      }}
-    />
-  );
+  return <IssueContextMenu {...props} held={() => manager?.dragOperation.status.idle === false} />;
 }
 
 const countMarked = (keys: ReadonlySet<string>) => issuesOfItemKeys([...keys]).length;

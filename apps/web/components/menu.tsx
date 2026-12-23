@@ -40,6 +40,8 @@ export type MenuItem = {
    * status or a label it has.
    */
   checked?: boolean;
+  /** With `checked`: the value is one choice of its list (`menuitemradio`), not one that is on or off by itself. */
+  exclusive?: boolean;
   /**
    * The action's shortcut in the registry: a keycap ("S" on "Set status") and `aria-keyshortcuts`. A hint
    * only: the screen binds the key.
@@ -197,6 +199,20 @@ function Row({ item }: { item: MenuItem }) {
       </BaseMenu.SubmenuRoot>
     );
   }
+  if (item.checked !== undefined && item.exclusive) {
+    return (
+      <BaseMenu.RadioItem
+        value={item.id}
+        label={item.label}
+        aria-keyshortcuts={aria}
+        closeOnClick
+        onClick={() => item.onSelect?.()}
+        className={itemClass(item)}
+      >
+        <ItemContent item={item} />
+      </BaseMenu.RadioItem>
+    );
+  }
   if (item.checked !== undefined) {
     return (
       <BaseMenu.CheckboxItem
@@ -256,7 +272,15 @@ function Popup({
 }
 
 function MenuGroup({ section, divider }: { section: MenuSection; divider: boolean }) {
-  const rows = section.items.map((item) => <Row key={item.id} item={item} />);
+  let rows: ReactNode = section.items.map((item) => <Row key={item.id} item={item} />);
+  if (section.items.some((item) => item.exclusive)) {
+    const chosen = section.items.find((item) => item.checked)?.id ?? null;
+    rows = (
+      <BaseMenu.RadioGroup value={chosen} className="flex flex-col">
+        {rows}
+      </BaseMenu.RadioGroup>
+    );
+  }
   return (
     <>
       {divider && <BaseMenu.Separator className="-mx-4 my-4 h-px shrink-0 bg-border-default" />}
@@ -392,14 +416,16 @@ export function ContextMenu({
 
   const openFromKeyboard = (event: KeyboardEvent<HTMLElement>) => {
     if (disabled || !isContextMenuKey(event)) return;
-    event.preventDefault();
     fromKeyboard.current = true;
     const target = event.target as HTMLElement;
     const rect = target.getBoundingClientRect();
     // Base UI opens at the event's point: the focused element's bottom-left corner.
-    target.dispatchEvent(
+    const taken = !target.dispatchEvent(
       new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: rect.left, clientY: rect.bottom }),
     );
+    // Nothing to open here (a caller stopped it): the key stays the browser's, which then shows its own menu.
+    if (taken) event.preventDefault();
+    else fromKeyboard.current = false;
   };
 
   return (

@@ -3,13 +3,15 @@
  * The context menu of rows and cards (#694) on the real sync engine: what a right-click and `Shift+F10` open, what a
  * pick changes, the marked rows, and where the browser's own menu stays.
  */
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFreshIndexedDb, WEB } from '../lib/local-db/testing';
+import { issueRows } from '../lib/store/issue-fixture';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearToasts } from '../lib/toast';
 import { clearSelectionMemory } from '../lib/use-selection';
 import { closeEngines, issue, issueId, openBulk } from './bulk-testing';
+import { IssueContextMenu } from './issue-context-menu';
 import { loadIssueBoard } from './lazy-issue-board';
 import { ProjectBoard } from './project-board';
 import { ProjectIssueList } from './project-issue-list';
@@ -28,7 +30,7 @@ const rowOf = (n: number) => screen.getByRole('group', { name: new RegExp(`^WEB-
 const cardOf = (n: number) => screen.getByRole('listitem', { name: new RegExp(`^WEB-${n}: `) });
 const menu = (name = 'Issue actions') => screen.findByRole('menu', { name });
 const item = (within_: HTMLElement, name: string | RegExp) => within(within_).getByRole('menuitem', { name });
-const value = (within_: HTMLElement, name: string | RegExp) => within(within_).getByRole('menuitemcheckbox', { name });
+const value = (within_: HTMLElement, name: string | RegExp) => within(within_).getByRole('menuitemradio', { name });
 
 type Stored = { row: (e: 'issue', id: string) => { status: string; priority: string } | undefined };
 const stored = (store: Stored, n: number) => store.row('issue', issueId(n));
@@ -122,6 +124,26 @@ describe('the context menu of a list row', () => {
     await menu();
   });
 
+  it('closes when its row leaves the list', async () => {
+    const { store } = await openBulk(two(), list);
+    fireEvent.contextMenu(rowOf(1));
+    await menu();
+    // Deleted on another device.
+    act(() => {
+      store.batch((tx) => {
+        tx.replaceConfirmed({ ...issueRows, issue: [issue(2)], issue_label: [] });
+      });
+    });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  });
+
+  it('leaves the browser the menu key beside the rows', async () => {
+    await openBulk(two(), list);
+    const header = screen.getByRole('button', { name: /^Todo/ });
+    expect(fireEvent.keyDown(header, { key: 'F10', shiftKey: true })).toBe(true);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
   it('leaves the browser its own menu beside the rows', async () => {
     await openBulk(two(), list);
     const header = screen.getByRole('button', { name: /^Todo/ });
@@ -169,5 +191,44 @@ describe('the context menu of a board card', () => {
     await openBulk(two(), board);
     fireEvent.touchStart(cardOf(1), { touches: [{ clientX: 10, clientY: 10 }] });
     await menu();
+  });
+});
+
+describe('a long press that also picked the card up', () => {
+  const selection = {
+    marked: new Set<string>(),
+    markedIds: [],
+    select: () => {},
+    has: () => true,
+    elementOf: () => undefined,
+  };
+  const held = (
+    <IssueContextMenu workspace="acme" selection={selection} held={() => true}>
+      <div>
+        <div data-item-key={issueId(1)}>Card</div>
+      </div>
+    </IssueContextMenu>
+  );
+  const press = async () => {
+    await openBulk(two(), held);
+    const card = screen.getByText('Card');
+    fireEvent.touchStart(card, { touches: [{ clientX: 10, clientY: 10 }] });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(screen.queryByRole('menu')).toBeNull();
+    return card;
+  };
+
+  it('opens its menu when the finger lifts where it was, without a click', async () => {
+    const card = await press();
+    // `fireEvent` answers false when something called `preventDefault`.
+    expect(fireEvent.touchEnd(card)).toBe(false);
+    await menu();
+  });
+
+  it('opens nothing when the finger moves on to drag the card', async () => {
+    const card = await press();
+    fireEvent.touchMove(card, { touches: [{ clientX: 60, clientY: 10 }] });
+    fireEvent.touchEnd(card);
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });

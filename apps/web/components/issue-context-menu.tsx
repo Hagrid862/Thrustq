@@ -5,7 +5,10 @@ import {
   cloneElement,
   type ReactElement,
   type SyntheticEvent,
+  type TouchEvent,
+  useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -39,6 +42,9 @@ const SECTIONS = [
   { id: 'copy', names: ['copy-id', 'copy-link', 'copy-prompt'] },
 ] as const;
 
+/** How far a finger may travel and still be where it was pressed: what a long press allows. */
+const STILL = 10;
+
 function toItem(command: Command, menu: CommandRunContext): MenuItem {
   const item = {
     id: command.id,
@@ -57,6 +63,8 @@ function toItem(command: Command, menu: CommandRunContext): MenuItem {
   if (!command.opensStep) return { ...item, onSelect: () => void command.run(menu) };
   // Running a command that opens a step only builds the step's rows; picking one of them is what changes something.
   const step = command.run(menu);
+  // Labels are on or off one by one; every other value of an issue is one of the choices.
+  const exclusive = !command.id.endsWith(':labels');
   return {
     ...item,
     submenu: (step ? step.commands : []).map((row) => ({
@@ -64,6 +72,7 @@ function toItem(command: Command, menu: CommandRunContext): MenuItem {
       label: row.title,
       leading: row.leading,
       checked: row.checked,
+      exclusive,
       onSelect: () => void row.run(menu),
     })),
   };
@@ -72,13 +81,15 @@ function toItem(command: Command, menu: CommandRunContext): MenuItem {
 /** The sections of a row's or card's menu, built from the commands the command menu lists for the same issues. */
 function sectionsOf(commands: readonly Command[], menu: CommandRunContext): MenuSection[] {
   const byName = new Map(commands.map((command) => [command.id.slice(command.id.indexOf(':') + 1), command]));
-  return SECTIONS.map(({ id, names }) => ({
-    id,
-    items: names.flatMap((name) => {
+  return SECTIONS.map(({ id, names }) => {
+    const items = names.flatMap((name) => {
       const command = byName.get(name);
       return command ? [toItem(command, menu)] : [];
-    }),
-  })).filter((section) => section.items.length > 0);
+    });
+    // A finger has no tooltip, so why a row can't be picked is written under the section too.
+    const off = items.find((item) => item.disabledReason);
+    return { id, items, footnote: off && `${off.label}: ${off.disabledReason}` };
+  }).filter((section) => section.items.length > 0);
 }
 
 /** The commands of the menu's target, from the component that reads them to the popup that lists them. */
@@ -116,16 +127,20 @@ function BulkTarget({ issueIds, slot }: { issueIds: readonly string[]; slot: Slo
   return dialog;
 }
 
-type Target = { session: number; key: string; issueIds: readonly string[]; marked: boolean };
+/** What the menu opened on: its row's issue, or, on a marked row, whatever is marked now. */
+type Target = { session: number; key: string; issueId: string; marked: boolean };
 
 function TargetPopup({
   slot,
   target,
+  count,
   elementOf,
   menu,
 }: {
   slot: Slot;
   target: Target;
+  /** How many issues the menu acts on: the marks can change while it is open. */
+  count: number;
   elementOf: (key: string) => HTMLElement | undefined;
   menu: CommandRunContext;
 }) {
@@ -149,7 +164,7 @@ function TargetPopup({
   const sections = [...(target.marked ? [] : [open]), ...sectionsOf(commands, menu)];
   return (
     <ContextMenuPopup
-      label={target.marked ? `Actions for ${issuesText(target.issueIds.length)}` : 'Issue actions'}
+      label={target.marked ? `Actions for ${issuesText(count)}` : 'Issue actions'}
       // Marked issues that can't be changed (an archived project, sync stopped) have no command to list.
       items={
         sections.length > 0
@@ -164,7 +179,7 @@ function TargetPopup({
 
 type CaptureProps = {
   onContextMenuCapture?: (event: SyntheticEvent<HTMLElement>) => void;
-  onTouchStartCapture?: (event: SyntheticEvent<HTMLElement>) => void;
+  onTouchStartCapture?: (event: TouchEvent<HTMLElement>) => void;
 };
 
 type Props = {
@@ -175,10 +190,15 @@ type Props = {
     marked: ReadonlySet<string>;
     markedIds: readonly string[];
     select: (key: string) => void;
+    /** Whether the list or board still has this row or card. */
+    has: (key: string) => boolean;
     elementOf: (key: string) => HTMLElement | undefined;
   };
-  /** The menu is about to show: the board puts down a card a long press had also picked up. */
-  onOpen?: () => void;
+  /**
+   * Whether the press has also picked the card up, as a long press on a board does (its drag starts first). The menu
+   * then waits for the finger to lift where it was: one that moves on is dragging the card.
+   */
+  held?: () => boolean;
   disabled?: boolean;
   /** The element around the rows or cards, each of which carries `data-item-key`. */
   children: ReactElement<CaptureProps>;
@@ -190,11 +210,19 @@ type Props = {
  * labels, cycle, move, subscribe, copy), or for all marked issues when the row is one of them. One menu for the whole
  * list, so rows stay cheap. A right-click beside the rows keeps the browser's own menu.
  */
-export function IssueContextMenu({ workspace, selection, onOpen, disabled, children }: Props) {
+export function IssueContextMenu({ workspace, selection, held, disabled, children }: Props) {
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<Target | null>(null);
   const [slot] = useState(createSlot);
   const pressed = useRef<string | null>(null);
+  /** Where a finger came down, and on what. */
+  const touched = useRef<{ node: EventTarget; x: number; y: number } | null>(null);
+  /** Stops waiting for a held card's finger to lift. */
+  const waiting = useRef<(() => void) | null>(null);
+  useEffect(() => () => waiting.current?.(), []);
+  const markedIssueIds = useMemo(() => issuesOfItemKeys(selection.markedIds), [selection.markedIds]);
+  // The row or the marks the menu is for can leave while it is open (another device, a closed group): it closes then.
+  if (open && target && (target.marked ? markedIssueIds.length === 0 : !selection.has(target.key))) setOpen(false);
   const sessions = useRef(0);
   const afterClose = useRef<(() => void) | null>(null);
 
@@ -205,18 +233,46 @@ export function IssueContextMenu({ workspace, selection, onOpen, disabled, child
     pressed.current = item && event.currentTarget.contains(item) ? (item.dataset.itemKey ?? null) : null;
   };
 
+  const show = (key: string) => {
+    selection.select(key);
+    sessions.current += 1;
+    setTarget({ session: sessions.current, key, issueId: issueOfItemKey(key), marked: selection.marked.has(key) });
+    setOpen(true);
+  };
+
+  /** Opens on the finger's lift, unless it moved on first. */
+  const showOnLift = (key: string) => {
+    const touch = touched.current;
+    if (!touch || waiting.current) return;
+    const { node, x, y } = touch;
+    const move = (event: Event) => {
+      const at = (event as globalThis.TouchEvent).touches[0];
+      if (at && (Math.abs(at.clientX - x) > STILL || Math.abs(at.clientY - y) > STILL)) stop();
+    };
+    const lift = (event: Event) => {
+      stop();
+      // No click and no mouse events made of the touch: they would open the issue, or close the menu.
+      event.preventDefault();
+      show(key);
+    };
+    const stop = () => {
+      node.removeEventListener('touchmove', move);
+      node.removeEventListener('touchend', lift);
+      node.removeEventListener('touchcancel', stop);
+      waiting.current = null;
+    };
+    node.addEventListener('touchmove', move);
+    node.addEventListener('touchend', lift);
+    node.addEventListener('touchcancel', stop);
+    waiting.current = stop;
+  };
+
   const change = (next: boolean) => {
-    if (next) {
-      const key = pressed.current;
-      if (key === null) return;
-      onOpen?.();
-      selection.select(key);
-      const marked = selection.marked.has(key);
-      const issueIds = marked ? issuesOfItemKeys(selection.markedIds) : [issueOfItemKey(key)];
-      sessions.current += 1;
-      setTarget({ session: sessions.current, key, issueIds, marked });
-    }
-    setOpen(next);
+    if (!next) return setOpen(false);
+    const key = pressed.current;
+    if (key === null) return;
+    if (held?.()) showOnLift(key);
+    else show(key);
   };
 
   // A command closes the menu by being picked; one that opens a dialog does so once the menu is gone.
@@ -236,10 +292,22 @@ export function IssueContextMenu({ workspace, selection, onOpen, disabled, child
           if (next) return;
           const then = afterClose.current;
           afterClose.current = null;
-          then?.();
+          // Nothing is read for a closed menu. A command that goes on to ask (a move) keeps its target for the dialog.
+          if (then) then();
+          else setTarget(null);
         }}
         disabled={disabled}
-        popup={target && <TargetPopup slot={slot} target={target} elementOf={selection.elementOf} menu={menu} />}
+        popup={
+          target && (
+            <TargetPopup
+              slot={slot}
+              target={target}
+              count={markedIssueIds.length}
+              elementOf={selection.elementOf}
+              menu={menu}
+            />
+          )
+        }
       >
         {cloneElement(children, {
           onContextMenuCapture: (event) => {
@@ -248,15 +316,20 @@ export function IssueContextMenu({ workspace, selection, onOpen, disabled, child
             if (pressed.current === null) event.stopPropagation();
           },
           // A long press beside the rows finds nothing to open (`change`).
-          onTouchStartCapture: press,
+          onTouchStartCapture: (event) => {
+            press(event);
+            waiting.current?.();
+            const touch = event.touches[0];
+            touched.current = touch ? { node: event.target, x: touch.clientX, y: touch.clientY } : null;
+          },
         })}
       </ContextMenu>
       {/* Stays after the menu closed, for the dialog one of its commands opens. */}
       {target &&
         (target.marked ? (
-          <BulkTarget key={target.session} issueIds={target.issueIds} slot={slot} />
+          <BulkTarget key={target.session} issueIds={markedIssueIds} slot={slot} />
         ) : (
-          <IssueTarget key={target.session} issueId={target.issueIds[0] ?? ''} workspace={workspace} slot={slot} />
+          <IssueTarget key={target.session} issueId={target.issueId} workspace={workspace} slot={slot} />
         ))}
     </>
   );

@@ -427,28 +427,37 @@ These are measurements on one machine over the loopback: they say the queries ar
 
 **What a search costs follows the caller's workspace.** The search and `q=` first read the IDs of the projects the caller can see, then read those projects' issues newest-updated first and look up the texts of each issue by its key (`issuesOf` and `ownTextWhere` in `fold-sql.ts`). The search stops at 500 issues (`q=` at one page), so a word many issues have is quick.
 
-A word few texts have would make that read go through every visible text. So each word, the longest first and at most eight, is first looked up in the indexes of the folded texts; when fewer than 1,000 texts of the workspace have one (`RARE_TEXTS`), only their issues are read. The indexes keep each workspace's entries apart ([how](../architecture/data-model.md#issue_search-comment_search)), so a lookup reads no other workspace's. A word needs three letters or digits in a row to be looked up.
+A word few texts have would make that read go through every visible text. So each word, the longest first and at most eight, is first looked up in the indexes of the folded texts; when fewer than 5,000 texts of the workspace have one (`RARE_TEXTS`), only their issues are read. The indexes keep each workspace's entries apart ([how](../architecture/data-model.md#issue_search-comment_search)), so a lookup reads no other workspace's. Only a word the indexes have keys for is looked up: one with three letters or digits in a row, as `pg_trgm` counts them.
 
-Measured on 2026-12-23: 50,000 issues with 2.7 KB of description on average (134 MB folded) and 65,000 comments, one workspace with 20 projects of which the member sees 13; beside it, workspaces of 200, 5,000 and 200,000 issues. 30 requests each, the service called directly (no HTTP), PostgreSQL 18 in Docker on a machine that was also busy (load 9 to 11 on 14 cores).
+Measured on 2026-12-23: 50,000 issues with 2.7 KB of description on average (134 MB folded) and 72,000 comments, one workspace with 20 projects of which the member sees 13, and a workspace of 200 issues beside it. 30 requests each, the service called directly (no HTTP), PostgreSQL 18 in Docker on a machine that was also busy (load 16 to 27 on 14 cores).
 
 | p95, ms | owner (50,000) | member (32,500) | in the workspace of 200 |
 | --- | --- | --- | --- |
-| search, a word in most issues | 104 | 80 | 50 |
-| search, eight words in most issues | 131 | 123 | 28 |
-| search, a rare word | 6 | 5 | 3 |
-| search, a rare word and a common one | 17 | 14 | 7 |
-| search, eight common words and a rare one | 36 | 38 | 9 |
-| search, a word in no text | 7 | 5 | 4 |
-| search, two letters | 489 | 326 | 5 |
-| search, only punctuation | 497 | 339 | 4 |
-| search, part of an ID | 87 | 60 | 4 |
-| `q=`, a word in most issues | 69 | 41 | 7 |
-| `q=`, a rare word | 6 | 4 | 3 |
-| `q=`, a word in no text | 4 | 3 | 3 |
+| search, a word in most issues | 99 | 103 | 23 |
+| search, eight words in most issues | 228 | 249 | 24 |
+| search, a rare word | 7 | 11 | 5 |
+| search, a rare word and a common one | 23 | 41 | 9 |
+| search, eight common words and a rare one | 62 | 77 | 9 |
+| search, two words never together, in 1,100 texts each | 29 | 25 | 5 |
+| search, a word in 1,000 texts of 340 issues | 107 (median 19) | 17 | 4 |
+| search, a word in 6,800 texts of 340 issues | 690 | 510 | 5 |
+| search, a word in no text | 4 | 8 | 5 |
+| search, two letters | 691 (median 495) | 506 | 8 |
+| search, only punctuation | 717 (median 506) | 420 | 6 |
+| search, part of an ID | 86 | 60 | 6 |
+| `q=`, a word in most issues | 69 | 67 | 8 |
+| `q=`, a rare word | 5 | 7 | 5 |
+| `q=`, a word in no text | 4 | 8 | 4 |
 
-The times with and without the 200,000 issues are the same, within the noise of the machine.
+Timed with and without 200,000 issues of another workspace beside them, the searches took the same, within the noise of the machine.
 
-**The exception to p95 under 500 ms:** a person who sees about 50,000 issues and searches only for words without three letters or digits in a row (two letters, punctuation, a short number) has every visible text read: about half a second, and up to 0.75 s on a busy machine. The member, who sees 32,500, stays under 500 ms.
+**The exception to p95 under 500 ms:** some searches read every visible text, which takes about half a second for a person who sees 50,000 issues, and up to 0.7 s on a busy machine. These are:
+
+- words the indexes have no keys for: two letters, punctuation, a short number, signs such as `½`;
+- a word that 5,000 or more texts of the workspace have but few visible issues (an issue has several texts: its title, description and comments);
+- several words, each in 5,000 or more texts, that few issues have together.
+
+`q=` reads the visible projects' issues rather than walking a page-order index, so for a word many issues have it takes tens of milliseconds more than the list without `q`.
 
 The indexes make a write cost more: about 0.5 ms for an issue with 1,200 characters of description (0.07 ms without them), and 8 ms for one of 50,000 characters (2.5 ms). They take about 70 MB for the issues and comments above.
 

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { DEFAULT_DISPLAY_OPTIONS } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetAnnouncements } from '../lib/announce';
 import { resetCollapsedForTests } from '../lib/filters/panel-sections';
@@ -11,6 +12,8 @@ import { Query } from '../lib/store';
 import { listRows, listStore } from '../lib/store/list-fixture';
 import { BEN, sidebarRows } from '../lib/store/sidebar-fixture';
 import { setViewportWidth } from '../lib/testing/viewport';
+import { FiltersLayout } from './filters-panel';
+import { IssueBoard } from './issue-board';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 import { SearchPage } from './search-page';
 import { TeamView } from './team-view';
@@ -78,6 +81,17 @@ describe('the search page', () => {
     expect(screen.getByText('Nothing found for “zzz”.')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+  });
+
+  it('waits for the first pull before it says that nothing was found', () => {
+    window.history.replaceState(null, '', '/acme/search?q=zzz');
+    const engine = fakeEngine({ ...pulled, state: 'syncing', hasCopy: false });
+    render(
+      <ListProviders store={listStore()} userId={BEN} engine={engine}>
+        <SearchPage workspace="acme" />
+      </ListProviders>,
+    );
+    expect(screen.queryByText('Nothing found for “zzz”.')).toBeNull();
   });
 
   it('walks from the field to the results and back with the arrows', async () => {
@@ -168,6 +182,36 @@ describe('find in view', () => {
     within(screen.getByRole('main'))
       .queryAllByRole('link')
       .map((link) => link.textContent ?? '');
+
+  it('leaves ⌘F to the browser where there is no list to narrow', async () => {
+    window.history.replaceState(null, '', '/acme/team');
+    render(
+      <ListProviders store={listStore({ issue: [] })} userId={BEN} engine={fakeEngine(pulled)}>
+        <TeamView workspace="acme" teamId={TEAM} />
+      </ListProviders>,
+    );
+    await userEvent.setup().keyboard('{Control>}f{/Control}');
+    expect(screen.queryByRole('searchbox', { name: 'Find in view' })).toBeNull();
+  });
+
+  it('counts the cards a board shows, not those of its hidden columns', async () => {
+    render(
+      <ListProviders store={listStore()} userId={BEN} engine={fakeEngine(pulled)}>
+        <FiltersLayout panel={null}>
+          <IssueBoard
+            scope={{ teamId: TEAM }}
+            workspace="acme"
+            options={{ ...DEFAULT_DISPLAY_OPTIONS, hidden_columns: ['status:in_progress'] }}
+          />
+        </FiltersLayout>
+      </ListProviders>,
+    );
+    const user = userEvent.setup();
+    await user.keyboard('{Control>}f{/Control}');
+    await user.type(screen.getByRole('searchbox', { name: 'Find in view' }), 'fix the login');
+    const bar = document.querySelector<HTMLElement>('[data-find-bar]') as HTMLElement;
+    expect(within(bar).getByRole('status').textContent).toBe('No matches');
+  });
 
   it('narrows the list by title and ID with ⌘F, says how many, and Esc brings everything back', async () => {
     const user = openList();

@@ -359,7 +359,7 @@ export function FiltersLayout({
   find?: boolean;
 }) {
   const column = (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col md:gap-8">
+    <div className="group/find relative flex min-h-0 min-w-0 flex-1 flex-col md:gap-8">
       {children}
       {find && <FindBar />}
     </div>

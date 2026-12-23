@@ -4,11 +4,13 @@ import { IconClockHour4, IconX } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { filtersKey } from '../lib/filters/model';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
+import { restoreLostFocus } from '../lib/focus';
 import type { IssueHit } from '../lib/issue/search';
+import { myIssuesViewState } from '../lib/list/view-state';
 import { routes } from '../lib/routes';
 import {
   addRecentSearch,
@@ -19,7 +21,7 @@ import {
 } from '../lib/search/recent';
 import { type ProjectHit, SEARCH_PAGE_SIZE, useSearchResults } from '../lib/search/results';
 import { useStoreStatus } from '../lib/store';
-import { useSyncIdentity } from '../lib/sync/provider';
+import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Button } from './button';
 import { FilterBar } from './filter-bar';
 import { FilterToggle } from './filter-toggle';
@@ -27,10 +29,10 @@ import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
+import { ListStateBody } from './list-state-body';
 import { ProjectGlyph } from './project-icon';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
-import { SkeletonList } from './skeleton-list';
 import { StatusIcon } from './status-icon';
 import { TextInput } from './text-input';
 
@@ -45,7 +47,7 @@ const ADDRESS_DELAY_MS = 300;
  * The words being searched for, kept in the address (`?q=`), so a reload, a shared link and the back button bring the
  * search back. An address that changes from outside (a recent search in the command menu) changes the words.
  */
-function useSearchText(): [string, (text: string) => void] {
+function useSearchText(): [string, (text: string) => void, () => void] {
   const inAddress = useSearchParams().get(TEXT_PARAM) ?? '';
   const [text, setText] = useState(inAddress);
   const written = useRef(inAddress);
@@ -56,21 +58,25 @@ function useSearchText(): [string, (text: string) => void] {
     setText(inAddress);
   }, [inAddress]);
 
+  const write = useCallback((next: string) => {
+    if (next === written.current) return;
+    const { pathname, search, hash } = window.location;
+    const params = new URLSearchParams(search);
+    if (next) params.set(TEXT_PARAM, next);
+    else params.delete(TEXT_PARAM);
+    written.current = next;
+    const query = params.toString();
+    window.history.replaceState(null, '', `${pathname}${query ? `?${query}` : ''}${hash}`);
+  }, []);
+
   useEffect(() => {
     if (text === written.current) return;
-    const timer = setTimeout(() => {
-      const { pathname, search, hash } = window.location;
-      const params = new URLSearchParams(search);
-      if (text) params.set(TEXT_PARAM, text);
-      else params.delete(TEXT_PARAM);
-      written.current = text;
-      const query = params.toString();
-      window.history.replaceState(null, '', `${pathname}${query ? `?${query}` : ''}${hash}`);
-    }, ADDRESS_DELAY_MS);
+    const timer = setTimeout(() => write(text), ADDRESS_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [text]);
+  }, [text, write]);
 
-  return [text, setText];
+  // Before leaving for a result, so that "Back" finds the words as they were typed.
+  return [text, setText, () => write(text)];
 }
 
 const resultLink =
@@ -140,7 +146,14 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
   );
 }
 
-function RecentSearches({ owner, onChoose }: { owner: RecentOwner; onChoose: (text: string) => void }) {
+type RecentProps = {
+  owner: RecentOwner;
+  onChoose: (text: string) => void;
+  /** A search was taken off the list, with its place in it, or all of them (`0`): its button is gone. */
+  onRemoved: (at: number) => void;
+};
+
+function RecentSearches({ owner, onChoose, onRemoved }: RecentProps) {
   const recent = useRecentSearches(owner);
   if (recent.length === 0) {
     return (
@@ -153,12 +166,19 @@ function RecentSearches({ owner, onChoose }: { owner: RecentOwner; onChoose: (te
     <Section
       title="Recent searches"
       action={
-        <Button variant="text" size="small" onClick={() => clearRecentSearches(owner)}>
+        <Button
+          variant="text"
+          size="small"
+          onClick={() => {
+            clearRecentSearches(owner);
+            onRemoved(0);
+          }}
+        >
           Clear
         </Button>
       }
     >
-      {recent.map((search) => (
+      {recent.map((search, at) => (
         <li key={search} className="flex items-center gap-4">
           <button type="button" data-result className={`${resultLink} text-left`} onClick={() => onChoose(search)}>
             <Icon as={IconClockHour4} className="shrink-0 text-text-tertiary" />
@@ -168,7 +188,10 @@ function RecentSearches({ owner, onChoose }: { owner: RecentOwner; onChoose: (te
             icon={IconX}
             label={`Remove “${search}” from recent searches`}
             className="max-md:size-44"
-            onClick={() => removeRecentSearch(owner, search)}
+            onClick={() => {
+              removeRecentSearch(owner, search);
+              onRemoved(at);
+            }}
           />
         </li>
       ))}
@@ -188,10 +211,11 @@ export function SearchPage({ workspace }: { workspace: string }) {
   const identity = useSyncIdentity();
   const userId = identity?.userId ?? null;
   const owner = identity ? { userId: identity.userId, workspaceId: identity.workspaceId } : null;
-  const ready = useStoreStatus() === 'ready';
+  const storeReady = useStoreStatus() === 'ready';
+  const sync = useSyncStatus();
   const filterState = useIssueFilters();
   const panel = useFiltersPanel();
-  const [text, setText] = useSearchText();
+  const [text, setText, writeAddress] = useSearchText();
   const input = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
 
@@ -199,7 +223,17 @@ export function SearchPage({ workspace }: { workspace: string }) {
   const search = `${text.trim()}\n${filtersKey(filterState.filters)}`;
   const [shown, setShown] = useState({ search, limit: SEARCH_PAGE_SIZE });
   const limit = shown.search === search ? shown.limit : SEARCH_PAGE_SIZE;
-  const { issues, total, projects } = useSearchResults(userId, text, filterState.filters, limit);
+  const { issues, total, projects, projectTotal } = useSearchResults(userId, text, filterState.filters, limit);
+  // Until the copy has had its first pull, "nothing found" would not be true: the states of the other lists.
+  const { kind } = myIssuesViewState({
+    identified: identity !== null,
+    storeReady,
+    sync,
+    issueCount: total,
+    filtersActive: false,
+    matchingCount: total,
+  });
+  const waiting = kind === 'loading' || kind === 'offline' || kind === 'error';
 
   const idle = text.trim() === '' && !filterState.active;
   const nothing = !idle && issues.length === 0 && projects.length === 0;
@@ -209,8 +243,16 @@ export function SearchPage({ workspace }: { workspace: string }) {
   }, []);
 
   const remember = () => {
+    writeAddress();
     if (owner) addRecentSearch(owner, text);
   };
+
+  /** The control that had focus is gone: the row at `at` takes it, or the one before, or the field. */
+  const focusRow = (at: number) =>
+    restoreLostFocus(() => {
+      const rows = [...(results.current?.querySelectorAll<HTMLElement>('[data-result]') ?? [])];
+      (rows[Math.min(at, rows.length - 1)] ?? input.current)?.focus();
+    });
 
   /** `↓` and `↑` walk the field and the results. */
   const onKeyDown = (event: KeyboardEvent) => {
@@ -276,47 +318,65 @@ export function SearchPage({ workspace }: { workspace: string }) {
             {count}
           </p>
           <div ref={results}>
-            {!ready ? (
-              <SkeletonList />
-            ) : idle ? (
-              owner && (
-                <RecentSearches
-                  owner={owner}
-                  onChoose={(chosen) => {
-                    setText(chosen);
-                    input.current?.focus();
-                  }}
-                />
-              )
-            ) : nothing ? (
-              <p className="m-0 px-12 py-12 text-body text-text-secondary">
-                {text.trim() ? `Nothing found for “${text.trim()}”.` : 'No issues match these filters.'}
-              </p>
-            ) : (
-              <>
-                {projects.length > 0 && (
-                  <Section title="Projects">
-                    {projects.map((hit) => (
-                      <ProjectResult key={hit.project.id} hit={hit} workspace={workspace} onOpen={remember} />
-                    ))}
-                  </Section>
-                )}
-                {issues.length > 0 && (
-                  <Section title="Issues" action={<span className="text-small text-text-tertiary">{count}</span>}>
-                    {issues.map((hit) => (
-                      <IssueResult key={hit.issue.id} hit={hit} workspace={workspace} onOpen={remember} />
-                    ))}
-                  </Section>
-                )}
-                {total > issues.length && (
-                  <div className="px-12 py-8">
-                    <Button variant="secondary" onClick={() => setShown({ search, limit: limit + SEARCH_PAGE_SIZE })}>
-                      Show more
-                    </Button>
-                  </div>
-                )}
-              </>
-            )}
+            <ListStateBody
+              state={waiting ? kind : 'list'}
+              empty={null}
+              onClearFilters={filterState.clear}
+              list={
+                idle ? (
+                  owner && (
+                    <RecentSearches
+                      owner={owner}
+                      onChoose={(chosen) => {
+                        setText(chosen);
+                        input.current?.focus();
+                      }}
+                      onRemoved={focusRow}
+                    />
+                  )
+                ) : nothing ? (
+                  <p className="m-0 px-12 py-12 text-body text-text-secondary">
+                    {text.trim() ? `Nothing found for “${text.trim()}”.` : 'No issues match these filters.'}
+                  </p>
+                ) : (
+                  <>
+                    {projects.length > 0 && (
+                      <Section title="Projects">
+                        {projects.map((hit) => (
+                          <ProjectResult key={hit.project.id} hit={hit} workspace={workspace} onOpen={remember} />
+                        ))}
+                        {projectTotal > projects.length && (
+                          <li className="px-12 py-6 text-small text-text-tertiary">
+                            {projectTotal - projects.length} more. Type more to narrow the projects.
+                          </li>
+                        )}
+                      </Section>
+                    )}
+                    {issues.length > 0 && (
+                      <Section title="Issues" action={<span className="text-small text-text-tertiary">{count}</span>}>
+                        {issues.map((hit) => (
+                          <IssueResult key={hit.issue.id} hit={hit} workspace={workspace} onOpen={remember} />
+                        ))}
+                      </Section>
+                    )}
+                    {total > issues.length && (
+                      <div className="px-12 py-8">
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setShown({ search, limit: limit + SEARCH_PAGE_SIZE });
+                            // With the last page the button goes: focus moves to the first row it brought.
+                            focusRow(projects.length + issues.length);
+                          }}
+                        >
+                          Show more
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                )
+              }
+            />
           </div>
         </div>
       </ShellContent>

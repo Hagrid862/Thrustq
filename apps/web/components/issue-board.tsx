@@ -131,9 +131,10 @@ export function IssueBoard({
   const kind = scopeKindOf(scope);
   const grouping = effectiveGrouping(options.group_by, kind, 'board');
   const groups = useDisplayGroups(scope, options, 'board', filters);
-  useReportFindCount(useMemo(() => new Set(groups.flatMap((group) => group.issueIds)).size, [groups]));
   const hidden = options.hidden_columns;
   const shownGroups = useMemo(() => groups.filter((group) => !hidden.includes(group.key)), [groups, hidden]);
+  // The cards on screen: a match in a hidden column is not one "Find in view" shows.
+  useReportFindCount(useMemo(() => new Set(shownGroups.flatMap((group) => group.issueIds)).size, [shownGroups]));
   const hiddenGroups = useMemo(() => groups.filter((group) => hidden.includes(group.key)), [groups, hidden]);
   const { properties: chosen, order_by: orderBy, reverse } = options;
   const properties = useMemo(

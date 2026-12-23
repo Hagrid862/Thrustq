@@ -19,7 +19,7 @@ import { TextInput } from './text-input';
 export function FindBar() {
   const find = useFindInView();
   const input = useRef<HTMLInputElement>(null);
-  const show = find?.show;
+  const show = find?.available ? find.show : undefined;
 
   useShortcut('find-in-view', () => show?.(), { enabled: show !== undefined });
   useEscape(() => find?.close(), { enabled: find?.open === true });
@@ -67,6 +67,8 @@ export function FindBar() {
       className={cx(
         levelThree,
         'absolute top-64 right-12 z-20 flex w-320 max-w-[calc(100%-var(--space-24))] items-center gap-8 rounded-8 p-4',
+        // The peek panel takes the top right corner: the bar stands beside it, or over it where there is no room.
+        'group-has-[[data-peek]]/find:fixed group-has-[[data-peek]]/find:z-50 group-has-[[data-peek]]/find:right-[max(12px,min(504px,calc(100vw-332px)))]',
       )}
     >
       <TextInput

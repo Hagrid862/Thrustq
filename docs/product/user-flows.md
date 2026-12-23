@@ -284,6 +284,10 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 2. Typing an ID (`WEB-42`) jumps to it as the top result. **Old IDs** (D4) work too and show "moved to API-7".
 3. `J`/`K` or arrows, `Enter` opens `[ISSUE]`.
 
+**Search page** (#706). Trigger: `⌘K` → "Go to Search", "See all N results" in `/`, or a recent search. It lists projects (name, prefix, description) and issues for the words, narrowed by the filters; filters alone list the issues that pass them. `↑`/`↓` move over the results. The last 8 searches are kept in this browser and forgotten on sign-out.
+
+**Find in view** (#706). Trigger: `⌘F` / `Ctrl+F` on a list or a board. A field narrows what is on screen by title and ID, says how many are left and `Esc` closes it. With no list or board on screen the key is the browser's find.
+
 **Filter.** Trigger: `⌘K` → "Filter", or the filter button in `[LIST]` / `[BOARD]`.
 1. `[FILTERS]` is a panel on the right, toggled by the filter button: one collapsible section per field (status, priority, label, assignee, creator, project, cycle, due date, created, updated). Picking a value applies it at once.
 2. Filters combine (AND across fields, or OR with "Match any"; OR within a field). Active filters show as removable chips, which stay when the panel is closed.

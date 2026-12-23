@@ -83,12 +83,14 @@ function DisplayGroupHeader({
   group,
   count,
   expanded,
+  locked,
   onToggle,
   onCreate,
 }: {
   group: DisplayGroup;
   count: number;
   expanded: boolean;
+  locked: boolean;
   onToggle: (group: DisplayGroup) => void;
   onCreate: (group: DisplayGroup) => void;
 }) {
@@ -101,6 +103,7 @@ function DisplayGroupHeader({
       count={count}
       expanded={expanded}
       onToggle={() => onToggle(group)}
+      locked={locked}
       onCreate={canCreate ? () => onCreate(group) : undefined}
       createLabel={createInGroupLabel(group.grouping, name)}
     />
@@ -273,6 +276,7 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
             group={item.group}
             count={item.count}
             expanded={item.expanded}
+            locked={find !== ''}
             onToggle={toggle}
             onCreate={(group) => createIssue.open({ ...createIn, ...groupDefaults(group) })}
           />

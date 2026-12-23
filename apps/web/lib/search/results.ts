@@ -24,9 +24,11 @@ export type SearchResults = {
   /** How many issues the words and the filters find in all: every one the person sees while nothing narrows them. */
   total: number;
   projects: readonly ProjectHit[];
+  /** How many projects the words find in all; `projects` holds the first ones. */
+  projectTotal: number;
 };
 
-const NOTHING: SearchResults = { issues: [], total: 0, projects: [] };
+const NOTHING: SearchResults = { issues: [], total: 0, projects: [], projectTotal: 0 };
 
 const words = (text: string) => fold(text).split(/\s+/).filter(Boolean);
 
@@ -59,7 +61,6 @@ export function searchProjects(query: Query, userId: string, text: string): Proj
   }
   return found
     .sort((a, b) => a.rank - b.rank || a.hit.project.name.localeCompare(b.hit.project.name))
-    .slice(0, PROJECT_HIT_LIMIT)
     .map(({ hit }) => hit);
 }
 
@@ -98,7 +99,8 @@ export function selectSearchResults(
         total = count;
       },
     });
-    return { issues, total, projects: searchProjects(query, userId, typed) };
+    const projects = searchProjects(query, userId, typed);
+    return { issues, total, projects: projects.slice(0, PROJECT_HIT_LIMIT), projectTotal: projects.length };
   }
   const found = visibleIssues(query, userId, keep);
   // Nothing typed and no filter: nothing is listed, but the panel's "Show N issues" still counts.
@@ -107,7 +109,7 @@ export function selectSearchResults(
     .sort((a, b) => b.issue.updated_at.localeCompare(a.issue.updated_at) || a.issue.id.localeCompare(b.issue.id))
     .slice(0, limit)
     .map(({ issue, project }) => ({ issue, project, key: issueKey(project.prefix, issue) }));
-  return { issues, total: found.length, projects: [] };
+  return { ...NOTHING, issues, total: found.length };
 }
 
 export function useSearchResults(

@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
-import { CYCLE_ACTIVE_STATUSES, type IssueStatus, utcDate } from '@thrustq/shared';
-import { and, eq, gte, lte, or, sql } from 'drizzle-orm';
+
+import { and, eq, or, sql } from 'drizzle-orm';
 import { isAnyUuid } from '../../database/database.js';
 import {
   activityEventRef,
@@ -18,6 +18,7 @@ import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { writeActivity } from './activity.js';
 import { assertPersonCanSee, assertProjectNotArchived } from './checks.js';
+import { cycleToJoin } from './cycle-layout.js';
 import { unassignLostAccess } from './lost-access.js';
 import { notifyMentions, recordMentions } from './mention.js';
 import { createNotifications, recordNotifications } from './notify.js';
@@ -180,38 +181,6 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   await recordMentions(tx, mentioned);
   return { number };
 };
-
-/**
- * The cycle an issue of `projectId` joins when its status goes from `from` (`null` for a new issue) to `to`: the running
- * one of its team, when the status becomes active and the team has cycles and auto-add on; else `null`. No lock: a
- * running cycle is never removed, and one that `cycle.end` closes meanwhile is rolled over by the cycle job.
- */
-async function cycleToJoin(
-  { tx, now }: MutationContext,
-  projectId: string,
-  from: IssueStatus | null,
-  to: IssueStatus,
-): Promise<string | null> {
-  const active = (status: IssueStatus) => CYCLE_ACTIVE_STATUSES.includes(status);
-  if (!active(to) || (from !== null && active(from))) return null;
-  const today = utcDate(now);
-  const [running] = await tx
-    .select({ id: cycle.id })
-    .from(project)
-    .innerJoin(team, eq(team.id, project.teamId))
-    .innerJoin(cycle, eq(cycle.teamId, team.id))
-    .where(
-      and(
-        eq(project.id, projectId),
-        eq(team.cyclesEnabled, true),
-        eq(team.cycleAutoAdd, true),
-        lte(cycle.startsOn, today),
-        gte(cycle.endsOn, today),
-      ),
-    )
-    .limit(1);
-  return running?.id ?? null;
-}
 
 /**
  * A cycle of the workspace, found and then locked through its team: the team row, `no key update`, the lock that

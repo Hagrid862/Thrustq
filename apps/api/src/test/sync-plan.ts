@@ -4,7 +4,9 @@ import { changes } from '../sync/change-writer.js';
 import { syncTableOf } from '../sync/sync-rows.js';
 import {
   createComment,
+  createGitSettings,
   createIssue,
+  createIssueGitLink,
   createIssueLabel,
   createIssueSubscription,
   createLabel,
@@ -99,6 +101,8 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
         const issue = await createIssue(db, { projectId, creatorId: rng.pick(owners) });
         if (rng.chance(0.4)) await createComment(db, { issueId: issue.id, authorId: rng.pick(owners) });
         if (rng.chance(0.3)) await createIssueLabel(db, { issueId: issue.id, labelId: rng.pick(labels) });
+        // Not drawn from `rng`, so the fixed seeds still cover what they covered.
+        if (n === 1) await createIssueGitLink(db, { issueId: issue.id });
         // Notifications and subscriptions of members, whether or not they can see the issue: made by the server
         // (#434) and not by a mutation, so the runs have some to read, mark and lose.
         for (const userId of rng.subset(members, 0.25)) {
@@ -126,7 +130,10 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
     });
   }
 
+  await createGitSettings(db, { workspaceId });
+
   const other = await createWorkspace(db);
+  await createGitSettings(db, { workspaceId: other.id });
   const otherOwner = await createWorkspaceMember(db, { workspaceId: other.id, role: 'owner' });
   const otherTeam = await createTeam(db, { workspaceId: other.id });
   const otherIssue = await createIssue(db, {

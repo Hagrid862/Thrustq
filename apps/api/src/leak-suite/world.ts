@@ -22,6 +22,7 @@ import {
   assignmentMarker,
   comment,
   issueAlias,
+  issueGitLink,
   issueRelation,
   projectMember,
   reaction,
@@ -32,8 +33,10 @@ import { changes } from '../sync/change-writer.js';
 import {
   createComment,
   createCycle,
+  createGitSettings,
   createGroupCollapse,
   createIssue,
+  createIssueGitLink,
   createIssueLabel,
   createIssueRelation,
   createIssueSubscription,
@@ -208,6 +211,12 @@ export function as(app: INestApplication, userId: string | null) {
           .post(path)
           .send(body as object),
       ),
+    put: (path: string, body: unknown = {}) =>
+      withUser(
+        http()
+          .put(path)
+          .send(body as object),
+      ),
     patch: (path: string, body: unknown = {}) =>
       withUser(
         http()
@@ -215,6 +224,8 @@ export function as(app: INestApplication, userId: string | null) {
           .send(body as object),
       ),
     delete: (path: string) => withUser(http().delete(path)),
+    /** A body sent as it is, for a route that reads bytes. */
+    raw: (path: string, body: string) => withUser(http().post(path).send(body)),
   };
 }
 
@@ -469,6 +480,16 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     for (const row of await db.select().from(activityEvent).where(eq(activityEvent.issueId, created.id))) {
       track('activity_event', row.id, `activity ${row.kind} of ${tag}`, to, { projects });
     }
+    const link = await createIssueGitLink(db, {
+      issueId: created.id,
+      title: `Pull request zq-pr-${tag}`,
+      url: `https://github.com/acme/zq-repo-${tag}/pull/1`,
+      repository: `acme/zq-repo-${tag}`,
+    });
+    track('issue_git_link', link.id, `pull request of ${tag}`, to, {
+      needles: [link.title, link.repository],
+      projects,
+    });
     if (extra.label) {
       const attached = await createIssueLabel(db, { issueId: created.id, labelId: workspaceLabel.id });
       track('issue_label', attached.id, `label on ${tag}`, to, { projects });
@@ -476,6 +497,17 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     return { issue: created, comment: note };
   }
 
+  // The branch name format (#693): every member's.
+  const gitFormat = await createGitSettings(db, { workspaceId, branchFormat: 'zq-format-w/{key}' });
+  track(
+    'git_settings',
+    gitFormat.id,
+    'branch format of W',
+    ['owner', 'teamMember', 'projectMember', 'nonMember', 'otherTeamMember'],
+    {
+      needles: [gitFormat.branchFormat],
+    },
+  );
   const open = await family(projectP, 'P', inP, 'open', { label: true });
   const secret = await family(projectS, 'S', inS, 'secret', { label: true });
   const archived = await family(projectA, 'A', inS, 'archived');
@@ -658,6 +690,9 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     for (const row of await db.select().from(comment).where(eq(comment.issueId, moving))) {
       retarget('comment', row.id, nowIn, wasIn, inNow);
     }
+    for (const row of await db.select().from(issueGitLink).where(eq(issueGitLink.issueId, moving))) {
+      retarget('issue_git_link', row.id, nowIn, wasIn, inNow);
+    }
     for (const row of await db.select().from(reaction).where(eq(reaction.issueId, moving))) {
       retarget('reaction', row.id, nowIn, wasIn, inNow);
     }
@@ -752,7 +787,16 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     needles: [foreign.title],
     projects: ['X'],
   });
+  const foreignFormat = await createGitSettings(db, {
+    workspaceId: otherWorkspaceId,
+    branchFormat: 'zq-format-x/{key}',
+  });
+  track('git_settings', foreignFormat.id, 'branch format of workspace X', ['outsider'], {
+    workspace: 'X',
+    needles: [foreignFormat.branchFormat],
+  });
   await db.transaction(async (tx) => {
+    await changes.upsert(tx, 'git_settings', [foreignFormat.id]);
     await changes.upsert(tx, 'project', [foreignProject.id]);
     await changes.upsert(tx, 'issue', [foreign.id]);
   });

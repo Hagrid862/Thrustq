@@ -21,9 +21,11 @@ import {
   createActivityEventRef,
   createComment,
   createCycle,
+  createGitSettings,
   createGroupCollapse,
   createIssue,
   createIssueAlias,
+  createIssueGitLink,
   createIssueLabel,
   createIssueRelation,
   createIssueSubscription,
@@ -135,6 +137,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const subscription = await createIssueSubscription(db, { issueId: theIssue.id, userId: member.userId });
       const preference = await createNotificationPreference(db, { userId: member.userId, workspaceId });
       const collapse = await createGroupCollapse(db, { userId: member.userId, workspaceId });
+      const gitLink = await createIssueGitLink(db, { issueId: theIssue.id });
+      const gitSettings = await createGitSettings(db, { workspaceId });
       const [marker] = await db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, theIssue.id));
       if (!currentAlias || !marker) throw new Error('fixture: createIssue writes the alias and the marker');
       return {
@@ -162,6 +166,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         subscription,
         preference,
         collapse,
+        gitLink,
+        gitSettings,
       };
     }
 
@@ -350,6 +356,15 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
           scope({ userId: f.member.userId }),
         );
       },
+      // Under the issue, like a label (#693).
+      issue_git_link: async () => {
+        expect(await upserted('issue_git_link', f.gitLink.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      git_settings: async () => {
+        expect(await upserted('git_settings', f.gitSettings.id, f.workspaceId)).toMatchObject(scope());
+      },
     };
 
     for (const entity of syncEntities) {
@@ -407,7 +422,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
 
     it('registers the data model scopes', () => {
       const byScope = (wanted: string) => syncEntities.filter((entity) => syncScopeOf[entity] === wanted);
-      expect(byScope('workspace')).toEqual(['workspace', 'user', 'workspace_member', 'label']);
+      expect(byScope('workspace')).toEqual(['workspace', 'user', 'workspace_member', 'label', 'git_settings']);
       expect(byScope('team')).toEqual(['team', 'team_member', 'cycle']);
       expect(byScope('shared')).toEqual(['saved_view']);
       expect(byScope('user')).toEqual([

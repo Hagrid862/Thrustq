@@ -39,7 +39,7 @@ const SECTIONS = [
     ],
   },
   { id: 'follow', names: ['subscribe'] },
-  { id: 'copy', names: ['copy-id', 'copy-link', 'copy-prompt'] },
+  { id: 'copy', names: ['copy-id', 'copy-link', 'copy-markdown', 'copy-prompt'] },
 ] as const;
 
 /** How far a finger may travel and still be where it was pressed: what a long press allows. */

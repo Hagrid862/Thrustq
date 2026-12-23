@@ -43,6 +43,7 @@ const ONLINE_ONLY = [
   'team.create',
   'team.rename',
   'team.set_cycle_settings',
+  'team.set_estimate_scale',
   'team_member.add',
   'team_member.remove',
   'user.set_name',

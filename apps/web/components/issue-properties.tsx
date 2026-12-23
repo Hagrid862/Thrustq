@@ -1,6 +1,6 @@
 'use client';
 
-import { IconCalendar, IconFlag, IconRefresh, IconUser } from '@tabler/icons-react';
+import { IconCalendar, IconFlag, IconRefresh, IconTriangle, IconUser } from '@tabler/icons-react';
 import { cycleLabel, dateSchema, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
@@ -8,7 +8,9 @@ import { madeRecentChange } from '../lib/announce';
 import { cx } from '../lib/cx';
 import { cycleRange } from '../lib/cycle/cycles';
 import { assigneeChangeText } from '../lib/issue/change-announcement';
+import { estimateName } from '../lib/issue/estimate';
 import { useIssueEditing } from '../lib/issue/use-archived';
+import { useEstimateScale } from '../lib/issue/use-estimate-scale';
 import { routes } from '../lib/routes';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useAriaKeyShortcuts, useShortcut } from '../lib/shortcuts/hooks';
@@ -17,6 +19,7 @@ import { useSyncIdentity } from '../lib/sync/provider';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
 import { CyclePicker, useCycleChoices } from './cycle-picker';
+import { EstimatePicker } from './estimate-picker';
 import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';
 import { LabelChip } from './label-chip';
@@ -27,7 +30,7 @@ import { PriorityPicker } from './priority-picker';
 import { StatusIcon, statusNames } from './status-icon';
 import { StatusPicker } from './status-picker';
 
-type PickerName = 'status' | 'priority' | 'assignee' | 'labels' | 'cycle' | 'milestone';
+type PickerName = 'status' | 'priority' | 'assignee' | 'labels' | 'estimate' | 'cycle' | 'milestone';
 
 type Props = {
   issue: SyncRow<'issue'>;
@@ -123,6 +126,7 @@ export function IssueProperties({ issue, workspace, className }: Props) {
         <Row name="Labels">
           <LabelsPicker issueId={issue.id} {...picker('labels')} trigger={<LabelsButton issueId={issue.id} />} />
         </Row>
+        <EstimateRow issue={issue} {...picker('estimate')} />
         <ProjectRow projectId={issue.project_id} workspace={workspace} />
         <CycleRow issue={issue} {...picker('cycle')} />
         <MilestoneRow issue={issue} {...picker('milestone')} />
@@ -228,6 +232,30 @@ function CycleRow({ issue, ...picker }: { issue: SyncRow<'issue'> } & Pick<Issue
         trigger={
           <ValueButton name="Cycle" text={cycle ? `${text}, ${cycleRange(cycle, today)}` : text} muted={!cycle}>
             <Icon as={IconRefresh} className="shrink-0 text-text-secondary" />
+            <span className="truncate">{text}</span>
+          </ValueButton>
+        }
+      />
+    </Row>
+  );
+}
+
+/** The estimate (#702): a picker button, there while the team uses estimates. An issue without one says so. */
+function EstimateRow({
+  issue,
+  ...picker
+}: { issue: SyncRow<'issue'> } & Pick<IssuePickerProps, 'open' | 'onOpenChange'>) {
+  const scale = useEstimateScale(issue.project_id);
+  if (scale === 'none') return null;
+  const text = issue.estimate === null ? 'No estimate' : estimateName(scale, issue.estimate);
+  return (
+    <Row name="Estimate">
+      <EstimatePicker
+        issueId={issue.id}
+        {...picker}
+        trigger={
+          <ValueButton name="Estimate" text={text} muted={issue.estimate === null}>
+            <Icon as={IconTriangle} className="shrink-0 text-text-secondary" />
             <span className="truncate">{text}</span>
           </ValueButton>
         }
@@ -347,12 +375,14 @@ function ChangeAnnouncer({ issue }: { issue: SyncRow<'issue'> }) {
   const labels = useIssueLabels(issue.id);
   const cycle = useRow('cycle', issue.cycle_id);
   const milestone = useRow('milestone', issue.milestone_id);
+  const scale = useEstimateScale(issue.project_id);
   const values: Record<string, string> = {
     Status: statusNames[issue.status],
     Priority: priorityNames[issue.priority],
     Assignee: assignee ? personLabel(assignee) : 'Unassigned',
     Labels: labels.length === 0 ? 'No labels' : labels.map((label) => label.name).join(', '),
     'Due date': issue.due_date ?? 'No due date',
+    Estimate: issue.estimate === null ? 'No estimate' : estimateName(scale, issue.estimate),
     Cycle: cycle ? cycleLabel(cycle) : 'No cycle',
     Milestone: milestone?.name ?? 'No milestone',
   };

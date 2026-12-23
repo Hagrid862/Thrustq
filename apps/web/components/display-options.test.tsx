@@ -185,7 +185,11 @@ describe('display options of a board (#694)', () => {
   it('offers the layout in the panel, where a narrow header has no switch', async () => {
     const user = userEvent.setup();
     const onLayoutChange = vi.fn();
-    render(<DisplayButton display={panelState} kind="project" layout="list" onLayoutChange={onLayoutChange} />);
+    render(
+      <StoreProvider store={issueStore()}>
+        <DisplayButton display={panelState} kind="project" layout="list" onLayoutChange={onLayoutChange} />
+      </StoreProvider>,
+    );
     await user.click(screen.getByRole('button', { name: 'Display' }));
     const panel = await screen.findByRole('dialog', { name: 'Display options' });
     await user.click(within(panel).getByRole('radio', { name: 'Board' }));

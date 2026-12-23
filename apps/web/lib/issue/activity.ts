@@ -3,6 +3,7 @@
 import { type ActivityEventKind, cycleLabel, type SyncRow } from '@thrustq/shared';
 import { type CommentAuthor, type Query, selectCommentAuthor, useQuery } from '../store';
 import { type ActivityNames, activityText, type MoveEnd } from './activity-text';
+import { estimateName } from './estimate';
 import { issueKey } from './issue-key';
 
 /** What the thread shows for each: the comment itself, or one line of Activity. */
@@ -57,8 +58,14 @@ export type ActivityLine = {
   readonly kind: ActivityEventKind;
 };
 
-function namesOf(query: Query): ActivityNames {
+function namesOf(query: Query, issueId: string): ActivityNames {
   return {
+    estimate: (value) => {
+      const issue = query.row('issue', issueId);
+      const project = issue ? query.row('project', issue.project_id) : undefined;
+      const team = project ? query.row('team', project.team_id) : undefined;
+      return estimateName(team?.estimate_scale ?? 'none', value);
+    },
     person: (userId) => selectCommentAuthor(query, userId)?.name ?? null,
     label: (labelId) => query.row('label', labelId)?.name ?? null,
     issueKey: (issueId) => {
@@ -102,7 +109,7 @@ export function selectActivityLine(query: Query, eventId: string): ActivityLine 
   return {
     actor: selectCommentAuthor(query, event.actor_id),
     actorId: event.actor_id,
-    text: activityText(event, namesOf(query), ends),
+    text: activityText(event, namesOf(query, event.issue_id), ends),
     createdAt: event.created_at,
     kind: event.kind,
   };

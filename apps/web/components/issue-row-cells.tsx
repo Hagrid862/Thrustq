@@ -5,6 +5,8 @@ import type { SyncRow } from '@thrustq/shared';
 import { Fragment, type ReactNode } from 'react';
 import { dueLabel } from '../lib/board/format-due';
 import { cx } from '../lib/cx';
+import { estimateName } from '../lib/issue/estimate';
+import { useEstimateScale } from '../lib/issue/use-estimate-scale';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useAriaKeyShortcuts } from '../lib/shortcuts/hooks';
@@ -14,11 +16,13 @@ import { Avatar } from './avatar';
 import {
   BulkAssigneePicker,
   BulkDueDatePicker,
+  BulkEstimatePicker,
   BulkLabelsPicker,
   BulkPriorityPicker,
   BulkStatusPicker,
 } from './bulk-pickers';
 import { DueDatePicker } from './due-date-picker';
+import { EstimatePicker } from './estimate-picker';
 import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';
 import { LabelChip } from './label-chip';
@@ -26,7 +30,7 @@ import { LabelsPicker } from './labels-picker';
 import { MoreChip } from './more-chip';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { PriorityPicker } from './priority-picker';
-import { DueDateDetail } from './row-details';
+import { DueDateDetail, EstimateDetail } from './row-details';
 import { StatusIcon, statusNames } from './status-icon';
 import { StatusPicker } from './status-picker';
 import { Tooltip } from './tooltip';
@@ -178,6 +182,32 @@ export function LabelsCell({ issue, picker }: { issue: SyncRow<'issue'>; picker:
   );
 }
 
+function EstimateButton({ issue, ...rest }: { issue: SyncRow<'issue'> }) {
+  const scale = useEstimateScale(issue.project_id);
+  const label = issue.estimate === null ? 'No estimate' : estimateName(scale, issue.estimate);
+  return (
+    <CellButton name={`Estimate: ${label}`} action="Set estimate" {...rest}>
+      <span className="flex min-h-18 min-w-16 items-center">
+        <EstimateDetail projectId={issue.project_id} estimate={issue.estimate} />
+      </span>
+    </CellButton>
+  );
+}
+
+export function EstimateCell({ issue, picker }: { issue: SyncRow<'issue'>; picker: CellPicker }) {
+  const { applyTo, ...open } = picker;
+  const trigger = <EstimateButton issue={issue} />;
+  return (
+    <span className="shrink-0 max-md:hidden">
+      {applyTo ? (
+        <BulkEstimatePicker issueIds={applyTo} {...open} trigger={trigger} />
+      ) : (
+        <EstimatePicker issueId={issue.id} {...open} trigger={trigger} />
+      )}
+    </span>
+  );
+}
+
 function DueDateButton({ issue, ...rest }: { issue: SyncRow<'issue'> }) {
   const label = issue.due_date === null ? 'No due date' : dueLabel(issue.due_date);
   return (
@@ -236,6 +266,12 @@ export function AnchoredPicker({ issueId, name, picker }: { issueId: string; nam
         <BulkLabelsPicker issueIds={applyTo} {...open} trigger={anchor} />
       ) : (
         <LabelsPicker issueId={issueId} {...open} trigger={anchor} />
+      );
+    case 'estimate':
+      return applyTo ? (
+        <BulkEstimatePicker issueIds={applyTo} {...open} trigger={anchor} />
+      ) : (
+        <EstimatePicker issueId={issueId} {...open} trigger={anchor} />
       );
     case 'due_date':
       return applyTo ? (

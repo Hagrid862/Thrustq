@@ -16,6 +16,7 @@ import {
   bulkAnnouncement,
   commonValue,
   dueDateRequests,
+  estimateRequests,
   issuesText,
   labelOnAll,
   labelRequests,
@@ -24,11 +25,14 @@ import {
 } from '../lib/issue/bulk';
 import { assigneeChangeText, priorityChangeText, statusChangeText } from '../lib/issue/change-announcement';
 import { dueDateChangeText } from '../lib/issue/due-date';
+import { estimateChangeText } from '../lib/issue/estimate';
 import { useBulkChange } from '../lib/issue/use-bulk-change';
+import { useSharedEstimateScale } from '../lib/issue/use-estimate-scale';
 import { personLabel, selectIssueLabels, selectProjectViewers, useLabels, useQuery } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
 import { DueDateChoice } from './due-date-picker';
+import { EstimateChoice } from './estimate-picker';
 import type { IssuePickerProps } from './issue-picker';
 import { labelItems } from './labels-picker';
 import { Picker } from './picker';
@@ -114,6 +118,32 @@ export function BulkDueDatePicker({ issueIds, trigger, open, onOpenChange, retur
       onOpenChange={onOpenChange}
       returnFocusTo={returnFocusTo}
       disabled={!canEdit}
+    />
+  );
+}
+
+/** Only while every issue's team uses the same scale; else the trigger stays a plain button that opens nothing. */
+export function BulkEstimatePicker({ issueIds, trigger, open, onOpenChange, returnFocusTo }: BulkPickerProps) {
+  const issues = useIssues(issueIds);
+  const projectIds = useMemo(() => [...new Set(issues.map((issue) => issue.project_id))], [issues]);
+  const scale = useSharedEstimateScale(projectIds);
+  const { canEdit, run } = useBulkChange();
+  return (
+    <EstimateChoice
+      label={`Set estimate of ${issuesText(issues.length)}`}
+      scale={scale}
+      value={commonValue(issues, (issue) => issue.estimate)}
+      onPick={(estimate) =>
+        void run(
+          estimateRequests(issues, estimate),
+          bulkAnnouncement(estimateChangeText(scale, estimate), issues.length),
+        )
+      }
+      trigger={trigger}
+      open={open}
+      onOpenChange={onOpenChange}
+      returnFocusTo={returnFocusTo}
+      disabled={!canEdit || scale === 'none'}
     />
   );
 }

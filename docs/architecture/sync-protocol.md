@@ -197,14 +197,14 @@ Synced entities and the columns sent. Types follow the [data model](data-model.m
 | `user` | workspace | `id`, `email`, `name` only |
 | `workspace_member` | workspace | `id`, `workspace_id`, `user_id`, `role`, `removed_at`, `created_at`, `updated_at` |
 | `label` | workspace | `id`, `workspace_id`, `name`, `color`, `created_at`, `updated_at` |
-| `team` | team | `id`, `workspace_id`, `name`, `default_project_id`, `cycles_enabled`, `cycle_length_weeks`, `cycle_start_weekday`, `cycle_settings_by`, `created_at`, `updated_at` |
+| `team` | team | `id`, `workspace_id`, `name`, `default_project_id`, `cycles_enabled`, `cycle_length_weeks`, `cycle_start_weekday`, `cycle_settings_by`, `estimate_scale` ([estimates](../product/estimates.md)), `created_at`, `updated_at` |
 | `cycle` | team | `id`, `workspace_id`, `team_id`, `number`, `name`, `starts_on`, `ends_on`, `created_at` |
 | `team_member` | team | `id`, `team_id`, `user_id`, `created_at` |
 | `project` | project | `id`, `workspace_id`, `team_id`, `name`, `prefix`, `access`, `archived_at`, `description`, `icon`, `color`, `status`, `priority`, `lead_id`, `start_date`, `target_date`, `created_at`, `updated_at`. **Not** `next_issue_number` |
 | `project_member` | project | `id`, `project_id`, `user_id`, `created_at` |
 | `milestone` | project | All columns |
 | `project_update` | project | All columns |
-| `issue` | project | All columns, `cycle_id` ([cycles](../product/cycles.md), P2) and `milestone_id` included |
+| `issue` | project | All columns, `cycle_id` ([cycles](../product/cycles.md), P2), `milestone_id` and `estimate` ([estimates](../product/estimates.md)) included |
 | `issue_alias` | project, plus `ref_project_id` when `project_id` differs from the issue's | All columns |
 | `issue_label` | project | All columns |
 | `issue_relation` | project, plus `ref_project_id` when the project of `related_issue_id` differs from that of `issue_id` | All columns |
@@ -482,7 +482,7 @@ Issues, comments, labels, markers:
 
 | Mutation | `args` | `result` |
 | --- | --- | --- |
-| `issue.create` | `id: uuid7`, `project_id: uuid`, `title: title`, `description?: text`, `status?: status`, `priority?: priority`, `assignee_id?: uuid \| null`, `label_ids?: uuid[]`, `due_date?: date \| null`, `parent_id?: uuid \| null`, `cycle_id?: uuid \| null` | `{ "number": integer }` |
+| `issue.create` | `id: uuid7`, `project_id: uuid`, `title: title`, `description?: text`, `status?: status`, `priority?: priority`, `assignee_id?: uuid \| null`, `label_ids?: uuid[]`, `due_date?: date \| null`, `parent_id?: uuid \| null`, `cycle_id?: uuid \| null`, `estimate?: estimate \| null` (an integer from 1 to 100 on the team's scale) | `{ "number": integer }` |
 | `issue.set_title` | `issue_id: uuid`, `title: title` | `{}` |
 | `issue.set_description` | `issue_id: uuid`, `description: text`, `base_version: integer` | `{ "description_version": integer }` |
 | `issue.set_status` | `issue_id: uuid`, `status: status` | `{}` |
@@ -492,6 +492,7 @@ Issues, comments, labels, markers:
 | `issue.remove_label` | `issue_id: uuid`, `label_id: uuid` | `{}` |
 | `issue.set_due_date` | `issue_id: uuid`, `due_date: date \| null` | `{}` |
 | `issue.set_parent` | `issue_id: uuid`, `parent_id: uuid \| null` | `{}` |
+| `issue.set_estimate` | `issue_id: uuid`, `estimate: estimate \| null` | `{}` |
 | `issue_relation.add` | `issue_id: uuid`, `related_issue_id: uuid`, `type: relation_type` (`blocks`, `related`, `duplicate_of`) | `{}` |
 | `issue_relation.remove` | `issue_id: uuid`, `related_issue_id: uuid`, `type: relation_type` | `{}` |
 | `issue.set_cycle` | `issue_id: uuid`, `cycle_id: uuid \| null` | `{}` |
@@ -557,6 +558,7 @@ Workspace, teams, projects, members (owners only, online):
 | `team_member.remove` | `team_id: uuid`, `user_id: uuid` | `{}` |
 | `team.set_cycle_settings` | `team_id: uuid`, and at least one of `cycles_enabled?: boolean`, `cycle_length_weeks?: 1..4`, `cycle_start_weekday?: 0..6` | `{}` |
 | `cycle.rename` | `cycle_id: uuid`, `name: name \| null` | `{}` |
+| `team.set_estimate_scale` | `team_id: uuid`, `scale: estimate_scale` (`none`, `exponential`, `fibonacci`, `linear`, `tshirt`) | `{}` |
 | `project.create` | `id: uuid7`, `team_id: uuid`, `name: name`, `prefix: prefix`, `access: access`, `member_ids?: uuid[]` (only when `access` is `private`) | `{}` |
 | `project.rename` | `project_id: uuid`, `name: name` | `{}` |
 | `project.set_access` | `project_id: uuid`, `access: access`, `member_ids?: uuid[]` (required when `access` is `private`, absent when `public`) | `{}` |
@@ -597,6 +599,7 @@ These are `applied` with `{}` (or their usual result) and write no `change` and 
 - `workspace_member.set_role` to the role the person already has; `workspace_member.remove` of a former member.
 - `user.set_name` with the name the person already has.
 - `team.set_cycle_settings` that leaves every setting as it is; `cycle.rename` to the name the cycle already has.
+- `issue.set_estimate` to the estimate the issue has; `team.set_estimate_scale` to the scale the team has.
 - `project.set_overview`, `milestone.update` and `project_update.edit` that leave every value as it is; `issue.set_milestone` to the milestone the issue has; `project.unarchive` of a project that is not archived.
 
 ## Rejection codes
@@ -960,6 +963,7 @@ Open points the earlier documents left, decided for protocol version 1.
 61. **A change the server keeps refusing is shown, and only the person discards it** (#678; [a refused change](#a-refused-change)). A push `400` about the mutations stopped sync, and the same queue stopped it again after every reload. The client finds the mutation by sending one per request and offers to discard it with what depends on it. Nothing is skipped or dropped by itself, because what the person typed may exist nowhere else. No message changes: asking the server to name the mutation would not have helped a client facing an older server, and `bad_request` names nothing.
 62. **Display options of a saved view: `saved_view.set_display`** (#694). Offline, and checked like `saved_view.update` (decision 44 as amended by 53): `not_found` for a view the person doesn't see, `forbidden` for a shared one that isn't theirs, and a shared view needs access to its project or team. The options the view has already are a no-op. It is a **mutation of its own, not a new key of `saved_view.create` or `.update`**: a server from before it answers a new key with a `400` for the whole push, which stops the queue, and an unknown mutation name with `unknown_mutation` for that one only, so saving a view still works against it and only the options are lost. "Save view" therefore sends `saved_view.create` and then, unless the options are the default, `saved_view.set_display`. The row gains `display`; an older client ignores the column, and a client reads a value it doesn't know (a later `version`) as `null`. The protocol version stays 1 and the web client's local schema version went up, so a persisted copy is read again with the column.
 63. **Project overview, milestones and updates** (#696). `project` carries `description`, `icon`, `color`, `status`, `priority`, `lead_id`, `start_date` and `target_date`; `milestone` and `project_update` are project-scoped entities, bootstrapped and purged with their project; `issue.milestone_id` names a milestone of the issue's own project, which the database holds with a composite foreign key. **Anyone who can see a project** edits its overview, its milestones and its updates, and owners keep creating, renaming, archiving, unarchiving and deciding access. All of these are online, applied to the view when the pull brings them, except `issue.set_milestone`, which is offline and optimistic like `issue.set_cycle`. A lead who can no longer see the project is cleared in the transaction that took the access away (`project_member.remove`, `project.set_access`, `team_member.remove`, `workspace_member.set_role` and `.remove`), like D9 for an assignee. A move to another project clears the milestone, with a `milestone_changed` entry `{ from: null, to: null, reason: 'moved' }` that names no milestone of the project left. No new rejection code: an old client would not know it ([versioning](#versioning)), so a lead who can't see the project is `assignee_no_access`, dates the wrong way round are `validation_failed`, and a milestone of another project is `not_found`. `milestone_changed` is a new value of `activity_event.kind`, so a tab left open across the deploy fails its pull until it reloads, as decisions 48 and 52 describe; the new entities and columns it ignores. Vector 27.
+64. **Estimates: `issue.set_estimate`, `team.set_estimate_scale` and `issue.create` with an estimate** (#702, [estimates](../product/estimates.md)). `team.estimate_scale` is the team's scale, `none` (estimates off) by default, and `issue.estimate` a number on it or `null`. `issue.set_estimate` is offline, optimistic and last write wins like the other issue fields, and writes `estimate_changed` with `{ from, to }`. `team.set_estimate_scale` is online and owners only, checked like `team.set_cycle_settings`, and writes no Activity. A value off the team's scale, or any value while it is `none`, is `validation_failed`: a code of its own would not be known to an older client ([versioning](#versioning)). Taking an estimate away is always allowed. **Changing the scale keeps the estimates already set**, and so does a move to a project of another team: they are numbers, shown as such where the scale lacks them and hidden while it is `none`, so nothing is lost by trying a scale. An `issue.create` queued offline with an estimate is rejected whole if the scale stops having it before the push; that needs an owner to change the scale in the same window, and the person is told as for any rejected create. `estimate_changed` is a new value of `activity_event.kind`, so a tab left open across the deploy fails its pull until it reloads, as decisions 48 and 52 describe. The new columns an older client ignores, and the web client's local schema version went up. Vector 28.
 
 ## Left open
 

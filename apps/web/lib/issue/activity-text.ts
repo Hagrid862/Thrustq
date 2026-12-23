@@ -13,6 +13,8 @@ export type ActivityNames = {
   cycle(cycleId: string): string | null;
   /** A milestone's name. `null` for one the viewer's copy doesn't hold, such as a deleted one. */
   milestone(milestoneId: string): string | null;
+  /** An estimate as the issue's team reads it ("M", "3 points"). */
+  estimate(value: number): string;
 };
 
 /**
@@ -101,6 +103,14 @@ function milestoneChange(data: SyncRow<'activity_event'>['data'], names: Activit
     return fromName ? `removed the issue from milestone ${fromName}` : 'removed the issue from its milestone';
   if (from === null) return toName ? `added the issue to milestone ${toName}` : 'added the issue to a milestone';
   return fromName && toName ? `moved the issue from milestone ${fromName} to ${toName}` : 'changed the milestone';
+}
+
+function estimateChange(data: SyncRow<'activity_event'>['data'], names: ActivityNames): string {
+  const from = typeof data.from === 'number' ? names.estimate(data.from) : null;
+  const to = typeof data.to === 'number' ? names.estimate(data.to) : null;
+  if (data.to === null) return 'removed the estimate';
+  if (to === null) return 'changed the estimate';
+  return from ? `changed the estimate from ${from} to ${to}` : `set the estimate to ${to}`;
 }
 
 /**
@@ -203,6 +213,8 @@ export function activityText(
       if (!to) return 'removed the due date';
       return from ? `changed the due date from ${from} to ${to}` : `set the due date to ${to}`;
     }
+    case 'estimate_changed':
+      return estimateChange(data, names);
     case 'parent_changed':
       return parent(data, names);
     case 'cycle_changed':

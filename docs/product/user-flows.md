@@ -182,7 +182,7 @@ The three setups from the scope:
 **Actor:** anyone with access to at least one project. **Trigger:** `⌘K` → "Create issue", or `C` then "Add details" (`⇧Enter`).
 
 1. `[CREATE]` opens with focus in **Title**.
-2. Optional fields, all keyboard-reachable from the open form: **Description** (Markdown), **Project** (prefilled, see F7 rule), **Status** (Backlog by default), **Priority** (`P`), **Assignee** (`A`), **Labels** (`L`), **Cycle**, **Due date**, **Parent** and **Relation**.
+2. Optional fields, all keyboard-reachable from the open form: **Description** (Markdown), **Project** (prefilled, see F7 rule), **Status** (Backlog by default), **Priority** (`P`), **Assignee** (`A`), **Labels** (`L`), **Cycle**, **Estimate**, **Due date**, **Parent** and **Relation**.
 3. `⌘Enter` creates. The dialog closes, a toast shows the new ID (`WEB-43`) with "Open". With **Create more** on, it stays open for the next issue instead, keeping every property and the parent.
 4. The issue appears in all open lists that match.
 

@@ -4,11 +4,13 @@
  * The properties a row or a card shows only when asked to (#694, display options). Each reads its own data, so a row
  * that doesn't show one doesn't ask for it.
  */
-import { IconCalendar, IconMessage, IconSubtask } from '@tabler/icons-react';
-import { cycleLabel, type IssueStatus } from '@thrustq/shared';
+import { IconCalendar, IconMessage, IconSubtask, IconTriangle } from '@tabler/icons-react';
+import { cycleLabel, estimateLabel, type IssueStatus } from '@thrustq/shared';
 import { useCommentCount, useSubIssueProgress } from '../lib/board/card-details';
 import { dueLabel } from '../lib/board/format-due';
 import { isOverdue } from '../lib/issue/due-date';
+import { estimateName } from '../lib/issue/estimate';
+import { useEstimateScale } from '../lib/issue/use-estimate-scale';
 import { fullDate, listDate } from '../lib/list/format-date';
 import { useRow } from '../lib/store';
 import { CardDetail } from './card-detail';
@@ -24,6 +26,19 @@ export function DueDateDetail({ dueDate, status }: { dueDate: string | null; sta
       text={dueLabel(dueDate)}
       reading={overdue ? `Due ${dueLabel(dueDate)}, overdue` : `Due ${dueLabel(dueDate)}`}
       tone={overdue ? 'danger' : undefined}
+    />
+  );
+}
+
+/** The size on the team's scale (#702); nothing without one, or while the team has estimates off. */
+export function EstimateDetail({ projectId, estimate }: { projectId: string; estimate: number | null }) {
+  const scale = useEstimateScale(projectId);
+  if (estimate === null || scale === 'none') return null;
+  return (
+    <CardDetail
+      icon={IconTriangle}
+      text={estimateLabel(scale, estimate)}
+      reading={`Estimate: ${estimateName(scale, estimate)}`}
     />
   );
 }

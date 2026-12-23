@@ -27,6 +27,7 @@ export const commandGroups = {
   labels: { label: 'Labels' },
   cycles: { label: 'Cycles' },
   due: { label: 'Due date' },
+  estimate: { label: 'Estimate' },
 } as const;
 
 export type CommandGroupId = keyof typeof commandGroups;

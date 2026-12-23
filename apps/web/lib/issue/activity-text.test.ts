@@ -7,6 +7,7 @@ import {
 } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import { type ActivityNames, activityText, dueDateLabel } from './activity-text';
+import { estimateName } from './estimate';
 
 const ANA = '01939000-0000-7000-8000-0000000000a1';
 const BEN = '01939000-0000-7000-8000-0000000000a2';
@@ -23,6 +24,7 @@ const names: ActivityNames = {
   issueKey: (id) => (id === PARENT ? 'WEB-3' : null),
   cycle: (id) => ({ [CYCLE_2]: 'Cycle 2', [CYCLE_3]: 'Launch' })[id] ?? null,
   milestone: (id) => ({ [MILESTONE_1]: 'Alpha', [MILESTONE_2]: 'Beta' })[id] ?? null,
+  estimate: (value) => estimateName('tshirt', value),
 };
 
 const text = (kind: ActivityEventKind, data: Record<string, unknown> = {}, actor = ANA) =>
@@ -64,6 +66,13 @@ describe('activityText', () => {
     expect(text('cycle_changed', { from: null, to: gone })).toBe('added the issue to a cycle');
     expect(text('cycle_changed', { from: gone, to: null })).toBe('removed the issue from its cycle');
     expect(text('cycle_changed', { from: gone, to: CYCLE_2 })).toBe('changed the cycle');
+  });
+
+  it('reads the estimate changes as the team reads estimates', () => {
+    expect(text('estimate_changed', { from: null, to: 3 })).toBe('set the estimate to M');
+    expect(text('estimate_changed', { from: 3, to: 8 })).toBe('changed the estimate from M to XL');
+    expect(text('estimate_changed', { from: 8, to: null })).toBe('removed the estimate');
+    expect(text('estimate_changed', {})).toBe('changed the estimate');
   });
 
   it('reads the milestone changes: added, moved, removed, and cleared by a move or a deletion', () => {
@@ -202,6 +211,7 @@ describe('the Activity wording and the mutation registry', () => {
     parent_changed: { from: null, to: PARENT },
     cycle_changed: { from: null, to: CYCLE_2 },
     milestone_changed: { from: null, to: MILESTONE_1 },
+    estimate_changed: { from: 1, to: 5 },
     cycle_rollover: { from: CYCLE_2, to: CYCLE_3 },
     moved: {},
     relation_added: { type: 'blocks' },

@@ -8,8 +8,14 @@ import type { Query } from '../store/query';
 
 export type TypePreference = { type: NotificationType; in_app: boolean; email: boolean };
 
-/** In the order of P7: assigned, mentioned, commented, status changed. */
-export const NOTIFICATION_TYPES: readonly NotificationType[] = ['assigned', 'mentioned', 'commented', 'status_changed'];
+/** In the order of P7: assigned, mentioned, commented, status changed. Then reactions (#695). */
+export const NOTIFICATION_TYPES: readonly NotificationType[] = [
+  'assigned',
+  'mentioned',
+  'commented',
+  'status_changed',
+  'reacted',
+];
 
 export function selectPreferences(query: Query, userId: string, workspaceId: string): TypePreference[] {
   const rows = new Map<NotificationType, { in_app: boolean; email: boolean }>();

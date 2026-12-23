@@ -152,6 +152,20 @@ export const INDEX_DEFINITIONS = {
     compare: compareCreated,
     watch: ['created_at'],
   }),
+  /** The replies of a thread, by its first comment (also when that one is deleted), oldest first. */
+  repliesByComment: group({
+    entity: 'comment',
+    key: (row) => row.parent_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  /** Reactions by what they are on: the comment, or for the description the issue. Oldest first. */
+  reactionsByTarget: group({
+    entity: 'reaction',
+    key: (row) => row.comment_id ?? row.issue_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
   activityByIssue: group({
     entity: 'activity_event',
     key: (row) => row.issue_id,

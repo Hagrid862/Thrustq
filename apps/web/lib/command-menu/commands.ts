@@ -15,10 +15,13 @@ import type { ShortcutId } from '../shortcuts/definitions';
 export const commandGroups = {
   /** The issue in context: the selected row or the open issue (#194). First, because it is what `⌘K` is most often for. */
   issue: { label: 'Issue' },
+  // The issues opened last (#699), while nothing is typed.
+  recent: { label: 'Recently viewed' },
   actions: { label: 'Commands' },
   navigation: { label: 'Go to' },
   teams: { label: 'Teams' },
   projects: { label: 'Projects' },
+  views: { label: 'Views' },
   issues: { label: 'Issues' },
   // The values of a nested step (#194): the step's chip names it, the group says what is being picked.
   status: { label: 'Status' },
@@ -27,6 +30,7 @@ export const commandGroups = {
   labels: { label: 'Labels' },
   cycles: { label: 'Cycles' },
   due: { label: 'Due date' },
+  theme: { label: 'Theme' },
 } as const;
 
 export type CommandGroupId = keyof typeof commandGroups;

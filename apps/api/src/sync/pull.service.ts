@@ -41,6 +41,7 @@ const BATCHED_ENTITIES: ReadonlySet<SyncEntity> = new Set([
   'issue_label',
   'issue_relation',
   'comment',
+  'reaction',
   'activity_event',
   'activity_event_ref',
 ]);

@@ -41,7 +41,7 @@ const SECTIONS = [
   },
   // One issue has one command under `subscribe`; marked issues have both (#702).
   { id: 'follow', names: ['subscribe', 'unsubscribe'] },
-  { id: 'copy', names: ['copy-id', 'copy-link', 'copy-prompt'] },
+  { id: 'copy', names: ['copy-id', 'copy-link', 'copy-markdown', 'copy-prompt'] },
 ] as const;
 
 /** How far a finger may travel and still be where it was pressed: what a long press allows. */

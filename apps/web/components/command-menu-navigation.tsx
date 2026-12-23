@@ -10,11 +10,13 @@ import { routes } from '../lib/routes';
 import { useQuery, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
+import { readThemeChoice } from '../lib/theme';
 import { useRegisterCommands } from './command-menu-provider';
 import { useCreateIssue } from './create-issue-provider';
 import { CreateProjectDialog } from './create-project-dialog';
 import { CreateTeamDialog } from './create-team-dialog';
 import { InviteDialog } from './invite-dialog';
+import { themeCommand } from './theme-command';
 import { useSignOut } from './use-sign-out';
 
 /**
@@ -32,7 +34,7 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
   const userId = identity?.userId ?? null;
   const role = useWorkspaceRole(userId);
   const targets = useQuery(`command-menu-targets:${userId}`, (query) =>
-    userId ? selectNavigationTargets(query, userId) : { teams: [], projects: [] },
+    userId ? selectNavigationTargets(query, userId) : { teams: [], projects: [], views: [] },
   );
   const createIssue = useCreateIssue();
   const { online } = useConnectionGuard();
@@ -101,6 +103,7 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
       commands: [
         create,
         ...(owner ? [...(hasTeams ? [createOf('project')] : []), createOf('team'), invite] : []),
+        themeCommand(readThemeChoice),
         signOutCommand,
         ...navigationCommands({ workspace, owner, targets, go: (href) => router.push(href) }),
       ],

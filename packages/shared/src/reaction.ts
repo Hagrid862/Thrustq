@@ -12,7 +12,8 @@ export const REACTION_EMOJI_MAX_LENGTH = 32;
  */
 function emojiPattern(): RegExp {
   try {
-    return /^\p{RGI_Emoji}$/v;
+    // biome-ignore lint/complexity/useRegexLiterals: a literal is a syntax error where the flag is unknown, and needs an ES2024 target
+    return new RegExp('^\\p{RGI_Emoji}$', 'v');
   } catch {
     return /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|[#*0-9]\uFE0F\u20E3|[\u200D\uFE0F\u{E0020}-\u{E007F}])+$/u;
   }

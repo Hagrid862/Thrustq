@@ -33,17 +33,19 @@ export const invitationScopeSchema = z.strictObject({
 export type InvitationScope = z.infer<typeof invitationScopeSchema>;
 
 /**
- * `POST /api/invitations`: invites addresses by email. Each one is checked on its own (F2: "the rest of the list still
+ * `POST /api/invitations`: invites addresses by email, as members unless `role` says otherwise (#700). Left out, a
+ * resend keeps the role the pending invitation has. Each one is checked on its own (F2: "the rest of the list still
  * sends"), so the entries are plain strings here and the answer says what became of each.
  */
 export const createEmailInvitationsSchema = z.strictObject({
   emails: z.array(z.string().max(1000)).min(1).max(INVITATION_MAX_EMAILS),
+  role: workspaceRoleSchema.optional(),
   ...invitationScopeSchema.shape,
 });
 
 export type CreateEmailInvitations = z.infer<typeof createEmailInvitationsSchema>;
 
-/** `POST /api/invitations/link`: a single-use link for the scope. */
+/** `POST /api/invitations/link`: a single-use link for the scope. It always invites a member. */
 export const createLinkInvitationSchema = invitationScopeSchema;
 
 export type CreateLinkInvitation = z.infer<typeof createLinkInvitationSchema>;
@@ -54,6 +56,8 @@ export const invitationSchema = z.object({
   kind: invitationKindSchema,
   /** The invited address of an email invitation, null for a link. */
   email: z.string().nullable(),
+  /** The role accepting gives. Always `member` for a link. */
+  role: workspaceRoleSchema,
   teamId: z.uuid().nullable(),
   projectId: z.uuid().nullable(),
   invitedById: z.uuid(),
@@ -132,7 +136,7 @@ export type InvitationTokenBody = z.infer<typeof invitationTokenBodySchema>;
 
 /**
  * What a person who holds the token of a pending invitation may see before they accept (F3 step 1): who invited them,
- * to which workspace, with which role (always `member`, D18), and which team or project. Never the token, and the
+ * to which workspace, with which role (`owner` only for an email invitation, #700), and which team or project. Never the token, and the
  * invited address only as a hint (`n***@example.com`), enough to tell which account to sign in with.
  */
 export const invitationDetailsSchema = z.object({

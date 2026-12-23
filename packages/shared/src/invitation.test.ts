@@ -28,7 +28,8 @@ describe('createEmailInvitationsSchema', () => {
   it.each([
     ['no address', { emails: [] }],
     ['too many addresses', { emails: Array.from({ length: INVITATION_MAX_EMAILS + 1 }, () => 'a@example.test') }],
-    ['a field it does not know', { emails: ['a@example.test'], role: 'owner' }],
+    ['a field it does not know', { emails: ['a@example.test'], colour: 'red' }],
+    ['a role that does not exist', { emails: ['a@example.test'], role: 'admin' }],
     ['a team that is not an id', { emails: ['a@example.test'], teamId: 'nope' }],
   ])('refuses %s', (_, body) => {
     expect(createEmailInvitationsSchema.safeParse(body).success).toBe(false);
@@ -36,6 +37,10 @@ describe('createEmailInvitationsSchema', () => {
 });
 
 describe('createLinkInvitationSchema', () => {
+  it('takes no role: a link never makes an owner (#700)', () => {
+    expect(createLinkInvitationSchema.safeParse({ role: 'owner' }).success).toBe(false);
+  });
+
   it('takes only the scope', () => {
     expect(createLinkInvitationSchema.parse({})).toEqual({});
     expect(createLinkInvitationSchema.safeParse({ email: 'a@example.test' }).success).toBe(false);

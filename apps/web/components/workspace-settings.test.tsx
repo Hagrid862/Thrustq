@@ -12,6 +12,7 @@ import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { SyncStatusTracker } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { Sidebar } from './sidebar';
+import { DeletionNotice } from './workspace-deletion';
 import { EXPORT_COOLDOWN_MS, WorkspaceSettings } from './workspace-settings';
 
 vi.mock('next/navigation', () => ({
@@ -52,9 +53,11 @@ function setup({
 }: Setup = {}) {
   const tracker = new SyncStatusTracker({ online, hasCopy, catchingUp: false });
   const mutate = vi.fn(async () => ({ mutationId: 'm1', settled: Promise.resolve(answer) }));
+  const pull = vi.fn(async () => {});
   const engine = withEngine
     ? ({
         mutate,
+        pull,
         getStatus: () => tracker.get(),
         subscribeStatus: (listener: () => void) => tracker.subscribe(listener),
       } as unknown as SyncEngine)
@@ -68,7 +71,7 @@ function setup({
   );
   const user = userEvent.setup();
   const view = render(wrap(<WorkspaceSettings exportData={exportData} />));
-  return { user, store, mutate, tracker, view, wrap, exportData };
+  return { user, store, mutate, pull, tracker, view, wrap, exportData };
 }
 
 const nameField = () => screen.getByRole('textbox', { name: 'Workspace name' }) as HTMLInputElement;
@@ -363,6 +366,66 @@ describe('WorkspaceSettings', () => {
       expect(exportButton().getAttribute('aria-disabled')).toBe('true');
       await user.click(exportButton());
       expect(exportData).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deleting (#700)', () => {
+    const DUE = '2027-01-06T12:00:00.000Z';
+    const schedule = (store: Store, deleteAfter: string | null = DUE) =>
+      act(() => store.batch((tx) => tx.putConfirmed('workspace', { ...rows.workspace(), delete_after: deleteAfter })));
+    const open = () => screen.getByRole('button', { name: 'Delete workspace…' });
+
+    it('asks for the name before it sends workspace.delete, then pulls for the date', async () => {
+      const { user, mutate, pull } = setup();
+      await user.click(open());
+      const dialog = await screen.findByRole('alertdialog', { name: 'Delete Acme?' });
+      const confirm = within(dialog).getByRole('button', { name: 'Delete workspace' });
+      expect(confirm.getAttribute('aria-disabled')).toBe('true');
+      await user.click(confirm);
+      expect(mutate).not.toHaveBeenCalled();
+      await user.type(within(dialog).getByRole('textbox', { name: 'Type Acme to confirm' }), 'Acme');
+      await user.click(confirm);
+      expect(mutate).toHaveBeenCalledExactlyOnceWith('workspace.delete', { name: 'Acme' });
+      await waitFor(() => expect(pull).toHaveBeenCalled());
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    });
+
+    it('keeps the dialog open and says why when the server refuses', async () => {
+      const { user, pull } = setup({ answer: rejected('forbidden') });
+      await user.click(open());
+      const dialog = await screen.findByRole('alertdialog');
+      await user.type(within(dialog).getByRole('textbox'), 'Acme');
+      await user.click(within(dialog).getByRole('button', { name: 'Delete workspace' }));
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith('Only owners can delete the workspace.', { kind: 'rollback' }),
+      );
+      expect(screen.getByRole('alertdialog')).toBeDefined();
+      expect(pull).not.toHaveBeenCalled();
+    });
+
+    it('shows the date and takes the deletion back while one is scheduled', async () => {
+      const { user, store, mutate, pull } = setup();
+      schedule(store);
+      expect(screen.getByRole('main').textContent).toContain('Scheduled for January 6, 2027.');
+      expect(screen.queryByRole('button', { name: 'Delete workspace…' })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Keep workspace' }));
+      expect(mutate).toHaveBeenCalledExactlyOnceWith('workspace.restore', {});
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('The workspace stays'));
+      expect(pull).toHaveBeenCalled();
+      schedule(store, null);
+      expect(open()).toBeDefined();
+    });
+
+    it.each([
+      ['an owner', ANA, true],
+      ['a member', BEN, false],
+    ])('warns %s over every page, with the way back only for an owner', (_who, userId, offersKeep) => {
+      const { store, view, wrap } = setup({ userId });
+      view.rerender(wrap(<DeletionNotice />));
+      expect(screen.queryByRole('status')).toBeNull();
+      schedule(store);
+      expect(screen.getByRole('status').textContent).toContain('will be deleted on January 6, 2027');
+      expect(screen.queryByRole('button', { name: 'Keep workspace' }) !== null).toBe(offersKeep);
     });
   });
 

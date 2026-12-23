@@ -54,6 +54,7 @@ describe.runIf(config)('applyMigrations', { timeout: 30_000 }, () => {
       'milestone',
       'notification',
       'notification_preference',
+      'picture',
       'project',
       'project_member',
       'project_update',

@@ -20,6 +20,12 @@ export interface RequestUser {
  */
 export abstract class ActorResolver {
   abstract resolve(request: Request, response: Response): Promise<RequestUser | null>;
+
+  /**
+   * The person the request's credential still names, or null: asked again when the answer waited (a sign-out in between
+   * must not get it). Touches nothing of the response, which may have started.
+   */
+  abstract stillSignedIn(request: Request): Promise<string | null>;
 }
 
 /**
@@ -45,6 +51,11 @@ export class SessionActorResolver extends ActorResolver {
       response.setHeader('Cache-Control', 'no-store');
     }
     return { userId: session.userId };
+  }
+
+  async stillSignedIn(request: Request): Promise<string | null> {
+    const session = await this.sessions.authenticate(this.cookie.read(request));
+    return session?.userId ?? null;
   }
 }
 

@@ -1,4 +1,5 @@
 import { expectNoSeriousAxeViolations } from '../support/axe';
+import { expectReadyForChanges } from '../support/connection';
 import { expect, test } from '../support/fixtures';
 import { pressUntilOpen } from '../support/issue-flows';
 import { createIssue } from '../support/issue-ui';
@@ -22,21 +23,16 @@ test('@ lists only who can see the issue, writes the mention with the keyboard a
   const ada = owner.page;
   const ben = member.page;
 
-  // A page that has just loaded takes no changes until the session is confirmed. The sidebar shows when it does:
-  // creating a project needs that (and a connection), and its button is disabled until then.
-  const readyForChanges = () =>
-    expect(ada.getByRole('button', { name: 'Create project in Acme Rockets' })).toBeEnabled();
-
   // Set up with the mouse before the guard: a public issue in Triage, and a private project that only Ada is in.
   await ada.goto('/acme-rockets/project/ACM');
   await expect(ada.getByText('No issues yet.')).toBeVisible();
-  await readyForChanges();
+  await expectReadyForChanges(ada);
   expect(await createIssue(ada, 'Fix the login page')).toBe('ACM-1');
   await createProject(ada, { team: 'Acme Rockets', name: 'Roadmap', prefix: 'MAP', access: 'private' });
   // `createIssue` reads the first toast on the page: a fresh page, so it reads its own.
   await ada.reload();
   await expect(ada.getByText('No issues yet.')).toBeVisible();
-  await readyForChanges();
+  await expectReadyForChanges(ada);
   expect(await createIssue(ada, 'Plan the launch')).toBe('MAP-1');
 
   const list = ada.getByRole('listbox', { name: 'People' });

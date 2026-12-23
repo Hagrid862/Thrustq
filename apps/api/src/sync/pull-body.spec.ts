@@ -1,6 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import { type PullResponse, pullLinesReader } from '@thrustq/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type PullBodyFormat, PullBodyWriter } from './pull-body.js';
 
 type Changes = PullResponse & { type: 'changes' };
@@ -65,5 +65,21 @@ describe('a first sync as bytes', () => {
     expect(() => read(lines.slice(0, -2).join('\n'))).toThrow('before its end line');
     expect(() => read(lines.toSpliced(2, 1).join('\n'))).toThrow('lines missing');
     expect(() => read('')).toThrow('before its end line');
+  });
+
+  it('allows spaces ahead of an answer, sent at once, and writes one without changes whole', async () => {
+    for (const gzip of [false, true]) {
+      const chunks: Buffer[] = [];
+      const writer = new PullBodyWriter((chunk) => chunks.push(chunk), { format: 'json', gzip });
+      writer.pad();
+      // Sent without waiting for the answer.
+      await vi.waitFor(() => expect(chunks.length).toBeGreaterThan(0));
+      const reset: PullResponse = { type: 'reset', reason: 'cursor_expired' };
+      await writer.value(reset);
+      await writer.end();
+      const bytes = Buffer.concat(chunks);
+      const text = (gzip ? gunzipSync(bytes) : bytes).toString();
+      expect(text).toBe(` ${JSON.stringify(reset)}`);
+    }
   });
 });

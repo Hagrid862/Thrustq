@@ -170,7 +170,7 @@ In code, phone web gets the 44 px hit area from the `touch-target` utility (`app
 
 **Live regions**
 - **Optimistic updates:** a polite live region confirms the change ("Status set to Done", "Priority set to High", "Assigned to Ana", "Labels: Bug, UI"). It is one region in the shell (`OwnChangeAnnouncer`, fed by `announce()`), said once the change is accepted by whichever way it was made: a picker, the command menu or the `I` key. Only your own change: a pull is not announced here (the issue view says what a pull changed in its own region), and a poll or sync says nothing. A rollback is announced in the same region, using the toast's text ("Couldn't save: you no longer have access").
-- **Sync status:** "Offline, changes will sync" is announced politely, once, when the connection drops. "Syncing…" isn't announced on every poll. When everything is synced the indicator disappears and nothing is announced (there is no wording for the synced state, glossary).
+- **Sync status:** "Offline, changes will sync" is announced politely, once, when the connection drops. "Syncing…" isn't announced on every poll. When everything is synced the indicator disappears and nothing is announced (there is no wording for the synced state, glossary). A new device told to wait for its first sync hears, once, the sentence its page shows ("The server is busy. Your workspace will load here when it is your turn.").
 - **Toasts** use `role="status"`; only errors that need action use `role="alert"`.
 
 **Structure (web):** list rows are labelled groups with one roving tab stop, without `aria-selected`; group headers are headings; the board uses columns with headings and announces moves ("Moved to In Review").

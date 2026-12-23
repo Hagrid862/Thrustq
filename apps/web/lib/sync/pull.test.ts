@@ -410,10 +410,45 @@ describe('pull', () => {
       expect(engine.getStatus()).toMatchObject({ state: 'syncing', hasCopy: false });
       const inputs = { identified: true, storeReady: true, projectFound: false, issueCount: 0 };
       expect(projectViewState({ ...inputs, sync: engine.getStatus() })).toEqual({ kind: 'loading' });
+      expect(engine.getStatus().waiting).toBe(true);
 
       await until(() => store.row('issue', ISSUE) !== undefined, 3000);
       expect(states).toEqual(['syncing']);
       await until(() => engine.getStatus().state === 'idle');
+      expect(engine.getStatus().waiting).toBeUndefined();
+    });
+
+    it('stops saying it waits once the answer starts to arrive, before it is all here', async () => {
+      let started: (() => void) | undefined;
+      let finish: (answer: unknown) => void = () => {};
+      pulls.answer(busy('service_unavailable', 1));
+      const { engine } = await openTab(server, pulls, {
+        sendPull: (request, signal, answering) => {
+          if (pulls.requests.length === 0) return pulls.send(request, signal);
+          started = answering;
+          return new Promise((resolve) => (finish = resolve));
+        },
+      });
+
+      await engine.pull();
+      expect(engine.getStatus().waiting).toBe(true);
+      const second = engine.pull();
+      await until(() => started !== undefined);
+      expect(engine.getStatus().waiting).toBe(true);
+      started?.();
+      expect(engine.getStatus()).toMatchObject({ state: 'syncing', hasCopy: false });
+      expect(engine.getStatus().waiting).toBeUndefined();
+      finish(firstSync);
+      await second;
+    });
+
+    it('does not say it waits on a device that has its copy', async () => {
+      const { engine } = await openTab(server, pulls);
+      pulls.answer(firstSync, busy('service_unavailable', 1));
+      await engine.pull();
+      await engine.pull();
+      expect(engine.getStatus()).toMatchObject({ state: 'syncing', hasCopy: true });
+      expect(engine.getStatus().waiting).toBeUndefined();
     });
 
     const cutOff = () => new ApiRequestError('The server could not be reached', { code: 'network_error', status: 200 });

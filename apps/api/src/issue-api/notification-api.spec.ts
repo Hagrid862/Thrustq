@@ -7,7 +7,7 @@ import {
   type NotificationPage,
   notificationPageSchema,
 } from '@thrustq/shared';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, like, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
@@ -25,6 +25,7 @@ import {
   createWorkspace,
   createWorkspaceMember,
 } from '../test/factories.js';
+import { API_WRITE_LIMIT } from './issue-writer.service.js';
 
 // The Inbox endpoints (#439): the contract of the two routes. Who may see what is in
 // `leak-suite/issue-api-paths.spec.ts`, which tests the same routes as every kind of person.
@@ -366,9 +367,30 @@ describe.runIf(hasTestDatabase)('notification endpoints', () => {
 
     it('is limited like every write of a token: past the limit it answers 429', async () => {
       const mine = await note(member);
-      let last = 200;
-      for (let count = 0; count < 61; count++) last = (await markRead({ ids: [mine.id] })).status;
-      expect(last).toBe(429);
+      const attempt = () => markRead({ ids: [mine.id] });
+      expect((await attempt()).status).toBe(200);
+      const [counter] = await database.db
+        .select({ key: rateLimitCounter.key })
+        .from(rateLimitCounter)
+        .where(like(rateLimitCounter.key, `${API_WRITE_LIMIT.name}:%`));
+      if (!counter) throw new Error('The request was not counted');
+
+      // The windows are fixed and follow the database's clock, so sending the whole limit can straddle two of them and
+      // reach it in neither. The count is written instead, for the running window and the next: whichever the request
+      // after it lands in, it finds that many hits there.
+      const window = sql`make_interval(secs => ${API_WRITE_LIMIT.windowSeconds})`;
+      const alreadyUsed = (count: number) =>
+        database.db.execute(sql`
+          insert into ${rateLimitCounter} (key, window_start, count)
+          select ${counter.key}, date_bin(${window}, now(), timestamptz '2000-01-01 00:00:00+00') + n * ${window}, ${count}
+          from generate_series(0, 1) as n
+          on conflict (key, window_start) do update set count = excluded.count`);
+
+      await alreadyUsed(API_WRITE_LIMIT.limit - 1);
+      expect((await attempt()).status).toBe(200);
+
+      await alreadyUsed(API_WRITE_LIMIT.limit);
+      expect((await attempt()).status).toBe(429);
     });
   });
 });

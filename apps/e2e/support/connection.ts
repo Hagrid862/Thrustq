@@ -29,6 +29,16 @@ export async function blockSync(context: BrowserContext): Promise<() => Promise<
 /** The sync line of the sidebar (`data-sync-state`: `idle`, `syncing`, `offline` or `error`). */
 export const syncState = (page: Page) => page.getByRole('navigation', { name: 'Sidebar' }).locator('[data-sync-state]');
 
+/**
+ * Waits until a page that has just loaded takes changes: until the session is confirmed it shows the copy kept on the
+ * device and takes none (sync-protocol.md, decision 34). The sidebar shows when it does: creating a project needs that
+ * (and a connection), and its button is disabled until then. Call it after a full load, before pressing something that
+ * changes data.
+ */
+export async function expectReadyForChanges(page: Page): Promise<void> {
+  await expect(page.getByRole('button', { name: 'Create project in Acme Rockets' })).toBeEnabled();
+}
+
 /** Waits until nothing waits to be sent and the copy is up to date: the sidebar shows neither line. */
 export async function expectSynced(page: Page): Promise<void> {
   await expect(syncState(page)).toHaveAttribute('data-sync-state', 'idle');

@@ -76,8 +76,8 @@ type Props = TextareaProps & {
   /** Passed to `preview`. */
   headingLevel?: MarkdownHeadingLevel;
   /**
-   * The people the `@` picker offers (P8: those who can see the issue; `useIssueMentionPeople`). Without it, or empty,
-   * `@` is a plain character and there is no picker.
+   * The people the `@` picker offers (P8: those who can see the issue; `useIssueMentionPeople`). Without it `@` is a
+   * plain character. While it is empty no list shows; one opens once people arrive for an `@` already typed.
    */
   mentionPeople?: readonly MentionPerson[];
   /** Layout only, on the box around the switch and the field. */
@@ -182,7 +182,9 @@ export function MarkdownEditor({
     () => (mention && mentionPeople?.length ? matchMentionPeople(mentionPeople, mention.query) : []),
     [mention, mentionPeople],
   );
-  const typing = mention !== null && mention.start !== dismissed && mode === 'write';
+  // A field that can't be edited takes no mention: the list is gone, and with it its keys.
+  const typing =
+    mention !== null && mention.start !== dismissed && mode === 'write' && !textarea.readOnly && !textarea.disabled;
   const open = typing && matches.length > 0;
   const activeIndex = Math.min(active, matches.length - 1);
   const mentionStart = mention?.start;
@@ -243,8 +245,21 @@ export function MarkdownEditor({
 
   useEffect(() => () => clearTimeout(idleTimer.current), []);
 
+  /** Keeps the list on its `@` when the text around it was replaced, and closes it when the `@query` is gone. */
+  const followMention = (element: HTMLTextAreaElement, before: string, after: string) => {
+    const old = mentionRef.current;
+    if (!old) return;
+    const start = mapOffset(before, after, old.start);
+    const found = mentionQueryAt(after, { start: element.selectionStart, end: element.selectionEnd });
+    const next = found?.start === start && found.query === old.query ? found : null;
+    mentionRef.current = next;
+    setMention(next);
+    setDismissed((current) => (next && current === old.start ? next.start : null));
+  };
+
   // A value from outside (a synced edit, a reset): React has written it and put the caret at the end.
   // Move the caret back to where its text went.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the value changes; the rest is read as it is then.
   useLayoutEffect(() => {
     const element = elementRef.current;
     const before = last.current;
@@ -259,6 +274,7 @@ export function MarkdownEditor({
     } else {
       last.current = { text: value, start: element.selectionStart, end: element.selectionEnd };
     }
+    followMention(element, before.text, value);
   }, [value]);
 
   // Without `field-sizing`: grow to the text, the CSS `max-height` caps it and the field scrolls.
@@ -295,6 +311,10 @@ export function MarkdownEditor({
     if (event.defaultPrevented || composing.current || native.isComposing || native.keyCode === 229) return;
     const element = event.currentTarget;
     const selection = { start: element.selectionStart, end: element.selectionEnd };
+
+    // Closed before it could show: the people are still to come, and must not open it then. The key is still the
+    // field's own.
+    if (event.key === 'Escape' && mention && !mentionPeople?.length) setDismissed(mention.start);
 
     // The open list comes first: its keys are the arrows, `Enter` (insert, no list continuation, no submit: `⌘Enter`
     // still submits) and `Esc`, which closes the list only, so it must not reach the dialog or the `onEscape` around it.

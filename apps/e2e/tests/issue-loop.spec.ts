@@ -1,3 +1,4 @@
+import { expectReadyForChanges } from '../support/connection';
 import { expect, test } from '../support/fixtures';
 import { boardCard, listRow } from '../support/issue-flows';
 import { expectAfterPull } from '../support/pull';
@@ -16,6 +17,7 @@ test('two people create, assign, comment, change status on list and board, and m
   const ben = member.page;
   await createProject(ada, { team: 'Acme Rockets', name: 'Website', prefix: 'WEB' });
   await ada.goto('/acme-rockets/project/ACM');
+  await expectReadyForChanges(ada);
 
   // F6, the full form: title and description, then Create issue.
   await ada.getByRole('banner').getByRole('button', { name: 'Create issue' }).click();

@@ -94,8 +94,11 @@ import { type SyncStatus, SyncStatusTracker, type SyncStopReason } from './statu
 /** Sends a push request and returns the response body. Throws when there is no `200` answer. */
 export type PushSender = (request: PushRequest, signal: AbortSignal) => Promise<unknown>;
 
-/** Sends a pull request and returns the response body. Throws when there is no `200` answer. */
-export type PullSender = (request: PullRequest, signal: AbortSignal) => Promise<unknown>;
+/**
+ * Sends a pull request and returns the response body. Throws when there is no `200` answer. `answering` may be called
+ * when the answer starts to arrive, which for a large one is long before it is all here.
+ */
+export type PullSender = (request: PullRequest, signal: AbortSignal, answering?: () => void) => Promise<unknown>;
 
 export type SyncEngineOptions = {
   db: LocalDatabase;
@@ -991,6 +994,7 @@ export class SyncEngine {
       this.pullFailing = false;
       this.pullFailures = 0;
       this.firstPullCut = false;
+      this.status.update({ waiting: false });
       this.cancelPullRetry();
     }
     if (!this.pushFailing && !this.pullFailing) this.status.update({ failing: false });
@@ -1035,12 +1039,15 @@ export class SyncEngine {
       // on a new device the lists keep loading instead of saying they couldn't be loaded.
       this.pullFailing = false;
       this.pullFailures = 0;
-      this.status.update({ failing: this.pushFailing, catchingUp: this.needCatchUp() });
+      this.status.update({ failing: this.pushFailing, catchingUp: this.needCatchUp(), waiting: !firstCut });
       this.scheduleRetry(kind, error);
       return;
     }
     if (kind === 'push') this.pushFailing = true;
-    else this.pullFailing = true;
+    else {
+      this.pullFailing = true;
+      this.status.update({ waiting: false });
+    }
     this.status.update({ failing: true, catchingUp: this.needCatchUp() });
     this.scheduleRetry(kind, error);
   }
@@ -1186,7 +1193,9 @@ export class SyncEngine {
       let response: ReturnType<typeof parsePullResponse>;
       sent.sentOn = this.connectionEpoch;
       try {
-        const body = await this.options.sendPull(request, this.abort.signal);
+        const body = await this.options.sendPull(request, this.abort.signal, () =>
+          this.status.update({ waiting: false }),
+        );
         response = body instanceof ParsedPull ? body.response : parsePullResponse(body);
       } catch (error) {
         if (this.closed) return { status: 'closed' };

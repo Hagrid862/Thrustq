@@ -40,7 +40,9 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 
 ## Single-key shortcuts
 
-WCAG 2.1.4 (Character Key Shortcuts): the workspace menu has **Keyboard shortcuts** with the switch **Single-key shortcuts**, on by default and kept per browser. Off, no key without `⌘` or `Ctrl` that types a character acts (letters, `/`, `Shift+J`, also `J` `K` in menus and `P` `A` `L` on the chips of Create issue); the arrows, `Enter`, `Esc`, `Space` and `⌘` / `Ctrl` shortcuts still do, and keycaps, hints and `aria-keyshortcuts` of the keys that are off are left out. Only the narrow touch screen (phone web, [layout.md](layout.md)) does without bulk edit and the `A` and `L` cells, never a narrow window with a keyboard.
+WCAG 2.1.4 (Character Key Shortcuts): the workspace menu has **Keyboard shortcuts** with the switch **Single-key shortcuts**, on by default and kept per browser. Off, no key without `⌘` or `Ctrl` that types a character acts (letters, `/`, `Shift+J`, also `J` `K` in menus and `P` `A` `L` on the chips of Create issue); the arrows, `Enter`, `Esc`, `Space` (also the peek of a list) and `⌘` / `Ctrl` shortcuts still do, and keycaps, hints and `aria-keyshortcuts` of the keys that are off are left out. Only the narrow touch screen (phone web, [layout.md](layout.md)) does without bulk edit and the `A` and `L` cells, never a narrow window with a keyboard.
+
+**Sequences (#699).** `G` then a letter goes to a page and `O` then a letter opens a list to pick from. The second key has 1.5 s; `Esc` or a click ends the wait, and a letter that names nothing does nothing. They count as single-key shortcuts, so the switch turns them off, and they never start in a text field or over a menu or dialog. `?` opens the sheet with every shortcut and a search. A sequence has no `aria-keyshortcuts`, which cannot say "then".
 
 ## Buttons
 

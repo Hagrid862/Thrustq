@@ -6,6 +6,7 @@
 import {
   IconArchive,
   IconBell,
+  IconFilter2,
   IconInbox,
   IconSettings,
   IconSquareRounded,
@@ -16,18 +17,28 @@ import {
 } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { routes } from '../routes';
-import { type Query, selectSidebarProjects, selectSidebarTeams } from '../store';
+import { type Query, selectSavedViews, selectSidebarProjects, selectSidebarTeams, selectTeamViews } from '../store';
 import type { Command, CommandRunContext, CommandStep } from './commands';
 
-export type NavigationTargets = { teams: SyncRow<'team'>[]; projects: SyncRow<'project'>[] };
+export type NavigationView = { id: string; name: string; teamName?: string };
+export type NavigationTargets = {
+  teams: SyncRow<'team'>[];
+  projects: SyncRow<'project'>[];
+  /** The person's saved views, then the views shared with their teams: what the sidebar lists. */
+  views: NavigationView[];
+};
 
-/** The teams and projects the sidebar lists for a person. */
+/** The teams, projects and views the sidebar lists for a person. */
 export function selectNavigationTargets(query: Query, userId: string): NavigationTargets {
   const teams = selectSidebarTeams(query, userId);
-  return { teams, projects: teams.flatMap((team) => selectSidebarProjects(query, team.id, userId)) };
+  const views = [
+    ...selectSavedViews(query, userId).map(({ id, name }) => ({ id, name })),
+    ...selectTeamViews(query, userId).map(({ view, team }) => ({ id: view.id, name: view.name, teamName: team.name })),
+  ];
+  return { teams, projects: teams.flatMap((team) => selectSidebarProjects(query, team.id, userId)), views };
 }
 
-type Options = {
+export type NavigationOptions = {
   workspace: string;
   owner: boolean;
   targets: NavigationTargets;
@@ -35,41 +46,85 @@ type Options = {
   go: (href: string) => void;
 };
 
-/**
- * The root commands: Inbox, My issues, Members, Settings (owners), "Go to team…" and "Go to project…" (each a step), and,
- * once something is typed, every team and project by name.
- */
-export function navigationCommands({ workspace, owner, targets, go }: Options): Command[] {
-  const open = (href: string) => (menu: CommandRunContext) => {
-    menu.close();
-    go(href);
-  };
-  const teamName = new Map(targets.teams.map((team) => [team.id, team.name]));
+const opener = (go: (href: string) => void, href: string) => (menu: CommandRunContext) => {
+  menu.close();
+  go(href);
+};
 
-  const team = (row: SyncRow<'team'>, inStep: boolean): Command => ({
+function teamCommand({ workspace, go }: NavigationOptions, row: SyncRow<'team'>, inStep: boolean): Command {
+  return {
     id: `${inStep ? 'step:' : ''}team:${row.id}`,
     title: inStep ? row.name : `Go to team ${row.name}`,
     group: 'teams',
     icon: IconUsers,
     searchOnly: !inStep,
-    run: open(routes.team(workspace, row.id)),
-  });
-  const project = (row: SyncRow<'project'>, inStep: boolean): Command => ({
+    run: opener(go, routes.team(workspace, row.id)),
+  };
+}
+
+function projectCommand(
+  { workspace, targets, go }: NavigationOptions,
+  row: SyncRow<'project'>,
+  inStep: boolean,
+): Command {
+  return {
     id: `${inStep ? 'step:' : ''}project:${row.id}`,
     title: inStep ? row.name : `Go to project ${row.name}`,
     group: 'projects',
     icon: targets.teams.some((candidate) => candidate.default_project_id === row.id) ? IconInbox : IconSquareRounded,
-    description: teamName.get(row.team_id),
+    description: targets.teams.find((team) => team.id === row.team_id)?.name,
     keywords: [row.prefix],
     searchOnly: !inStep,
-    run: open(routes.project(workspace, row.prefix)),
-  });
+    run: opener(go, routes.project(workspace, row.prefix)),
+  };
+}
 
-  const step = (title: string, placeholder: string, commands: Command[]): CommandStep => ({
-    title,
-    placeholder,
-    commands,
-  });
+function viewCommand({ workspace, go }: NavigationOptions, view: NavigationView, inStep: boolean): Command {
+  return {
+    id: `${inStep ? 'step:' : ''}view:${view.id}`,
+    title: inStep ? view.name : `Go to view ${view.name}`,
+    group: 'views',
+    icon: IconFilter2,
+    description: view.teamName,
+    searchOnly: !inStep,
+    run: opener(go, routes.view(workspace, view.id)),
+  };
+}
+
+/** The step "Go to team" (`O` then `T`). */
+export function teamStep(options: NavigationOptions): CommandStep {
+  return {
+    title: 'Go to team',
+    placeholder: 'Find a team…',
+    commands: options.targets.teams.map((row) => teamCommand(options, row, true)),
+  };
+}
+
+/** The step "Go to project" (`O` then `P`). */
+export function projectStep(options: NavigationOptions): CommandStep {
+  return {
+    title: 'Go to project',
+    placeholder: 'Find a project…',
+    commands: options.targets.projects.map((row) => projectCommand(options, row, true)),
+  };
+}
+
+/** The step "Go to view" (`O` then `V`). */
+export function viewStep(options: NavigationOptions): CommandStep {
+  return {
+    title: 'Go to view',
+    placeholder: 'Find a view…',
+    commands: options.targets.views.map((view) => viewCommand(options, view, true)),
+  };
+}
+
+/**
+ * The root commands: Inbox, My issues, Members, Settings (owners), "Go to team…", "Go to project…" and "Go to view…"
+ * (each a step), and, once something is typed, every team, project and view by name.
+ */
+export function navigationCommands(options: NavigationOptions): Command[] {
+  const { workspace, owner, targets, go } = options;
+  const open = (href: string) => opener(go, href);
 
   const commands: Command[] = [
     {
@@ -77,6 +132,7 @@ export function navigationCommands({ workspace, owner, targets, go }: Options): 
       title: 'Go to Inbox',
       group: 'navigation',
       icon: IconBell,
+      shortcut: 'go.inbox',
       keywords: ['notifications', 'unread'],
       run: open(routes.inbox(workspace)),
     },
@@ -85,6 +141,7 @@ export function navigationCommands({ workspace, owner, targets, go }: Options): 
       title: 'Go to My issues',
       group: 'navigation',
       icon: IconUserCircle,
+      shortcut: 'go.my-issues',
       keywords: ['assigned', 'mine'],
       run: open(routes.myIssues(workspace)),
     },
@@ -111,13 +168,9 @@ export function navigationCommands({ workspace, owner, targets, go }: Options): 
       title: 'Go to team…',
       group: 'navigation',
       icon: IconUsers,
+      shortcut: 'open.team',
       opensStep: true,
-      run: () =>
-        step(
-          'Go to team',
-          'Find a team…',
-          targets.teams.map((row) => team(row, true)),
-        ),
+      run: () => teamStep(options),
     });
   }
   if (targets.projects.length > 0) {
@@ -126,13 +179,20 @@ export function navigationCommands({ workspace, owner, targets, go }: Options): 
       title: 'Go to project…',
       group: 'navigation',
       icon: IconSquareRounded,
+      shortcut: 'open.project',
       opensStep: true,
-      run: () =>
-        step(
-          'Go to project',
-          'Find a project…',
-          targets.projects.map((row) => project(row, true)),
-        ),
+      run: () => projectStep(options),
+    });
+  }
+  if (targets.views.length > 0) {
+    commands.push({
+      id: 'go:view',
+      title: 'Go to view…',
+      group: 'navigation',
+      icon: IconFilter2,
+      shortcut: 'open.view',
+      opensStep: true,
+      run: () => viewStep(options),
     });
   }
   // After "Go to project…", so typing "project" and Enter still opens that step.
@@ -158,13 +218,15 @@ export function navigationCommands({ workspace, owner, targets, go }: Options): 
       title: 'Go to Settings',
       group: 'navigation',
       icon: IconSettings,
+      shortcut: 'go.settings',
       keywords: ['workspace'],
       run: open(routes.settings(workspace)),
     });
   }
   return [
     ...commands,
-    ...targets.teams.map((row) => team(row, false)),
-    ...targets.projects.map((row) => project(row, false)),
+    ...targets.teams.map((row) => teamCommand(options, row, false)),
+    ...targets.projects.map((row) => projectCommand(options, row, false)),
+    ...targets.views.map((view) => viewCommand(options, view, false)),
   ];
 }

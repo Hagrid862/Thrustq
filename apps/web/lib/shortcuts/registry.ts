@@ -10,13 +10,18 @@
  * - the focused control needs the key itself (`Enter` on a button);
  * - it is a single character and the person turned those off (`preference.ts`); a shortcut's other keys still work.
  *
+ * A sequence (`G` then `I`) starts when its first key reaches this listener by the rules above and a shortcut that
+ * follows it is bound. The next character key is then the second one: it runs that shortcut or, when none matches,
+ * does nothing, so a mistyped sequence never creates or changes anything. It ends after `SEQUENCE_TIMEOUT_MS`, on
+ * `Esc` and on a click.
+ *
  * `Esc` goes, one press at a time, to: an open tooltip or overlay (they close themselves), the field being
  * typed in (it handles its own), then the newest `layer` (a peeking sidebar, an open filter panel), and
  * last `back` (the issue view returns to the list).
  */
-import { type ShortcutId, shortcutDefinition, shortcutScopes, shortcuts } from './definitions';
+import { pressId, type ShortcutId, shortcutDefinition, shortcutScopes, shortcuts } from './definitions';
 import { isTextEntry, isTooltipOpen, openOverlay, targetNeedsKey } from './dom';
-import { chordId, isCharacterKey, matchesChord } from './keys';
+import { type Chord, isCharacterKey, matchesChord } from './keys';
 import { isApplePlatform } from './platform';
 import { singleKeyShortcutsEnabled } from './preference';
 
@@ -39,6 +44,20 @@ type EscapeRegistration = Required<EscapeOptions> & { handler: ShortcutHandler }
 
 const registrations = new Set<Registration>();
 const escapes = new Set<EscapeRegistration>();
+
+/** How long the second key of a sequence may take. */
+export const SEQUENCE_TIMEOUT_MS = 1500;
+
+/** The first key of a sequence, while the second is awaited. */
+let pending: { leader: Chord; timer: ReturnType<typeof setTimeout> } | null = null;
+
+function endSequence() {
+  if (pending) clearTimeout(pending.timer);
+  pending = null;
+}
+
+/** Keys that are no second key on their own: the person is still reaching for one. */
+const modifierKeys = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock']);
 
 /** What was open when the key went down: by the time it bubbles up, the overlay that took it may be gone. */
 const pressed = new WeakMap<KeyboardEvent, { overlay: Element | null; tooltip: boolean }>();
@@ -78,6 +97,11 @@ function onKeyDown(event: KeyboardEvent) {
   const target = targetOf(event);
 
   if (shortcuts.close.keys.some((chord) => matchesChord(event, chord, apple))) {
+    if (pending) {
+      endSequence();
+      event.preventDefault();
+      return;
+    }
     runEscape(event, target);
     return;
   }
@@ -86,13 +110,29 @@ function onKeyDown(event: KeyboardEvent) {
   const typing = isTextEntry(target);
   const characterKeys = singleKeyShortcutsEnabled();
 
+  if (pending) {
+    if (modifierKeys.has(event.key)) return;
+    const { leader } = pending;
+    endSequence();
+    // A field, an overlay or a chord with `⌘` takes the key as usual; a plain character was meant for the sequence.
+    if (!typing && !overlay && !event.ctrlKey && !event.metaKey && event.key.length === 1) {
+      event.preventDefault();
+      const next = [...registrations].find((registration) => {
+        const { after, keys } = shortcutDefinition(registration.id);
+        return after?.key === leader.key && keys.some((chord) => matchesChord(event, chord, apple));
+      });
+      next?.handler(event);
+      return;
+    }
+  }
+
   for (const scope of shortcutScopes) {
     for (const registration of registrations) {
       const definition = shortcutDefinition(registration.id);
       const pressedChord = definition.keys.some(
         (chord) => (characterKeys || !isCharacterKey(chord)) && matchesChord(event, chord, apple),
       );
-      if (definition.scope !== scope || !pressedChord) continue;
+      if (definition.scope !== scope || definition.after || !pressedChord) continue;
       if (typing && !definition.whileTyping) continue;
       if (overlay && scope !== 'dialog' && !registration.inOverlay?.(overlay)) continue;
       if (targetNeedsKey(event, target)) continue;
@@ -106,17 +146,29 @@ function onKeyDown(event: KeyboardEvent) {
       return;
     }
   }
+
+  if (typing || overlay || event.repeat || !characterKeys || targetNeedsKey(event, target)) return;
+  for (const registration of registrations) {
+    const { after } = shortcutDefinition(registration.id);
+    if (!after || !matchesChord(event, after, apple)) continue;
+    pending = { leader: after, timer: setTimeout(endSequence, SEQUENCE_TIMEOUT_MS) };
+    event.preventDefault();
+    return;
+  }
 }
 
 function listen() {
   window.addEventListener('keydown', onKeyDownCapture, true);
   window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('pointerdown', endSequence, true);
 }
 
 function unlisten() {
   if (registrations.size > 0 || escapes.size > 0) return;
   window.removeEventListener('keydown', onKeyDownCapture, true);
   window.removeEventListener('keydown', onKeyDown);
+  window.removeEventListener('pointerdown', endSequence, true);
+  endSequence();
 }
 
 /**
@@ -127,12 +179,12 @@ function unlisten() {
  */
 export function registerShortcut(id: ShortcutId, handler: ShortcutHandler, options: ShortcutOptions = {}) {
   if (id === 'close') throw new Error('Register "close" with registerEscape.');
-  const { scope, keys } = shortcutDefinition(id);
+  const { scope, keys, after } = shortcutDefinition(id);
   if (scope === 'editor') throw new Error(`"${id}" belongs to the editor: match it with matchesShortcut.`);
-  const mine = new Set(keys.map(chordId));
+  const mine = new Set(keys.map((chord) => pressId(chord, after)));
   for (const other of registrations) {
     const definition = shortcutDefinition(other.id);
-    if (definition.scope === scope && definition.keys.some((chord) => mine.has(chordId(chord)))) {
+    if (definition.scope === scope && definition.keys.some((chord) => mine.has(pressId(chord, definition.after)))) {
       const message = `Shortcut "${id}" is already bound in scope "${scope}" (by "${other.id}").`;
       if (process.env.NODE_ENV !== 'production') throw new Error(message);
       console.error(message);

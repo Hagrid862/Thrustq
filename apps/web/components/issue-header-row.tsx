@@ -11,6 +11,7 @@ import {
   IconDots,
   IconInbox,
   IconLink,
+  IconMarkdown,
   IconSparkles,
   IconSquareRounded,
   IconTrash,
@@ -121,6 +122,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
       onSelect: () => copy?.copyId(),
     },
     { id: 'copy-link', label: 'Copy link', icon: IconLink, onSelect: () => copy?.copyLink() },
+    { id: 'copy-markdown', label: 'Copy as Markdown', icon: IconMarkdown, onSelect: () => copy?.copyMarkdown() },
     { id: 'copy-prompt', label: 'Copy prompt', icon: IconSparkles, onSelect: () => copy?.copyPrompt() },
   ];
   // Duplicate, archive and delete (#697): not while the person can't change the issue.

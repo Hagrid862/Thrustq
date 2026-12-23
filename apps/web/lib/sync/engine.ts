@@ -77,6 +77,7 @@ import {
 } from '../local-db';
 import { safeReportError } from '../report-error';
 import { loadStore, readConfirmedRows } from '../store/load';
+import { snapshotRows } from '../store/pull';
 import type { Store } from '../store/store';
 import type { TableRows } from '../store/tables';
 import type { OptimisticLayer } from '../store/view';
@@ -409,7 +410,10 @@ export class SyncEngine {
   private connectionEpoch = 0;
   /** Counts queue writes and queue reads, to order them (`LocalLayer`). */
   private epoch = 0;
-  /** The cursor and held sets the store's confirmed copy belongs to; `null` before `load()`. */
+  /**
+   * The cursor and held sets the store's confirmed copy belongs to. `null` before `load()`, and while the store shows
+   * a download that is not in the database.
+   */
   private storeState: string | null = null;
 
   constructor(options: SyncEngineOptions) {
@@ -1247,8 +1251,15 @@ export class SyncEngine {
         },
       });
     } catch (error) {
-      // The store has rows the database does not: the next pull reads the copy, whatever it holds.
-      if (shownFirst) this.storeState = null;
+      if (sent.cursor === null) {
+        // The database holds no copy, so this download is the newest there is to show: what the store has from before
+        // may hold rows deleted or revoked since.
+        if (!shownFirst && !this.closed && !this.databaseDeleted) {
+          this.store.batch((tx) => tx.replaceConfirmed(snapshotRows(response)));
+        }
+        // The store has rows the database does not: the next pull that commits reads the copy, whatever it holds.
+        this.storeState = null;
+      }
       throw error;
     }
     if (applied.stale || !applied.result) {
@@ -1655,11 +1666,14 @@ export class SyncEngine {
       const { db } = this;
       const readAt = ++this.epoch;
       const tables = [...ENTITY_TABLES.map((entity) => db[entity]), db.queue, db.meta, db.drafts];
-      const { state, queue, missed, rows, drafts } = await db.transaction('r', tables, async () => {
+      const { state, unstored, queue, missed, rows, drafts } = await db.transaction('r', tables, async () => {
         const state = await getSyncState(db);
-        const missed = this.pullsUpTo(stateKey(state));
+        // A download that could not be stored stays on screen while the database still holds no copy.
+        const unstored = this.storeState === null && state.cursor === null;
+        const missed = unstored ? [] : this.pullsUpTo(stateKey(state));
         return {
           state,
+          unstored,
           queue: await readQueue(db),
           missed,
           rows: missed === null ? await readConfirmedRows(db) : null,
@@ -1675,7 +1689,7 @@ export class SyncEngine {
         for (const other of missed ?? []) tx.applyPull(other);
         tx.replaceLayers(layers);
       });
-      this.storeState = stateKey(state);
+      if (!unstored) this.storeState = stateKey(state);
       await this.refreshPending();
     }).catch((error: unknown) => {
       if (!this.closed) safeReportError(error);

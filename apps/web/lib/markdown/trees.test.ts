@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeIdentityHint } from '../sync/identity-hint';
 import { FakeParser } from '../testing/fake-parser';
 
 const long = (name: string, length = 5_000) => `**${name}** ${'word '.repeat(length / 5)}`;
@@ -14,6 +15,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.resetModules();
   localStorage.clear();
+  writeIdentityHint('acme', { userId: 'ada', workspaceId: 'acme' });
   FakeParser.started = [];
   vi.stubGlobal('Worker', FakeParser);
   trees = await import('./trees');

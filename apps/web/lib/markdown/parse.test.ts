@@ -35,6 +35,21 @@ describe('parseMarkdown', () => {
     expect(parseMarkdown(`|a|b|c|\n|-|-|-|\n${fill('|1|\n', 2_000)}`)).not.toBeNull();
   });
 
+  it('leaves the cells nobody wrote out of a long table with many of them', () => {
+    const tree = parseMarkdown(
+      `|a|b|c|d|e|f|\n|:-:|-|-|-|-|--:|\n|1|2|3|4|5|6|7|\n${'A line right under it\n'.repeat(401)}`,
+    );
+    const table = tree?.children[0];
+    if (table?.type !== 'table') throw new Error('not a table');
+    expect(table.align).toBeNull();
+    expect(table.children).toHaveLength(403);
+    expect(table.children[1]?.children).toHaveLength(6);
+    expect(table.children[2]?.children).toHaveLength(1);
+    expect(table.children[1]?.children[5]?.data).toEqual({ hProperties: { align: 'right' } });
+    expect(table.children[2]?.children[0]?.data).toEqual({ hProperties: { align: 'center' } });
+    expect(treeCost(tree)).toBeLessThan(2_000);
+  });
+
   it('says what drawing the tree costs', () => {
     expect(treeCost(parseMarkdown('a'))).toBe(4);
     expect(treeCost(parseMarkdown('|a|b|\n|-|-|\n|1|'))).toBeGreaterThan(treeCost(parseMarkdown('|a|\n|-|\n|1|')));

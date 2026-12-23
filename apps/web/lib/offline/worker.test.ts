@@ -34,7 +34,12 @@ const html = (body = '<html>shell</html>', headers: Record<string, string> = {})
 
 function setup(
   fetchImpl: (input: string | Request, init?: RequestInit) => Promise<Response>,
-  { buildId = 'build-1', stores = new Map<string, ReturnType<typeof fakeCache>>(), boardChunks = [] as string[] } = {},
+  {
+    buildId = 'build-1',
+    stores = new Map<string, ReturnType<typeof fakeCache>>(),
+    boardChunks = [] as string[],
+    workerFiles = [] as string[],
+  } = {},
 ) {
   const listeners = new Map<string, (event: never) => void>();
   const fetch = vi.fn(fetchImpl);
@@ -61,15 +66,16 @@ function setup(
       listeners.set(type, listener);
     },
   } as WorkerScope;
-  const worker = installWorker(scope, shellConfig(buildId, boardChunks));
+  const worker = installWorker(scope, shellConfig(buildId, boardChunks, workerFiles));
   const cache = async () => (await scope.caches.open(worker.cacheName)) as unknown as ReturnType<typeof fakeCache>;
   return { scope, worker, stores, listeners, fetch, claim, skipWaiting, cache };
 }
 
 /** A fetch event, and the work the worker hands to `waitUntil`, awaited. */
-function fetchEvent(url: string, init: { mode?: RequestMode; method?: string } = {}) {
+function fetchEvent(url: string, init: { mode?: RequestMode; method?: string; destination?: string } = {}) {
   const request = new Request(url, { method: init.method ?? 'GET' });
   Object.defineProperty(request, 'mode', { value: init.mode ?? 'navigate' });
+  Object.defineProperty(request, 'destination', { value: init.destination ?? '' });
   const pending: Promise<unknown>[] = [];
   let answer: Promise<Response> | Response | undefined;
   return {
@@ -302,6 +308,24 @@ describe('the built files', () => {
     const second = fetchEvent(FILE, { mode: 'no-cors' });
     worker.onFetch(second.event);
     expect(await (await second.response()).text()).toBe('code');
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('answer a web worker without an address of their own, from the network and from the cache', async () => {
+    const script = () => {
+      const response = new Response('code', { headers: { 'content-type': 'text/javascript' } });
+      Object.defineProperty(response, 'url', { value: FILE });
+      return response;
+    };
+    const { worker, fetch } = setup(async () => script());
+    for (let load = 0; load < 2; load++) {
+      const { event, response } = fetchEvent(`${FILE}#params=1`, { mode: 'same-origin', destination: 'worker' });
+      worker.onFetch(event);
+      const answer = await response();
+      expect(answer.url).toBe('');
+      expect(answer.headers.get('content-type')).toBe('text/javascript');
+      expect(await answer.text()).toBe('code');
+    }
     expect(fetch).toHaveBeenCalledOnce();
   });
 
@@ -660,6 +684,23 @@ describe('what opened offline before a deploy', () => {
     await report(next.worker, true);
     expect(next.asked()).toEqual(expect.arrayContaining([SHARED, ON_DEMAND]));
     expect(next.asked()).not.toContain(OTHER);
+    expect(next.stores.has(OLD)).toBe(false);
+  });
+
+  it("brings the files of the parser's web worker, on phone web too, and holds the old cache until it has them", async () => {
+    const stores = await kept(['/acme/inbox']);
+    const entry = '/_next/static/chunks/turbopack-worker-5e.js';
+    let file = () => html('A proxy says no');
+    const server = serving(() => script());
+    const next = setup(async (input) => (String(input).endsWith(entry) ? file() : server(input)), {
+      stores,
+      workerFiles: [entry.slice('/_next/'.length)],
+    });
+    await report(next.worker, false);
+    expect(next.stores.has(OLD)).toBe(true);
+    file = () => script('parser');
+    await report(next.worker, false);
+    expect((await next.cache()).entries.has(`${ORIGIN}${entry}`)).toBe(true);
     expect(next.stores.has(OLD)).toBe(false);
   });
 

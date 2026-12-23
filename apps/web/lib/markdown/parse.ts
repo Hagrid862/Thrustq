@@ -11,7 +11,10 @@ const MAX_DEPTH = 300;
 /** What the page still builds from the tree: elements, and the characters of their text, links and titles. */
 const MAX_NODES = 60_000;
 const MAX_CHARS = 500_000;
-/** Cells a table gets that nobody wrote: a short line can make a whole row of them. */
+/**
+ * Cells nobody wrote that tables are padded with: a short line can make a whole row of them. Past this, a text with at
+ * least as many characters keeps its tables, without those cells; a shorter one is shown as typed.
+ */
 const MAX_PADDED_CELLS = 2_000;
 /** Items of one list: turning it into elements looks through the whole list again for each item. */
 const MAX_LIST_ITEMS = 10_000;
@@ -56,11 +59,28 @@ type AnyNode = {
   title?: string | null;
   alt?: string | null;
   align?: unknown[] | null;
+  data?: unknown;
   children?: AnyNode[];
 };
 
 const length = (node: AnyNode) =>
   (node.value?.length ?? 0) + (node.url?.length ?? 0) + (node.title?.length ?? 0) + (node.alt?.length ?? 0);
+
+/**
+ * Rows with the cells that were written and no more. Without `align` on the table nothing pads them, so each cell
+ * carries its own.
+ */
+function leaveOutPadding(table: AnyNode) {
+  const align = table.align ?? [];
+  for (const row of table.children ?? []) {
+    // Cells past the header's are not drawn either way.
+    row.children?.splice(align.length);
+    row.children?.forEach((cell, i) => {
+      if (align[i]) cell.data = { hProperties: { align: align[i] } };
+    });
+  }
+  table.align = null;
+}
 
 /** What the page does to draw the tree, roughly: an element, or fifty characters of text and addresses, is one. */
 export const treeCost = (tree: Root | null): number => (tree?.data as { cost?: number } | undefined)?.cost ?? 0;
@@ -79,6 +99,7 @@ function prepare(tree: Root, source: string): boolean {
    */
   const definitions = new Map<string, number>();
   const references: string[] = [];
+  const paddedTables: AnyNode[] = [];
   const open: [AnyNode, number][] = [[tree, 0]];
   for (let next = open.pop(); next; next = open.pop()) {
     const [node, depth] = next;
@@ -94,12 +115,14 @@ function prepare(tree: Root, source: string): boolean {
     } else if (node.type === 'table') {
       // Every row gets as many cells as the header, written or not.
       const columns = node.align?.length ?? 0;
+      const before = padded;
       for (const row of node.children ?? []) padded += Math.max(0, columns - (row.children?.length ?? 0));
+      if (padded > before) paddedTables.push(node);
     }
     const { children } = node;
     if (
       nodes + padded > MAX_NODES ||
-      padded > MAX_PADDED_CELLS ||
+      padded > Math.max(MAX_PADDED_CELLS, source.length) ||
       (node.type === 'list' && (children?.length ?? 0) > MAX_LIST_ITEMS)
     )
       return false;
@@ -109,6 +132,10 @@ function prepare(tree: Root, source: string): boolean {
     }
   }
   for (const identifier of references) chars += definitions.get(identifier) ?? 0;
+  if (padded > MAX_PADDED_CELLS) {
+    paddedTables.forEach(leaveOutPadding);
+    padded = 0;
+  }
   tree.data = { cost: nodes + padded + Math.ceil(chars / 50) } as Root['data'];
   return chars <= MAX_CHARS;
 }

@@ -1,10 +1,38 @@
+import { isSignOutPending } from '../auth/sign-out-state';
+import { identityHints, type SyncIdentity } from '../sync/identity-hint';
+
 // The long texts the parser is known to be done with quickly on this device, so the page parses them itself and they
-// are formatted in the first draw, after a reload too. Only a hash of each is kept, never its text.
+// are formatted in the first draw, after a reload too. Only a hash of each is kept, never its text, and only for the
+// person signed in.
 
 const KEY = 'thrustq-quick-markdown';
 const MAX_TEXTS = 500;
 
-let known: Set<string> | undefined;
+type Stored = { owner: string; texts: string[] };
+
+const nameOf = ({ userId, workspaceId }: SyncIdentity) => `${userId}:${workspaceId}`;
+
+/** The person this tab first saw signed in. What it holds may be theirs, so nothing is noted under anyone else. */
+let seen: string | undefined;
+
+/** Who may read and write the hashes, or null: nobody for certain, signing out, or someone new in an old tab. */
+function owner(): string | null {
+  if (typeof window === 'undefined' || isSignOutPending()) return null;
+  const [first, ...others] = identityHints().map(nameOf);
+  if (first === undefined || others.some((other) => other !== first)) return null;
+  seen ??= first;
+  return seen === first ? first : null;
+}
+
+/** Read every time: another tab may have dropped it since. */
+function read(): Stored | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Stored> | null;
+    return typeof value?.owner === 'string' && Array.isArray(value.texts) ? (value as Stored) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** cyrb53: 53 bits, quick on 100,000 characters. A collision only means one long text parsed on the page. */
 function hash(text: string): string {
@@ -20,39 +48,34 @@ function hash(text: string): string {
   return `${text.length}:${4294967296 * (2097151 & b) + (a >>> 0)}`;
 }
 
-function texts(): Set<string> {
-  if (known) return known;
-  known = new Set();
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    if (Array.isArray(stored)) for (const entry of stored) known.add(String(entry));
-  } catch {
-    // Storage blocked or not ours: nothing is known.
-  }
-  return known;
+/** Notes who is signed in. Call it when a parse is asked for, so its result is not noted under a later person. */
+export function seeReader() {
+  owner();
 }
 
-export const isQuick = (markdown: string): boolean => typeof window !== 'undefined' && texts().has(hash(markdown));
+export function isQuick(markdown: string): boolean {
+  const reader = owner();
+  const stored = reader === null ? null : read();
+  return stored?.owner === reader && stored !== null && stored.texts.includes(hash(markdown));
+}
 
 export function rememberQuick(markdown: string) {
-  const all = texts();
+  const reader = owner();
+  if (reader === null) return;
+  const stored = read();
+  const texts = stored?.owner === reader ? stored.texts : [];
   const key = hash(markdown);
-  if (all.has(key)) return;
-  all.add(key);
-  for (const oldest of all) {
-    if (all.size <= MAX_TEXTS) break;
-    all.delete(oldest);
-  }
+  if (texts.includes(key)) return;
   try {
-    localStorage.setItem(KEY, JSON.stringify([...all]));
+    localStorage.setItem(KEY, JSON.stringify({ owner: reader, texts: [...texts, key].slice(-MAX_TEXTS) }));
   } catch {
-    // Full or blocked: known until the page is closed.
+    // Full or blocked: the worker parses it again another time.
   }
 }
 
-/** Sign-out calls it (`lib/offline/register.ts`). */
-export function forgetQuick() {
-  known = undefined;
+/** Drops the hashes, unless they are `keep`'s (`lib/auth/forget-others.ts`, sign-out). */
+export function forgetQuick(keep?: SyncIdentity) {
+  if (keep && read()?.owner === nameOf(keep)) return;
   try {
     localStorage.removeItem(KEY);
   } catch {

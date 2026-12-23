@@ -3,6 +3,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeIdentityHint } from '../lib/sync/identity-hint';
 import { FakeParser } from '../lib/testing/fake-parser';
 
 /** A text the worker parses (`lib/markdown/trees.ts`). */
@@ -23,6 +24,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.resetModules();
   localStorage.clear();
+  writeIdentityHint('acme', { userId: 'ada', workspaceId: 'acme' });
   FakeParser.started = [];
   vi.stubGlobal('Worker', FakeParser);
   await load();

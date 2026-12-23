@@ -1,6 +1,6 @@
 import type { Root } from 'mdast';
 import { parseMarkdown, treeCost } from './parse';
-import { isQuick, rememberQuick } from './quick';
+import { isQuick, rememberQuick, seeReader } from './quick';
 import { createWorkers, hasWorkers } from './workers';
 
 // Where the trees of the texts on the page come from, so that no text holds up the page for long. A short text is parsed
@@ -176,6 +176,7 @@ export function parseAhead(markdown: string): () => void {
 
 /** Calls `listener` with the tree in a later turn. Returns how to stop waiting. */
 export function parseLater(markdown: string, listener: Listener): () => void {
+  seeReader();
   let listeners = waiting.get(markdown);
   if (!listeners) {
     listeners = new Set();

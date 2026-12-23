@@ -1,6 +1,7 @@
 import { clearCommentDrafts } from '../issue/comment-drafts';
 import { clearKeptForms } from '../kept-forms';
 import { countUnsentChanges, deleteAllLocalDatabases } from '../local-db';
+import { forgetQuick } from '../markdown/quick';
 import { removeShell } from '../offline/register';
 import type { SyncEngine } from '../sync/engine';
 import { clearIdentityHints } from '../sync/start';
@@ -105,6 +106,7 @@ export async function signOut(
   clearIdentityHints();
   clearCommentDrafts();
   clearKeptForms();
+  forgetQuick();
   // A count of discarded changes not yet shown is this person's: the next one in this tab is not told it.
   takeDiscarded();
   announceSignOut();

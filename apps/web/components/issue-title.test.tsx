@@ -136,26 +136,6 @@ describe('IssueTitle', () => {
     expect(mutate).not.toHaveBeenCalled();
   });
 
-  it('does not hand over text an input method is still composing', async () => {
-    const { user, mutate, field, unmount } = setup();
-    await user.clear(field());
-    await user.type(field(), 'Typed ');
-    fireEvent.compositionStart(field());
-    fireEvent.change(field(), { target: { value: 'Typed にほ' } });
-    unmount();
-    expect(mutate).toHaveBeenCalledExactlyOnceWith('issue.set_title', { issue_id: ISSUE, title: 'Typed' });
-  });
-
-  it('hands over composed text once the composition ended', async () => {
-    const { user, mutate, field, unmount } = setup();
-    await user.clear(field());
-    fireEvent.compositionStart(field());
-    fireEvent.change(field(), { target: { value: '日本' } });
-    fireEvent.compositionEnd(field());
-    unmount();
-    expect(mutate).toHaveBeenCalledExactlyOnceWith('issue.set_title', { issue_id: ISSUE, title: '日本' });
-  });
-
   it('saves and says nothing once the engine is closed, as after a sign-out in another tab', async () => {
     const { user, engine, mutate, field, unmount } = setup();
     await user.clear(field());

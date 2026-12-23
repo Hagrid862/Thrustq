@@ -35,8 +35,6 @@ export function IssueTitle({ issueId, title }: Props) {
 
   /** The text the field had when the person entered it. */
   const entered = useRef(title);
-  /** While an input method composes: the text as it was before, which is all that may be saved. */
-  const beforeComposition = useRef<string | null>(null);
 
   // Not typing: follow the stored title (a pull, a rollback, someone else's rename).
   useEffect(() => {
@@ -52,12 +50,11 @@ export function IssueTitle({ issueId, title }: Props) {
   const handOver = useRef(() => {});
   handOver.current = () => {
     const { editing, draft, title } = live.current;
-    const typed = beforeComposition.current ?? draft;
-    if (!editing || typed.trim() === entered.current.trim()) return;
-    const parsed = titleSchema.safeParse(typed);
+    if (!editing || draft.trim() === entered.current.trim()) return;
+    const parsed = titleSchema.safeParse(draft);
     if (!parsed.success) return;
     // Saved now: leaving the field must not send it again.
-    entered.current = typed;
+    entered.current = draft;
     if (parsed.data !== title) void mutate('issue.set_title', { issue_id: issueId, title: parsed.data });
   };
 
@@ -123,15 +120,7 @@ export function IssueTitle({ issueId, title }: Props) {
             setEditing(true);
             notReady.enter();
           }}
-          onCompositionStart={(event) => {
-            beforeComposition.current = event.currentTarget.value;
-          }}
-          onCompositionEnd={() => {
-            beforeComposition.current = null;
-          }}
           onBlur={() => {
-            // Leaving the field ends a composition, with its text in the field.
-            beforeComposition.current = null;
             setEditing(false);
             notReady.leave();
             save();

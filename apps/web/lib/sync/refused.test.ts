@@ -6,6 +6,7 @@ import { Store } from '../store/store';
 import { SyncEngine, type SyncEngineOptions } from './engine';
 import { type ManualEnvironment, manualEnvironment } from './environment';
 import { processLock } from './lock';
+import { ModelServer } from './model-server';
 import { shareQueue } from './queue-channel';
 import { planDiscard, refusedChangeOf, refusesChange } from './refused';
 import { type FakeServer, fakeServer, hurriedClock, refusal } from './testing';
@@ -181,6 +182,37 @@ describe('a change the server refuses', () => {
       { name: 'issue.set_status', args: { issue_id: ISSUE, status: 'todo' } },
     ]);
     await until(() => tab.engine.getStatus().refused?.waiting === 3);
+  });
+
+  it('sends the text of a save that shares its base with another one, once the refused save is discarded', async () => {
+    const model = new ModelServer();
+    model.edit('issue.create', { id: ISSUE, project_id: WEB, title: 'Login' });
+    let refusedId = '';
+    const tab = await openTab({
+      send: async (request) => {
+        const at = request.mutations.findIndex((mutation) => mutation.mutation_id === refusedId);
+        if (at >= 0) throw refusal(at);
+        return model.push(request);
+      },
+    });
+    const save = (description: string, base_version: number, over: string) =>
+      tab.engine.mutate('issue.set_description', { issue_id: ISSUE, description, base_version }, { over });
+    // One tab saves; the other opens the field on that text; the first clears it; then the other writes.
+    const first = await save('Steps', 0, '');
+    await save('', 1, 'Steps');
+    await save('Steps to reproduce', 1, 'Steps');
+    refusedId = first.mutationId;
+    await tab.engine.push();
+
+    await expect(tab.engine.discardRefused(first.mutationId, [first.mutationId])).resolves.toBe('discarded');
+    await tab.engine.push();
+
+    expect(model.visibleRows().get('issue')?.get(ISSUE)).toMatchObject({
+      description: 'Steps to reproduce',
+      description_version: 1,
+    });
+    expect(await queued(tab.db)).toEqual([]);
+    expect(await tab.db.drafts.count()).toBe(0);
   });
 
   it('discards nothing when more would go than the person was told', async () => {

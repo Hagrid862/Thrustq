@@ -41,7 +41,8 @@ const LABEL_MUTATIONS = new Set(['issue.add_label', 'issue.remove_label']);
  * was refused), or a use of a label they create. A new issue that only carried that label stays, without it. A later
  * description save of the same issue stays too, and is written against the version the discarded one was: one less for
  * each save before it that will not make a version, the discarded one and any that now changes nothing (it puts back
- * the text the discarded one was typed over).
+ * the text the discarded one was typed over). Never below the version the discarded one was written against: two tabs
+ * can queue saves that share a base, and those count on fewer versions than there are saves.
  */
 export function planDiscard(queue: readonly QueueEntry[], mutationId: string): DiscardPlan | null {
   const at = queue.findIndex((entry) => entry.mutation_id === mutationId && entry.state === 'pending');
@@ -80,7 +81,7 @@ export function planDiscard(queue: readonly QueueEntry[], mutationId: string): D
       typeof args.base_version === 'number' &&
       args.base_version > savedVersion
     ) {
-      rewritten.push({ ...entry, args: { ...args, base_version: args.base_version - unmade } });
+      rewritten.push({ ...entry, args: { ...args, base_version: Math.max(savedVersion, args.base_version - unmade) } });
       if (args.description === serverText) unmade++;
       else serverText = args.description as string;
     }

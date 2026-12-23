@@ -48,6 +48,10 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'POST /api/auth/sign-in/confirm': { reach: 'public', kind: 'public', testedIn: null },
   'POST /api/auth/sign-out': { reach: 'public', kind: 'public', testedIn: null },
   'GET /api/auth/me': { reach: 'read', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  // The person's own sessions (#700): where they are signed in, ending one and ending all. Never a token's.
+  'GET /api/auth/sessions': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'DELETE /api/auth/sessions': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'DELETE /api/auth/sessions/{sessionId}': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
   'POST /api/workspaces': { reach: 'cookie', kind: 'own', testedIn: null },
   'POST /api/tokens': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },
   'GET /api/tokens': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },

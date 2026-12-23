@@ -47,7 +47,8 @@ export function invitationEmail(content: InvitationEmailContent): Pick<MailMessa
 
   const subject = `${inviter} invited you to ${workspace} on Thrustq`;
   const what = scope === null ? `the workspace ${workspace}` : `${scope} in the workspace ${workspace}`;
-  const as = content.role === 'owner' ? ' as an owner' : '';
+  // Said of the workspace: after a team or project, "as an owner" alone would read as owning that.
+  const as = content.role === 'owner' ? ', as an owner of the workspace' : '';
   const intro = `${inviter} invited you to join ${what} on Thrustq${as}.`;
   const days = `${expiresInDays} ${expiresInDays === 1 ? 'day' : 'days'}`;
   const validity = `The invitation expires in ${days} and works once, for this address only.`;

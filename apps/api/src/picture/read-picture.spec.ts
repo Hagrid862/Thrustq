@@ -14,6 +14,27 @@ describe('readPicture (#700)', () => {
     expect(readPicture(data)).toEqual({ contentType, data });
   });
 
+  it('takes the segments cameras and editors write before the frame', () => {
+    const segment = (marker: number) => Buffer.from([0xff, marker, 0x00, 0x04, 0x00, 0x00]);
+    const data = jpegBytes();
+    const segments = Buffer.concat([0xe1, 0xe2, 0xee, 0xdb, 0xc4, 0xdd, 0xfe].map(segment));
+    const whole = Buffer.concat([data.subarray(0, 2), segments, data.subarray(2)]);
+    expect(readPicture(whole)).toEqual({ contentType: 'image/jpeg', data: whole });
+  });
+
+  // A decoder takes `FF 00` for data and looks on, where a parser that reads a length after it jumps: the bytes it
+  // jumps over could hold a frame of any size.
+  it.each([0x00, 0x02, 0xbf, 0xc8, 0xd8, 0xdc, 0xf0])(
+    'refuses a JPEG with the marker %i before its frame',
+    (marker) => {
+      const data = jpegBytes();
+      const odd = Buffer.from([0xff, marker, 0x00, 0x04, 0x00, 0x00]);
+      expect(() => readPicture(Buffer.concat([data.subarray(0, 2), odd, data.subarray(2)]))).toThrow(
+        'The request is not valid',
+      );
+    },
+  );
+
   it.each([
     ['nothing', undefined],
     ['a parsed JSON body', { data: 'x' }],

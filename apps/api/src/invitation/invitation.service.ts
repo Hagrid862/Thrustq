@@ -300,7 +300,8 @@ export class InvitationService {
         projectId: scope.projectId,
         kind: 'email',
         email,
-        role: role ?? 'member',
+        // An expired one that is sent again keeps its role too.
+        role: role ?? open?.row.role ?? 'member',
         invitedById: actor.userId,
         expiresAt: expiresIn,
       })

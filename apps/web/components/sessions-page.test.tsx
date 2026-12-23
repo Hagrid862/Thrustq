@@ -38,7 +38,27 @@ const THERE = '0193f300-0000-7000-8000-000000000002';
 
 type Options = { path?: { sessionId: string } };
 
-function server({ failEndAll = false } = {}) {
+/** Runs `run` with a location that records a redirect: jsdom can't navigate. */
+function redirects(run: () => void) {
+  const replace = vi.fn();
+  const real = window.location;
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    value: { pathname: '/acme', search: '', hash: '', replace },
+  });
+  run();
+  Object.defineProperty(window, 'location', { configurable: true, value: real });
+  return replace;
+}
+
+/** As the browser does for a page restored by Back: the redirect module may navigate again. */
+function restorePage() {
+  const event = new Event('pageshow');
+  Object.defineProperty(event, 'persisted', { value: true });
+  window.dispatchEvent(event);
+}
+
+function server({ failEndAll = false, signedOutAlready = false } = {}) {
   apiMock.mockImplementation(async (method: string, path: string, options?: Options) => {
     if (method === 'get' && path === '/api/auth/sessions') {
       return { sessions: [session(HERE, { current: true }), session(THERE, { userAgent: SAFARI_PHONE })] };
@@ -48,6 +68,7 @@ function server({ failEndAll = false } = {}) {
     }
     if (method === 'delete' && path === '/api/auth/sessions') {
       if (failEndAll) throw new ApiRequestError('down', { code: 'network_error', status: 0 });
+      if (signedOutAlready) throw new ApiRequestError('gone', { code: 'unauthorized', status: 401 });
       return { status: 'signed_out' };
     }
     throw new Error(`unexpected ${method} ${path}`);
@@ -97,16 +118,29 @@ describe('SessionsPage', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith('Needs a connection'));
     expect(perform).not.toHaveBeenCalled();
     // The hold was let go: the redirect runs again.
+    expect(redirects(redirectToSignIn)).toHaveBeenCalledTimes(1);
+    restorePage();
+  });
+
+  it('goes to sign-in when this session turns out to be over already, and keeps the local copy', async () => {
+    server({ signedOutAlready: true });
+    const user = userEvent.setup();
+    const perform = vi.fn();
+    render(<SessionsPage prepare={async () => 0} perform={perform} />);
+    await user.click(await screen.findByRole('button', { name: 'Sign out everywhere' }));
+    const confirm = within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sign out everywhere' });
     const replace = vi.fn();
     const real = window.location;
-    // jsdom can't navigate, so the location is replaced with one that records the redirect.
     Object.defineProperty(window, 'location', {
       configurable: true,
       value: { pathname: '/acme', search: '', hash: '', replace },
     });
-    redirectToSignIn();
+    await user.click(confirm);
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
     Object.defineProperty(window, 'location', { configurable: true, value: real });
-    expect(replace).toHaveBeenCalledTimes(1);
+    expect(perform).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+    restorePage();
   });
 
   // Last: a sign-out that went through keeps holding the redirect, as the page is leaving.
@@ -120,6 +154,8 @@ describe('SessionsPage', () => {
           ? 'ended first'
           : 'copy first',
       );
+      // Another request's 401 must not leave the page while the copy is still here.
+      expect(redirects(redirectToSignIn)).not.toHaveBeenCalled();
       expect(await options?.end?.()).toBe(true);
     });
     render(<SessionsPage prepare={async () => 2} countDrafts={async () => 0} perform={perform} />);

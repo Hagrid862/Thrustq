@@ -14,6 +14,7 @@ import {
   proposePrefix,
   suggestPrefix,
 } from '../lib/team/create-team';
+import { useKeptForm } from '../lib/use-kept-form';
 import { Button } from './button';
 import { Field } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
@@ -26,9 +27,17 @@ type Props = {
   onCreated: (prefix: string) => void;
   /** Where focus goes on close: the "+" that opened the dialog, which is not the element focused when a menu opened it. */
   returnFocus?: RefObject<HTMLElement | null>;
+  /** What the form held when the page loaded again under it. */
+  restored?: KeptTeamForm;
 };
 
 type Errors = { name?: string; prefix?: string; suggestion?: string; form?: string };
+
+/** What an unsent form holds: kept across a page load the app makes itself, and opened again (`KeptDialogs`). */
+export type KeptTeamForm = { name: string; prefix: string; prefixEdited: boolean };
+
+/** The form's way to say what is in it, `null` while there is nothing to keep. */
+type Snapshot = RefObject<() => KeptTeamForm | null>;
 
 /** The line under the form for outcomes that keep the dialog open and are not about a field. */
 function formMessage(outcome: CreateTeamOutcome): string | undefined {
@@ -50,9 +59,15 @@ function formMessage(outcome: CreateTeamOutcome): string | undefined {
  * if the connection drops meanwhile the person may close the dialog, and the queued mutation still runs when it is
  * back. Built on Base UI `Dialog`, like `ConfirmDialog`.
  */
-export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus }: Props) {
+export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus, restored }: Props) {
   // Set by the form while a running mutation holds the dialog open: `Esc` waits for it, as in `ConfirmDialog`.
   const locked = useRef(false);
+  const snapshot = useRef<() => KeptTeamForm | null>(() => null);
+  const forget = useKeptForm('team', () => (open ? snapshot.current() : null));
+  const change = (next: boolean) => {
+    if (!next) forget();
+    onOpenChange(next);
+  };
   return (
     <Dialog.Root
       open={open}
@@ -61,7 +76,7 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus }:
           details.cancel();
           return;
         }
-        onOpenChange(next);
+        change(next);
       }}
       disablePointerDismissal
     >
@@ -77,7 +92,14 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus }:
             'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
           )}
         >
-          <CreateTeamForm locked={locked} onClose={() => onOpenChange(false)} onCreated={onCreated} />
+          <CreateTeamForm
+            locked={locked}
+            restored={restored}
+            snapshot={snapshot}
+            onSent={forget}
+            onClose={() => change(false)}
+            onCreated={onCreated}
+          />
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
@@ -86,10 +108,17 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus }:
 
 function CreateTeamForm({
   locked,
+  restored,
+  snapshot,
+  onSent,
   onClose,
   onCreated,
 }: {
   locked: RefObject<boolean>;
+  restored: KeptTeamForm | undefined;
+  snapshot: Snapshot;
+  /** The form went to the queue: what was kept of it must not open again. */
+  onSent: () => void;
   onClose: () => void;
   onCreated: (prefix: string) => void;
 }) {
@@ -97,9 +126,9 @@ function CreateTeamForm({
   const holder = usePrefixHolder();
   const { online: canCreate } = useConnectionGuard();
   const noteId = useId();
-  const [name, setName] = useState('');
-  const [prefix, setPrefix] = useState('');
-  const [prefixEdited, setPrefixEdited] = useState(false);
+  const [name, setName] = useState(restored?.name ?? '');
+  const [prefix, setPrefix] = useState(restored?.prefix ?? '');
+  const [prefixEdited, setPrefixEdited] = useState(restored?.prefixEdited ?? false);
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState(false);
   // The state updates after the render; the ref stops a second submit in the same tick.
@@ -111,6 +140,7 @@ function CreateTeamForm({
   const unavailable = !canCreate && !pending;
   const empty = name.trim() === '';
   const inert = empty || pending || unavailable;
+  snapshot.current = () => ((name === '' && prefix === '') || sending.current ? null : { name, prefix, prefixEdited });
   // Set to be ready for the next `Esc`, not during render (a render can be replayed).
   useEffect(() => {
     locked.current = pending && !lostConnection;
@@ -159,6 +189,7 @@ function CreateTeamForm({
       return;
     }
     sending.current = true;
+    onSent();
     setPending(true);
     setErrors({});
     const outcome = await createTeam({ name, prefix }, { engine, holder });

@@ -37,6 +37,7 @@ import { ApiRequestError } from '../api/error';
 import { forgetOthers, noteDiscarded, tellDiscarded } from '../auth/forget-others';
 import { checkSession } from '../auth/session-gate';
 import { isSignOutPending, onSignedOutElsewhere } from '../auth/sign-out-state';
+import { clearKeptForms } from '../kept-forms';
 import { countUnsentChanges, deleteLocalDatabase } from '../local-db';
 import type { LocalDatabaseLoss } from '../local-db/watch';
 import { safeReportError } from '../report-error';
@@ -62,7 +63,7 @@ import {
   writeIdentityHint,
 } from './start';
 import type { SyncStatus } from './status';
-import { reloadForNewerCopy } from './upgrade';
+import { askToKeepForms, reloadForNewerCopy } from './upgrade';
 
 const SyncEngineContext = createContext<SyncEngine | null>(null);
 
@@ -260,6 +261,8 @@ export function SyncProvider({
     let signedOutElsewhere = false;
     const stopListening = onSignedOutElsewhere(() => {
       signedOutElsewhere = true;
+      // Also what a load just before this kept: a sign-out leaves no form behind.
+      clearKeptForms();
     });
     const signingOut = () => signedOutElsewhere || isSignOutPending();
 
@@ -338,6 +341,8 @@ export function SyncProvider({
     const leave = () => {
       superseded = true;
       settled = true;
+      // Kept for this person only: a check that names someone else clears it before anything shows.
+      askToKeepForms();
       void hide().then(() => {
         if (!disposed) navigate(window.location.pathname + window.location.search);
       });
@@ -347,6 +352,7 @@ export function SyncProvider({
     const loadNewerCode = () => {
       if (reloaded || lost !== 'upgraded' || !tab.isOnline()) return;
       reloaded = true;
+      askToKeepForms();
       reload();
     };
 

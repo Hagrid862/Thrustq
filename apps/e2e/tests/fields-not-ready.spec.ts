@@ -116,12 +116,18 @@ test('the line of a field that is not ready lies on nothing, at any width', asyn
   const steps = Array.from({ length: 6 }, (_, i) => `Step ${i + 1}.`).join('\n\n');
   await page.getByRole('textbox', { name: 'Description' }).fill(`${steps}\n\n\`\`\`\nnpm start\n\`\`\``);
   await page.keyboard.press('Escape');
-  // Back from the editor, focus rests on "Edit description", which shows while it has it: go off it before pressing
-  // what stands below.
-  await expect(page.getByRole('button', { name: 'Edit description' })).toBeFocused();
-  await page.getByRole('heading', { name: 'Activity' }).click();
+  // Back from the editor, focus rests on "Edit description", which shows while it has it. It lies on nothing, at a
+  // phone's width too, and a press below it lands (#682).
+  const edit = page.getByRole('button', { name: 'Edit description' });
+  await expect(edit).toBeFocused();
   const subIssues = page.getByRole('region', { name: 'Sub-issues' });
-  await subIssues.getByRole('button', { name: 'Add sub-issue' }).click();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [above, below] = await Promise.all([edit.boundingBox(), subIssues.boundingBox()]);
+    if (!above || !below) throw new Error('Nothing to measure');
+    expect(above.y + above.height, `under the description at ${width}`).toBeLessThanOrEqual(below.y);
+  }
+  await subIssues.getByRole('button', { name: 'Add sub-issue' }).click({ delay: 100 });
   await page.getByRole('textbox', { name: 'Sub-issue title' }).fill('Order more fuel');
   await page.keyboard.press('Enter');
   await expect(subIssues.getByRole('link', { name: /Order more fuel/ })).toBeVisible();

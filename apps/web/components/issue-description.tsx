@@ -240,11 +240,13 @@ export function IssueDescription({ issue }: Props) {
             {issue.description}
           </MentionMarkdown>
           {canEdit && (
+            // Shows while it has focus, hanging under the box without taking room: nothing moves when focus leaves it,
+            // so a press further down lands (#682).
             <button
               ref={opener}
               type="button"
               onClick={start}
-              className="sr-only focus-visible:not-sr-only focus-visible:mt-8 focus-visible:rounded-6 focus-visible:px-8 focus-visible:py-4 focus-visible:text-body focus-visible:text-text-secondary"
+              className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-full focus-visible:left-8 focus-visible:rounded-6 focus-visible:px-8 focus-visible:text-small focus-visible:text-text-secondary"
             >
               Edit description
             </button>

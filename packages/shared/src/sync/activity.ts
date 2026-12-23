@@ -33,6 +33,9 @@ export const mutationActivityKinds = {
   'comment.create': ['comment_created'],
   'comment.edit': ['comment_edited'],
   'comment.delete': ['comment_deleted'],
+  'comment.set_resolved': ['comment_resolved', 'comment_unresolved'],
+  'reaction.add': [],
+  'reaction.remove': [],
   'label.create': [],
   'label.update': [],
   // Changing the workspace's labels is nothing a person did to one issue: no entry, so no webhook and no new activity

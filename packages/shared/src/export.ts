@@ -120,6 +120,9 @@ export const exportedCycleSchema = z.object({
   createdAt: timestamp,
 });
 
+/** One person's reaction (#695), oldest first. */
+export const exportedReactionSchema = z.object({ userId: z.uuid(), emoji: z.string(), createdAt: timestamp });
+
 export const exportedCommentSchema = z.object({
   id: z.uuid(),
   authorId: z.uuid(),
@@ -127,6 +130,12 @@ export const exportedCommentSchema = z.object({
   body: z.string(),
   createdAt: timestamp,
   editedAt: timestamp.nullable(),
+  // Threads (#695); a file made before them has top-level, open comments with no reactions.
+  /** The first comment of the thread this one replies in. It may have been deleted since, and is then not listed. */
+  parentId: z.uuid().nullable().default(null),
+  resolvedAt: timestamp.nullable().default(null),
+  resolvedById: z.uuid().nullable().default(null),
+  reactions: z.array(exportedReactionSchema).default([]),
 });
 
 /** One side of a move: the issue's ID in that project then. */
@@ -181,6 +190,8 @@ export const exportedIssueSchema = z.object({
   updatedAt: timestamp,
   comments: z.array(exportedCommentSchema),
   activity: z.array(exportedActivitySchema),
+  /** The reactions on the description (#695). */
+  reactions: z.array(exportedReactionSchema).default([]),
 });
 
 /**

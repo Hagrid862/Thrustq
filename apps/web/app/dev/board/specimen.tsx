@@ -101,6 +101,9 @@ export function boardStore(count: number): Store {
         body: 'Looks right.',
         edited_at: null,
         created_at: at,
+        parent_id: null,
+        resolved_at: null,
+        resolved_by: null,
       });
     }
   }

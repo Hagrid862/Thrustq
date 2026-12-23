@@ -83,9 +83,15 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'issue.unarchive': (query, args) => `Unarchiving of ${issueName(query, args.issue_id)}`,
   'issue_relation.add': (query, args) => `New relation of ${issueName(query, args.issue_id)}`,
   'issue_relation.remove': (query, args) => `Removal of a relation of ${issueName(query, args.issue_id)}`,
-  'comment.create': (query, args) => `New comment on ${issueName(query, args.issue_id)}`,
+  'comment.create': (query, args) =>
+    `${args.parent_id ? 'New reply' : 'New comment'} on ${issueName(query, args.issue_id)}`,
   'comment.edit': (query, args) => `Edit of a comment on ${commentIssue(query, args.comment_id)}`,
   'comment.delete': (query, args) => `Deletion of a comment on ${commentIssue(query, args.comment_id)}`,
+  'comment.set_resolved': (query, args) =>
+    `${args.resolved ? 'Resolving' : 'Reopening'} a thread on ${commentIssue(query, args.comment_id)}`,
+  'reaction.add': (query, args) => `Reaction ${text(args.emoji) ?? ''} on ${issueName(query, args.issue_id)}`,
+  'reaction.remove': (query, args) =>
+    `Removal of a reaction ${text(args.emoji) ?? ''} on ${issueName(query, args.issue_id)}`,
   'label.create': (_, args) => `New label${named(text(args.name))}`,
   'label.update': (query, args) => `Changes to the label${label(query, args.label_id)}`,
   'label.delete': (query, args) => `Delete the label${label(query, args.label_id)}`,

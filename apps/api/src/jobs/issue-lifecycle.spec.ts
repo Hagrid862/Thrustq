@@ -2,7 +2,16 @@ import 'reflect-metadata';
 import { ISSUE_TRASH_DAYS } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { activityEvent, comment, issue, issueAlias, notification, project, team } from '../database/schema.js';
+import {
+  activityEvent,
+  comment,
+  issue,
+  issueAlias,
+  notification,
+  project,
+  reaction,
+  team,
+} from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createComment,
@@ -104,7 +113,12 @@ describe.runIf(hasTestDatabase)('the issue lifecycle job', () => {
     const w = await world();
     const gone = await w.make();
     const kept = await w.make();
-    await createComment(database.db, { issueId: gone.id, authorId: w.owner });
+    const { id: commentId } = await createComment(database.db, { issueId: gone.id, authorId: w.owner });
+    // One on the comment and one on the description: both hold rows the purge removes.
+    await database.db.insert(reaction).values([
+      { issueId: gone.id, commentId, userId: w.owner, emoji: '👍' },
+      { issueId: gone.id, userId: w.owner, emoji: '🎉' },
+    ]);
     await createIssueLabel(database.db, { issueId: gone.id });
     await createIssueRelation(database.db, { issueId: gone.id, relatedIssueId: kept.id, createdBy: w.owner });
     await createNotification(database.db, { issueId: gone.id, userId: w.owner });
@@ -118,6 +132,7 @@ describe.runIf(hasTestDatabase)('the issue lifecycle job', () => {
     expect(await row(gone.id)).toBeUndefined();
     expect(await events(gone.id)).toEqual([]);
     expect(await database.db.select().from(comment).where(eq(comment.issueId, gone.id))).toEqual([]);
+    expect(await database.db.select().from(reaction).where(eq(reaction.issueId, gone.id))).toEqual([]);
     expect(await database.db.select().from(issueAlias).where(eq(issueAlias.issueId, gone.id))).toEqual([]);
     expect((await row(kept.id))?.detachedParentId).toBeNull();
     // Its number is not given out again.

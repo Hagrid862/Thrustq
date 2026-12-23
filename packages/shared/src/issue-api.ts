@@ -5,6 +5,7 @@ import { issuePrioritySchema } from './issue-priority.js';
 import { issueRelationSideSchema } from './issue-relation.js';
 import { issueStatusSchema } from './issue-status.js';
 import { projectAccessSchema, workspaceRoleSchema } from './organization.js';
+import { emojiSchema } from './reaction.js';
 import {
   bodySchema,
   dateSchema,
@@ -29,6 +30,8 @@ export const ISSUE_API_PAGE_DEFAULT = 50;
 export const ISSUE_API_SUB_ISSUES_MAX = 100;
 /** The most relations one issue answers with (the oldest first). */
 export const ISSUE_API_RELATIONS_MAX = 100;
+/** The most people one reaction of an answer names; `count` says how many there are. */
+export const ISSUE_API_REACTION_USERS_MAX = 50;
 /** The longest search text. */
 export const ISSUE_API_QUERY_MAX_LENGTH = 200;
 /** The longest `Idempotency-Key`. */
@@ -125,6 +128,15 @@ export const issueRelationEntrySchema = z.object({
 });
 export type IssueRelationEntry = z.infer<typeof issueRelationEntrySchema>;
 
+/** One emoji on a comment or a description, with who put it there, oldest first. */
+export const reactionSummarySchema = z.object({
+  emoji: z.string(),
+  count: z.int().positive(),
+  /** The first `ISSUE_API_REACTION_USERS_MAX` of them. */
+  users: z.array(personRefSchema),
+});
+export type ReactionSummary = z.infer<typeof reactionSummarySchema>;
+
 /** One issue with its text: the answer of every write, and the start of the answer of `GET /api/issues/{idOrKey}`. */
 export const issueSchema = issueSummarySchema.extend({
   creator: personRefSchema,
@@ -135,6 +147,8 @@ export const issueSchema = issueSummarySchema.extend({
   sub_issues: z.array(issueSummarySchema),
   /** At most `ISSUE_API_RELATIONS_MAX`, oldest first, only to issues the caller can see. */
   relations: z.array(issueRelationEntrySchema),
+  /** The reactions on the description (#695). */
+  reactions: z.array(reactionSummarySchema).default([]),
 });
 export type Issue = z.infer<typeof issueSchema>;
 
@@ -145,6 +159,13 @@ export const commentSchema = z.object({
   body: z.string(),
   created_at: timestampSchema,
   edited_at: timestampSchema.nullable(),
+  // Threads and reactions (#695). A missing key reads as none, so a newer MCP server still reads an older API.
+  /** The first comment of the thread this one replies in, `null` for a first comment. It may since be deleted. */
+  parent_id: z.uuid().nullable().default(null),
+  /** When the thread was resolved: only ever set on its first comment. */
+  resolved_at: timestampSchema.nullable().default(null),
+  resolved_by: personRefSchema.nullable().default(null),
+  reactions: z.array(reactionSummarySchema).default([]),
 });
 export type Comment = z.infer<typeof commentSchema>;
 
@@ -417,6 +438,10 @@ export type TrashQuery = z.infer<typeof trashQuerySchema>;
 export const issueWriteQuerySchema = z.strictObject({ workspace_id: z.uuid().optional() });
 export type IssueWriteQuery = z.infer<typeof issueWriteQuerySchema>;
 
+/** The reaction routes: `comment_id` for a reaction on a comment, none for one on the description. */
+export const issueReactionQuerySchema = issueWriteQuerySchema.extend({ comment_id: uuidSchema.optional() });
+export type IssueReactionQuery = z.infer<typeof issueReactionQuerySchema>;
+
 export const teamListQuerySchema = z.strictObject({});
 export const projectListQuerySchema = z.strictObject({ team_id: z.uuid().optional() });
 export type ProjectListQuery = z.infer<typeof projectListQuerySchema>;
@@ -495,9 +520,30 @@ export const updateIssueBodySchema = z
   });
 export type UpdateIssueBody = z.infer<typeof updateIssueBodySchema>;
 
-/** `POST /api/issues/{idOrKey}/comments` is `comment.create`. */
-export const createCommentBodySchema = z.strictObject({ body: bodySchema });
+/**
+ * `POST /api/issues/{idOrKey}/comments` is `comment.create`. `parent_id`, the first comment of a thread, makes it a
+ * reply; a reply can’t be replied to (`409`).
+ */
+export const createCommentBodySchema = z.strictObject({
+  body: bodySchema,
+  parent_id: uuidSchema.nullable().optional(),
+});
 export type CreateCommentBody = z.infer<typeof createCommentBodySchema>;
+
+/** `PUT` (`comment.set_resolved` true) and `DELETE` (false) `/api/issues/{idOrKey}/comments/{commentId}/resolution`. */
+export const issueCommentParamsSchema = z.object({ idOrKey: issueRefSchema, commentId: uuidSchema });
+export type IssueCommentParams = z.infer<typeof issueCommentParamsSchema>;
+
+/**
+ * `PUT` (`reaction.add`) and `DELETE` (`reaction.remove`) `/api/issues/{idOrKey}/reactions/{emoji}`: the caller's own
+ * reaction, on the description, or on the comment named by `comment_id`.
+ */
+export const issueReactionParamsSchema = z.object({ idOrKey: issueRefSchema, emoji: emojiSchema });
+export type IssueReactionParams = z.infer<typeof issueReactionParamsSchema>;
+
+/** The reactions of the target after the write. */
+export const reactionListSchema = z.object({ reactions: z.array(reactionSummarySchema) });
+export type ReactionList = z.infer<typeof reactionListSchema>;
 
 /** `POST /api/issues/{idOrKey}/labels` is `issue.add_label`. */
 export const addIssueLabelBodySchema = z.strictObject({ label_id: uuidSchema });

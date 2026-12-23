@@ -783,6 +783,34 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
           .set(auth(viewer, scope))
           .send({ body: 'zq-planted comment' }),
     },
+    {
+      route: 'PUT /api/issues/{idOrKey}/comments/{commentId}/resolution',
+      send: (viewer, scope) =>
+        http()
+          .put(`/api/issues/${world.ids.issueS}/comments/${world.ids.commentS}/resolution`)
+          .set(auth(viewer, scope)),
+    },
+    {
+      route: 'DELETE /api/issues/{idOrKey}/comments/{commentId}/resolution',
+      send: (viewer, scope) =>
+        http()
+          .delete(`/api/issues/${world.ids.issueS}/comments/${world.ids.commentS}/resolution`)
+          .set(auth(viewer, scope)),
+    },
+    {
+      route: 'PUT /api/issues/{idOrKey}/reactions/{emoji}',
+      send: (viewer, scope) =>
+        http()
+          .put(`/api/issues/${world.ids.issueS}/reactions/${encodeURIComponent('🚀')}`)
+          .set(auth(viewer, scope)),
+    },
+    {
+      route: 'DELETE /api/issues/{idOrKey}/reactions/{emoji}',
+      send: (viewer, scope) =>
+        http()
+          .delete(`/api/issues/${world.ids.issueS}/reactions/${encodeURIComponent('👍')}`)
+          .set(auth(viewer, scope)),
+    },
   ];
 
   describe.each(writes)('$route', ({ route, send }) => {

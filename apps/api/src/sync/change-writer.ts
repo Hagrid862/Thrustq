@@ -14,6 +14,7 @@ import {
   issueSubscription,
   notification,
   project,
+  reaction,
   workspaceCounter,
   writeTimeSoFar,
 } from '../database/schema.js';
@@ -209,6 +210,9 @@ async function rowsUnder(tx: Transaction, issueId: string) {
     ),
     comment: await ids(
       tx.select({ id: comment.id }).from(comment).where(eq(comment.issueId, issueId)).orderBy(comment.id),
+    ),
+    reaction: await ids(
+      tx.select({ id: reaction.id }).from(reaction).where(eq(reaction.issueId, issueId)).orderBy(reaction.id),
     ),
     activity_event: await ids(
       tx

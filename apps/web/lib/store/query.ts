@@ -417,6 +417,29 @@ export function selectCommentAuthor(query: Query, userId: string): CommentAuthor
   return { name: personLabel(user), former: membership?.removed_at != null };
 }
 
+/** One emoji on a comment or on a description: how many used it, who, and whether the person looking did. */
+export type ReactionGroup = {
+  readonly emoji: string;
+  readonly count: number;
+  readonly mine: boolean;
+  readonly names: readonly string[];
+};
+
+/** The reactions on a comment, or with the issue's ID on its description, in the order the emoji were first used. */
+export function selectReactionGroups(query: Query, targetId: string, myId: string | null): ReactionGroup[] {
+  const groups = new Map<string, { emoji: string; count: number; mine: boolean; names: string[] }>();
+  for (const id of query.ids('reactionsByTarget', targetId)) {
+    const row = query.row('reaction', id);
+    if (!row) continue;
+    const group = groups.get(row.emoji) ?? { emoji: row.emoji, count: 0, mine: false, names: [] };
+    groups.set(row.emoji, group);
+    group.count += 1;
+    group.mine ||= row.user_id === myId;
+    group.names.push(selectCommentAuthor(query, row.user_id)?.name ?? 'Unknown member');
+  }
+  return [...groups.values()];
+}
+
 /**
  * The current name of each person of `userIds` the copy knows, by id; one the directory has no entry for is left out
  * (a mention of them shows "Unknown person"). A former member keeps their name.

@@ -35,6 +35,8 @@ export {
   useProjectUpdates,
   useProjectViewers,
   useQuery,
+  useReactionGroups,
+  useReplyIds,
   useRow,
   useSavedViews,
   useScopeIssueCount,

@@ -11,6 +11,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Res,
 } from '@nestjs/common';
@@ -46,27 +47,35 @@ import {
   createLabelBodySchema,
   IDEMPOTENCY_KEY_MAX_LENGTH,
   type Issue,
+  type IssueCommentParams,
   type IssueDetail,
   type IssueGetQuery,
   type IssueLabelParams,
   type IssueListQuery,
   type IssuePage,
   type IssuePageQuery,
+  type IssueReactionParams,
+  type IssueReactionQuery,
   type IssueRefParams,
   type IssueRelationParams,
   type IssueWriteQuery,
+  issueCommentParamsSchema,
   issueDetailSchema,
   issueGetQuerySchema,
   issueLabelParamsSchema,
   issueListQuerySchema,
   issuePageQuerySchema,
   issuePageSchema,
+  issueReactionParamsSchema,
+  issueReactionQuerySchema,
   issueRefParamsSchema,
   issueRelationParamsSchema,
   issueSchema,
   issueWriteQuerySchema,
   type LabelRef,
   labelRefSchema,
+  type ReactionList,
+  reactionListSchema,
   type UpdateIssueBody,
   updateIssueBodySchema,
   type WorkspaceParams,
@@ -388,6 +397,104 @@ export class IssueApiController {
     @Headers('idempotency-key') key: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ): Promise<Comment> {
-    return reply(response, await this.writer.comment(user, params.idOrKey, query.workspace_id, body.body, keyOf(key)));
+    return reply(response, await this.writer.comment(user, params.idOrKey, query.workspace_id, body, keyOf(key)));
+  }
+
+  /** Resolves a thread (`comment.set_resolved`), named by its first comment. Fine to repeat. */
+  @Put('issues/:idOrKey/comments/:commentId/resolution')
+  @AllowApiToken('read_write')
+  @Header('Cache-Control', 'no-store')
+  @idempotencyHeader
+  @ApiOkResponse({ standardSchema: commentSchema })
+  @ApiForbiddenResponse({ description: 'The API token can only read' })
+  @ApiNotFoundResponse({ description: 'The issue is not found, or the comment is not on it' })
+  @ApiConflictResponse({ description: 'A reply, a deleted comment, or the issue’s project is archived' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
+  async resolve(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: issueCommentParamsSchema }) params: IssueCommentParams,
+    @Query({ schema: issueWriteQuerySchema }) query: IssueWriteQuery,
+    @Headers('idempotency-key') key: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<Comment> {
+    return reply(
+      response,
+      await this.writer.setResolved(user, params.idOrKey, query.workspace_id, params.commentId, true, keyOf(key)),
+    );
+  }
+
+  /** Reopens a resolved thread. Fine to repeat. */
+  @Delete('issues/:idOrKey/comments/:commentId/resolution')
+  @AllowApiToken('read_write')
+  @Header('Cache-Control', 'no-store')
+  @idempotencyHeader
+  @ApiOkResponse({ standardSchema: commentSchema })
+  @ApiForbiddenResponse({ description: 'The API token can only read' })
+  @ApiNotFoundResponse({ description: 'The issue is not found, or the comment is not on it' })
+  @ApiConflictResponse({ description: 'A reply, a deleted comment, or the issue’s project is archived' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
+  async reopen(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: issueCommentParamsSchema }) params: IssueCommentParams,
+    @Query({ schema: issueWriteQuerySchema }) query: IssueWriteQuery,
+    @Headers('idempotency-key') key: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<Comment> {
+    return reply(
+      response,
+      await this.writer.setResolved(user, params.idOrKey, query.workspace_id, params.commentId, false, keyOf(key)),
+    );
+  }
+
+  /** Adds the caller’s emoji (`reaction.add`) to the description, or to the comment `comment_id` names. */
+  @Put('issues/:idOrKey/reactions/:emoji')
+  @AllowApiToken('read_write')
+  @Header('Cache-Control', 'no-store')
+  @idempotencyHeader
+  @ApiOkResponse({ standardSchema: reactionListSchema })
+  @ApiBadRequestResponse({ description: 'Not one emoji' })
+  @ApiForbiddenResponse({ description: 'The API token can only read' })
+  @ApiNotFoundResponse({ description: 'The issue is not found, or the comment is not on it' })
+  @ApiConflictResponse({ description: 'A deleted comment, or the issue’s project is archived' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
+  async addReaction(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: issueReactionParamsSchema }) params: IssueReactionParams,
+    @Query({ schema: issueReactionQuerySchema }) query: IssueReactionQuery,
+    @Headers('idempotency-key') key: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<ReactionList> {
+    const what = { commentId: query.comment_id ?? null, emoji: params.emoji, add: true };
+    return reply(response, await this.writer.react(user, params.idOrKey, query.workspace_id, what, keyOf(key)));
+  }
+
+  /** Takes the caller’s emoji away (`reaction.remove`). One that is not there is fine. */
+  @Delete('issues/:idOrKey/reactions/:emoji')
+  @AllowApiToken('read_write')
+  @Header('Cache-Control', 'no-store')
+  @idempotencyHeader
+  @ApiOkResponse({ standardSchema: reactionListSchema })
+  @ApiBadRequestResponse({ description: 'Not one emoji' })
+  @ApiForbiddenResponse({ description: 'The API token can only read' })
+  @ApiNotFoundResponse({ description: 'The issue is not found, or the comment is not on it' })
+  @ApiConflictResponse({ description: 'A deleted comment, or the issue’s project is archived' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
+  async removeReaction(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: issueReactionParamsSchema }) params: IssueReactionParams,
+    @Query({ schema: issueReactionQuerySchema }) query: IssueReactionQuery,
+    @Headers('idempotency-key') key: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<ReactionList> {
+    const what = { commentId: query.comment_id ?? null, emoji: params.emoji, add: false };
+    return reply(response, await this.writer.react(user, params.idOrKey, query.workspace_id, what, keyOf(key)));
   }
 }

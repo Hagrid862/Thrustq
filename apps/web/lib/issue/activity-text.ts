@@ -232,6 +232,10 @@ export function activityText(
       return 'deleted the issue';
     case 'restored':
       return 'restored the issue';
+    case 'comment_resolved':
+      return 'resolved a comment thread';
+    case 'comment_unresolved':
+      return 'reopened a comment thread';
     default: {
       const unknown: never = kind;
       return `changed the issue (${String(unknown)})`;

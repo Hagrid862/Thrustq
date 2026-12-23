@@ -32,6 +32,7 @@ const typeWords: Record<NotificationType, string> = {
   mentioned: 'mentions',
   commented: 'comments',
   status_changed: 'status changes',
+  reacted: 'reactions',
 };
 
 const what = (scope: NotificationType | 'all') =>

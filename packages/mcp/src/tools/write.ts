@@ -10,6 +10,7 @@ import {
   createIssueBodySchema,
   createLabelBodySchema,
   dateSchema,
+  emojiSchema,
   IDEMPOTENCY_KEY_MAX_LENGTH,
   ISSUE_API_RELATIONS_MAX,
   issueDetailSchema,
@@ -20,6 +21,7 @@ import {
   issueStatusSchema,
   labelColorSchema,
   labelRefSchema,
+  reactionListSchema,
   syncNameSchema,
   textSchema,
   titleSchema,
@@ -255,16 +257,22 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
     'add_comment',
     {
       title: 'Comment on an issue',
-      description: 'Add a comment (Markdown) to an issue. It is written as the person this token acts as.',
+      description:
+        'Add a comment (Markdown) to an issue, or a reply to one of its comments. It is written as the person this token acts as.',
       inputSchema: {
         issue: issueRef,
         body: bodySchema.describe('The comment, Markdown'),
+        parent_id: uuidSchema
+          .optional()
+          .describe(
+            'To reply: the id of the thread’s first comment. Threads are one level deep, so for a reply to a reply pass the parent_id that reply has',
+          ),
         idempotency_key: idempotencyKey,
       },
       annotations: WRITE,
     },
     async (args) => {
-      const body = checked(createCommentBodySchema, { body: args.body });
+      const body = checked(createCommentBodySchema, { body: args.body, parent_id: args.parent_id });
       const route = await ctx.issueRoute(args.issue, '/comments');
       const comment = await ctx.api.send('POST', route.path, commentSchema, {
         body,
@@ -274,6 +282,75 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
       return { issue: args.issue, comment: describeComment(comment) };
     },
   );
+
+  defineTool(
+    server,
+    setup,
+    'resolve_comment',
+    {
+      title: 'Resolve or reopen a comment thread',
+      description:
+        'Resolve a comment thread of an issue, or reopen it with resolved: false. A thread is named by its first comment (not a reply). Repeating it changes nothing. Answers that comment.',
+      inputSchema: {
+        issue: issueRef,
+        comment_id: uuidSchema.describe('The id of the thread’s first comment (list_comments)'),
+        resolved: z.boolean().optional().describe('Default true. false reopens the thread'),
+      },
+      annotations: WRITE_IDEMPOTENT,
+    },
+    async (args) => {
+      const route = await ctx.issueRoute(args.issue, `/comments/${encodeURIComponent(args.comment_id)}/resolution`);
+      const method = args.resolved === false ? 'DELETE' : 'PUT';
+      const comment = await ctx.api.send(method, route.path, commentSchema, { query: route.query });
+      return { issue: args.issue, comment: describeComment(comment) };
+    },
+  );
+
+  for (const [name, method, title, description] of [
+    [
+      'add_reaction',
+      'PUT',
+      'React with an emoji',
+      'Add your emoji reaction to a comment, or without comment_id to the issue’s description. Repeating it changes nothing. Answers the reactions there.',
+    ],
+    [
+      'remove_reaction',
+      'DELETE',
+      'Remove your emoji reaction',
+      'Take your own emoji reaction off a comment, or without comment_id off the issue’s description. One that is not there changes nothing. Answers the reactions there.',
+    ],
+  ] as const) {
+    defineTool(
+      server,
+      setup,
+      name,
+      {
+        title,
+        description,
+        inputSchema: {
+          issue: issueRef,
+          emoji: emojiSchema.describe('One emoji, such as 👍'),
+          comment_id: uuidSchema.optional().describe('The comment (list_comments). Leave out for the description'),
+        },
+        annotations: WRITE_IDEMPOTENT,
+      },
+      async (args) => {
+        const route = await ctx.issueRoute(args.issue, `/reactions/${encodeURIComponent(args.emoji)}`);
+        const { reactions } = await ctx.api.send(method, route.path, reactionListSchema, {
+          query: { ...route.query, comment_id: args.comment_id },
+        });
+        return {
+          issue: args.issue,
+          ...(args.comment_id && { comment_id: args.comment_id }),
+          reactions: reactions.map(({ emoji, count, users }) => ({
+            emoji,
+            count,
+            by: users.map((user) => ({ id: user.id, name: user.name })),
+          })),
+        };
+      },
+    );
+  }
 
   const relationType = issueRelationSideSchema.describe(
     'How the issue reads the relation: blocks (it blocks the other), blocked_by (the other blocks it), related, duplicate_of (it is a duplicate of the other) or duplicated_by (the other is a duplicate of it)',

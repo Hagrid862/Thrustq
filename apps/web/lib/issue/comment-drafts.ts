@@ -8,7 +8,7 @@
  * by comment ID). The box clears at post time, so a page reloaded while the comment waits in the offline queue would
  * lose the text if the server then refused it: the record lets the next page bring it back (`takePendingPost`).
  *
- * There is one draft per person and issue, and every open box shows it (`followOtherTabs`): a box with its own text
+ * There is one draft per person and box (the issue's, and each thread's), and every open copy of a box shows it (`followOtherTabs`): a box with its own text
  * would save it over the others', or post a copy of a comment another tab already sent.
  *
  * Storage can be blocked or full (private mode): then there is no draft, and typing still works.
@@ -18,9 +18,13 @@ const PREFIX = 'thrustq:comment-draft:';
 const PENDING_PREFIX = 'thrustq:comment-pending:';
 const RETURNED_PREFIX = 'thrustq:comment-returned:';
 
-export type DraftOwner = { userId: string; workspaceId: string; issueId: string };
+/** `threadId`: the box that replies in that thread (#695) has a draft and pending posts of its own. */
+export type DraftOwner = { userId: string; workspaceId: string; issueId: string; threadId?: string };
 
-const keyOf = ({ userId, workspaceId, issueId }: DraftOwner) => `${PREFIX}${userId}:${workspaceId}:${issueId}`;
+// `~`, so that the keys of a thread don't start like the pending posts of the issue's own box.
+const boxOf = ({ issueId, threadId }: DraftOwner) => (threadId ? `${issueId}~${threadId}` : issueId);
+
+const keyOf = (owner: DraftOwner) => `${PREFIX}${owner.userId}:${owner.workspaceId}:${boxOf(owner)}`;
 
 /** The saved text, or `''` when there is none or storage is unavailable. */
 export function readCommentDraft(owner: DraftOwner): string {
@@ -46,7 +50,7 @@ export function clearCommentDraft(owner: DraftOwner): void {
 }
 
 const pendingKey = (owner: DraftOwner, commentId: string) =>
-  `${PENDING_PREFIX}${owner.userId}:${owner.workspaceId}:${owner.issueId}:${commentId}`;
+  `${PENDING_PREFIX}${owner.userId}:${owner.workspaceId}:${boxOf(owner)}:${commentId}`;
 
 /** Notes the text of a comment that was posted and may still be refused. */
 export function addPendingPost(owner: DraftOwner, commentId: string, body: string): void {
@@ -70,6 +74,22 @@ export function pendingPosts(owner: DraftOwner): [string, string][] {
   }
 }
 
+/** The threads of this issue whose reply box keeps a draft or a pending post. `owner` is the issue's own box. */
+export function threadsWithText({ userId, workspaceId, issueId }: DraftOwner): string[] {
+  const starts = [PREFIX, PENDING_PREFIX].map((prefix) => `${prefix}${userId}:${workspaceId}:${issueId}~`);
+  try {
+    const threads = new Set<string>();
+    for (const key of Object.keys(window.localStorage)) {
+      const start = starts.find((candidate) => key.startsWith(candidate));
+      // A pending post's key goes on with the comment's ID.
+      if (start) threads.add(key.slice(start.length).split(':', 1)[0] as string);
+    }
+    return [...threads];
+  } catch {
+    return [];
+  }
+}
+
 /** Forgets a pending post and returns its text, or `null` when there was none: only the first caller gets the text. */
 export function takePendingPost(owner: DraftOwner, commentId: string): string | null {
   try {
@@ -82,8 +102,7 @@ export function takePendingPost(owner: DraftOwner, commentId: string): string | 
   }
 }
 
-const returnedKey = ({ userId, workspaceId, issueId }: DraftOwner) =>
-  `${RETURNED_PREFIX}${userId}:${workspaceId}:${issueId}`;
+const returnedKey = (owner: DraftOwner) => `${RETURNED_PREFIX}${owner.userId}:${owner.workspaceId}:${boxOf(owner)}`;
 
 /**
  * Tells the other tabs that a refused text is back in the draft, so their boxes can say why it reappeared. Nothing

@@ -3,6 +3,7 @@
 import {
   IconBell,
   IconBellCog,
+  IconBrandGithub,
   IconCalendarEvent,
   IconChevronDown,
   IconEdit,
@@ -101,6 +102,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
           ? [
               { id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) },
               { id: 'webhooks', label: 'Webhooks', icon: IconWebhook, onSelect: open(routes.webhooks(workspace)) },
+              { id: 'github', label: 'GitHub', icon: IconBrandGithub, onSelect: open(routes.github(workspace)) },
             ]
           : []),
       ],

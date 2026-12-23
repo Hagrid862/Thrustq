@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getAnnouncements, resetAnnouncements } from '../lib/announce';
+import { setBranchCopyDoes } from '../lib/git/preference';
 import { COPY_BLOCKED_TEXT } from '../lib/issue/copy';
 import { id } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
@@ -83,6 +84,7 @@ describe('IssueCommands in the command menu', () => {
       'WEB-42Set parent…',
       'WEB-42Copy issue ID',
       'WEB-42Copy link',
+      'WEB-42Copy git branch name',
       'WEB-42Copy prompt',
     ]);
     // The keys are the table's, not strings of the menu's own.
@@ -101,6 +103,7 @@ describe('IssueCommands in the command menu', () => {
       null,
       null,
       null,
+      'Control+Shift+.',
       null,
     ]);
     expect(screen.getByRole('group', { name: 'Issue' })).toBeTruthy();
@@ -255,7 +258,7 @@ describe('IssueCommands in the command menu', () => {
     const { user } = setup({ store });
     await open(user);
     expect(titles().join(' ')).not.toContain('labels');
-    expect(titles()).toHaveLength(14);
+    expect(titles()).toHaveLength(15);
   });
 
   it('follows the issue in context: another issue gives its own ID and values', async () => {
@@ -271,7 +274,7 @@ describe('IssueCommands in the command menu', () => {
     await user.keyboard('status{Enter}');
     await user.keyboard('{Escape}');
     expect(chip()).toBeUndefined();
-    expect(titles()).toHaveLength(15);
+    expect(titles()).toHaveLength(16);
   });
 
   it('stops listing when the registering page goes away', async () => {
@@ -297,11 +300,16 @@ describe('IssueCommands in the command menu', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     };
 
-    it('finds the three copy commands for "copy", after the edits of the issue', async () => {
+    it('finds the copy commands for "copy", after the edits of the issue', async () => {
       const { user } = setup();
       await open(user);
       await user.keyboard('copy');
-      expect(titles()).toEqual(['WEB-42Copy issue ID', 'WEB-42Copy link', 'WEB-42Copy prompt']);
+      expect(titles()).toEqual([
+        'WEB-42Copy issue ID',
+        'WEB-42Copy link',
+        'WEB-42Copy git branch name',
+        'WEB-42Copy prompt',
+      ]);
     });
 
     it('does not list the copy commands for words that are no part of their titles', async () => {
@@ -346,10 +354,46 @@ describe('IssueCommands in the command menu', () => {
       expect(toast).not.toHaveBeenCalledWith('Link copied');
     });
 
+    it('copies the git branch name, and changes nothing unless the person asked for that (#693)', async () => {
+      const { user, mutate } = setup();
+      await run(user, 'copy git branch');
+      expect(await navigator.clipboard.readText()).toBe('ana/web-42-fix-the-login');
+      expect(toast).toHaveBeenCalledWith('Branch name copied');
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('copies the branch name on Mod+Shift+. and then starts the issue and assigns it, when chosen', async () => {
+      setBranchCopyDoes('start', true);
+      setBranchCopyDoes('assign', true);
+      const store = issueStore();
+      store.batch((tx) => {
+        tx.replaceConfirmed({
+          ...issueRows,
+          issue: issueRows.issue.map((row) => (row.id === ISSUE ? { ...row, status: 'todo' } : row)),
+        });
+      });
+      const { mutate } = setup({ store });
+      // With `Shift` the key types `>`: the physical key is what counts.
+      fireEvent.keyDown(document.body, { key: '>', code: 'Period', ctrlKey: true, shiftKey: true });
+      await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
+      expect(mutate.mock.calls.map(([name, args]) => [name, args])).toEqual([
+        ['issue.set_status', { issue_id: ISSUE, status: 'in_progress' }],
+        ['issue.set_assignee', { issue_id: ISSUE, assignee_id: ANA }],
+      ]);
+      expect(toast).toHaveBeenCalledWith('Branch name copied');
+      setBranchCopyDoes('start', false);
+      setBranchCopyDoes('assign', false);
+    });
+
     it('is listed while the person cannot change anything, and works offline from the local copy', async () => {
       const { user, mutate } = setup({ engine: null });
       await open(user);
-      expect(titles()).toEqual(['WEB-42Copy issue ID', 'WEB-42Copy link', 'WEB-42Copy prompt']);
+      expect(titles()).toEqual([
+        'WEB-42Copy issue ID',
+        'WEB-42Copy link',
+        'WEB-42Copy git branch name',
+        'WEB-42Copy prompt',
+      ]);
       await user.keyboard('prompt{Enter}');
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Prompt copied'));
       expect(mutate).not.toHaveBeenCalled();

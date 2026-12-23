@@ -55,6 +55,8 @@ export type ActivityLine = {
   readonly text: string;
   readonly createdAt: string;
   readonly kind: ActivityEventKind;
+  /** Made by the GitHub integration (#693), not by the person the entry is recorded under. */
+  via?: 'github';
 };
 
 function namesOf(query: Query): ActivityNames {
@@ -104,6 +106,7 @@ export function selectActivityLine(query: Query, eventId: string): ActivityLine 
     text: activityText(event, namesOf(query), ends),
     createdAt: event.created_at,
     kind: event.kind,
+    ...(event.data.via === 'github' && { via: 'github' as const }),
   };
 }
 

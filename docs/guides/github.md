@@ -6,15 +6,15 @@ Pull requests and commits of your repositories link to issues and move their sta
 
 Only an owner can.
 
-1. Connect the workspace (`POST /api/integrations/github`). The answer has the **payload URL** and the **secret**. The secret is shown this once.
+1. In Thrustq, open the workspace menu, then **GitHub**, then **Connect GitHub**. You get the **payload URL** and the **secret**. The secret is shown this once.
 2. In the repository on GitHub, open **Settings → Webhooks → Add webhook**:
    - **Payload URL:** the URL from step 1.
    - **Content type:** `application/json` (`application/x-www-form-urlencoded` works too).
    - **Secret:** the secret from step 1.
    - **Which events:** *Let me select individual events*, then **Pull requests**, **Pull request reviews** and **Pushes**.
-3. Save. GitHub sends a `ping`; `GET /api/integrations/github` then has its time in `lastDeliveryAt`.
+3. Save. GitHub sends a `ping`; **Check again** on the GitHub page then shows its time.
 
-One workspace has one integration: one URL and one secret, for any number of repositories (add the same webhook to each, or add it to the organisation). `POST /api/integrations/github/rotate-secret` makes a new secret and the old one stops at once. `DELETE /api/integrations/github` disconnects; the links already made stay on their issues.
+One workspace has one integration: one URL and one secret, for any number of repositories (add the same webhook to each, or add it to the organisation). **Rotate secret** makes a new secret and the old one stops at once. **Disconnect** stops it; the links already made stay on their issues.
 
 The integration acts for the whole workspace, **private projects included**: whoever can push to a connected repository can link to, and move, any issue of an active project whose ID they know. The people who see a link are the people who can see the issue.
 
@@ -41,7 +41,7 @@ One pull request can link many issues and one issue many pull requests and commi
 
 ## Status automation
 
-Each team chooses the status an issue gets at four moments of a pull request (`GET` and `PUT /api/teams/{teamId}/git-automation`):
+Each team chooses the status an issue gets at four moments of a pull request, in team settings under **Pull request automations**:
 
 | Moment | When | Default |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ How the status moves:
 
 ## Commits
 
-A push links every commit whose message names an issue with a magic word. Turn it off with `PATCH /api/integrations/github` `{ "linkCommits": false }`.
+A push links every commit whose message names an issue with a magic word. Turn it off with **Link commits** on the GitHub page.
 
 - A commit on another branch starts an issue in Backlog or To Do (the team's "open" status), unless the issue has a pull request.
 - A closing commit that reaches the **default branch**, or a branch with a rule for merges, finishes the issue ("merged" status), unless a pull request of the issue is still to be merged.
@@ -74,7 +74,9 @@ GitHub lists at most 2,048 commits in one push; Thrustq reads the first 500.
 
 ## Branch names
 
-The workspace's format for "Copy git branch name" (`PUT /api/git/settings`), `{username}/{key}-{title}` by default. It must contain `{key}`; besides `{username}`, `{key}` and `{title}` only letters, digits and `. _ / -` are allowed. The parts are cut to lowercase ASCII words joined by `-`, so `kim/web-42-filter-chips`.
+**Copy git branch name** is `⌘⇧.` (`Ctrl Shift .`), in the issue's **⋯** menu and in `⌘K`. On the **Profile** page each person can also have it move the issue from Backlog or To Do to In Progress, and assign it to them; both are off by default and kept per browser.
+
+The format is the workspace's (the GitHub page), `{username}/{key}-{title}` by default. It must contain `{key}`; besides `{username}`, `{key}` and `{title}` only letters, digits and `. _ / -` are allowed. The parts are cut to lowercase ASCII words joined by `-`, so `kim/web-42-filter-chips`.
 
 ## The endpoint
 

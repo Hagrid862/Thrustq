@@ -1,8 +1,7 @@
 'use client';
 
-import { useActivityLine } from '../lib/issue/activity';
-import { relativeTime } from '../lib/issue/relative-time';
-import { useNow } from '../lib/issue/use-now';
+import { type ActivityLine, useActivityLine } from '../lib/issue/activity';
+import { useRelativeTime } from '../lib/issue/use-now';
 import { fullDate } from '../lib/list/format-date';
 import { Avatar } from './avatar';
 
@@ -17,8 +16,11 @@ import { Avatar } from './avatar';
  */
 export function IssueActivity({ eventId }: { eventId: string }) {
   const line = useActivityLine(eventId);
-  const now = useNow();
-  if (!line) return null;
+  return line ? <ActivityEntry line={line} /> : null;
+}
+
+function ActivityEntry({ line }: { line: ActivityLine }) {
+  const ago = useRelativeTime(line.createdAt);
   const name = line.actor?.name ?? 'Unknown member';
   const rollover = line.kind === 'cycle_rollover';
 
@@ -47,7 +49,7 @@ export function IssueActivity({ eventId }: { eventId: string }) {
         title={fullDate(line.createdAt)}
         className="flex h-20 shrink-0 items-center text-small text-text-tertiary"
       >
-        {relativeTime(line.createdAt, new Date(now))}
+        {ago}
       </time>
     </div>
   );

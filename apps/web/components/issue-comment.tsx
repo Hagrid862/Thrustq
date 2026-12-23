@@ -3,13 +3,12 @@
 import { bodySchema, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { takePendingPost } from '../lib/issue/comment-drafts';
-import { relativeTime } from '../lib/issue/relative-time';
-import { useIssueMutation } from '../lib/issue/use-issue-mutation';
-import { useNow } from '../lib/issue/use-now';
+import { useIssueMutate } from '../lib/issue/use-issue-mutation';
+import { useRelativeTime } from '../lib/issue/use-now';
 import { forgetKeptForm, readKeptForm } from '../lib/kept-forms';
 import { fullDate } from '../lib/list/format-date';
 import { useCommentAuthor } from '../lib/store';
-import { useSyncIdentity } from '../lib/sync/provider';
+import { useCanEdit, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useKeptForm } from '../lib/use-kept-form';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
@@ -55,8 +54,9 @@ function CommentEditor({
  */
 export function IssueComment({ comment, myId, open }: Props) {
   const author = useCommentAuthor(comment.author_id);
-  const { canEdit, mutate } = useIssueMutation();
-  const now = useNow();
+  const canEdit = useCanEdit();
+  const mutate = useIssueMutate();
+  const postedAgo = useRelativeTime(comment.created_at);
   const identity = useSyncIdentity();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -135,7 +135,7 @@ export function IssueComment({ comment, myId, open }: Props) {
             title={fullDate(comment.created_at)}
             className="shrink-0 text-small text-text-tertiary"
           >
-            {relativeTime(comment.created_at, new Date(now))}
+            {postedAgo}
           </time>
           {comment.edited_at && (
             <span title={fullDate(comment.edited_at)} className="shrink-0 text-small text-text-tertiary">

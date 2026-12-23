@@ -51,7 +51,7 @@ Display rule (glossary): keys are shown as keycaps, `⌘` on Apple platforms, `C
 | Gesture | Web desktop | Web phone | macOS app | iOS app | When |
 | --- | --- | --- | --- | --- | --- |
 | Swipe on an issue row (status, assign to me) | — | — | Trackpad swipe actions on rows | Yes | Later |
-| Long-press / right-click context menu | Right-click menu: optional | — | Right-click menu | Long press | Later (web: optional) |
+| Long-press / right-click context menu | Right-click menu, also `Shift+F10` (#694) | Long press (#694) | Right-click menu | Long press | Web now (#694), native later |
 | Pull to refresh | — | Browser default | — | Yes (also syncs, ADR 0002) | Later |
 | Bottom sheets for pickers | — | Pickers as simple full-width popovers | Popovers | Sheets with detents | Later |
 | Drag and drop on the board | Mouse drag (F8) | — | Drag | Long-press and drag | MVP web, later native |

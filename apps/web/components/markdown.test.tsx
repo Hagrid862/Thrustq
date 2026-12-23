@@ -23,6 +23,8 @@ const allowedAttributes = new Set([
   'start',
   'style',
   'tabindex',
+  // The name of a task's box: the item's own text.
+  'aria-label',
 ]);
 
 function renderMarkdown(markdown: string) {

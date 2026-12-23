@@ -253,6 +253,7 @@ export const rows = {
     shared_with_team_id: null,
     filters: {},
     layout: 'list',
+    display: null,
     created_at: at,
     updated_at: at,
     ...overrides,

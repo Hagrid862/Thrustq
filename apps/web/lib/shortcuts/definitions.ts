@@ -137,6 +137,12 @@ export const shortcuts = defineShortcuts({
   'editor.bold': { scope: 'editor', label: 'Bold', keys: [{ key: 'b', mod: true }], whileTyping: true },
   'editor.italic': { scope: 'editor', label: 'Italic', keys: [{ key: 'i', mod: true }], whileTyping: true },
   'editor.code': { scope: 'editor', label: 'Code', keys: [{ key: 'e', mod: true }], whileTyping: true },
+  'editor.strikethrough': {
+    scope: 'editor',
+    label: 'Strikethrough',
+    keys: [{ key: 'x', mod: true, shift: true }],
+    whileTyping: true,
+  },
   'editor.indent': {
     scope: 'editor',
     label: 'Indent',

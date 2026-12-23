@@ -223,6 +223,7 @@ describe('Sidebar', () => {
       shared_with_team_id: null,
       filters: {},
       layout: 'list' as const,
+      display: null,
       created_at: '2026-12-01T08:00:00.000Z',
       updated_at: '2026-12-01T08:00:00.000Z',
     });
@@ -298,6 +299,7 @@ describe('Sidebar', () => {
       shared_with_team_id: teamId,
       filters: {},
       layout: 'list' as const,
+      display: null,
       created_at: '2026-12-01T08:00:00.000Z',
       updated_at: '2026-12-01T08:00:00.000Z',
       ...overrides,

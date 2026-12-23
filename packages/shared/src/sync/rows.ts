@@ -2,6 +2,7 @@
 // Response schemas: unknown keys are dropped, so a newer server's extra columns don't break an older client.
 import { z } from 'zod';
 import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
+import { displayOptionsSchema } from '../display-options.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
 import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter.js';
 import { issuePrioritySchema } from '../issue-priority.js';
@@ -186,6 +187,9 @@ export const syncRowSchemas = {
     // A response: a shape this build doesn't know reads as no filters rather than failing the pull.
     filters: z.union([issueFilterSchema, z.object(legacySavedViewFiltersSchema.shape)]),
     layout: savedViewLayoutSchema,
+    // Grouping, ordering and properties (#694); null is the default. A row without the key, from a server before it, or
+    // with a shape this build doesn't know, reads as the default too.
+    display: displayOptionsSchema.nullable().default(null).catch(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),

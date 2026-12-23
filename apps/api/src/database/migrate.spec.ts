@@ -52,6 +52,7 @@ describe.runIf(config)('applyMigrations', { timeout: 30_000 }, () => {
       'project',
       'project_member',
       'rate_limit_counter',
+      'reaction',
       'saved_view',
       'session',
       'sign_in_request',

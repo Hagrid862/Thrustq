@@ -51,6 +51,8 @@ const allowed: Record<string, string> = {
   'sync/handlers/issue-create.spec.ts':
     "removes a project member to test the re-check of a queued create, and names the leak fixture's people",
   'sync/handlers/label.spec.ts': "names the leak fixture's people (`teamMember`, …) for who sees what",
+  'sync/handlers/thread.spec.ts':
+    "names the leak fixture's people (`teamMember`, `projectMember`) as who replies, resolves and reacts, and who is told",
   'sync/handlers/comment.spec.ts':
     "names the leak fixture's people (`teamMember`, `projectMember`) as the viewers who see one project or both",
   'sync/handlers/issue-fields.spec.ts':

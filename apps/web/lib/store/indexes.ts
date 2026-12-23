@@ -56,6 +56,13 @@ const unique = <E extends SyncEntity>(entity: E, key: (row: SyncRow<E>) => strin
   key,
 });
 
+/** The cycle a `cycle_changed` or `cycle_rollover` entry names at `end`; `null` for any other entry, or no cycle. */
+function cycleOfEntry(row: SyncRow<'activity_event'>, end: 'from' | 'to'): string | null {
+  if (row.kind !== 'cycle_changed' && row.kind !== 'cycle_rollover') return null;
+  const id = (row.data as { from?: unknown; to?: unknown })[end];
+  return typeof id === 'string' ? id : null;
+}
+
 /** `user_id:issue_id`: how a person's manual choice about an issue is found. */
 export const subscriptionKey = (userId: string, issueId: string) => `${userId}:${issueId}`;
 
@@ -158,6 +165,10 @@ export const INDEX_DEFINITIONS = {
     compare: compareCreated,
     watch: ['created_at'],
   }),
+  // The entries that name a cycle, by the one an issue went to and the one it left: which issues were ever in a
+  // cycle, for its burn-up (#705).
+  activityByCycleTo: group({ entity: 'activity_event', key: (row) => cycleOfEntry(row, 'to') }),
+  activityByCycleFrom: group({ entity: 'activity_event', key: (row) => cycleOfEntry(row, 'from') }),
   /** Relations by the issue that blocks, or is a duplicate of, the other (`issue_id`); a related pair is stored once. */
   relationsByIssue: group({ entity: 'issue_relation', key: (row) => row.issue_id }),
   /** The same rows by the other end (`related_issue_id`), so an issue finds every relation that names it. */

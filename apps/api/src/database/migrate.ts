@@ -56,8 +56,16 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.issue_search', 'access exclusive'],
     ['public.comment_search', 'access exclusive'],
   ],
+  '0037_add-project-overview-milestones-updates': [
+    ['public.issue', 'access exclusive'],
+    ['public.change', 'access exclusive'],
+    ['public.activity_event', 'access exclusive'],
+    ['public.project', 'access exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+  ],
   // In the order a write takes them: the issue first and its change log rows last.
-  '0036_add-comment-threads-and-reactions': [
+  '0038_add-comment-threads-and-reactions': [
     ['public.issue', 'share row exclusive'],
     ['public.comment', 'access exclusive'],
     ['public.activity_event', 'access exclusive'],

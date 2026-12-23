@@ -28,10 +28,12 @@ import {
   createIssueRelation,
   createIssueSubscription,
   createLabel,
+  createMilestone,
   createNotification,
   createNotificationPreference,
   createProject,
   createProjectMember,
+  createProjectUpdate,
   createSavedView,
   createTeam,
   createTeamMember,
@@ -111,6 +113,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const theCycle = await createCycle(db, { teamId: team.id });
       const project = await createProject(db, { teamId: team.id, access: 'private' });
       const projectMember = await createProjectMember(db, { projectId: project.id, userId: member.userId });
+      const theMilestone = await createMilestone(db, { projectId: project.id });
+      const projectUpdate = await createProjectUpdate(db, { projectId: project.id, authorId: owner.userId });
       const theIssue = await createIssue(db, {
         projectId: project.id,
         creatorId: owner.userId,
@@ -141,6 +145,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         cycle: theCycle,
         project,
         projectMember,
+        milestone: theMilestone,
+        projectUpdate,
         issue: theIssue,
         currentAlias,
         oldAlias,
@@ -205,6 +211,16 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       },
       project: async () => {
         expect(await upserted('project', f.project.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      milestone: async () => {
+        expect(await upserted('milestone', f.milestone.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      project_update: async () => {
+        expect(await upserted('project_update', f.projectUpdate.id, f.workspaceId)).toMatchObject(
           scope({ projectId: f.project.id }),
         );
       },

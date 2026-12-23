@@ -1,6 +1,38 @@
 import { z } from 'zod';
 import { uniqueList, uuidSchema } from './sync/types.js';
 
+/** Where a project stands (the overview of a project). A new project is in the backlog. */
+export const projectStatusSchema = z.enum(['backlog', 'planned', 'in_progress', 'paused', 'completed', 'canceled']);
+
+export type ProjectStatus = z.infer<typeof projectStatusSchema>;
+
+/** How a project is going, said by a project update. The newest update is the project's health. */
+export const projectHealthSchema = z.enum(['on_track', 'at_risk', 'off_track']);
+
+export type ProjectHealth = z.infer<typeof projectHealthSchema>;
+
+/** The icons a project can have. The web draws each with the Tabler icon of the same name. */
+export const projectIconSchema = z.enum([
+  'folder',
+  'rocket',
+  'target',
+  'flag',
+  'star',
+  'bolt',
+  'bulb',
+  'bug',
+  'code',
+  'database',
+  'globe',
+  'device-mobile',
+  'shield',
+  'tool',
+  'chart-bar',
+  'users',
+]);
+
+export type ProjectIcon = z.infer<typeof projectIconSchema>;
+
 // Projects (F5, F15). Creating, renaming, changing the access and the members of a project are sync mutations
 // (`project.create`, `project.rename`, `project.set_access`, `project_member.add`, `project_member.remove`); the
 // confirm dialog of an access change, and the one of a member's removal, ask a plain endpoint first what the change

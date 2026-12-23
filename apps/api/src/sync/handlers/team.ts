@@ -15,7 +15,7 @@ import { lockForInvitationRevocation, withdrawInvitations } from '../../invitati
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { lockVisibleTeam } from './checks.js';
-import { unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
+import { clearLostLeads, unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
 import { insertProject } from './project.js';
 
 // The team mutations (data-model.md, "Named mutations": owners only, online). `team.create` follows workspace
@@ -185,9 +185,11 @@ export const teamMemberRemove: MutationHandler<'team_member.remove'> = async ({ 
   if (removed.teamMembers.length === 0) return {};
   // A project invitation names its team too.
   await withdrawInvitations(tx, actor.workspaceId, user_id, { scope: eq(invitation.teamId, team_id) });
+  const leadless = await clearLostLeads(tx, isAnyUuid(project.id, projectIds));
   const lost = await unassignLostAccess(tx, actor.userId, issuesOfProjects(projectIds));
 
   await changes.delete(tx, 'team_member', [...removed.teamMembers]);
+  if (leadless.length > 0) await changes.upsert(tx, 'project', leadless);
   if (removed.projectMembers.length > 0) await changes.delete(tx, 'project_member', [...removed.projectMembers]);
   await writeLostAccessChanges(tx, lost);
   return {};

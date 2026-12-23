@@ -19,7 +19,9 @@ import {
   issueLabel,
   issueRelation,
   label,
+  milestone,
   project,
+  projectUpdate,
   reaction,
   team,
   workspace,
@@ -142,6 +144,17 @@ export class WorkspaceExportService {
         .from(cycle)
         .where(and(eq(cycle.workspaceId, workspaceId), teamVisibleTo(userId, cycle.teamId)))
     ).sort((a, b) => (teamOrder.get(a.teamId) ?? 0) - (teamOrder.get(b.teamId) ?? 0) || a.number - b.number);
+    // Of the projects in the file, through the same view as they are.
+    const milestones = await tx
+      .select()
+      .from(milestone)
+      .where(and(eq(milestone.workspaceId, workspaceId), projectVisibleTo(userId, milestone.projectId)))
+      .orderBy(asc(milestone.createdAt), asc(milestone.id));
+    const updates = await tx
+      .select()
+      .from(projectUpdate)
+      .where(and(eq(projectUpdate.workspaceId, workspaceId), projectVisibleTo(userId, projectUpdate.projectId)))
+      .orderBy(asc(projectUpdate.createdAt), asc(projectUpdate.id));
     const teamMembers = await this.permissions.teamMemberIds(
       tx,
       teams.map((row) => row.id),
@@ -197,6 +210,14 @@ export class WorkspaceExportService {
             access: row.access,
             archivedAt: row.archivedAt ? iso(row.archivedAt) : null,
             memberIds: projectMembers.get(row.id) ?? [],
+            description: row.description,
+            icon: row.icon,
+            color: row.color,
+            status: row.status,
+            priority: row.priority,
+            leadId: row.leadId,
+            startDate: row.startDate,
+            targetDate: row.targetDate,
             createdAt: iso(row.createdAt),
           })),
         )}\n  ],`,
@@ -212,6 +233,26 @@ export class WorkspaceExportService {
             startsOn: row.startsOn,
             endsOn: row.endsOn,
             createdAt: iso(row.createdAt),
+          })),
+        )}\n  ],`,
+        `\n  "milestones": [${lines(
+          milestones.map((row) => ({
+            id: row.id,
+            projectId: row.projectId,
+            name: row.name,
+            targetDate: row.targetDate,
+            createdAt: iso(row.createdAt),
+          })),
+        )}\n  ],`,
+        `\n  "projectUpdates": [${lines(
+          updates.map((row) => ({
+            id: row.id,
+            projectId: row.projectId,
+            authorId: row.authorId,
+            health: row.health,
+            body: row.body,
+            createdAt: iso(row.createdAt),
+            editedAt: row.editedAt ? iso(row.editedAt) : null,
           })),
         )}\n  ],`,
         '\n  "issues": [',
@@ -381,6 +422,7 @@ export class WorkspaceExportService {
         dueDate: row.dueDate,
         labelIds: (labelsOf.get(row.id) ?? []).map((item) => item.labelId),
         cycleId: row.cycleId && cycleIds.has(row.cycleId) ? row.cycleId : null,
+        milestoneId: row.milestoneId,
         createdAt: iso(row.createdAt),
         updatedAt: iso(row.updatedAt),
         comments: (commentsOf.get(row.id) ?? []).map((item) => ({

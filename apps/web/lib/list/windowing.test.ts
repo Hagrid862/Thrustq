@@ -1,43 +1,56 @@
-import type { IssueStatus } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
-import type { IssueGroup } from '../store';
+import type { DisplayGroup } from '../display/groups';
 import { buildItems, drawnRuns, indexOfRow, layoutItems, listHeight, offsetAt, visibleRange } from './windowing';
 
-const groups: IssueGroup[] = [
-  { status: 'in_progress', issueIds: ['a', 'b'] },
-  { status: 'todo', issueIds: [] },
-  { status: 'done', issueIds: ['c'] },
-];
-const none = new Set<IssueStatus>();
+const group = (status: string, issueIds: string[]): DisplayGroup => ({
+  key: `status:${status}`,
+  grouping: 'status',
+  value: status,
+  issueIds,
+});
+const groups = [group('in_progress', ['a', 'b']), group('todo', []), group('done', ['c'])];
+const none = new Set<string>();
 
 describe('buildItems', () => {
   it('lists each header followed by the rows of its open group', () => {
     const items = buildItems(groups, none);
     expect(items.map((item) => item.key)).toEqual([
-      'header:in_progress',
+      'header:status:in_progress',
       'row:a',
       'row:b',
-      'header:todo',
-      'header:done',
+      'header:status:todo',
+      'header:status:done',
       'row:c',
     ]);
   });
 
   it('drops the rows of a collapsed group but keeps its header and count', () => {
-    const items = buildItems(groups, new Set(['done']));
+    const items = buildItems(groups, new Set(['status:done']));
     expect(items.map((item) => item.key)).toEqual([
-      'header:in_progress',
+      'header:status:in_progress',
       'row:a',
       'row:b',
-      'header:todo',
-      'header:done',
+      'header:status:todo',
+      'header:status:done',
     ]);
-    expect(items.at(-1)).toMatchObject({ kind: 'header', status: 'done', count: 1, expanded: false });
+    expect(items.at(-1)).toMatchObject({ kind: 'header', count: 1, expanded: false });
   });
 
-  it('hides empty groups only when asked to (a filtered list)', () => {
-    expect(buildItems(groups, none).some((item) => item.key === 'header:todo')).toBe(true);
-    expect(buildItems(groups, none, { hideEmpty: true }).some((item) => item.key === 'header:todo')).toBe(false);
+  it('gives an issue a row of its own in each label it is under', () => {
+    const labelled = (value: string): DisplayGroup => ({
+      key: `label:${value}`,
+      grouping: 'label',
+      value,
+      issueIds: ['a'],
+    });
+    const rows = buildItems([labelled('x'), labelled('y')], none).filter((item) => item.kind === 'row');
+    expect(rows.map((row) => row.itemKey)).toEqual(['label:x~a', 'label:y~a']);
+    expect(rows.map((row) => row.issueId)).toEqual(['a', 'a']);
+  });
+
+  it('has no header for an ungrouped list', () => {
+    const ungrouped: DisplayGroup = { key: 'none', grouping: 'none', value: null, issueIds: ['a', 'b'] };
+    expect(buildItems([ungrouped], new Set(['none'])).map((item) => item.key)).toEqual(['row:a', 'row:b']);
   });
 });
 
@@ -116,7 +129,7 @@ describe('drawnRuns', () => {
 });
 
 describe('indexOfRow and offsetAt', () => {
-  const items = buildItems(groups, new Set<IssueStatus>(['done', 'canceled']));
+  const items = buildItems(groups, new Set(['status:done', 'status:canceled']));
 
   it('finds a drawn row, not one in a collapsed group, a header or nothing', () => {
     expect(indexOfRow(items, 'b')).toBe(2);

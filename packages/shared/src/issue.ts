@@ -36,6 +36,7 @@ export const activityEventKindSchema = z.enum([
   'comment_unresolved',
   'relation_added',
   'relation_removed',
+  'milestone_changed',
 ]);
 
 export type ActivityEventKind = z.infer<typeof activityEventKindSchema>;

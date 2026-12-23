@@ -84,6 +84,7 @@ function namesOf(query: Query): ActivityNames {
       const cycle = query.row('cycle', cycleId);
       return cycle ? cycleLabel(cycle) : null;
     },
+    milestone: (milestoneId) => query.row('milestone', milestoneId)?.name ?? null,
   };
 }
 

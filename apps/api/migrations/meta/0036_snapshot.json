@@ -1,5 +1,5 @@
 {
-  "id": "efb24f57-7236-4b21-b2f1-f99a1738d994",
+  "id": "929663d8-6719-42fd-a22c-0da0194a40ef",
   "prevId": "6ce6d0a3-3184-41eb-9bae-d6bf6b5745bc",
   "version": "7",
   "dialect": "postgresql",
@@ -126,7 +126,7 @@
       "checkConstraints": {
         "activity_event_kind_check": {
           "name": "activity_event_kind_check",
-          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'comment_resolved', 'comment_unresolved', 'relation_added', 'relation_removed')"
+          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'relation_added', 'relation_removed')"
         }
       },
       "isRLSEnabled": false
@@ -601,7 +601,7 @@
         },
         "change_entity_check": {
           "name": "change_entity_check",
-          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse')"
+          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse')"
         },
         "change_op_check": {
           "name": "change_op_check",
@@ -771,24 +771,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "parent_id": {
-          "name": "parent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resolved_at": {
-          "name": "resolved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resolved_by": {
-          "name": "resolved_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -840,19 +822,6 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
-        },
-        "comment_resolved_by_user_id_fk": {
-          "name": "comment_resolved_by_user_id_fk",
-          "tableFrom": "comment",
-          "tableTo": "user",
-          "columnsFrom": [
-            "resolved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -862,14 +831,6 @@
         "comment_body_check": {
           "name": "comment_body_check",
           "value": "btrim(\"comment\".\"body\", E' \\t\\n\\r') <> '' and char_length(\"comment\".\"body\") <= 100000"
-        },
-        "comment_resolved_check": {
-          "name": "comment_resolved_check",
-          "value": "(\"comment\".\"resolved_at\" is null) = (\"comment\".\"resolved_by\" is null)"
-        },
-        "comment_resolved_root_check": {
-          "name": "comment_resolved_root_check",
-          "value": "\"comment\".\"resolved_at\" is null or \"comment\".\"parent_id\" is null"
         }
       },
       "isRLSEnabled": false
@@ -2683,7 +2644,7 @@
       "checkConstraints": {
         "notification_type_check": {
           "name": "notification_type_check",
-          "value": "\"notification\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed', 'reacted')"
+          "value": "\"notification\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed')"
         },
         "notification_data_check": {
           "name": "notification_data_check",
@@ -2779,7 +2740,7 @@
       "checkConstraints": {
         "notification_preference_type_check": {
           "name": "notification_preference_type_check",
-          "value": "\"notification_preference\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed', 'reacted')"
+          "value": "\"notification_preference\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed')"
         }
       },
       "isRLSEnabled": false
@@ -3066,174 +3027,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.reaction": {
-      "name": "reaction",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "issue_id": {
-          "name": "issue_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "comment_id": {
-          "name": "comment_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "emoji": {
-          "name": "emoji",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "reaction_issue_id_idx": {
-          "name": "reaction_issue_id_idx",
-          "columns": [
-            {
-              "expression": "issue_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "reaction_comment_id_user_id_emoji_unique": {
-          "name": "reaction_comment_id_user_id_emoji_unique",
-          "columns": [
-            {
-              "expression": "comment_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "emoji",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"reaction\".\"comment_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "reaction_description_user_id_emoji_unique": {
-          "name": "reaction_description_user_id_emoji_unique",
-          "columns": [
-            {
-              "expression": "issue_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "emoji",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"reaction\".\"comment_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "reaction_issue_id_issue_id_fk": {
-          "name": "reaction_issue_id_issue_id_fk",
-          "tableFrom": "reaction",
-          "tableTo": "issue",
-          "columnsFrom": [
-            "issue_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "reaction_comment_id_comment_id_fk": {
-          "name": "reaction_comment_id_comment_id_fk",
-          "tableFrom": "reaction",
-          "tableTo": "comment",
-          "columnsFrom": [
-            "comment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "reaction_user_id_user_id_fk": {
-          "name": "reaction_user_id_user_id_fk",
-          "tableFrom": "reaction",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "reaction_emoji_check": {
-          "name": "reaction_emoji_check",
-          "value": "char_length(\"reaction\".\"emoji\") between 1 and 32"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.saved_view": {
       "name": "saved_view",
       "schema": "",
@@ -3298,6 +3091,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "display": {
+          "name": "display",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -3433,6 +3232,10 @@
         "saved_view_filters_check": {
           "name": "saved_view_filters_check",
           "value": "jsonb_typeof(\"saved_view\".\"filters\") = 'object'"
+        },
+        "saved_view_display_check": {
+          "name": "saved_view_display_check",
+          "value": "\"saved_view\".\"display\" is null or jsonb_typeof(\"saved_view\".\"display\") = 'object'"
         },
         "saved_view_scope_target_check": {
           "name": "saved_view_scope_target_check",

@@ -145,6 +145,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SessionController_list"];
+        put?: never;
+        post?: never;
+        delete: operations["SessionController_revokeAll"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["SessionController_revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/invitations": {
         parameters: {
             query?: never;
@@ -845,7 +877,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_subscription" | "notification_preference" | "group_collapse";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_subscription" | "notification_preference" | "group_collapse";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -979,6 +1011,37 @@ export interface components {
                     access: "public" | "private";
                     /** Format: date-time */
                     archived_at: string | null;
+                    /** @default  */
+                    description: string;
+                    /** @default null */
+                    icon: string | null;
+                    /**
+                     * @default null
+                     * @enum {string|null}
+                     */
+                    color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                    /**
+                     * @default backlog
+                     * @enum {string}
+                     */
+                    status: "backlog" | "planned" | "in_progress" | "paused" | "completed" | "canceled";
+                    /**
+                     * @default none
+                     * @enum {string}
+                     */
+                    priority: "urgent" | "high" | "medium" | "low" | "none";
+                    /** @default null */
+                    lead_id: string | null;
+                    /**
+                     * Format: date
+                     * @default null
+                     */
+                    start_date: string | null;
+                    /**
+                     * Format: date
+                     * @default null
+                     */
+                    target_date: string | null;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -994,6 +1057,43 @@ export interface components {
                     id: string;
                     project_id: string;
                     user_id: string;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "milestone";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    project_id: string;
+                    name: string;
+                    /** Format: date */
+                    target_date: string | null;
+                    /** Format: date-time */
+                    created_at: string;
+                    /** Format: date-time */
+                    updated_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "project_update";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    project_id: string;
+                    author_id: string;
+                    /** @enum {string} */
+                    health: "on_track" | "at_risk" | "off_track";
+                    body: string;
+                    /** Format: date-time */
+                    edited_at: string | null;
                     /** Format: date-time */
                     created_at: string;
                 };
@@ -1020,6 +1120,8 @@ export interface components {
                     /** Format: date */
                     due_date: string | null;
                     cycle_id: string | null;
+                    /** @default null */
+                    milestone_id: string | null;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -1120,7 +1222,7 @@ export interface components {
                     issue_id: string;
                     actor_id: string;
                     /** @enum {string} */
-                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed";
+                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed";
                     data: {
                         [key: string]: unknown;
                     };
@@ -1299,6 +1401,22 @@ export interface components {
                     };
                     /** @enum {string} */
                     layout: "list" | "board";
+                    /** @default null */
+                    display: {
+                        /** @enum {number} */
+                        version: 1;
+                        /** @enum {string} */
+                        group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "none";
+                        /** @enum {string} */
+                        order_by: "priority" | "created" | "updated" | "due_date" | "title";
+                        reverse: boolean;
+                        show_completed: boolean;
+                        show_empty_groups: boolean | null;
+                        properties: {
+                            [key: string]: boolean;
+                        };
+                        hidden_columns: string[];
+                    } | null;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -1506,6 +1624,11 @@ export interface components {
             cycle_id: string | null;
         };
         "SyncMutationResult.issue.set_cycle": Record<string, never>;
+        "SyncMutationArgs.issue.set_milestone": {
+            issue_id: string;
+            milestone_id: string | null;
+        };
+        "SyncMutationResult.issue.set_milestone": Record<string, never>;
         "SyncMutationArgs.issue.move": {
             issue_id: string;
             project_id: string;
@@ -2107,6 +2230,25 @@ export interface components {
             team_id: string | null;
         };
         "SyncMutationResult.saved_view.set_sharing": Record<string, never>;
+        "SyncMutationArgs.saved_view.set_display": {
+            saved_view_id: string;
+            display: {
+                /** @enum {number} */
+                version: 1;
+                /** @enum {string} */
+                group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "none";
+                /** @enum {string} */
+                order_by: "priority" | "created" | "updated" | "due_date" | "title";
+                reverse: boolean;
+                show_completed: boolean;
+                show_empty_groups: boolean | null;
+                properties: {
+                    [key: string]: boolean;
+                };
+                hidden_columns: string[];
+            } | null;
+        };
+        "SyncMutationResult.saved_view.set_display": Record<string, never>;
         "SyncMutationArgs.notification.mark_read": {
             notification_id: string;
         };
@@ -2240,6 +2382,66 @@ export interface components {
             user_id: string;
         };
         "SyncMutationResult.project_member.remove": Record<string, never>;
+        "SyncMutationArgs.project.set_overview": {
+            project_id: string;
+            description?: string;
+            /** @enum {string|null} */
+            icon?: "folder" | "rocket" | "target" | "flag" | "star" | "bolt" | "bulb" | "bug" | "code" | "database" | "globe" | "device-mobile" | "shield" | "tool" | "chart-bar" | "users" | null;
+            /** @enum {string|null} */
+            color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+            /** @enum {string} */
+            status?: "backlog" | "planned" | "in_progress" | "paused" | "completed" | "canceled";
+            /** @enum {string} */
+            priority?: "urgent" | "high" | "medium" | "low" | "none";
+            lead_id?: string | null;
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            target_date?: string | null;
+        };
+        "SyncMutationResult.project.set_overview": Record<string, never>;
+        "SyncMutationArgs.project.unarchive": {
+            project_id: string;
+        };
+        "SyncMutationResult.project.unarchive": Record<string, never>;
+        "SyncMutationArgs.milestone.create": {
+            id: string;
+            project_id: string;
+            name: string;
+            /** Format: date */
+            target_date?: string | null;
+        };
+        "SyncMutationResult.milestone.create": Record<string, never>;
+        "SyncMutationArgs.milestone.update": {
+            milestone_id: string;
+            name?: string;
+            /** Format: date */
+            target_date?: string | null;
+        };
+        "SyncMutationResult.milestone.update": Record<string, never>;
+        "SyncMutationArgs.milestone.delete": {
+            milestone_id: string;
+        };
+        "SyncMutationResult.milestone.delete": Record<string, never>;
+        "SyncMutationArgs.project_update.create": {
+            id: string;
+            project_id: string;
+            /** @enum {string} */
+            health: "on_track" | "at_risk" | "off_track";
+            body: string;
+        };
+        "SyncMutationResult.project_update.create": Record<string, never>;
+        "SyncMutationArgs.project_update.edit": {
+            project_update_id: string;
+            /** @enum {string} */
+            health?: "on_track" | "at_risk" | "off_track";
+            body?: string;
+        };
+        "SyncMutationResult.project_update.edit": Record<string, never>;
+        "SyncMutationArgs.project_update.delete": {
+            project_update_id: string;
+        };
+        "SyncMutationResult.project_update.delete": Record<string, never>;
     };
     responses: never;
     parameters: never;
@@ -2914,6 +3116,218 @@ export interface operations {
                 };
             };
             /** @description No such token, or it is another person’s */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    SessionController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sessions: {
+                            /** Format: uuid */
+                            id: string;
+                            userAgent: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            lastUsedAt: string;
+                            /** Format: date-time */
+                            expiresAt: string;
+                            current: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The request used an API token, or did not come from the web app (the `Origin` check) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    SessionController_revokeAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The `Set-Cookie` header clears the session cookie. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "signed_out";
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The request used an API token, or did not come from the web app (the `Origin` check) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    SessionController_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "revoked";
+                        signedOut: boolean;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The request used an API token, or did not come from the web app (the `Origin` check) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such session, or it is another person’s */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4618,7 +5032,7 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 /** @enum {string} */
-                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed";
+                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed";
                                 actor: {
                                     /** Format: uuid */
                                     id: string;
@@ -5270,7 +5684,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed";
+                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed";
                             actor: {
                                 /** Format: uuid */
                                 id: string;

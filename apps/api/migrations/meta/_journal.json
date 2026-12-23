@@ -257,8 +257,22 @@
     {
       "idx": 36,
       "version": "7",
-      "when": 1798057927810,
-      "tag": "0036_add-comment-threads-and-reactions",
+      "when": 1798057949365,
+      "tag": "0036_add-saved-view-display",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798062561890,
+      "tag": "0037_add-project-overview-milestones-updates",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798063922007,
+      "tag": "0038_add-comment-threads-and-reactions",
       "breakpoints": true
     }
   ]

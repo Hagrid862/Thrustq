@@ -642,6 +642,58 @@ export function selectProjectByPrefix(query: Query, prefix: string, userId: stri
   return canSeeProject(query, project, userId, selectWorkspaceRole(query, userId)) ? project : undefined;
 }
 
+/** A project's milestones, the earliest target date first and those without one last. */
+export function selectMilestonesOf(query: Query, projectId: string): SyncRow<'milestone'>[] {
+  return query.ids('milestonesByProject', projectId).flatMap((id) => query.row('milestone', id) ?? []);
+}
+
+/** A milestone's progress, counted like a project's: its issues in Done and its issues except the Canceled ones. */
+export function selectMilestoneProgress(query: Query, milestoneId: string): { done: number; total: number } {
+  const count = (status: IssueStatus) => query.ids('issuesByMilestoneStatus', `${milestoneId}:${status}`).length;
+  let total = 0;
+  for (const status of LIST_STATUS_ORDER) if (status !== 'canceled') total += count(status);
+  return { done: count('done'), total };
+}
+
+/** A project's updates, newest first. */
+export function selectProjectUpdates(query: Query, projectId: string): SyncRow<'project_update'>[] {
+  return query.ids('updatesByProject', projectId).flatMap((id) => query.row('project_update', id) ?? []);
+}
+
+/** A project's health: that of its newest update, or `null` while it has none. */
+export function selectProjectHealth(query: Query, projectId: string): SyncRow<'project_update'>['health'] | null {
+  const [newest] = query.ids('updatesByProject', projectId);
+  return (newest ? query.row('project_update', newest)?.health : undefined) ?? null;
+}
+
+/** One row of the projects page. */
+export type ProjectListRow = {
+  project: SyncRow<'project'>;
+  teamName: string;
+  leadName: string | null;
+  health: SyncRow<'project_update'>['health'] | null;
+  done: number;
+  total: number;
+};
+
+/** Every project the person can see, archived ones too: the page filters and sorts them. */
+export function selectProjectList(query: Query, userId: string): ProjectListRow[] {
+  const role = selectWorkspaceRole(query, userId);
+  return query
+    .rows('project')
+    .filter((project) => canSeeProject(query, project, userId, role))
+    .map((project) => {
+      const lead = project.lead_id ? query.row('user', project.lead_id) : undefined;
+      return {
+        project,
+        teamName: query.row('team', project.team_id)?.name ?? '',
+        leadName: lead ? personLabel(lead) : null,
+        health: selectProjectHealth(query, project.id),
+        ...selectProjectProgress(query, project.id),
+      };
+    });
+}
+
 /**
  * A project's progress, done out of total (F20, #205): `done` is the issues in Done, `total` every issue except the
  * Canceled ones. Canceled means "won't be done" and replaces deleting an issue (glossary), so a canceled issue is

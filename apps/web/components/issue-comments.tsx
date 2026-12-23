@@ -114,8 +114,9 @@ function editComingBack(owner: FormOwner, thread: readonly ThreadItem[]): boolea
 type Held = { element: Element; top: number; scrollTop: number };
 
 /**
- * What the person is looking at: the comment box while it is on screen, or else the first row on screen. The rows are in
- * the order of the page, so the first one is found without measuring them all.
+ * What the person is looking at: the comment box while it is on screen, or else the first row on screen. Where only the
+ * room for rows still to come is on screen, the first row after it, so that the person stays as far from the newest as
+ * they were. The rows are in the order of the page, so the first one is found without measuring them all.
  */
 function inView(section: HTMLElement, main: HTMLElement): Element | null {
   const composer = composerField(section);
@@ -133,8 +134,7 @@ function inView(section: HTMLElement, main: HTMLElement): Element | null {
   }
   // The room for rows still to come is blank: nothing to read there.
   while (rows[low]?.hasAttribute('aria-hidden')) low++;
-  const row = rows[low];
-  return row && row.getBoundingClientRect().top < window.innerHeight ? row : null;
+  return rows[low] ?? null;
 }
 
 /**
@@ -157,7 +157,8 @@ function drawStep(section: HTMLElement | null, held: Held | null, draw: () => vo
   if (!element || top === undefined) return null;
   const moved = element.getBoundingClientRect().top - top;
   if (moved !== 0) main.scrollTop += moved;
-  return { element, top, scrollTop: main.scrollTop };
+  // What was below the screen is looked for again: rows drawn above it may be what the person reads by then.
+  return top < window.innerHeight ? { element, top, scrollTop: main.scrollTop } : null;
 }
 
 /**

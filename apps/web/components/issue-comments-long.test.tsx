@@ -294,6 +294,21 @@ describe('a long thread', () => {
     layout.restore();
   });
 
+  it('stays as far from the newest rows when the person scrolls to where no row is yet', async () => {
+    setup({ inMain: true });
+    const layout = fakeLayout();
+    const newest = items().at(-NEWEST_ROWS) as Element;
+    // Above the newest rows, in the room for the rows still to come: nothing to read on screen.
+    layout.scrollTo(newest, window.innerHeight + 500);
+    const reading = () => layout.topOf(newest);
+
+    await all(COUNT);
+    // Rows fill the room from the top, and reach the screen. None of them pushes the person away from the newest.
+    expect(reading()).toBeGreaterThan(0);
+    expect(reading()).toBeLessThanOrEqual(window.innerHeight + 500);
+    layout.restore();
+  });
+
   it('does not move a comment back up after the person has opened its editor while rows arrive', () => {
     vi.useFakeTimers();
     setup({ inMain: true });

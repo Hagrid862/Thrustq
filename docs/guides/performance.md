@@ -376,6 +376,16 @@ The others keep one read each on purpose. Their tables are the large ones (issue
 
 The peak follows `FIRST_SYNC_CONCURRENCY` (2 here), not how many ask.
 
+[#629](https://github.com/Hagrid862/Thrustq/issues/629): finished answers wait for their readers in temporary files. A workspace seeded with `--issues 45000` (32 MB compressed for an owner), two built at once, every reader held to 125 kB/s:
+
+| Readers, one answer each | Finished | The last one after | API memory, peak | Temporary files, peak |
+| --- | --- | --- | --- | --- |
+| 14 | 14 | 269 s | 0.54 GB | 0.43 GB |
+| 16 | 16 | 270 s | 0.53 GB | 0.49 GB |
+| 14 on the web build from before decision 58 | 14 | 268 s | 0.55 GB | 0.43 GB |
+
+One of them needs about 255 s on its line alone, so none waited long for a turn.
+
 ## A large first sync
 
 [#617](https://github.com/Hagrid862/Thrustq/issues/617). The same setup, with Activity added to 1,500,688 entries: 1.7 million rows and 630 MB of JSON.

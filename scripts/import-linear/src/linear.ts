@@ -81,6 +81,11 @@ export interface LinearData {
   readonly trashed: number;
   /** Where the issues in the trash were: they are not imported, but their sub-issues are placed by them. */
   readonly trashedPlaces?: readonly PlacedIssue[];
+  /**
+   * Where parents that are not in the list are (a team that was not asked for), read by `withOutsidePlaces`: their
+   * sub-issues are placed by them.
+   */
+  readonly outsidePlaces?: readonly PlacedIssue[];
   /** The name of every project that has an issue Linear listed: in the trash and unreadable ones too. */
   readonly projects: readonly string[];
 }
@@ -337,6 +342,11 @@ const ISSUE_ONE = `query IssueOne($id: String!) {
   issue(id: $id) { ${ISSUE_FIELDS} }
 }`;
 
+// Only what says where its sub-issues go: nothing else of an issue outside the list is read.
+const ISSUE_PLACE = `query IssuePlace($id: String!) {
+  issue(id: $id) { team { key name } project { name } parent { identifier } }
+}`;
+
 /** The rest of one connection of one issue (`issue(id:)` takes the identifier too). `kind` is the name of the connection. */
 const issueMore = (kind: Connection): string => `query IssueMore_${kind}($id: String!, $after: String) {
   issue(id: $id) { ${kind}(first: ${MORE_PAGE}, after: $after) { nodes { ${CONNECTIONS[kind]} } ${PAGE_INFO} } }
@@ -517,6 +527,52 @@ async function readIssuePage(
     else entries.push(await readOne(client, identifier, raw));
   }
   return { entries, page: pageOf(connection) };
+}
+
+/** Where one issue is, or null when that cannot be read: what goes with it is then left where no guess is made. */
+async function readPlace(client: LinearClient, identifier: string): Promise<PlacedIssue | null> {
+  try {
+    const { data, problems } = await client.request<{ issue?: unknown }>('IssuePlace', ISSUE_PLACE, {
+      id: identifier,
+    });
+    if (!isRecord(data?.issue)) return null;
+    const { team, project, parent } = data.issue;
+    if (!isRecord(team) || !orNull(team.key)) return null;
+    return {
+      identifier,
+      parentIdentifier: isRecord(parent) ? orNull(parent.identifier) : null,
+      project: isRecord(project) ? orNull(project.name) : null,
+      team: { key: text(team.key), name: text(team.name) },
+      ...(problems.length === 0 ? {} : { partlyRead: true }),
+    };
+  } catch (error) {
+    // A 403 for this one issue says nothing about the key, which has just read the list: the parent stays unknown.
+    if (!(error instanceof LinearError) || (error.fatal && error.status !== 403)) throw error;
+    return null;
+  }
+}
+
+/**
+ * `data` with the places of the parents `wanted` asks for, and of those it asks for once it has them (a parent outside
+ * the list may have one too). Each is asked for once; one that cannot be read stays unknown.
+ */
+export async function withOutsidePlaces(
+  client: LinearClient,
+  data: LinearData,
+  wanted: (data: LinearData) => readonly string[],
+): Promise<LinearData> {
+  const asked = new Set<string>();
+  const outsidePlaces: PlacedIssue[] = [];
+  const read = { ...data, outsidePlaces };
+  for (;;) {
+    const refs = wanted(read).filter((ref) => !asked.has(ref));
+    if (refs.length === 0) return read;
+    for (const ref of refs) {
+      asked.add(ref);
+      const place = await readPlace(client, ref);
+      if (place) outsidePlaces.push(place);
+    }
+  }
 }
 
 /** Every item of a connection the first page of an issue did not hold. */

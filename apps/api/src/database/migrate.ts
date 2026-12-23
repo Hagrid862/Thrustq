@@ -87,7 +87,8 @@ async function backfillSearchText(pool: pg.Pool): Promise<void> {
     if (Date.now() > deadline) throw new Error('Open writes kept rows from the search backfill');
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  // Now, not when autovacuum gets to it: the statistics the search's plan depends on.
+  // Now, not when autovacuum gets to it: the statistics the search's plan depends on, and the entries the trigram
+  // indexes still keep aside, which every search would read through.
   for (const table of written) await pool.query(`vacuum analyze public.${table}`);
 }
 

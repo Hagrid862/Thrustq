@@ -241,10 +241,10 @@
       "breakpoints": true
     },
     {
-      "idx": 34,
+      "idx": 35,
       "version": "7",
-      "when": 1798006571467,
-      "tag": "0034_drop-search-text-indexes",
+      "when": 1798011297154,
+      "tag": "0035_search-by-workspace",
       "breakpoints": true
     }
   ]

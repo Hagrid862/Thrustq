@@ -41,7 +41,14 @@ import { type Actor, PermissionService } from '../permission/permission.service.
 import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
 import { isDateKey, isTimestampKey } from './cursor-keys.js';
 import { issueFilterWhere } from './filter-sql.js';
-import { beginTextRead, issuesOf, textHasEvery } from './fold-sql.js';
+import {
+  beginTextRead,
+  issuesAmong,
+  issuesOf,
+  issuesWithRareWord,
+  textHasEvery,
+  titlesAndDescriptionsWith,
+} from './fold-sql.js';
 import { keyOf, personRefs, summaries } from './issue-views.js';
 import { expensiveReads } from './read-gate.js';
 import { firstRows } from './stretches.js';
@@ -183,6 +190,7 @@ export class IssueReader {
       const rows = words
         ? await textPage(tx, {
             projectIds,
+            among: await issuesWithRareWord(tx, words, (word) => titlesAndDescriptionsWith(workspaceId, word)),
             where: and(...where, or(...stretches.map((stretch) => and(...stretch)))),
             sortKey,
             direction,
@@ -632,12 +640,13 @@ function projectFilters(query: IssueListQuery): SQL[] {
  * A page of the issues that have every one of `words`: the same rows, order and cursor values as a page without words.
  * It is read from the caller's projects (`issuesOf`), never along an index of a page order, which holds the issues of
  * every workspace. The issues are put in order before any text is read, so the texts are read only until the page is
- * full.
+ * full. With words few issues have (`among`) only those are read.
  */
 async function textPage(
   tx: Transaction,
   page: {
     projectIds: readonly string[];
+    among: readonly string[] | null;
     where: SQL | undefined;
     sortKey: SQL;
     direction: SQL;
@@ -645,11 +654,12 @@ async function textPage(
     take: number;
   },
 ): Promise<{ id: string; sortKey: string }[]> {
-  const { projectIds, where, sortKey, direction, words, take } = page;
+  const { projectIds, among, where, sortKey, direction, words, take } = page;
   const { rows } = await tx.execute<{ id: string; sortKey: string }>(
     sql`select ${issue.id} as "id", ${issue}."sort_key"::text as "sortKey"
       from (
-        select ${issue.id}, ${sortKey} as "sort_key" from ${issuesOf(projectIds)}
+        select ${issue.id}, ${sortKey} as "sort_key"
+        from ${among === null ? issuesOf(projectIds) : issuesAmong(among, projectIds)}
         where ${where ?? sql`true`}
         order by ${sortKey} ${direction}, ${issue.id} ${direction}
       ) as ${issue}

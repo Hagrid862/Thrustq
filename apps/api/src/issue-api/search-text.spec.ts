@@ -25,6 +25,7 @@ import {
   createWorkspace,
   createWorkspaceMember,
 } from '../test/factories.js';
+import { RARE_TEXTS } from './fold-sql.js';
 import { IssueReader } from './issue-reader.service.js';
 import { IssueSearch } from './issue-search.service.js';
 
@@ -115,6 +116,7 @@ describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
   const database = setupTestDatabase();
   let app: INestApplication;
   let workspaceId: string;
+  let teamId: string;
   let ownerId: string;
   let memberId: string;
   const tokens = {} as Record<'owner' | 'member', string>;
@@ -126,7 +128,7 @@ describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
     workspaceId = (await createWorkspace(db)).id;
     const owner = (await createWorkspaceMember(db, { workspaceId, role: 'owner' })).userId;
     ownerId = owner;
-    const teamId = (await createTeam(db, { workspaceId })).id;
+    teamId = (await createTeam(db, { workspaceId })).id;
     const member = (await createTeamMember(db, { teamId })).userId;
     memberId = member;
     const open = await createProject(db, { teamId, prefix: 'SRCH' });
@@ -228,18 +230,20 @@ describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
       .map((entry) => entry.id);
   }
 
-  async function agrees(who: 'owner' | 'member') {
+  async function agrees(who: 'owner' | 'member', texts: readonly string[] = queries) {
     let hits = 0;
-    for (const text of queries) {
-      const expected = ranked(text, who);
+    for (const text of texts) {
+      const expected = ranked(text, who).slice(0, 50);
       hits += expected.length;
       expect(await search(text, who), text).toEqual(expected);
-      expect(await list(text, who), `q=${text}`).toEqual(listed(text, who));
+      expect(await list(text, who), `q=${text}`).toEqual(listed(text, who).slice(0, 100));
     }
     expect(hits).toBeGreaterThan(50);
   }
 
-  it.each(['owner', 'member'] as const)('finds and orders as the shared ranking over every text, for the %s', agrees);
+  it.each(['owner', 'member'] as const)('finds and orders as the shared ranking over every text, for the %s', (who) =>
+    agrees(who),
+  );
 
   /** The rows of issues, comments and their folded texts that the statements of `work` read, counted by running them again. */
   async function rowsRead(work: () => Promise<unknown>): Promise<number> {
@@ -283,6 +287,41 @@ describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
     }
     return read;
   }
+
+  // Few texts have each word above, so the database starts from them (`issuesWithRareWord`). Here every word is in as
+  // many texts of the workspace as make it common: the issues are read newest first instead, and must find the same.
+  it('finds and orders the same when the words are common in the workspace', async () => {
+    const db = database.db;
+    const fill = await createProject(db, { teamId, prefix: 'FILL' });
+    // Older than the rest, with the words in the description only: they rank after every issue above.
+    const words = queries.join(' ');
+    await db.execute(sql`insert into ${issue} (id, project_id, number, title, description, creator_id, updated_at)
+      select uuidv7(), ${fill.id}, n, 'Filler', ${words}::text, ${ownerId}, timestamptz '2000-01-01' + n * interval '1 minute'
+      from generate_series(1, ${RARE_TEXTS}::int) as n`);
+    const { rows } = await db.execute<{ id: string; number: number; updated_at: string }>(
+      sql`select id, number, updated_at from ${issue} where project_id = ${fill.id}`,
+    );
+    const fillers = rows.map((row) => ({
+      id: row.id,
+      number: row.number,
+      prefix: 'FILL',
+      title: 'Filler',
+      description: words,
+      comments: [],
+      hidden: false,
+      updatedAt: new Date(row.updated_at),
+    }));
+    stored.push(...fillers);
+    try {
+      // The words, not the keys and numbers: those match the fillers' keys too, past what the search ranks.
+      const texts = queries.filter((text) => text.includes('qq') && !/[0-9]/.test(text));
+      await agrees('owner', texts);
+      await agrees('member', texts);
+    } finally {
+      stored.splice(-fillers.length);
+      await db.delete(issue).where(eq(issue.projectId, fill.id));
+    }
+  });
 
   it('finds the same, reading no more rows, as another workspace grows', async () => {
     const texts = [

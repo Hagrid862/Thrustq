@@ -1,6 +1,6 @@
-import { type SQL, sql } from 'drizzle-orm';
+import { type AnyColumn, type SQL, sql } from 'drizzle-orm';
 import { isAnyUuid, type Transaction } from '../database/database.js';
-import { issue, issueSearch, project } from '../database/schema.js';
+import { issue, issueSearch, project, trigramKeys } from '../database/schema.js';
 
 // The SQL of the search's texts. The database narrows the issues before the shared ranking runs over them, on texts it
 // keeps folded like `fold()` in `@thrustq/shared` (no case, no accents): `issue_search` and `comment_search`, written by
@@ -37,6 +37,23 @@ export const issuesOf = (projectIds: readonly string[]): SQL =>
     cross join lateral (select * from ${issue} where ${issue.projectId} = ${project.id} offset 0) as ${issue}`;
 
 /**
+ * A word in fewer texts of the workspace than this starts the read from them (the trigram indexes give them). With a
+ * more common one the issues are read in their order, which soon finds enough.
+ */
+export const RARE_TEXTS = 1_000;
+
+/** True when the trigram indexes can narrow by `word`: it has three letters or digits in a row. */
+const hasTrigram = (word: string): boolean => /[\p{L}\p{N}]{3}/u.test(word);
+
+/**
+ * The same `from` clause as `issuesOf`, with only those of `issueIds` that are in `projectIds`, each read by its ID.
+ */
+export const issuesAmong = (issueIds: readonly string[], projectIds: readonly string[]): SQL =>
+  sql`unnest(${sql.param(issueIds)}::uuid[]) as "found"("id")
+    cross join lateral (select * from ${issue} where ${issue.id} = "found"."id" offset 0) as ${issue}
+    inner join ${project} on ${project.id} = ${issue.projectId} and ${isAnyUuid(project.id, projectIds)}`;
+
+/**
  * Every one of `conditions` holds for the folded texts of the row of `issue` in the query around it. The caller takes
  * that row from the projects they can see. `offset 0` makes it a lookup of that row, never a read of every text that
  * has a word. With several conditions the description is decompressed once for all of them (`|| ''`), not once each.
@@ -51,14 +68,53 @@ export function ownTextWhere(conditions: readonly SQL[]): SQL {
     ) as ${issueSearch} where ${all} offset 0)`;
 }
 
+const inTitleOrDescription = (word: string): SQL =>
+  sql`(${issueSearch.title} like ${containing(word)} or ${issueSearch.description} like ${containing(word)})`;
+
 /** Every one of `words` (already folded) is in the title or the searched part of the description (`ownTextWhere`). */
 export const textHasEvery = (words: readonly string[]): SQL =>
-  ownTextWhere(
-    longestFirst(words).map(
-      (word) =>
-        sql`(${issueSearch.title} like ${containing(word)} or ${issueSearch.description} like ${containing(word)})`,
-    ),
-  );
+  ownTextWhere(longestFirst(words).map(inTitleOrDescription));
+
+/** How many words, the longest, are looked up in the indexes: each is another read of them. */
+const PROBED_WORDS = 8;
+
+/**
+ * The issues with the first word of `words` that fewer than `RARE_TEXTS` texts of the workspace have, trying the longest
+ * first: null when none of them is that rare, or none has a trigram. `texts` selects the ids of the issues with a
+ * word, from the workspace's part of the indexes (`textsWith`).
+ */
+export async function issuesWithRareWord(
+  tx: Transaction,
+  words: readonly string[],
+  texts: (word: string) => SQL,
+): Promise<string[] | null> {
+  for (const word of longestFirst(words.filter(hasTrigram)).slice(0, PROBED_WORDS)) {
+    const { rows } = await tx.execute<{ id: string }>(sql`${texts(word)} limit ${RARE_TEXTS}`);
+    if (rows.length < RARE_TEXTS) return [...new Set(rows.map((row) => row.id))];
+  }
+  return null;
+}
+
+/**
+ * The ids of the issues whose folded `column` has `word`, among the rows of the workspace in that column's table. The
+ * first condition is the one the index answers, with the keys every text that has the word has; `like` then leaves only
+ * the texts that do have it.
+ */
+export function textsWith(
+  table: { readonly issueId: AnyColumn; readonly workspaceId: AnyColumn },
+  column: AnyColumn,
+  workspaceId: string,
+  word: string,
+): SQL {
+  return sql`select ${table.issueId} as "id" from ${column.table}
+    where ${trigramKeys(table.workspaceId, column)} @> "public"."thrustq_word_keys"(${workspaceId}, ${word})
+      and ${table.workspaceId} = ${workspaceId} and ${column} like ${containing(word)}`;
+}
+
+/** The ids of the workspace's issues with `word` in their title or the searched part of their description. */
+export const titlesAndDescriptionsWith = (workspaceId: string, word: string): SQL =>
+  sql`${textsWith(issueSearch, issueSearch.title, workspaceId, word)}
+    union all ${textsWith(issueSearch, issueSearch.description, workspaceId, word)}`;
 
 /** A longer word is in fewer texts, so asking for it first leaves a text sooner. The order changes no result. */
 export const longestFirst = (words: readonly string[]): string[] => [...words].sort((a, b) => b.length - a.length);

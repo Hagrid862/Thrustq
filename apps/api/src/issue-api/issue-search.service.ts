@@ -23,10 +23,14 @@ import {
   beginTextRead,
   containing,
   DESCRIPTION_CHARS,
+  issuesAmong,
   issuesOf,
+  issuesWithRareWord,
   longestFirst,
   ownTextWhere,
   startingWith,
+  textsWith,
+  titlesAndDescriptionsWith,
 } from './fold-sql.js';
 import { IssueReader } from './issue-reader.service.js';
 import { keyOf, summaries } from './issue-views.js';
@@ -57,11 +61,25 @@ interface Ranked {
 }
 
 /**
+ * The issues of the workspace with a word of the search in a title, a description or a comment, when few texts have it:
+ * null when there is no such word, and the issues are read newest-updated first. A word that reads as an ID also finds
+ * keys, so it can't start the search.
+ */
+const issuesWithRareText = (tx: Transaction, workspaceId: string, needle: SearchNeedle): Promise<string[] | null> =>
+  issuesWithRareWord(
+    tx,
+    needle.words.filter((word) => !isIdLike(word)),
+    (word) => sql`${titlesAndDescriptionsWith(workspaceId, word)}
+      union all ${textsWith(commentSearch, commentSearch.body, workspaceId, word)}`,
+  );
+
+/**
  * The SQL half of the search: ids of a superset of the issues the shared ranking can match, newest-updated first. Each
  * word is a `like` over the folded texts (`issue_search`, `comment_search`). The issues are taken from `projectIds`,
- * the ones the caller sees, and read newest first until there are enough: no text of another project is looked at.
+ * the ones the caller sees, and read newest first until there are enough. `among`, the issues that have a rare word,
+ * only narrows where the database starts from: it changes no result.
  */
-function candidateIds(projectIds: readonly string[], needle: SearchNeedle): SQL {
+function candidateIds(projectIds: readonly string[], needle: SearchNeedle, among: readonly string[] | null): SQL {
   const key = sql`lower(${project.prefix} || '-' || ${issue.number}::text)`;
   const newestFirst = sql`order by ${issue.updatedAt} desc, ${issue.id}`;
   const [only] = needle.words;
@@ -97,7 +115,8 @@ function candidateIds(projectIds: readonly string[], needle: SearchNeedle): SQL 
   // Ordered before any text is read, so the texts are read only until there are enough.
   return sql`select ${issue.id} as id
     from (
-      select ${issue.id}, ${issue.number}, ${issue.updatedAt}, ${key} as "key" from ${issuesOf(projectIds)} ${newestFirst}
+      select ${issue.id}, ${issue.number}, ${issue.updatedAt}, ${key} as "key"
+      from ${among === null ? issuesOf(projectIds) : issuesAmong(among, projectIds)} ${newestFirst}
     ) as ${issue}
     where ${ownTextWhere(conditions)}
     ${newestFirst} limit ${CANDIDATES}`;
@@ -177,6 +196,7 @@ export class IssueSearch {
       candidateIds(
         visible.map((row) => row.id),
         needle,
+        await issuesWithRareText(tx, workspaceId, needle),
       ),
     );
     const rows = await tx

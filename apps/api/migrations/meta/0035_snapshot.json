@@ -1,5 +1,5 @@
 {
-  "id": "059b4114-b3d4-4b73-8579-943a9d311abd",
+  "id": "07698320-ccf5-4f0a-866d-194ed10353b9",
   "prevId": "7780f6f5-ef2f-4f80-9db3-49fbdede12d0",
   "version": "7",
   "dialect": "postgresql",
@@ -851,6 +851,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
         "body": {
           "name": "body",
           "type": "text",
@@ -872,6 +878,21 @@
           "isUnique": false,
           "concurrently": false,
           "method": "btree",
+          "with": {}
+        },
+        "comment_search_body_idx": {
+          "name": "comment_search_body_idx",
+          "columns": [
+            {
+              "expression": "\"public\".\"thrustq_trigram_keys\"(\"workspace_id\", \"body\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
           "with": {}
         }
       },
@@ -2102,6 +2123,12 @@
           "primaryKey": true,
           "notNull": true
         },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
         "title": {
           "name": "title",
           "type": "text",
@@ -2115,7 +2142,38 @@
           "notNull": true
         }
       },
-      "indexes": {},
+      "indexes": {
+        "issue_search_title_idx": {
+          "name": "issue_search_title_idx",
+          "columns": [
+            {
+              "expression": "\"public\".\"thrustq_trigram_keys\"(\"workspace_id\", \"title\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "issue_search_description_idx": {
+          "name": "issue_search_description_idx",
+          "columns": [
+            {
+              "expression": "\"public\".\"thrustq_trigram_keys\"(\"workspace_id\", \"description\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "issue_search_issue_id_issue_id_fk": {
           "name": "issue_search_issue_id_issue_id_fk",

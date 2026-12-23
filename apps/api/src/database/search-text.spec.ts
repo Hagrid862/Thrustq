@@ -43,8 +43,9 @@ describe.runIf(config)('thrustq_fold', () => {
   });
 });
 
-// The search needs no extension, so a database whose own `pg_trgm` is elsewhere migrates like any other (#636).
-describe.runIf(config)('the migrations beside an extension in a schema of its own', { timeout: 60_000 }, () => {
+// The search's indexes need `pg_trgm`, which a database may already have in a schema that is not on the search path
+// (#636).
+describe.runIf(config)('the migrations beside pg_trgm in a schema of its own', { timeout: 60_000 }, () => {
   const adminUrl = config?.adminUrl ?? '';
   const name = `thrustq_test_${randomBytes(6).toString('hex')}`;
 
@@ -52,24 +53,60 @@ describe.runIf(config)('the migrations beside an extension in a schema of its ow
     await withAdminConnection(adminUrl, (admin) => admin.query(`drop database if exists "${name}" with (force)`));
   });
 
-  it('applies, and leaves no index on the searched texts', async () => {
+  it('apply, and the functions of the indexes work with any search path', async () => {
     await withAdminConnection(adminUrl, (admin) => admin.query(`create database "${name}"`));
     const url = databaseUrl(adminUrl, name);
     await withAdminConnection(url, (client) =>
-      client.query('create schema extensions; create extension pg_trgm schema extensions'),
+      client.query(`create schema extensions; create extension pg_trgm schema extensions`),
     );
 
     await applyMigrations(url);
 
-    const { rows } = await withAdminConnection(url, (client) =>
-      client.query(`select indexname from pg_indexes
-        where tablename in ('issue_search', 'comment_search') order by indexname`),
-    );
-    expect(rows.map((row) => row.indexname)).toEqual([
-      'comment_search_issue_id_idx',
-      'comment_search_pkey',
-      'issue_search_pkey',
-    ]);
+    await withAdminConnection(url, async (client) => {
+      const { rows } = await client.query(`select indexname from pg_indexes
+        where tablename in ('issue_search', 'comment_search') and indexdef like '%thrustq_trigram_keys%'
+        order by indexname`);
+      expect(rows.map((row) => row.indexname)).toEqual([
+        'comment_search_body_idx',
+        'issue_search_description_idx',
+        'issue_search_title_idx',
+      ]);
+      await client.query(`set search_path = ''`);
+      const found = await client.query(`select public.thrustq_trigram_keys(w, 'zolty blad')
+          @> public.thrustq_word_keys(w, 'olty') as has from (select gen_random_uuid() as w) as workspace`);
+      expect(found.rows).toEqual([{ has: true }]);
+    });
+  });
+});
+
+describe.runIf(config)('the keys of the search indexes', () => {
+  const database = setupTestDatabase();
+
+  // The indexes narrow by the keys of a word before `like` looks: a text with the word must have every one of them.
+  it('are all in every text that has the word', async () => {
+    const texts = [
+      'Zażółć gęślą jaźń: użytkownik_1, BA-1 (42) !!! 100% a\\b',
+      'Straße ÆTHER İstanbul',
+      'ΑΘΗΝΑ σοφός, Привет мир',
+      '中文检索测试 fix🚀🚀now\tnext\nline  aaaaaa',
+    ];
+    const { rows } = await database.db.execute<{ word: string }>(sql`
+      select substr(text, "from", length) as "word"
+      from (select thrustq_fold(value) as text, gen_random_uuid() as workspace
+          from unnest(${sql.param(texts)}::text[]) as value) as texts
+        cross join lateral generate_series(1, length(text)) as "from"
+        cross join lateral generate_series(1, length(text) - "from" + 1) as length
+      where not thrustq_trigram_keys(workspace, text) @> thrustq_word_keys(workspace, substr(text, "from", length))`);
+    expect(rows).toEqual([]);
+  });
+
+  it('are the trigrams inside the word, and differ between workspaces', async () => {
+    const { rows } = await database.db.execute(sql`
+      select cardinality(thrustq_word_keys(a, 'zadanie')) as latin, cardinality(thrustq_word_keys(a, 'привет')) as other,
+        cardinality(thrustq_word_keys(a, 'ab')) as short,
+        thrustq_word_keys(a, 'zadanie') && thrustq_word_keys(b, 'zadanie') as shared
+      from (select gen_random_uuid() as a, gen_random_uuid() as b) as workspaces`);
+    expect(rows).toEqual([{ latin: 5, other: 4, short: 0, shared: false }]);
   });
 });
 
@@ -83,12 +120,15 @@ describe.runIf(config)('the backfill of the search texts', { timeout: 60_000 }, 
 
   // What a trigger writes, or the backfill: both must be this.
   const wrong = `
-    select i.id from issue i left join issue_search s on s.issue_id = i.id
+    select i.id from issue i join project p on p.id = i.project_id left join issue_search s on s.issue_id = i.id
     where s.title is distinct from thrustq_fold(i.title)
        or s.description is distinct from thrustq_fold(left(i.description, 50000))
+       or s.workspace_id is distinct from p.workspace_id
     union all
-    select c.id from comment c left join comment_search s on s.comment_id = c.id
-    where s.body is distinct from thrustq_fold(c.body) or s.issue_id is distinct from c.issue_id`;
+    select c.id from comment c join issue i on i.id = c.issue_id join project p on p.id = i.project_id
+      left join comment_search s on s.comment_id = c.id
+    where s.body is distinct from thrustq_fold(c.body) or s.issue_id is distinct from c.issue_id
+       or s.workspace_id is distinct from p.workspace_id`;
   const wrongRows = async () => (await client.query(wrong)).rowCount;
 
   beforeAll(async () => {

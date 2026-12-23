@@ -648,26 +648,41 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
   issue: (also) =>
     sql`${scopeColumns(issue.id, project.workspaceId, { projectId: issue.projectId }, also)} from ${issue} join ${project} on ${project.id} = ${issue.projectId}`,
   issue_alias: (also) =>
-    sql`${scopeColumns(issueAlias.id, project.workspaceId, {
-      projectId: issue.projectId,
-      refProjectId: sql`nullif(${issueAlias.projectId}, ${issue.projectId})`,
-    }, also)} ${fromUnderIssue(issueAlias, issueAlias.issueId)}`,
+    sql`${scopeColumns(
+      issueAlias.id,
+      project.workspaceId,
+      {
+        projectId: issue.projectId,
+        refProjectId: sql`nullif(${issueAlias.projectId}, ${issue.projectId})`,
+      },
+      also,
+    )} ${fromUnderIssue(issueAlias, issueAlias.issueId)}`,
   issue_label: (also) =>
     sql`${scopeColumns(issueLabel.id, project.workspaceId, { projectId: issue.projectId }, also)} ${fromUnderIssue(issueLabel, issueLabel.issueId)}`,
   issue_relation: (also) =>
-    sql`${scopeColumns(issueRelation.id, project.workspaceId, {
-      projectId: issue.projectId,
-      refProjectId: sql`nullif(${relatedIssue.projectId}, ${issue.projectId})`,
-    }, also)} ${fromUnderIssue(issueRelation, issueRelation.issueId)} join ${issue} as ${sql.identifier(RELATED)} on ${relatedIssue.id} = ${issueRelation.relatedIssueId}`,
+    sql`${scopeColumns(
+      issueRelation.id,
+      project.workspaceId,
+      {
+        projectId: issue.projectId,
+        refProjectId: sql`nullif(${relatedIssue.projectId}, ${issue.projectId})`,
+      },
+      also,
+    )} ${fromUnderIssue(issueRelation, issueRelation.issueId)} join ${issue} as ${sql.identifier(RELATED)} on ${relatedIssue.id} = ${issueRelation.relatedIssueId}`,
   comment: (also) =>
     sql`${scopeColumns(comment.id, project.workspaceId, { projectId: issue.projectId }, also)} ${fromUnderIssue(comment, comment.issueId)}`,
   activity_event: (also) =>
     sql`${scopeColumns(activityEvent.id, project.workspaceId, { projectId: issue.projectId }, also)} ${fromUnderIssue(activityEvent, activityEvent.issueId)}`,
   activity_event_ref: (also) =>
-    sql`${scopeColumns(activityEventRef.id, project.workspaceId, {
-      projectId: issue.projectId,
-      refProjectId: activityEventRef.projectId,
-    }, also)} from ${activityEventRef} join ${activityEvent} on ${activityEvent.id} = ${activityEventRef.activityEventId} join ${issue} on ${issue.id} = ${activityEvent.issueId} join ${project} on ${project.id} = ${issue.projectId}`,
+    sql`${scopeColumns(
+      activityEventRef.id,
+      project.workspaceId,
+      {
+        projectId: issue.projectId,
+        refProjectId: activityEventRef.projectId,
+      },
+      also,
+    )} from ${activityEventRef} join ${activityEvent} on ${activityEvent.id} = ${activityEventRef.activityEventId} join ${issue} on ${issue.id} = ${activityEvent.issueId} join ${project} on ${project.id} = ${issue.projectId}`,
   assignment_marker: () =>
     sql`${scopeColumns(assignmentMarker.id, project.workspaceId, {
       projectId: issue.projectId,

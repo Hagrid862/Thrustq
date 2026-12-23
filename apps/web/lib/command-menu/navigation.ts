@@ -3,7 +3,15 @@
  * only what they can see is listed (the sidebar's own rules: their teams, or every team for an owner; the projects
  * they can see, not archived). "Invite people" is an action, not a page: it is in `command-menu-navigation.tsx`.
  */
-import { IconBell, IconInbox, IconSettings, IconSquareRounded, IconUserCircle, IconUsers } from '@tabler/icons-react';
+import {
+  IconBell,
+  IconInbox,
+  IconSettings,
+  IconSquareRounded,
+  IconStack2,
+  IconUserCircle,
+  IconUsers,
+} from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { routes } from '../routes';
 import { type Query, selectSidebarProjects, selectSidebarTeams } from '../store';
@@ -109,6 +117,15 @@ export function navigationCommands({ workspace, owner, targets, go }: Options): 
         ),
     });
   }
+  // After "Go to project…", so typing "project" and Enter still opens that step.
+  commands.push({
+    id: 'go:projects',
+    title: 'Go to Projects',
+    group: 'navigation',
+    icon: IconStack2,
+    keywords: ['roadmap'],
+    run: open(routes.projects(workspace)),
+  });
   commands.push({
     id: 'go:members',
     title: 'Go to Members',

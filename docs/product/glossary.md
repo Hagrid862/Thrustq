@@ -19,7 +19,9 @@
 | --- | --- | --- | --- | --- |
 | **Workspace** | The top level: one company or organization. Holds teams, people and labels. One per user in the MVP (D13). | Not a team, not a project. Never "org", "organization", "company" or "space" in the UI. | `workspace` | Sentence case: "workspace" in running text, "Workspace" only at the start of a label. |
 | **Team** | A group of people inside a workspace. Owns projects. A person can be in several teams (D1). | Not a permission group: access is set per project. Not a "group" or "squad". | `team` | "team", plural "teams". Team names are written as the owner typed them. |
-| **Project** | A body of work inside one team, with its own prefix and issue numbers (D1, D4). Public or private. | Not a "space", "board", "epic" or "milestone". Not a team. Can't move between teams (D12). | `project` | "project", plural "projects". |
+| **Project** | A body of work inside one team, with its own prefix and issue numbers (D1, D4). Public or private. | Not a "space", "board" or "epic". Not a team. Can't move between teams (D12). | `project` | "project", plural "projects". |
+| **Milestone** | A named step of one project, with an optional target date. An issue is in at most one milestone of its own project; progress is the done issues out of those not canceled. | Not a cycle (a team's time box). Not a project. | `milestone` | "milestone", plural "milestones". |
+| **Project update** | A report on how a project is going: On track, At risk or Off track, with text. The newest one's health is the project's. | Not a comment. Not "status" (that's the project's status field). | `project_update` | "update" on the project's page. |
 | **Default project** (named **Triage**) | The project every team gets automatically. Quick create uses it when no other project applies. Always public, can't be deleted or made private. Named "Triage" by default; the owner can rename it. Its prefix stays fixed (D8, D15, D21, N3). | Not an inbox, not an "unassigned" bucket. It's a normal project for everything else (issues, IDs, views). | `project` with `team.default_project_id` | Its name is whatever the owner set ("Triage" by default). In docs: "the team's Triage project"; "default project" only when explaining the concept. Code never relies on the name. |
 | **Member** (membership) | A person who belongs to a workspace, team or private project. "In the team" and "member of the team" mean the same. | Not the **Member** role (below). Public projects have no members of their own: the whole team is in (D20). | `workspace_member`, `team_member`, `project_member` | Say which scope when it's unclear: "workspace members", "team members", "project members". |
 | **Owner** | Role that manages the workspace, teams, members, invitations and projects. Sees every project. A workspace has at least one (D3, D10). | Not "admin" or "creator". Not the owner *of* an issue (that's the assignee). Not a per-project or per-team role. | `role = owner` | "Owner", plural "owners". Lowercase in running text ("only owners can…"). |
@@ -119,7 +121,7 @@ The README lists the lowest level as "None". In menus and on issues, "No priorit
 | --- | --- | --- |
 | org, organization, company, account, space | **workspace** | One word for the top level (D1). "Company" is fine when explaining what a workspace is. |
 | group, squad, department | **team** | |
-| space, folder, epic, milestone, initiative | **project** | "Milestone" is a GitHub word for our planning, not a product term. |
+| space, folder, epic, initiative | **project** | One word for a body of work. |
 | task, ticket, story, item, bug (as a type), card | **issue** | "Card" only when describing the board's visual. "Bug" can be a label. |
 | key, issue number, ticket number, reference | **issue ID** | "Number" only for the numeric part in code. |
 | state, stage, column, lane | **status** | Board columns show statuses. |

@@ -154,6 +154,43 @@ export function ProjectViews({
 }
 
 /**
+ * "Issues | Overview" after a project's name (#696): two pages of the project, so links, the current one marked.
+ */
+export function ProjectTabs({
+  workspace,
+  prefix,
+  current,
+}: {
+  workspace: string;
+  prefix: string;
+  current: 'issues' | 'overview';
+}) {
+  const tabs = [
+    { id: 'issues', label: 'Issues', href: routes.project(workspace, prefix) },
+    { id: 'overview', label: 'Overview', href: routes.projectOverview(workspace, prefix) },
+  ] as const;
+  return (
+    <nav aria-label="Project pages" className="flex shrink-0 items-center gap-2">
+      {tabs.map((tab) => (
+        <Link
+          key={tab.id}
+          href={tab.href}
+          aria-current={tab.id === current ? 'page' : undefined}
+          className={cx(
+            'touch-target rounded-6 px-8 py-4 text-body-medium outline-offset-2',
+            tab.id === current
+              ? 'bg-surface-selected text-text-primary'
+              : 'text-text-tertiary hover:bg-surface-hover hover:text-text-secondary',
+          )}
+        >
+          {tab.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/**
  * The view header's toolbar (layout.md, "Header contents"): Filter and Create issue, which opens the create issue form
  * with this project chosen.
  */
@@ -164,6 +201,7 @@ export function ProjectActions({
   panelOpen = false,
   display,
   children,
+  filterable = true,
 }: {
   projectId?: string;
   /** The page's filters: their count shows on the toggle, and the toggle looks selected while any is set. */
@@ -176,17 +214,21 @@ export function ProjectActions({
   display?: ReactNode;
   /** More buttons after Create issue: a saved view's menu (F19). */
   children?: ReactNode;
+  /** The page has issues to filter. Without, only Create issue shows: the project's overview. */
+  filterable?: boolean;
 }) {
   const createIssue = useCreateIssue();
   return (
     <>
-      <FilterToggle
-        disabled={!onToggleFilters}
-        onClick={onToggleFilters}
-        count={filters?.count}
-        pressed={panelOpen}
-        active={panelOpen || filters?.active === true}
-      />
+      {filterable && (
+        <FilterToggle
+          disabled={!onToggleFilters}
+          onClick={onToggleFilters}
+          count={filters?.count}
+          pressed={panelOpen}
+          active={panelOpen || filters?.active === true}
+        />
+      )}
       {display}
       <IconButton
         icon={IconEdit}

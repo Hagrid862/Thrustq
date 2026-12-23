@@ -677,6 +677,7 @@ describe('Sidebar', () => {
         'Search issues…',
         'Inbox',
         'My issues',
+        'Projects',
         'Create team',
         'Apps',
         'Create project in Apps',

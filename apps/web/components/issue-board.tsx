@@ -1,9 +1,9 @@
 'use client';
 
-import { DragDropProvider, DragOverlay } from '@dnd-kit/react';
+import { DragDropProvider, DragOverlay, useDragDropManager } from '@dnd-kit/react';
 import { IconEye } from '@tabler/icons-react';
 import { DEFAULT_DISPLAY_OPTIONS, type DisplayOptions, HIDDEN_COLUMNS_MAX } from '@thrustq/shared';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, useCallback, useMemo, useRef, useState } from 'react';
 import { canDragIn, columnKeyOf, dropChange, isDragData, moveRefusal, sendMove } from '../lib/board/drag';
 import type { Lift } from '../lib/board/keyboard-drag';
 import { cx } from '../lib/cx';
@@ -37,6 +37,7 @@ import { type CreateIssueOptions, useCreateIssue } from './create-issue-provider
 import { GroupIcon } from './group-icon';
 import { IconButton } from './icon-button';
 import { IssueCommands } from './issue-commands';
+import { IssueContextMenu } from './issue-context-menu';
 
 type Props = {
   /** Whose issues the board shows: a project's (#111) or a cycle's, which spans the projects of its team (#427). */
@@ -72,6 +73,15 @@ function HiddenColumn({ group, onShow }: { group: DisplayGroup; onShow?: (group:
       )}
     </li>
   );
+}
+
+/**
+ * The cards' context menu (#694). On a touch screen a long press first picks the card up, so the menu waits to see
+ * whether the finger lifts where it was or drags the card.
+ */
+function CardContextMenu(props: Omit<ComponentProps<typeof IssueContextMenu>, 'held'>) {
+  const manager = useDragDropManager();
+  return <IssueContextMenu {...props} held={() => manager?.dragOperation.status.idle === false} />;
 }
 
 const countMarked = (keys: ReadonlySet<string>) => issuesOfItemKeys([...keys]).length;
@@ -224,45 +234,51 @@ export function IssueBoard({
         workspace={workspace}
       />
       <BulkIssueCommands issueIds={lift === null ? markedIssueIds : []} />
-      <div
-        ref={board}
-        // The build finds the board's code by this attribute, for the shell worker (lib/offline/board-chunks.ts).
-        data-board-code=""
-        // The columns end above the bulk bar while cards are selected (WCAG 2.4.11).
-        className={cx('flex min-h-0 w-max min-w-full flex-1 gap-4 p-4', markedIssueIds.length > 0 && 'pb-72')}
-      >
-        {shownGroups.map((group) => (
-          <BoardColumn
-            key={group.key}
-            group={group}
-            workspace={workspace}
-            properties={properties}
-            compare={compare}
-            canDrag={movable && canEdit}
-            selectedId={selection.selectedId}
-            itemProps={selection.itemProps}
-            openPicker={pickers.open}
-            onPicker={onPicker}
-            lift={
-              lift && lifted && movable
-                ? { issueId: lift.issueId, target: lift.target, from: columnKeyOf(lifted, grouping) }
-                : null
-            }
-            onCreate={(column) => createIssue.open({ ...create, ...groupDefaults(column) })}
-            onHide={onHiddenColumns && hideColumn}
-          />
-        ))}
-        {hiddenGroups.length > 0 && (
-          <section aria-label="Hidden columns" className="flex w-240 shrink-0 flex-col gap-4 overflow-y-auto p-8">
-            <h2 className="m-0 flex h-32 shrink-0 items-center pl-8 text-small text-text-tertiary">Hidden columns</h2>
-            <ul className="m-0 flex list-none flex-col p-0">
-              {hiddenGroups.map((group) => (
-                <HiddenColumn key={group.key} group={group} onShow={onHiddenColumns && showColumn} />
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
+      {/* No menu while a card is picked up by the keyboard: the card is what the keys act on. */}
+      <CardContextMenu workspace={workspace} selection={selection} disabled={lift !== null}>
+        <div
+          ref={board}
+          // The build finds the board's code by this attribute, for the shell worker (lib/offline/board-chunks.ts).
+          data-board-code=""
+          // The columns end above the bulk bar while cards are selected (WCAG 2.4.11).
+          className={cx(
+            'flex min-h-0 w-max min-w-full flex-1 gap-4 p-4 pointer-coarse:select-none',
+            markedIssueIds.length > 0 && 'pb-72',
+          )}
+        >
+          {shownGroups.map((group) => (
+            <BoardColumn
+              key={group.key}
+              group={group}
+              workspace={workspace}
+              properties={properties}
+              compare={compare}
+              canDrag={movable && canEdit}
+              selectedId={selection.selectedId}
+              itemProps={selection.itemProps}
+              openPicker={pickers.open}
+              onPicker={onPicker}
+              lift={
+                lift && lifted && movable
+                  ? { issueId: lift.issueId, target: lift.target, from: columnKeyOf(lifted, grouping) }
+                  : null
+              }
+              onCreate={(column) => createIssue.open({ ...create, ...groupDefaults(column) })}
+              onHide={onHiddenColumns && hideColumn}
+            />
+          ))}
+          {hiddenGroups.length > 0 && (
+            <section aria-label="Hidden columns" className="flex w-240 shrink-0 flex-col gap-4 overflow-y-auto p-8">
+              <h2 className="m-0 flex h-32 shrink-0 items-center pl-8 text-small text-text-tertiary">Hidden columns</h2>
+              <ul className="m-0 flex list-none flex-col p-0">
+                {hiddenGroups.map((group) => (
+                  <HiddenColumn key={group.key} group={group} onShow={onHiddenColumns && showColumn} />
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </CardContextMenu>
       <BulkBar count={markedIssueIds.length} onClear={selection.clearMarks} />
       {/* What the keyboard drag does, step by step (accessibility.md, Board). The pointer's has the library's own. */}
       <div role="status" aria-live="polite" data-keyboard-drag-status className="sr-only">

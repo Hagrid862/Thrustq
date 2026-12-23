@@ -387,6 +387,8 @@ export function useSelection({
     select,
     move,
     itemProps,
+    /** Whether a row or card with this key is there, drawn or not. */
+    has: (id: string) => findSelection(columns, id) !== null,
     focusSelected,
     keepFocus,
     elementOf: (id: string) => elements.current.get(id),

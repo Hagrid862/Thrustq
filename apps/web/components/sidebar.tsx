@@ -1,29 +1,6 @@
 'use client';
 
-import {
-  IconArchive,
-  IconBell,
-  IconBellCog,
-  IconCalendarEvent,
-  IconChevronDown,
-  IconEdit,
-  IconFilter2,
-  IconInbox,
-  IconKey,
-  IconKeyboard,
-  IconLock,
-  IconLogout,
-  IconPlus,
-  IconRefresh,
-  IconSearch,
-  IconSettings,
-  IconSquareRounded,
-  IconUserCircle,
-  IconUserEdit,
-  IconUserPlus,
-  IconUsers,
-  IconWebhook,
-} from '@tabler/icons-react';
+import { IconArchive, IconBell, IconBellCog, IconCalendarEvent, IconChevronDown, IconEdit, IconFilter2, IconInbox, IconKey, IconKeyboard, IconLock, IconLogout, IconPlus, IconRefresh, IconSearch, IconSettings, IconSquareRounded, IconUserCircle, IconUserEdit, IconUserPlus, IconUsers, IconWebhook, IconTag } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -98,6 +75,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
       id: 'pages',
       items: [
         { id: 'members', label: 'Members', icon: IconUsers, onSelect: open(routes.members(workspace)) },
+        { id: 'labels', label: 'Labels', icon: IconTag, onSelect: open(routes.labels(workspace)) },
         ...(owner
           ? [
               { id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) },

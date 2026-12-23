@@ -571,6 +571,7 @@ describe('Sidebar', () => {
           .map((item) => item.textContent),
       ).toEqual([
         'Members',
+        'Labels',
         'Settings',
         'Webhooks',
         'Profile',
@@ -593,7 +594,7 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Profile', 'Notifications', 'API tokens', 'Keyboard shortcuts', 'Sign out']);
+      ).toEqual(['Members', 'Labels', 'Profile', 'Notifications', 'API tokens', 'Keyboard shortcuts', 'Sign out']);
     });
 
     it('opens the members page', async () => {
@@ -705,7 +706,7 @@ describe('Sidebar', () => {
       await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
       expect(document.activeElement?.textContent).toBe('Members');
       await user.keyboard('{ArrowDown}');
-      expect(document.activeElement?.textContent).toBe('Settings');
+      expect(document.activeElement?.textContent).toBe('Labels');
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
       expect(document.activeElement).toBe(trigger);

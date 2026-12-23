@@ -27,6 +27,7 @@ describe('navigation commands', () => {
       'Go to My issues',
       'Go to Archive',
       'Go to Trash',
+      'Go to Labels',
       'Go to team…',
       'Go to project…',
       'Go to Members',
@@ -64,6 +65,7 @@ describe('navigation commands', () => {
       'Go to My issues',
       'Go to Archive',
       'Go to Trash',
+      'Go to Labels',
       'Go to Members',
     ]);
     for (const entry of build(ANA, true).commands) {

@@ -3,6 +3,7 @@
 import { labelColorSchema, nameSchema, type SyncRow } from '@thrustq/shared';
 import { useMemo } from 'react';
 import { labelsChangeText } from '../lib/issue/change-announcement';
+import { applicableLabels, pickedLabels } from '../lib/issue/label-groups';
 import { useIssueEditing } from '../lib/issue/use-archived';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { useIssue, useIssueLabels, useLabels } from '../lib/store';
@@ -18,9 +19,16 @@ export function nextLabelColor(existing: number) {
   return colors[existing % colors.length] ?? 'blue';
 }
 
-/** The workspace's labels as picker rows, shared with the create issue form. */
+/**
+ * The workspace's labels as picker rows, shared with the create issue form. A group is not a label an issue takes, so it
+ * has no row; its labels read "Group / Name" and sit together.
+ */
 export function labelItems(labels: readonly SyncRow<'label'>[]): PickerItem[] {
-  return labels.map((label) => ({ value: label.id, label: label.name, leading: <LabelDot color={label.color} /> }));
+  return applicableLabels(labels).map(({ label, name }) => ({
+    value: label.id,
+    label: name,
+    leading: <LabelDot color={label.color} />,
+  }));
 }
 
 /**
@@ -47,7 +55,8 @@ export function LabelsPicker({ issueId, trigger, open, onOpenChange, returnFocus
     const announcement = () => {
       if (said) return undefined;
       said = true;
-      return labelsChangeText(labels.filter((label) => next.includes(label.id)).map((label) => label.name));
+      const kept = pickedLabels(labels, value, next);
+      return labelsChangeText(labels.filter((label) => kept.includes(label.id)).map((label) => label.name));
     };
     for (const id of next)
       if (!value.includes(id)) void mutate('issue.add_label', { issue_id: issueId, label_id: id }, announcement());

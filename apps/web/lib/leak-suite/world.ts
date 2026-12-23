@@ -381,7 +381,7 @@ export function createWorld(): LeakServer {
     project: OPEN,
     refProject: SECRET,
   });
-  server.add('label', { id: id('f1'), workspace_id: W, name: 'Bug', color: 'red', created_at: at, updated_at: at });
+  server.add('label', { id: id('f1'), workspace_id: W, name: 'Bug', color: 'red', description: '', parent_id: null, is_group: false, created_at: at, updated_at: at });
 
   // Saved views: personal ones in the user scope (Ana's is a view of the private project, Ben's of the team), and ones
   // shared with a team in the team scope (#444).

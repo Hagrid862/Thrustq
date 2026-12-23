@@ -15,6 +15,7 @@ import {
   webhookDelivery,
 } from '../database/schema.js';
 import { changes } from '../sync/change-writer.js';
+import { purgeDueWorkspaces } from '../workspace/workspace-purge.js';
 import { defineJob } from './job.js';
 import { Jobs } from './jobs.js';
 
@@ -50,7 +51,8 @@ export const cleanupJob = defineJob({
  * - API tokens expired or revoked more than 30 days ago,
  * - client mutation results older than 30 days,
  * - webhook delivery log entries older than 30 days (#527),
- * - notifications older than 90 days (P10), each with a `delete` change, so a client that holds one drops it.
+ * - notifications older than 90 days (P10), each with a `delete` change, so a client that holds one drops it,
+ * - workspaces whose deletion date has passed (#700), with everything in them (`workspace-purge.ts`).
  * Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP.
  */
 export const CLEANUP_TARGETS = {
@@ -77,7 +79,7 @@ export const CLEANUP_TARGETS = {
   },
 } satisfies Record<string, { table: PgTable; expired: SQL }>;
 
-export type CleanupResult = Record<keyof typeof CLEANUP_TARGETS | 'notifications', number>;
+export type CleanupResult = Record<keyof typeof CLEANUP_TARGETS | 'notifications' | 'workspaces', number>;
 
 /**
  * Deletes rows matching `expired` in batches of `batchSize`, each its own statement. Rows another transaction holds
@@ -159,6 +161,7 @@ export async function cleanUp(db: Db, options: CleanupOptions = {}): Promise<Cle
     result[name as keyof typeof CLEANUP_TARGETS] = await deleteInBatches(db, table, expired, options);
   }
   result.notifications = await deleteExpiredNotifications(db, options);
+  result.workspaces = await purgeDueWorkspaces(db, options);
   return result;
 }
 

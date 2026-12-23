@@ -6,6 +6,7 @@ import {
   IconCalendarEvent,
   IconChevronDown,
   IconDevices,
+  IconDoorExit,
   IconEdit,
   IconFilter2,
   IconInbox,
@@ -62,6 +63,7 @@ import { DropdownMenu, type MenuItems } from './menu';
 import { SidebarItem, sidebarRow } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
 import { SyncIndicator } from './sync-indicator';
+import { useLeaveWorkspace } from './use-leave-workspace';
 import { useSignOut } from './use-sign-out';
 
 type Props = {
@@ -98,6 +100,7 @@ function WorkspaceMenu({
   const { start, dialog } = useSignOut();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const leave = useLeaveWorkspace(trigger);
 
   const open = (href: string) => () => {
     sidebar?.setDrawerOpen(false);
@@ -134,7 +137,18 @@ function WorkspaceMenu({
     },
     {
       id: 'session',
-      items: [{ id: 'sign-out', label: 'Sign out', icon: IconLogout, tone: 'danger', onSelect: () => void start() }],
+      items: [
+        {
+          id: 'leave',
+          label: 'Leave workspace',
+          icon: IconDoorExit,
+          tone: 'danger',
+          disabled: leave.disabled !== undefined,
+          disabledReason: leave.disabled,
+          onSelect: leave.start,
+        },
+        { id: 'sign-out', label: 'Sign out', icon: IconLogout, tone: 'danger', onSelect: () => void start() },
+      ],
     },
   ];
 
@@ -162,6 +176,7 @@ function WorkspaceMenu({
         }
       />
       {dialog}
+      {leave.dialog}
       <KeyboardSettingsDialog open={keyboardOpen} onOpenChange={setKeyboardOpen} returnFocus={trigger} />
     </>
   );

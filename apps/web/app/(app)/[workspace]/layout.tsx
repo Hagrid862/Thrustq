@@ -11,6 +11,7 @@ import { LocalCopyGate } from '../../../components/local-copy-gate';
 import { OwnChangeAnnouncer } from '../../../components/own-change-announcer';
 import { Sidebar } from '../../../components/sidebar';
 import { SyncAnnouncer } from '../../../components/sync-announcer';
+import { DeletionNotice } from '../../../components/workspace-deletion';
 import { isWorkspaceSlug } from '../../../lib/routes';
 import {
   parseSidebarCollapsed,
@@ -54,6 +55,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
                 sidebarCollapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value)}
                 sidebarWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
               >
+                <DeletionNotice />
                 {children}
               </AppShell>
             </CommandMenuProvider>

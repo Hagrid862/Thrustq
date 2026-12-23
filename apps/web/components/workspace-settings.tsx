@@ -15,6 +15,7 @@ import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
 import { Tooltip } from './tooltip';
+import { DeleteWorkspace } from './workspace-deletion';
 
 const TITLE = 'Settings';
 
@@ -29,7 +30,7 @@ type Props = {
 };
 
 /**
- * Workspace settings (#224, #133): the logo (#700), the name and the export of the workspace's data, owners only. Reached from the workspace menu, whose Settings item only owners
+ * Workspace settings (#224, #133): the logo, the name, the export of the workspace's data and its deletion (#700), owners only. Reached from the workspace menu, whose Settings item only owners
  * see; the page checks the role again, so a member who opens the address gets the same Not found as for a page that
  * doesn't exist (D3), after the local copy has answered who they are. Until then, the skeleton: a missing role is not
  * yet "not an owner".
@@ -48,6 +49,7 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
         workspaceId={identity.workspaceId}
         name={workspace?.name ?? ''}
         logoId={workspace?.logo_id}
+        deleteAfter={workspace?.delete_after}
         rename={rename}
         exportData={exportData}
       />
@@ -63,11 +65,12 @@ type PageProps = {
   workspaceId: string;
   name: string;
   logoId: string | null | undefined;
+  deleteAfter: string | null | undefined;
   rename: typeof renameWorkspace;
   exportData: typeof startExport;
 };
 
-function WorkspaceSettingsPage({ workspaceId, name, logoId, rename, exportData }: PageProps) {
+function WorkspaceSettingsPage({ workspaceId, name, logoId, deleteAfter, rename, exportData }: PageProps) {
   return (
     <>
       <ShellHeader title={TITLE} />
@@ -82,6 +85,7 @@ function WorkspaceSettingsPage({ workspaceId, name, logoId, rename, exportData }
         />
         <WorkspaceRenameForm name={name} rename={rename} />
         <ExportData workspaceId={workspaceId} exportData={exportData} />
+        <DeleteWorkspace name={name} deleteAfter={deleteAfter} />
       </ShellContent>
     </>
   );

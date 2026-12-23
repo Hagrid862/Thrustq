@@ -193,7 +193,7 @@ Synced entities and the columns sent. Types follow the [data model](data-model.m
 
 | `entity` | Scope | Columns |
 | --- | --- | --- |
-| `workspace` | workspace | `id`, `name`, `slug`, `logo_id` (#700), `created_at`, `updated_at` |
+| `workspace` | workspace | `id`, `name`, `slug`, `logo_id` (#700), `delete_after` (#700), `created_at`, `updated_at` |
 | `user` | workspace | `id`, `email`, `name`, `avatar_id` (#700) only |
 | `workspace_member` | workspace | `id`, `workspace_id`, `user_id`, `role`, `removed_at`, `created_at`, `updated_at` |
 | `label` | workspace | `id`, `workspace_id`, `name`, `color`, `created_at`, `updated_at` |
@@ -274,7 +274,7 @@ A first sync (`cursor: null`) answers the same shape. Ben's, shortened to one ro
     "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c3"]
   },
   "changes": [
-    { "entity": "workspace", "id": "01939000-0000-7000-8000-000000000001", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-000000000001", "name": "Acme", "slug": "acme", "logo_id": null, "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
+    { "entity": "workspace", "id": "01939000-0000-7000-8000-000000000001", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-000000000001", "name": "Acme", "slug": "acme", "logo_id": null, "delete_after": null, "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
     { "entity": "user", "id": "01939000-0000-7000-8000-0000000000a2", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000a2", "email": "ben@example.com", "name": "Ben", "avatar_id": null } },
     { "entity": "workspace_member", "id": "01939000-0000-7000-8000-0000000000a5", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000a5", "workspace_id": "01939000-0000-7000-8000-000000000001", "user_id": "01939000-0000-7000-8000-0000000000a2", "role": "member", "removed_at": null, "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
     { "entity": "label", "id": "01939000-0000-7000-8000-0000000000f1", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000f1", "workspace_id": "01939000-0000-7000-8000-000000000001", "name": "Bug", "color": "red", "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
@@ -533,6 +533,9 @@ Workspace, teams, projects, members (owners only, online):
 | Mutation | `args` | `result` |
 | --- | --- | --- |
 | `workspace.rename` | `name: name` (the workspace is `workspace_id` of the push) | `{}` |
+| `workspace.delete` (#700) | `name: string` (at most 200 characters): the workspace's name, as typed | `{}` |
+| `workspace.restore` (#700) | none | `{}` |
+| `workspace.leave` (#700) | none | `{}` |
 | `workspace_member.set_role` | `user_id: uuid`, `role: role` | `{}` |
 | `workspace_member.remove` | `user_id: uuid` | `{}` |
 | `team.create` | `id: uuid7`, `name: name`, `default_project: { "id": uuid7, "prefix": prefix }`, `member_ids: uuid[]` | `{}` |
@@ -578,6 +581,7 @@ These are `applied` with `{}` (or their usual result) and write no `change` and 
 - `assignment.mark_seen` when the person has no unseen marker on the issue; `assignment.mark_all_seen` with none.
 - `team_member.add` / `project_member.add` of a current member; `team_member.remove` / `project_member.remove` of a non-member.
 - `workspace_member.set_role` to the role the person already has; `workspace_member.remove` of a former member.
+- `workspace.delete` of a workspace already scheduled for deletion (the date doesn't move); `workspace.restore` of one that isn't.
 - `user.set_name` with the name the person already has.
 - `team.set_cycle_settings` that leaves every setting as it is; `cycle.rename` to the name the cycle already has.
 
@@ -588,7 +592,7 @@ A rejected result is stored and final. Every rejection rolls the mutation back o
 | Code | When | Client does |
 | --- | --- | --- |
 | `unknown_mutation` | The server doesn't know the name: too new for this server, or retired | Notice "Couldn't save …". Report to the error tracker |
-| `validation_failed` | The arguments don't match the schema of the name. `details.issues` as in the API error body | Report to the error tracker: the client's own validation should have caught it |
+| `validation_failed` | The arguments don't match the schema of the name; or the `name` of `workspace.delete` isn't the workspace's (at step 6, #700). `details.issues` as in the API error body | Report to the error tracker: the client's own validation should have caught it. For `workspace.delete`, say the name doesn't match |
 | `not_found` | A row the arguments name doesn't exist, isn't visible to the person, or is in another workspace. Covers lost access, an issue moved to a project the person can't see, an assignee or label check on a row that's gone, and a mutation whose creating mutation was rejected | Notice per issue ("You no longer have access to WEB-12" or "… was not found"). The next pull purges what is gone |
 | `forbidden` | Visible, but the role doesn't allow it: an owner-only mutation by a member, a comment edit or delete by someone other than its author | Notice "You can't change this" |
 | `archived` | An issue or comment mutation in an archived project, or a move into or out of one | Notice "This project is archived" |
@@ -600,7 +604,7 @@ A rejected result is stored and final. Every rejection rolls the mutation back o
 | `invalid_cycle` | `issue.create` or `issue.set_cycle` with a cycle of another team than the one that owns the issue's project (P2). Only for a cycle of a team the person can see (an owner, or someone in both teams): a cycle of a team they can't see is `not_found`, like one that doesn't exist | Notice "Couldn't save …: that cycle belongs to another team" |
 | `label_name_taken` | `label.create` with a name already used in the workspace, ignoring case | Show it inline in the label dialog |
 | `prefix_taken` | `team.create` or `project.create` with a prefix already used in the workspace | Show it inline in the dialog |
-| `last_owner` | `workspace_member.set_role` or `workspace_member.remove` would leave no current owner (D10) | Show it inline in the dialog |
+| `last_owner` | `workspace_member.set_role`, `workspace_member.remove` or `workspace.leave` would leave no current owner (D10) | Show it inline in the dialog |
 | `triage_project` | `project.set_access` or `project.archive` on a team's Triage project (D21) | Show it inline in the dialog |
 | `membership_invalid` | A person can't take that membership: `team_member.add` of someone who isn't a current workspace member; `project_member.add` (or `member_ids`) with someone not in the project's team; any `project_member` mutation on a public project | Show it inline in the dialog |
 
@@ -940,6 +944,7 @@ Open points the earlier documents left, decided for protocol version 1.
 59. **A large first sync is streamed, not paged** (#617). With 50,000 issues and 1.4 million Activity entries the answer passed the longest string JavaScript holds, and the pull answered `500`. The server now reads the entities that grow with the workspace 2,000 rows at a time through cursors, in the same repeatable-read transaction, and writes the answer as it reads, compressed, without waiting for the client: its memory holds a batch of rows and the bytes not yet sent. A client also has to read it without one string, so it asks for [lines](#a-first-sync-as-lines). The answer is still one consistent snapshot applied in one local transaction: there is no page token, no half-filled copy and no visibility that can change between pages. It needs no new protocol version: an older client doesn't send the `Accept` and gets the same JSON as before (which it can't read past about 512 MB, until it reloads), and a newer client reads an older server's JSON answer by its `Content-Type`. Only `cursor: null` is sent as lines and read this way: a pull with a cursor that bootstraps a very large project is still read at once and answered as one JSON value.
 60. **Turns are shared between people** (#629). A pull with a cursor waits its turn like a first sync when it reads about as much: more than 10,000 changes came after the cursor, or the projects it bootstraps hold 10,000 issues, comments and Activity entries or more. Every other pull is answered at once. The next turn goes to the person who has had none for the longest (a turn counts for 10 minutes), and among those to the one who has waited longest; one told to come back keeps the place in the line for 2 minutes. A turn answers that wait: the person's other requests in the line start over. After 60 s in the line an earlier turn no longer counts, so nobody waits for ever behind new arrivals. An answer that didn't go out whole (a dropped line, a cut) doesn't count as a turn and the person keeps the place they had, up to 3 times in 10 minutes (the server sees an answer as sent once the system has taken it, so a small one lost on the way still counts). A web build from before [decision 58](#decisions-made-here) shows a `503` as a failure to load, and names no person in `x-thrustq-user` and asks for no lines. To such a request with `cursor: null` the server answers `200` instead, sends a space every 10 s and the answer when its turn comes, for up to 10 minutes and 4 requests of one person at a time. With a cursor it gets the `503`: that build pushes and pulls under one lock, so holding the pull would hold back the person's changes. No protocol version change: the bodies are as before.
 61. **A change the server keeps refusing is shown, and only the person discards it** (#678; [a refused change](#a-refused-change)). A push `400` about the mutations stopped sync, and the same queue stopped it again after every reload. The client finds the mutation by sending one per request and offers to discard it with what depends on it. Nothing is skipped or dropped by itself, because what the person typed may exist nowhere else. No message changes: asking the server to name the mutation would not have helped a client facing an older server, and `bad_request` names nothing.
+62. **Leaving and deleting a workspace** (#700). `workspace.leave`, `workspace.delete` and `workspace.restore` are online mutations. Leaving is a removal the person does to themselves, so their next pull is `404 not_found` and the client drops the copy, as for any removal. Deleting only **schedules**: `delete_after` on the `workspace` row, 14 days ahead, which syncs to every member as an upsert; until then nothing else changes. The typed name is checked on the server, so a stale or mistaken client can't delete by a click. The removal itself is the cleanup job's and writes **no** `change` rows: it deletes the workspace's change log with everything else, and a client's next pull gets `404 not_found`, as for a person who is no longer a member. The change writer is bypassed only there.
 
 ## Left open
 

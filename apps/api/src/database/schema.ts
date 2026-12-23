@@ -181,6 +181,8 @@ export const workspace = pgTable(
     slug: text().notNull(),
     /** The workspace's logo (#700). */
     logoId: uuid().references(() => picture.id, { onDelete: 'set null' }),
+    /** When an owner's deletion takes effect (#700). The cleanup job then removes the workspace and all its data. */
+    deleteAfter: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

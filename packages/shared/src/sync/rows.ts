@@ -34,6 +34,8 @@ export const syncRowSchemas = {
     slug: z.string(),
     /** The workspace's logo (#700), read at `/api/pictures/{id}`. Missing in a copy from before it. */
     logo_id: uuidSchema.nullable().optional(),
+    /** When the workspace will be deleted (#700), `null` while it is not scheduled. Missing in an older copy. */
+    delete_after: timestampSchema.nullable().optional(),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),

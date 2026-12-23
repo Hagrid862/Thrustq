@@ -1,0 +1,99 @@
+import { and, eq, isNotNull, lte, sql } from 'drizzle-orm';
+import type { Db, Transaction } from '../database/database.js';
+import { picture, workspace } from '../database/schema.js';
+import { lockForInvitationRevocation } from '../invitation/invitation-access.js';
+
+/**
+ * Removing a workspace whose grace period is over (#700), with everything in it. The accounts stay: a person is not
+ * part of a workspace (D13).
+ *
+ * Every table that holds a workspace's data is named here, or goes with a row that is (`ON DELETE CASCADE`).
+ * `workspace-purge.spec.ts` walks the foreign keys and fails for a table that is in neither; and the foreign keys
+ * themselves stop a purge that would leave a row behind.
+ */
+export const PURGED_TABLES = [
+  'activity_event_ref',
+  'activity_event',
+  'assignment_marker',
+  'comment',
+  'issue_relation',
+  'issue_subscription',
+  'notification',
+  'issue_alias',
+  'invitation',
+  'saved_view',
+  'notification_preference',
+  'group_collapse',
+  'webhook',
+  'issue',
+  'label',
+  'cycle',
+  'project',
+  'team',
+  'workspace_member',
+  'change',
+  'workspace_counter',
+  'workspace',
+] as const;
+
+async function removeRows(tx: Transaction, workspaceId: string, logoId: string | null): Promise<void> {
+  const projects = sql`(select id from project where workspace_id = ${workspaceId})`;
+  const issues = sql`(select id from issue where project_id in ${projects})`;
+  const run = (statement: ReturnType<typeof sql>) => tx.execute(statement);
+
+  // The order of the foreign keys: what points at a row goes before the row.
+  await run(sql`delete from activity_event_ref where project_id in ${projects}
+    or activity_event_id in (select id from activity_event where issue_id in ${issues})`);
+  await run(sql`delete from activity_event where issue_id in ${issues}`);
+  await run(sql`delete from assignment_marker where issue_id in ${issues}`);
+  await run(sql`delete from comment where issue_id in ${issues}`);
+  await run(sql`delete from issue_relation where workspace_id = ${workspaceId}`);
+  await run(sql`delete from issue_subscription where issue_id in ${issues}`);
+  await run(sql`delete from notification where workspace_id = ${workspaceId}`);
+  await run(sql`delete from issue_alias where project_id in ${projects} or issue_id in ${issues}`);
+  await run(sql`delete from invitation where workspace_id = ${workspaceId}`);
+  await run(sql`delete from saved_view where workspace_id = ${workspaceId}`);
+  await run(sql`delete from notification_preference where workspace_id = ${workspaceId}`);
+  await run(sql`delete from group_collapse where workspace_id = ${workspaceId}`);
+  await run(sql`delete from webhook where workspace_id = ${workspaceId}`);
+  // A sub-issue points at its parent, and `RESTRICT` checks row by row.
+  await run(sql`update issue set parent_id = null where parent_id is not null and project_id in ${projects}`);
+  await run(sql`delete from issue where project_id in ${projects}`);
+  await run(sql`delete from label where workspace_id = ${workspaceId}`);
+  await run(sql`delete from cycle where workspace_id = ${workspaceId}`);
+  // A team points at its Triage project and every project at its team: both go in one statement.
+  await run(sql`with gone as (delete from project where workspace_id = ${workspaceId})
+    delete from team where workspace_id = ${workspaceId}`);
+  await run(sql`delete from workspace_member where workspace_id = ${workspaceId}`);
+  await run(sql`delete from change where workspace_id = ${workspaceId}`);
+  await run(sql`delete from workspace_counter where workspace_id = ${workspaceId}`);
+  await run(sql`delete from workspace where id = ${workspaceId}`);
+  if (logoId) await tx.delete(picture).where(eq(picture.id, logoId));
+}
+
+const due = () => and(isNotNull(workspace.deleteAfter), lte(workspace.deleteAfter, sql`now()`));
+
+/**
+ * Removes every workspace whose deletion date has passed, each in its own transaction, and returns how many went.
+ * The date is read again under the row's lock, so an owner who keeps the workspace at the last moment keeps it. The
+ * invitation lock comes first, as for a removal: nobody joins while it goes.
+ */
+export async function purgeDueWorkspaces(db: Db, { signal }: { signal?: AbortSignal } = {}): Promise<number> {
+  const candidates = await db.select({ id: workspace.id }).from(workspace).where(due());
+  let purged = 0;
+  for (const { id } of candidates) {
+    if (signal?.aborted) break;
+    purged += await db.transaction(async (tx) => {
+      await lockForInvitationRevocation(tx, id);
+      const [row] = await tx
+        .select({ logoId: workspace.logoId })
+        .from(workspace)
+        .where(and(eq(workspace.id, id), due()))
+        .for('update');
+      if (!row) return 0;
+      await removeRows(tx, id, row.logoId);
+      return 1;
+    });
+  }
+  return purged;
+}

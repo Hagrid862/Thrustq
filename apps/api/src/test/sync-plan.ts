@@ -670,6 +670,15 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [2, (p) => ({ name: 'workspace.rename', args: { name: `Workspace ${p.rng.hex(4)}` } })],
+  [1, () => ({ name: 'workspace.leave', args: {} })],
+  [
+    2,
+    (p) => ({
+      name: 'workspace.delete',
+      args: { name: p.world.rows.workspace.find((row) => row.id === p.workspaceId)?.name ?? '' },
+    }),
+  ],
+  [2, () => ({ name: 'workspace.restore', args: {} })],
 ];
 
 /** Things that name rows of another workspace, or are not valid at all. None may ever be applied. */

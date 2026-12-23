@@ -38,7 +38,7 @@ const online: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: 
 /** A running engine that answers `team.create` with `outcome`, in the status given. */
 function fakeEngine(status: SyncStatus = online, outcome: object = { status: 'applied', result: {} }) {
   const mutate = vi.fn(async () => ({ mutationId: 'm1', settled: Promise.resolve(outcome) }));
-  return { mutate, getStatus: () => status, subscribeStatus: () => () => {} };
+  return { mutate, pull: vi.fn(async () => {}), getStatus: () => status, subscribeStatus: () => () => {} };
 }
 
 function Providers({
@@ -578,6 +578,7 @@ describe('Sidebar', () => {
         'Sessions',
         'API tokens',
         'Keyboard shortcuts',
+        'Leave workspace',
         'Sign out',
       ]);
     });
@@ -594,7 +595,39 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Profile', 'Notifications', 'Sessions', 'API tokens', 'Keyboard shortcuts', 'Sign out']);
+      ).toEqual([
+        'Members',
+        'Profile',
+        'Notifications',
+        'Sessions',
+        'API tokens',
+        'Keyboard shortcuts',
+        'Leave workspace',
+        'Sign out',
+      ]);
+    });
+
+    it('keeps the only owner from leaving, and says why (#700)', async () => {
+      const engine = fakeEngine();
+      const { user, nav } = renderSidebar(ANA, sidebarStore(), engine);
+      await user.click(within(nav).getByRole('button', { name: 'Acme' }));
+      const item = await screen.findByRole('menuitem', { name: /Leave workspace/ });
+      expect(item.getAttribute('aria-disabled')).toBe('true');
+      await user.click(item);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(engine.mutate).not.toHaveBeenCalled();
+    });
+
+    it('asks before leaving, then sends workspace.leave (#700)', async () => {
+      const engine = fakeEngine();
+      const { user, nav } = renderSidebar(BEN, sidebarStore(), engine);
+      await user.click(within(nav).getByRole('button', { name: 'Acme' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Leave workspace' }));
+      const dialog = await screen.findByRole('alertdialog', { name: 'Leave Acme?' });
+      expect(engine.mutate).not.toHaveBeenCalled();
+      await user.click(within(dialog).getByRole('button', { name: 'Leave workspace' }));
+      expect(engine.mutate).toHaveBeenCalledWith('workspace.leave', {});
+      await waitFor(() => expect(engine.pull).toHaveBeenCalled());
     });
 
     it('opens the members page', async () => {

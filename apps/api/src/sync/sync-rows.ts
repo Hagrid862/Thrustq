@@ -8,9 +8,11 @@ import {
   assignmentMarker,
   comment,
   cycle,
+  gitSettings,
   groupCollapse,
   issue,
   issueAlias,
+  issueGitLink,
   issueLabel,
   issueRelation,
   issueSubscription,
@@ -61,6 +63,8 @@ export const syncTables: Partial<Record<SyncEntity, PgTable>> = {
   issue_subscription: issueSubscription,
   notification_preference: notificationPreference,
   group_collapse: groupCollapse,
+  issue_git_link: issueGitLink,
+  git_settings: gitSettings,
 };
 
 export function syncTableOf(entity: SyncEntity): PgTable {

@@ -55,15 +55,17 @@ export function useIssueCopy(issueId: string | null, workspace: string): IssueCo
       return;
     }
     // Written first, inside the key press or click: browsers allow the clipboard only while that gesture counts.
-    void copyWithToast(branch, 'Branch name copied');
-    const current = query.row('issue', id);
-    if (!current || !canEdit || archived) return;
-    if (branchCopyDoes('start') && (current.status === 'backlog' || current.status === 'todo')) {
-      void mutate('issue.set_status', { issue_id: id, status: 'in_progress' });
-    }
-    if (branchCopyDoes('assign') && current.assignee_id !== userId) {
-      void mutate('issue.set_assignee', { issue_id: id, assignee_id: userId });
-    }
+    void copyWithToast(branch, 'Branch name copied').then((copied) => {
+      // With no name to take along, work on it has not started.
+      const current = copied ? query.row('issue', id) : undefined;
+      if (!current || !canEdit || archived) return;
+      if (branchCopyDoes('start') && (current.status === 'backlog' || current.status === 'todo')) {
+        void mutate('issue.set_status', { issue_id: id, status: 'in_progress' });
+      }
+      if (branchCopyDoes('assign') && current.assignee_id !== userId) {
+        void mutate('issue.set_assignee', { issue_id: id, assignee_id: userId });
+      }
+    });
   }, [id, userId, store, canEdit, archived, mutate]);
 
   return useMemo(() => {

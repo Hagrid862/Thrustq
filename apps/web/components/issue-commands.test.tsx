@@ -385,6 +385,18 @@ describe('IssueCommands in the command menu', () => {
       setBranchCopyDoes('assign', false);
     });
 
+    it('neither starts nor assigns the issue when the branch name could not be copied', async () => {
+      setBranchCopyDoes('start', true);
+      setBranchCopyDoes('assign', true);
+      const { user, mutate } = setup();
+      vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
+      await run(user, 'copy git branch');
+      await waitFor(() => expect(toast).toHaveBeenCalledWith(COPY_BLOCKED_TEXT, { kind: 'rollback' }));
+      expect(mutate).not.toHaveBeenCalled();
+      setBranchCopyDoes('start', false);
+      setBranchCopyDoes('assign', false);
+    });
+
     it('is listed while the person cannot change anything, and works offline from the local copy', async () => {
       const { user, mutate } = setup({ engine: null });
       await open(user);

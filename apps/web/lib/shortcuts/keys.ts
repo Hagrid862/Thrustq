@@ -95,6 +95,7 @@ const spoken: Record<string, string> = {
   ArrowLeft: 'Left arrow',
   ArrowRight: 'Right arrow',
   '/': 'Slash',
+  '.': 'Period',
   '\\': 'Backslash',
   ' ': 'Space',
 };

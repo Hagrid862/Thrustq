@@ -9,9 +9,12 @@ const text = (max: number) => z.string().transform((value) => value.replaceAll('
 const webUrl = z
   .string()
   .max(2000)
-  .refine((value) => /^https?:\/\//i.test(value) && URL.canParse(value));
+  .refine((value) => /^https?:\/\//i.test(value) && !value.includes('\u0000') && URL.canParse(value));
 
-const repository = z.object({ full_name: text(200), default_branch: text(255) });
+const repository = z.object({ full_name: text(200), default_branch: text(255), private: z.boolean().optional() });
+
+/** What GitHub says someone is to the repository: `OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE` and so on. */
+const association = z.string().optional();
 
 const pullRequest = z.object({
   number: z.int().positive().max(2_147_483_647),
@@ -20,12 +23,14 @@ const pullRequest = z.object({
   state: z.enum(['open', 'closed']),
   draft: z.boolean().optional(),
   /** Missing from the pull request of a review event, which has `merged_at`. */
-  merged: z.boolean().optional(),
+  merged: z.boolean().nullish(),
   merged_at: z.string().nullable().optional(),
   html_url: webUrl,
   updated_at: z.iso.datetime({ offset: true }),
   user: z.object({ login: text(100) }).nullable(),
-  head: z.object({ ref: text(255) }),
+  author_association: association,
+  /** `repo` is where the branch is: a fork, or `null` once that fork is deleted. */
+  head: z.object({ ref: text(255), repo: z.object({ full_name: text(200) }).nullish() }),
   base: z.object({ ref: text(255) }),
   requested_reviewers: z.array(z.unknown()).optional(),
   requested_teams: z.array(z.unknown()).optional(),
@@ -37,7 +42,7 @@ export const pullRequestEventSchema = z.object({
   pull_request: pullRequest,
   repository,
   /** A review event's review. */
-  review: z.object({ user: z.object({ login: text(100) }).nullable() }).optional(),
+  review: z.object({ user: z.object({ login: text(100) }).nullable(), author_association: association }).optional(),
 });
 export type PullRequestEvent = z.infer<typeof pullRequestEventSchema>;
 

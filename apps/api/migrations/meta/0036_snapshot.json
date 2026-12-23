@@ -1,5 +1,5 @@
 {
-  "id": "82892f81-4b7c-40ca-a96f-57f5803606b1",
+  "id": "85ad5101-0592-4588-bf7a-bc66a1b469a4",
   "prevId": "6ce6d0a3-3184-41eb-9bae-d6bf6b5745bc",
   "version": "7",
   "dialect": "postgresql",
@@ -1243,6 +1243,19 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "merged": {
+          "name": "merged",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "base_ref": {
+          "name": "base_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "external_updated_at": {
           "name": "external_updated_at",

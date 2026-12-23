@@ -60,13 +60,12 @@ const KEY = '[A-Za-z]{2,5}-[1-9][0-9]{0,8}(?![A-Za-z0-9])';
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** A comment, a fenced block or a span of code. Whichever opens first holds what is in it: `` `<!--` `` is code. */
+const NOT_READ = /<!--[\s\S]*?(?:-->|$)|```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
+
 /** Comments and code are not read: a pull request template says `<!-- Fixes ABC-123 -->`. */
 function readable(text: string): string {
-  return text
-    .slice(0, MAX_TEXT)
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
-    .replace(/```[\s\S]*?(?:```|$)/g, ' ')
-    .replace(/`[^`\n]*`/g, ' ');
+  return text.slice(0, MAX_TEXT).replace(NOT_READ, ' ');
 }
 
 export interface References {

@@ -127,6 +127,11 @@ export const githubIntegrationSchema = z.object({
   linkCommits: z.boolean(),
   /** When GitHub last sent a delivery with a valid signature, or `null`. */
   lastDeliveryAt: timestampSchema.nullable(),
+  /**
+   * Deliveries are refused because the owner who was shown the secret is no longer an owner of the workspace. Rotating
+   * the secret makes the integration work again.
+   */
+  paused: z.boolean(),
   createdAt: timestampSchema,
 });
 export type GithubIntegration = z.infer<typeof githubIntegrationSchema>;
@@ -163,8 +168,9 @@ export const GIT_BRANCH_FORMAT_MAX_LENGTH = 100;
 const BRANCH_VARIABLES = ['{username}', '{key}', '{title}'] as const;
 
 /**
- * A branch name format. It must hold `{key}`, or a branch made from it would not link; besides the variables only
- * letters, digits and `. _ / -` are allowed, all safe in a git branch name and in a shell.
+ * A branch name format. It must hold `{key}`, set apart from letters, digits and the other variables, or a branch made
+ * from it would not link; besides the variables only letters, digits and `. _ / -` are allowed, all safe in a git
+ * branch name and in a shell.
  */
 export const gitBranchFormatSchema = z
   .string()
@@ -172,6 +178,10 @@ export const gitBranchFormatSchema = z
   .min(1)
   .max(GIT_BRANCH_FORMAT_MAX_LENGTH)
   .refine((value) => value.includes('{key}'), 'Must contain {key}')
+  .refine(
+    (value) => !/[A-Za-z0-9}]\{key\}|\{key\}[A-Za-z0-9{]/.test(value),
+    'Separate {key} from what is around it with . _ / or -',
+  )
   .refine(
     (value) =>
       /^[A-Za-z0-9._/-]*$/.test(BRANCH_VARIABLES.reduce((rest, variable) => rest.replaceAll(variable, ''), value)),
@@ -190,15 +200,20 @@ const USERNAME_SLUG_MAX_LENGTH = 32;
 
 /** Lowercase ASCII words joined by `-`: what of a text fits in a branch name. */
 function slug(text: string, max: number): string {
-  return text
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/ł/g, 'l')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+/, '')
-    .slice(0, max)
-    .replace(/-+$/, '');
+  return (
+    text
+      .normalize('NFKD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .replace(/ł/g, 'l')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+/, '')
+      // A branch name links every issue ID in it, so a title must not make one: "after WEB-12", or "API 2", cut or whole.
+      // Joined before the cut, which would leave "web-1" of "web-123".
+      .replace(/(?<![a-z0-9])([a-z]{2,5})-(?=[0-9])/g, '$1')
+      .slice(0, max)
+      .replace(/-+$/, '')
+  );
 }
 
 /** The branch name of an issue in `format`. A part with nothing to fill it leaves no stray separator behind. */
@@ -209,12 +224,16 @@ export function gitBranchName(
   const username =
     slug(values.name ?? '', USERNAME_SLUG_MAX_LENGTH) ||
     slug(values.email.split('@')[0] ?? '', USERNAME_SLUG_MAX_LENGTH);
-  return format
-    .replaceAll('{username}', username)
-    .replaceAll('{key}', values.key.toLowerCase())
-    .replaceAll('{title}', slug(values.title, TITLE_SLUG_MAX_LENGTH))
-    .replace(/\.{2,}/g, '.')
-    .replace(/-{2,}/g, '-')
-    .replace(/-?\/[-./]*/g, '/')
-    .replace(/^[-./]+|[-./]+$/g, '');
+  return (
+    format
+      .replaceAll('{username}', username)
+      .replaceAll('{key}', values.key.toLowerCase())
+      .replaceAll('{title}', slug(values.title, TITLE_SLUG_MAX_LENGTH))
+      .replace(/\.{2,}/g, '.')
+      .replace(/-{2,}/g, '-')
+      .replace(/-?\/[-./]*/g, '/')
+      .replace(/^[-./]+|[-./]+$/g, '')
+      // Git takes no part of a branch name that ends in `.lock`.
+      .replace(/\.lock(?=\/|$)/g, '-lock')
+  );
 }

@@ -8482,6 +8482,7 @@ export interface operations {
                             linkCommits: boolean;
                             /** Format: date-time */
                             lastDeliveryAt: string | null;
+                            paused: boolean;
                             /** Format: date-time */
                             createdAt: string;
                         } | null;
@@ -8559,6 +8560,7 @@ export interface operations {
                             linkCommits: boolean;
                             /** Format: date-time */
                             lastDeliveryAt: string | null;
+                            paused: boolean;
                             /** Format: date-time */
                             createdAt: string;
                         };
@@ -8646,6 +8648,7 @@ export interface operations {
                             linkCommits: boolean;
                             /** Format: date-time */
                             lastDeliveryAt: string | null;
+                            paused: boolean;
                             /** Format: date-time */
                             createdAt: string;
                         } | null;
@@ -8728,6 +8731,7 @@ export interface operations {
                         linkCommits: boolean;
                         /** Format: date-time */
                         lastDeliveryAt: string | null;
+                        paused: boolean;
                         /** Format: date-time */
                         createdAt: string;
                     };
@@ -8813,6 +8817,7 @@ export interface operations {
                             linkCommits: boolean;
                             /** Format: date-time */
                             lastDeliveryAt: string | null;
+                            paused: boolean;
                             /** Format: date-time */
                             createdAt: string;
                         };
@@ -9179,6 +9184,15 @@ export interface operations {
             };
             /** @description The signature does not match, or there is no such integration */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Signed, but whoever made the secret is no longer an owner of the workspace */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

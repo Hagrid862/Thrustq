@@ -26,7 +26,8 @@ import {
 import { changes } from '../sync/change-writer.js';
 import { writeActivity } from '../sync/handlers/activity.js';
 import { type PullRequestEvent, type PushEvent, type PushedCommit, pushedCommitSchema } from './github-payload.js';
-import { hasOpenPullRequest, issueStage } from './issue-stage.js';
+import { isFromOutside } from './github-trust.js';
+import { hasOpenPullRequest, issueStage, linksAtStage } from './issue-stage.js';
 import { commitReferences, pullRequestReferences, type References } from './link-parser.js';
 
 /** Who a delivery belongs to. Everything it reads and writes is of this workspace. */
@@ -37,10 +38,12 @@ export interface Delivery {
   readonly linkCommits: boolean;
 }
 
-/** The most commits of one push that are read. */
+/** The most commits of one push that are read, the newest ones. */
 const MAX_COMMITS = 500;
 /** The most issues one delivery touches. */
 const MAX_ISSUES = 100;
+/** The most commit links one push makes or looks at, so its transaction stays short. */
+const MAX_COMMIT_LINKS = 500;
 
 const STRENGTH: Record<GitLinkRelation, number> = { closes: 3, contributes: 2, related: 1 };
 
@@ -85,6 +88,11 @@ export class GithubEvents {
   async pullRequest(delivery: Delivery, event: PullRequestEvent, reviewSubmitted: boolean): Promise<void> {
     const pr = event.pull_request;
     const repository = event.repository.full_name;
+    const merged = pr.merged ?? Boolean(pr.merged_at);
+    // What someone outside the repository opens counts once somebody of it merges it, and as it read then: its author
+    // can still edit it afterwards.
+    const outside = isFromOutside(event);
+    if (outside && merged && event.action !== 'closed') return;
     await this.database.transaction(async (tx) => {
       // The row every delivery about this pull request locks, so they apply one at a time.
       const [seen] = await tx
@@ -98,9 +106,8 @@ export class GithubEvents {
       if (!seen) throw new Error('The pull request row was not written');
       const updatedAt = new Date(pr.updated_at);
       // A delivery that arrives late, or is sent again, must not take the pull request back to where it was.
-      if (seen.externalUpdatedAt && seen.externalUpdatedAt > updatedAt) return;
-
-      const merged = pr.merged ?? Boolean(pr.merged_at);
+      // Times are to the second, so a merge and a review can carry the same one, in either order.
+      if ((seen.externalUpdatedAt && seen.externalUpdatedAt > updatedAt) || (seen.merged && !merged)) return;
       const asked = (pr.requested_reviewers?.length ?? 0) > 0 || (pr.requested_teams?.length ?? 0) > 0;
       const removed = event.action === 'review_request_removed' && !asked;
       const reviewRequested =
@@ -109,7 +116,7 @@ export class GithubEvents {
         (seen.reviewRequested || asked || reviewSubmitted || event.action === 'review_requested');
       await tx
         .update(githubPullRequest)
-        .set({ reviewRequested, externalUpdatedAt: updatedAt })
+        .set({ reviewRequested, externalUpdatedAt: updatedAt, merged, baseRef: pr.base.ref })
         .where(eq(githubPullRequest.id, seen.id));
 
       let state: GitLinkState;
@@ -117,11 +124,18 @@ export class GithubEvents {
       else if (pr.draft) state = 'draft';
       else state = reviewRequested ? 'in_review' : 'open';
 
-      const references = pullRequestReferences(
-        { title: pr.title, body: pr.body ?? '', branch: pr.head.ref },
-        { issueUrlBase: await this.issueUrlBase(tx, delivery.workspaceId) },
-      );
-      const named = await this.resolve(tx, delivery.workspaceId, references);
+      // Not merged and from outside: it names nothing, whatever it says.
+      const named =
+        outside && !merged
+          ? new Map<string, GitLinkRelation>()
+          : await this.resolve(
+              tx,
+              delivery.workspaceId,
+              pullRequestReferences(
+                { title: pr.title, body: pr.body ?? '', branch: pr.head.ref },
+                { issueUrlBase: await this.issueUrlBase(tx, delivery.workspaceId) },
+              ),
+            );
       const thisPullRequest = and(
         eq(issueGitLink.workspaceId, delivery.workspaceId),
         eq(issueGitLink.repository, repository),
@@ -138,6 +152,7 @@ export class GithubEvents {
         const others = links.filter((link) => link !== current);
         const relation = named.get(target.id);
         let after: GitAutomationEvent | null;
+        let own: LinkValues | undefined;
         if (relation) {
           const values: LinkValues = {
             relation,
@@ -155,6 +170,7 @@ export class GithubEvents {
             repository,
             number: pr.number,
           });
+          own = values;
           after = issueStage([...others, values]);
         } else if (current) {
           written.removed.push(...(await tx.delete(issueGitLink).where(eq(issueGitLink.id, current.id)).returning()));
@@ -165,7 +181,12 @@ export class GithubEvents {
         // Only a change of stage moves the issue, so a status a person chose stays until the pull requests move on.
         if (after && after !== before) {
           const rules = await this.automationOf(tx, target.projectId);
-          await this.setStatus(tx, delivery, target, gitStatusFor(rules, after, pr.base.ref), written);
+          // The branch rule is that of the pull request that puts the issue there: this one, when it is one of them.
+          const base =
+            own && linksAtStage([own], after).length > 0
+              ? pr.base.ref
+              : await this.baseOf(tx, delivery.workspaceId, linksAtStage(others, after));
+          await this.setStatus(tx, delivery, target, gitStatusFor(rules, after, base), written);
         }
       }
       await this.record(tx, written);
@@ -182,23 +203,28 @@ export class GithubEvents {
     const branch = event.ref.slice('refs/heads/'.length);
     const repository = event.repository.full_name;
     const onDefault = branch === event.repository.default_branch;
-    const commits = (event.commits ?? []).slice(0, MAX_COMMITS).flatMap((value) => {
+    // Pushed oldest first: the newest matter most, the head of the branch among them.
+    const commits = (event.commits ?? []).slice(-MAX_COMMITS).flatMap((value) => {
       const parsed = pushedCommitSchema.safeParse(value);
       return parsed.success ? [parsed.data] : [];
     });
     await this.database.transaction(async (tx) => {
       const options = { issueUrlBase: await this.issueUrlBase(tx, delivery.workspaceId) };
       const read = commits.map((commit) => ({ commit, references: commitReferences(commit.message, options) }));
+      const newestFirst = read.toReversed();
       const ids = await this.idsOf(
         tx,
         delivery.workspaceId,
-        read.flatMap(({ references }) => keysOf(references)),
+        newestFirst.flatMap(({ references }) => keysOf(references)),
       );
       // The commits of each issue, in the order they were pushed.
       const byIssue = new Map<string, { commit: PushedCommit; relation: GitLinkRelation }[]>();
-      for (const { commit, references } of read) {
+      let room = MAX_COMMIT_LINKS;
+      for (const { commit, references } of newestFirst) {
         for (const [issueId, relation] of relationsOf(references, ids)) {
-          byIssue.set(issueId, [...(byIssue.get(issueId) ?? []), { commit, relation }]);
+          if (room === 0) break;
+          room -= 1;
+          byIssue.set(issueId, [{ commit, relation }, ...(byIssue.get(issueId) ?? [])]);
         }
       }
       const targets = await this.lockIssues(tx, [...byIssue.keys()]);
@@ -324,6 +350,23 @@ export class GithubEvents {
       .select()
       .from(issueGitLink)
       .where(and(eq(issueGitLink.issueId, issueId), eq(issueGitLink.kind, 'pull_request')));
+  }
+
+  /** The branch the newest of these pull requests merges into, or `null` when there is none. */
+  private async baseOf(tx: Transaction, workspaceId: string, links: readonly IssueGitLink[]): Promise<string | null> {
+    const [newest] = links.toSorted((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+    if (!newest?.number) return null;
+    const [row] = await tx
+      .select({ baseRef: githubPullRequest.baseRef })
+      .from(githubPullRequest)
+      .where(
+        and(
+          eq(githubPullRequest.workspaceId, workspaceId),
+          eq(githubPullRequest.repository, newest.repository),
+          eq(githubPullRequest.number, newest.number),
+        ),
+      );
+    return row?.baseRef ?? null;
   }
 
   /** Inserts the link or updates what changed of it. Nothing changed: nothing written, and no change for a client. */

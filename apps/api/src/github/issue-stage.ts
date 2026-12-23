@@ -32,6 +32,19 @@ export function issueStage(links: readonly StageLink[]): GitAutomationEvent | nu
   return lowest;
 }
 
+/**
+ * The pull requests that put the issue at `stage`: the ones whose branch says which rule applies. For `merged` these are
+ * the closing ones, as a `part of` pull request never finishes an issue.
+ */
+export function linksAtStage<T extends StageLink>(links: readonly T[], stage: GitAutomationEvent): T[] {
+  return links.filter(
+    (link) =>
+      EVENT_OF_STATE[link.state] === stage &&
+      link.relation !== 'related' &&
+      (stage !== 'merged' || link.relation === 'closes'),
+  );
+}
+
 /** Whether a pull request of the issue is still to be merged. */
 export function hasOpenPullRequest(links: readonly StageLink[]): boolean {
   return links.some((link) => link.relation !== 'related' && link.state !== 'closed' && link.state !== 'merged');

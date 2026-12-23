@@ -527,7 +527,7 @@ The [GitHub integration](../guides/github.md) (#693). `issue_git_link` and `git_
 | Table | Columns | Keys and notes |
 | --- | --- | --- |
 | `github_integration` | `id`, `workspace_id`, `secret_encrypted`, `link_commits`, `created_by`, `last_delivery_at`, `created_at`, `updated_at` | U `(workspace_id)`. The webhook secret, AES-256-GCM. `created_by` is the actor of the Activity the integration writes |
-| `github_pull_request` | `id`, `workspace_id`, `repository`, `number`, `review_requested`, `external_updated_at`, `created_at` | U `(workspace_id, repository, number)`. What one delivery needs to know of the ones before it; the row every delivery about a pull request locks |
+| `github_pull_request` | `id`, `workspace_id`, `repository`, `number`, `review_requested`, `merged`, `base_ref`, `external_updated_at`, `created_at` | U `(workspace_id, repository, number)`. What one delivery needs to know of the ones before it; the row every delivery about a pull request locks |
 | `issue_git_link` | `id`, `workspace_id`, `issue_id`, `kind` (`pull_request`, `commit`), `relation` (`closes`, `contributes`, `related`), `repository`, `number`, `sha`, `title`, `url`, `state`, `author`, `branch`, `created_at`, `updated_at` | U `(issue_id, repository, number)` and `(issue_id, repository, sha)`; a pull request has a `number`, a commit a `sha` |
 | `git_settings` | `id`, `workspace_id`, `branch_format` | U `(workspace_id)`. No row means the default format |
 | `team_git_automation` | `team_id`, `rules`, `updated_at` | PK `team_id`. The team's status automation and branch rules (`jsonb`). No row means the defaults |

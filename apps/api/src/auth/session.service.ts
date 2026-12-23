@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { SESSION_LIFETIME_DAYS, SESSION_MAX_AGE_DAYS } from '@thrustq/shared';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, type SQL, sql } from 'drizzle-orm';
 import { Database, type Transaction, transaction } from '../database/database.js';
 import { SESSION_USER_AGENT_MAX_LENGTH, session } from '../database/schema.js';
 
@@ -13,10 +13,22 @@ export const SESSION_TOKEN_PATTERN = /^[\w-]{43}$/;
 /** A use pushes `expires_at` forward at most this often, so a busy session isn't written on every request. */
 const EXTEND_AFTER = sql`interval '1 hour'`;
 
+/** The longest list of sessions answered. A person has a handful. */
+export const SESSION_LIST_LIMIT = 200;
+
 const lifetime = sql`make_interval(days => ${SESSION_LIFETIME_DAYS})`;
 
 /** The absolute end of a session (P19): no use can push it past `created_at` plus this. */
 const maxAge = sql`make_interval(days => ${SESSION_MAX_AGE_DAYS})`;
+
+/** A session that still works: not revoked, not expired and not older than the absolute limit, whatever its use (P19). */
+const stillValid = (): SQL =>
+  and(
+    isNull(session.revokedAt),
+    gt(session.expiresAt, sql`now()`),
+    // The absolute end, whatever `expires_at` says and however recently the session was used.
+    gt(session.createdAt, sql`now() - ${maxAge}`),
+  ) as SQL;
 
 /** 32 random bytes from `node:crypto`, as base64url: 256 bits. */
 export function createSessionToken(): string {
@@ -76,13 +88,7 @@ export class SessionService {
     if (!token || !SESSION_TOKEN_PATTERN.test(token)) return null;
     const db = this.database.db;
     const tokenHash = hashSessionToken(token);
-    const valid = and(
-      eq(session.tokenHash, tokenHash),
-      isNull(session.revokedAt),
-      gt(session.expiresAt, sql`now()`),
-      // The absolute end, whatever `expires_at` says and however recently the session was used.
-      gt(session.createdAt, sql`now() - ${maxAge}`),
-    );
+    const valid = and(eq(session.tokenHash, tokenHash), stillValid());
 
     // The common case: used within the hour, so nothing is written.
     const [current] = await db
@@ -120,6 +126,55 @@ export class SessionService {
   async signOut(token: string | undefined): Promise<void> {
     if (!token || !SESSION_TOKEN_PATTERN.test(token)) return;
     await transaction(this.database.db, (tx) => this.revokeToken(tx, token));
+  }
+
+  /**
+   * The open sessions of `userId`, the one of `currentToken` first, then the most recently used. Never a token or its
+   * hash: the hash is only compared, in the database, to say which row is the request's own.
+   */
+  async list(userId: string, currentToken: string | undefined) {
+    // With no token the hash of an empty one stands in, which no session has.
+    const isCurrent = sql<boolean>`${session.tokenHash} = ${hashSessionToken(currentToken ?? '')}`;
+    return this.database.db
+      .select({
+        id: session.id,
+        userAgent: session.userAgent,
+        createdAt: session.createdAt,
+        lastUsedAt: session.lastUsedAt,
+        expiresAt: session.expiresAt,
+        current: isCurrent,
+      })
+      .from(session)
+      .where(and(eq(session.userId, userId), stillValid()))
+      .orderBy(desc(isCurrent), desc(session.lastUsedAt), desc(session.id))
+      .limit(SESSION_LIST_LIMIT);
+  }
+
+  /**
+   * Ends one session of `userId`. Null when the person has no session of that id (another person's answers the same);
+   * ending one that is over already is fine. `current` says it was the session of `currentToken`.
+   */
+  async revokeOwn(
+    userId: string,
+    sessionId: string,
+    currentToken: string | undefined,
+  ): Promise<{ current: boolean } | null> {
+    const [found] = await this.database.db
+      .update(session)
+      // Kept as it was when it is revoked already.
+      .set({ revokedAt: sql`coalesce(${session.revokedAt}, now())` })
+      .where(and(eq(session.id, sessionId), eq(session.userId, userId)))
+      .returning({ tokenHash: session.tokenHash });
+    if (!found) return null;
+    return { current: currentToken !== undefined && hashSessionToken(currentToken).equals(found.tokenHash) };
+  }
+
+  /** "Sign out everywhere": ends every session of `userId`, the one asking included. API tokens are not sessions. */
+  async revokeAll(userId: string): Promise<void> {
+    await this.database.db
+      .update(session)
+      .set({ revokedAt: sql`now()` })
+      .where(and(eq(session.userId, userId), isNull(session.revokedAt)));
   }
 
   /** Ends a session by its id. */

@@ -9,6 +9,7 @@ import { CreateIssueProvider } from '../../../components/create-issue-provider';
 import { KeptDialogs } from '../../../components/kept-dialogs';
 import { LocalCopyGate } from '../../../components/local-copy-gate';
 import { OwnChangeAnnouncer } from '../../../components/own-change-announcer';
+import { ShellShortcuts } from '../../../components/shell-shortcuts';
 import { Sidebar } from '../../../components/sidebar';
 import { SyncAnnouncer } from '../../../components/sync-announcer';
 import { isWorkspaceSlug } from '../../../lib/routes';
@@ -32,6 +33,7 @@ import { SyncProvider } from '../../../lib/sync/provider';
  * `CreateIssueProvider` is the create issue form, opened by `C` and the Create issue buttons (#105).
  * `KeptDialogs` opens the create project and team dialogs again after a load the app made under them (#632).
  * `CommandMenuProvider` is the command menu, opened by `⌘K`; `WorkspaceCommands` fills it with the pages (#193) and `IssueJumpCommands` with the issues (#195).
+ * `ShellShortcuts` is `?` and the `G` and `O` sequences (#699).
  */
 export default async function WorkspaceLayout({ children, params }: LayoutProps<'/[workspace]'>) {
   const { workspace } = await params;
@@ -48,6 +50,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
               <OwnChangeAnnouncer />
               <WorkspaceCommands workspace={workspace} />
               <IssueJumpCommands workspace={workspace} />
+              <ShellShortcuts workspace={workspace} />
               <KeptDialogs workspace={workspace} />
               <AppShell
                 sidebar={<Sidebar workspace={workspace} />}

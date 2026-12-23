@@ -13,21 +13,26 @@ import {
   comment,
   cycle,
   type GroupCollapse,
+  gitSettings,
   groupCollapse,
   type Invitation,
   type Issue,
   type IssueAlias,
+  type IssueGitLink,
   type IssueLabel,
   type IssueRelation,
   type IssueSubscription,
   invitation,
   issue,
   issueAlias,
+  issueGitLink,
   issueLabel,
   issueRelation,
   issueSubscription,
   type Label,
   label,
+  type Milestone,
+  milestone,
   type NewActivityEvent,
   type NewActivityEventRef,
   type NewAssignmentMarker,
@@ -41,10 +46,12 @@ import {
   type NewIssueRelation,
   type NewIssueSubscription,
   type NewLabel,
+  type NewMilestone,
   type NewNotification,
   type NewNotificationPreference,
   type NewProject,
   type NewProjectMember,
+  type NewProjectUpdate,
   type NewSavedView,
   type NewTeam,
   type NewTeamMember,
@@ -57,8 +64,10 @@ import {
   notificationPreference,
   type Project,
   type ProjectMember,
+  type ProjectUpdateRow,
   project,
   projectMember,
+  projectUpdate,
   type SavedView,
   savedView,
   type Team,
@@ -218,6 +227,34 @@ export async function createProject(db: Client, overrides: Partial<NewProject> =
         teamId,
         workspaceId,
       })
+      .returning(),
+  );
+}
+
+/** A milestone; without `projectId`, of a new project. */
+export async function createMilestone(db: Client, overrides: Partial<NewMilestone> = {}): Promise<Milestone> {
+  const projectId = overrides.projectId ?? (await createProject(db)).id;
+  const { workspaceId } = one(await db.select().from(project).where(eq(project.id, projectId)));
+  return one(
+    await db
+      .insert(milestone)
+      .values({ name: `Milestone ${nextSequence()}`, ...overrides, projectId, workspaceId })
+      .returning(),
+  );
+}
+
+/** A project update; without `projectId`, of a new project, and without `authorId`, by a new owner of its workspace. */
+export async function createProjectUpdate(
+  db: Client,
+  overrides: Partial<NewProjectUpdate> = {},
+): Promise<ProjectUpdateRow> {
+  const projectId = overrides.projectId ?? (await createProject(db)).id;
+  const { workspaceId } = one(await db.select().from(project).where(eq(project.id, projectId)));
+  const authorId = overrides.authorId ?? (await createWorkspaceMember(db, { workspaceId, role: 'owner' })).userId;
+  return one(
+    await db
+      .insert(projectUpdate)
+      .values({ health: 'on_track', body: `Update ${nextSequence()}`, ...overrides, projectId, workspaceId, authorId })
       .returning(),
   );
 }
@@ -570,6 +607,41 @@ export async function createGroupCollapse(
     await db
       .insert(groupCollapse)
       .values({ status: 'backlog', collapsed: true, ...overrides })
+      .returning(),
+  );
+}
+
+/** A pull request linked to an issue, open and closing it unless overridden. */
+export async function createIssueGitLink(
+  db: Client,
+  overrides: Partial<typeof issueGitLink.$inferInsert> & Pick<typeof issueGitLink.$inferInsert, 'issueId'>,
+): Promise<IssueGitLink> {
+  const { workspaceId } = await findProject(db, (await findIssue(db, overrides.issueId)).projectId);
+  const number = nextSequence();
+  return one(
+    await db
+      .insert(issueGitLink)
+      .values({
+        workspaceId,
+        kind: 'pull_request',
+        relation: 'closes',
+        repository: 'acme/app',
+        number: overrides.kind === 'commit' ? null : number,
+        title: `Pull request ${number}`,
+        url: `https://github.com/acme/app/pull/${number}`,
+        state: 'open',
+        ...overrides,
+      })
+      .returning(),
+  );
+}
+
+/** The branch name format of a workspace. */
+export async function createGitSettings(db: Client, overrides: { workspaceId: string; branchFormat?: string }) {
+  return one(
+    await db
+      .insert(gitSettings)
+      .values({ branchFormat: '{key}-{title}', ...overrides })
       .returning(),
   );
 }

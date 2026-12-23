@@ -77,6 +77,7 @@ export function boardStore(count: number): Store {
       parent_id: parent,
       due_date: index % 3 === 0 ? `2026-12-${String((index % 27) + 1).padStart(2, '0')}` : null,
       cycle_id: null,
+      milestone_id: null,
       created_at: new Date(Date.UTC(2026, 11, 1) - index * 3_600_000).toISOString(),
       updated_at: at,
     });
@@ -96,6 +97,9 @@ export function boardStore(count: number): Store {
         body: 'Looks right.',
         edited_at: null,
         created_at: at,
+        parent_id: null,
+        resolved_at: null,
+        resolved_by: null,
       });
     }
   }
@@ -114,6 +118,14 @@ export function boardStore(count: number): Store {
           prefix: 'WEB',
           access: 'public',
           archived_at: null,
+          description: '',
+          icon: null,
+          color: null,
+          status: 'backlog',
+          priority: 'none',
+          lead_id: null,
+          start_date: null,
+          target_date: null,
           created_at: at,
           updated_at: at,
         },

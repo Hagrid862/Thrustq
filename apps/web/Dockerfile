@@ -25,5 +25,7 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 COPY --from=build /repo/apps/web/.next/standalone ./
 COPY --from=build /repo/apps/web/.next/static ./apps/web/.next/static
+# The icons of the web app manifest (app/manifest.ts).
+COPY --from=build /repo/apps/web/public ./apps/web/public
 USER node
 CMD ["node", "apps/web/server.js"]

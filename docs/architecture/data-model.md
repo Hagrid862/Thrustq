@@ -49,6 +49,10 @@ erDiagram
   project ||--o{ project_member : "has (private only)"
   user ||--o{ project_member : "is in"
   project ||--o{ issue : has
+  project ||--o{ milestone : has
+  milestone ||--o{ issue : "holds (optional)"
+  project ||--o{ project_update : "has"
+  user ||--o{ project_update : writes
   issue ||--o{ issue : "sub-issues"
   issue ||--o{ issue_alias : "IDs it ever had"
   project ||--o{ issue_alias : "prefix of"
@@ -58,6 +62,9 @@ erDiagram
   issue ||--o{ issue_relation : "blocks, related, duplicate of"
   issue ||--o{ comment : has
   user ||--o{ comment : writes
+  comment ||--o{ comment : "replies (one level)"
+  issue ||--o{ reaction : "on its description and comments"
+  user ||--o{ reaction : reacts
   issue ||--o{ activity_event : has
   user ||--o{ activity_event : "acts in"
   activity_event ||--o{ activity_event_ref : "projects of a move, other issue of a relation"
@@ -203,7 +210,14 @@ A team's cycle ([cycles](../product/cycles.md), P1). Created and removed only by
 | `name` | `text` | Not unique |
 | `prefix` | `text` | `^[A-Z]{2,5}$`. Never changes (D15) |
 | `access` | `text` | `public`, `private` (D2) |
-| `archived_at` | `timestamptz` | Null. Set when archived (Should). An archived project is read-only |
+| `archived_at` | `timestamptz` | Null. Set when archived (Should), cleared by `project.unarchive`. An archived project is read-only |
+| `description` | `text` | Default `''`. Markdown. Last write wins |
+| `icon` | `text` | Null. One of a fixed set of icon names (`projectIconSchema`, a check) |
+| `color` | `text` | Null. One of the label colors |
+| `status` | `text` | Default `backlog`. `backlog`, `planned`, `in_progress`, `paused`, `completed`, `canceled` |
+| `priority` | `text` | Default `none`. The issue priorities |
+| `lead_id` | `uuid` | Null. FK `user`. Someone who can see the project; cleared when they no longer can |
+| `start_date`, `target_date` | `date` | Null. The target is not before the start (a check) |
 | `next_issue_number` | `integer` | Default `1`. The issue counter. Read and incremented under `SELECT … FOR UPDATE` |
 | `created_at`, `updated_at` | `timestamptz` | |
 
@@ -225,6 +239,38 @@ Members of a **private** project. A public project has no rows (D20).
 
 U `(project_id, user_id)`. Index `(user_id)`. A project member is always also a member of the project's team. Removing someone from the team deletes their rows for the team's projects in the same transaction.
 
+#### `milestone`
+
+A step of a project, with a target date. Its progress is the share of its issues that are done, out of those not canceled; the client counts it, nothing is stored.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. From the client |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `project_id` | `uuid` | FK `project`. Never changes |
+| `name` | `text` | 1 to 80 characters after trimming |
+| `target_date` | `date` | Null |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+U `(id, project_id)`, the target of the foreign key from `issue`. Index `(project_id)`. Listed by target date (none last), then by `created_at`.
+
+#### `project_update`
+
+A note on how a project is going.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. From the client |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `project_id` | `uuid` | FK `project` |
+| `author_id` | `uuid` | FK `user` |
+| `health` | `text` | `on_track`, `at_risk`, `off_track` |
+| `body` | `text` | Markdown, not empty |
+| `edited_at` | `timestamptz` | Null until the author changes it |
+| `created_at` | `timestamptz` | |
+
+Index `(project_id)`. A project's health is the health of its newest update.
+
 ### Issues
 
 #### `issue`
@@ -244,6 +290,7 @@ U `(project_id, user_id)`. Index `(user_id)`. A project member is always also a 
 | `parent_id` | `uuid` | Null. Sub-issues (Should). FK `(parent_id, project_id)` → `issue (id, project_id)`, so a parent is always in the same project |
 | `due_date` | `date` | Null. Should. A date without time zone |
 | `cycle_id` | `uuid` | Null. FK `cycle`, `ON DELETE RESTRICT`. The issue's cycle, in the team that owns its project (P2). The column exists from [#419](https://github.com/Hagrid862/Thrustq/issues/419). `issue.set_cycle` sets it and it is in the `issue` row of the [sync protocol](sync-protocol.md#rows-on-the-wire) from [#421](https://github.com/Hagrid862/Thrustq/issues/421) on. Index `(cycle_id) WHERE cycle_id IS NOT NULL` |
+| `milestone_id` | `uuid` | Null. A milestone of the issue's own project: FK `(milestone_id, project_id)` → `milestone (id, project_id)`, `ON DELETE RESTRICT`. Index `(milestone_id) WHERE milestone_id IS NOT NULL` |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 - U `(project_id, number)`. U `(id, project_id)` for the parent foreign key.
@@ -319,9 +366,29 @@ U `(issue_id, related_issue_id, type)`. Index `(related_issue_id)`. Checks: `iss
 | `author_id` | `uuid` | FK `user` |
 | `body` | `text` | Markdown, not empty |
 | `edited_at` | `timestamptz` | Null. Set on edit; the UI shows "edited" |
+| `parent_id` | `uuid` | Null. The first comment of the thread this one replies to (#695). **No foreign key**: deleting that comment leaves the replies |
+| `resolved_at` | `timestamptz` | Null. Set while the thread is resolved, only on its first comment (check) |
+| `resolved_by` | `uuid` | Null. FK `user`. Who resolved it; set with `resolved_at` (check) |
 | `created_at` | `timestamptz` | |
 
 Index `(issue_id, created_at)`. Only the author edits or deletes. **Delete removes the row** (glossary: delete is gone for good). Activity records it. An edit that arrives after a delete finds no row and is rejected ("This comment was deleted.").
+
+**Threads** (#695) are one level deep: a reply can't be replied to. Deleting the first comment of a thread keeps its replies, shown under "This comment was deleted.", and drops the resolved state with it. Anyone who sees the issue resolves and reopens a thread; a new reply does not reopen it.
+
+#### `reaction`
+
+One person's one emoji on a comment, or on the description of an issue (#695).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. From the client |
+| `issue_id` | `uuid` | FK `issue` |
+| `comment_id` | `uuid` | Null. FK `comment`. Null is the issue's description |
+| `user_id` | `uuid` | FK `user` |
+| `emoji` | `text` | One emoji, 1 to 32 characters (check). The API accepts any `RGI_Emoji` |
+| `created_at` | `timestamptz` | |
+
+U `(comment_id, user_id, emoji)` where `comment_id` is not null, and `(issue_id, user_id, emoji)` where it is null: one per person, target and emoji. Index `(issue_id)`. A person removes only their own. Deleting a comment deletes its reactions, each with a `delete` change. Reactions write no Activity.
 
 #### `issue_search`, `comment_search`
 
@@ -365,10 +432,12 @@ Index `(issue_id, created_at)`, and `(comment_id)` where it isn't null: a delete
 | `due_date_changed` | `{ from, to }` (`YYYY-MM-DD` or null) |
 | `parent_changed` | `{ from, to }` (issue IDs as UUIDs, always the same project) |
 | `cycle_changed` | `{ from, to }`: cycle IDs or null. When a move to a project of another team clears the cycle: `{ from: null, to: null, reason: 'moved' }`, with no cycle ID, because its readers are the new team's and cycle rows are team data |
+| `milestone_changed` | `{ from, to }`: milestone IDs or null. With `reason: 'deleted'` when `milestone.delete` took the issue out, and `{ from: null, to: null, reason: 'moved' }` when a move to another project cleared it |
 | `cycle_rollover` | `{ from, to }`: cycle IDs, the ended cycle and the running cycle the issue moved to. Written by the cycle job (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)), not by a mutation; `actor_id` is `team.cycle_settings_by`. Read as "Moved to Cycle 5 (rollover)", not as that person's change |
 | `relation_added`, `relation_removed` | `{ type }`: how **this** issue reads the relation, `blocks`, `blocked_by`, `related`, `duplicate_of` or `duplicated_by`. The other issue is not in `data` (it may be one the viewer can't see): it is in `activity_event_ref` with side `other`. One entry on each issue |
 | `moved` | `{}`; the projects are in `activity_event_ref` |
 | `comment_created`, `comment_edited`, `comment_deleted` | `{}`; the comment is `comment_id` |
+| `comment_resolved`, `comment_unresolved` | `{}`; the thread's first comment is `comment_id`. The issue page does not list them: the thread shows who resolved it |
 
 #### `activity_event_ref`
 
@@ -419,6 +488,7 @@ Saved views (Should, F19): personal, and, from #444, shareable with the team (po
 | `team_id` | `uuid` | Null. FK `team`. Set only when `scope = team` |
 | `filters` | `jsonb` | Validated by a shared zod schema, in one of two shapes. **v2** (written by every current client, #420): `{ version: 2, match: "all" \| "any", conditions: [...] }`, see [filters v2](#filters-v2). **MVP** (rows saved before, and older clients): `{ status?, priority?, label_ids?, assignee_ids?, project_ids? }`, each an array, `null` in `assignee_ids` for "Unassigned". Both are read; no migration rewrites the old ones |
 | `layout` | `text` | `list`, `board` |
+| `display` | `jsonb` | Null for the default. The view's [display options](#display-options) ([#694](https://github.com/Hagrid862/Thrustq/issues/694), migration `0036`); a check requires an object when set |
 | `shared_with_team_id` | `uuid` | Null while the view is personal. FK `team`, `ON DELETE RESTRICT`. The team the view is shared with, added by [#444](https://github.com/Hagrid862/Thrustq/issues/444) (migration `0022`), see [shared views](#shared-views) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
@@ -426,6 +496,23 @@ Saved views (Should, F19): personal, and, from #444, shareable with the team (po
 - A check keeps `shared_with_team_id` to a view that can be shared: null, or `scope = project`, or `scope = team` with the same team in `team_id`. My issues is never shared. For a view of a project the team is the project's, which the `saved_view.set_sharing` handler checks (a check can't see through `project_id`); a project never changes team.
 - Index `(user_id)`, and a partial index `(shared_with_team_id) WHERE shared_with_team_id IS NOT NULL` for the team scope's snapshot.
 - IDs inside `filters` have no foreign keys. A view whose project or label the person can't see any more simply matches nothing (F19).
+
+##### Display options
+
+How a view's list or board is drawn ([#694](https://github.com/Hagrid862/Thrustq/issues/694)), validated by `displayOptionsSchema` of the shared package. All keys are required and an unknown one is refused:
+
+| Key | Values |
+| --- | --- |
+| `version` | `1` |
+| `group_by` | `status`, `assignee`, `priority`, `project`, `label`, `cycle`, `none` |
+| `order_by` | `priority`, `created`, `updated`, `due_date`, `title` |
+| `reverse` | `false` is the ordering's own direction: most urgent, newest, latest change, earliest due date (no date stays last), A to Z |
+| `show_completed` | Whether Done and Canceled issues show |
+| `show_empty_groups` | `true`, `false`, or `null`: only statuses and priorities show their empty ones |
+| `properties` | The row and card properties switched on or off by hand; one that isn't named follows the page's default |
+| `hidden_columns` | Board columns hidden, as `grouping:value` (`status:done`, `assignee:none`), at most 100 |
+
+A page offers only the groupings that make sense on it (a project's none by project, a cycle's none by cycle, My issues none by assignee, a board none ungrouped); a stored one it doesn't offer reads as `status`. A value a build can't read reads as `null`, the default. The built-in pages (a project, a team, My issues, a cycle) keep their options in the browser, like the List | Board choice; only a saved view stores them on the server.
 
 ##### Shared views
 
@@ -477,10 +564,10 @@ One line of a person's Inbox (post-MVP, decisions P7 to P11 of the [roadmap](../
 | `workspace_id` | `uuid` | FK `workspace`. Copied from the issue's project, for the change log |
 | `user_id` | `uuid` | FK `user`. Who receives it. Never the person who caused it (P7) |
 | `issue_id` | `uuid` | FK `issue` |
-| `type` | `text` | `assigned`, `mentioned`, `commented`, `status_changed`. Check |
+| `type` | `text` | `assigned`, `mentioned`, `commented`, `status_changed`, `reacted`. Check |
 | `actor_id` | `uuid` | FK `user`. Who did it |
-| `comment_id` | `uuid` | Null. For `mentioned` and `commented`. **No foreign key**, like `activity_event.comment_id`: a deleted comment leaves the notification, and what it then shows is left to the Inbox screen |
-| `data` | `jsonb` | An object, default `{}`. Small, per type: `{ from, to }` for `status_changed` |
+| `comment_id` | `uuid` | Null. For `mentioned`, `commented` and a `reacted` on a comment. **No foreign key**, like `activity_event.comment_id`: a deleted comment leaves the notification, and what it then shows is left to the Inbox screen |
+| `data` | `jsonb` | An object, default `{}`. Small, per type: `{ from, to }` for `status_changed`, `{ parent_id }` for `commented` on a reply, `{ emoji }` for `reacted` |
 | `read_at` | `timestamptz` | Null. Null means unread (P10) |
 | `emailed_at` | `timestamptz` | Null. When the email digest took it in (P11, #445): set in the transaction that decides to send, put back to null when the send fails, never set again for a row that has a value. **Not on the wire**: the server's own record |
 | `created_at` | `timestamptz` | |
@@ -492,6 +579,7 @@ Indexes `(user_id, workspace_id, (read_at is null), created_at, id)` (the Inbox'
 - **Email digest (#445, P11).** The job `notification.email-digest` ([setup](../guides/setup.md#the-notification-email-digest)) emails the rows that are unread, have no `emailed_at`, are 15 minutes to 24 hours old, whose issue the person can still see and whose type has the email switch on in the row's workspace. It sets `emailed_at` (the only writer) and writes no change, since the column is not on the wire. A row older than 24 hours is never emailed. The one-click unsubscribe sets the person's `notification_preference.email` to false with a `notification_preference` change, like `notification_preference.set`.
 - **Deletion (P10):** the cleanup job deletes notifications older than 90 days, read or not, and writes a `delete` change for each, so a client that holds one drops it.
 - A move of the issue writes the notification again, under the issue's new project, like a marker.
+- **Reactions (#695).** `reacted`: on `reaction.add`, the author of the comment, or for the description the issue's creator, with `comment_id` for a comment and `data: { emoji }`. Not the person who reacted, not someone who can't see the issue, and only while a switch for the type is on. Someone who still has an unread one from the same person on the same target gets no second one.
 - **Who gets one (#434, #437).** `assigned`: the new assignee of `issue.set_assignee`, or of `issue.create`, when it is not the person who did it. `commented`: each subscriber of the issue (below) on `comment.create`, with `comment_id`. `status_changed`: each subscriber on `issue.set_status`, with `data: { from, to }`. Never the person who made the change, never someone who can't see the issue **now** (its current project, through the visibility view, so a person who left the workspace is out too), and never someone who has **both** the in-app and the email switch for the type off (no row: the defaults of P11, in-app on for every type and email on for `assigned` and `mentioned`). A row is written when **either** switch is on, because the email digest (#445) reads `notification` rows. Whether a row shows in the Inbox is the reader's decision: the Inbox page and badge (#436) filter by the person's current `in_app` switch, so a row written only for the email digest does not show there. Nobody is told by a job (the rollover of a cycle, the cleanup), by the unassigning that comes with losing access (D9) or by a deletion of a comment, and a comment edit tells only the people it newly mentions. The notification is made by one statement of the same transaction as the change and its change rows: either all of it is committed or none, for a push of the web app and for the issue API alike (both run the same handlers). It costs a push one statement when there is nobody to tell, and five when there is (the statement, then the counter, reading the rows' scope and the issue's project, and the change rows, once for all of them).
 - **Mentions (#437; P8, P9).** `mentioned`, with `comment_id` when the text is a comment: the person is told when a text **newly** mentions them. A mention is `[@Name](mention:<user id>)` in Markdown, found by `parseMentions` of `packages/shared` (not in a code span or block, not in an image, only a UUID as the id), and shown with the person's current name. Four mutations look for new mentions: `comment.create` and `issue.create` (every mention of the body and of the description is new) and `comment.edit` and `issue.set_description` (the ids of the new text minus the ids of the old text: a mention that was already there tells nobody again, and one that is taken out and put back tells again). The notification is made by the same helper as the others, so the rules above hold: not the person who wrote it, only people who can see the issue now (an id of someone who can't, who left, who is in another workspace or who doesn't exist makes nothing), and only when their in-app or their email switch for `mentioned` is on. It goes to the person even when they unsubscribed from the issue by hand (like `assigned`: the mention is aimed at them). It is **in addition to** `assigned` or `commented`, not instead: a subscriber who is mentioned in a new comment gets both. A mention also **subscribes** the person: one `issue_subscription` row with `subscribed = true` for each mentioned person who can see the issue and has no row yet (`on conflict do nothing`, so a manual unsubscribe or subscribe stays as it is, P7), whether or not their switches are on. A text with no new mention costs no statement; one with mentions costs two (the notifications, the subscriptions) and the rows' change entries, however many people it names.
 
@@ -511,7 +599,7 @@ U `(user_id, issue_id)`: at most one row per person and issue, flipped in place.
 
 #### `notification_preference`
 
-The in-app and the email switch of one person for one type (P11). **No row means the defaults:** email on for `assigned` and `mentioned`, off for `commented` and `status_changed`; in-app on for every type (P11 names no default for in-app, so this is an open point). The defaults are `defaultNotificationPreference` in `packages/shared`.
+The in-app and the email switch of one person for one type (P11). **No row means the defaults:** email on for `assigned` and `mentioned`, off for `commented`, `status_changed` and `reacted`; in-app on for every type (P11 names no default for in-app, so this is an open point). The defaults are `defaultNotificationPreference` in `packages/shared`.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -537,6 +625,18 @@ Whether one person closed (`true`) or opened (`false`) the group of one issue st
 | `collapsed` | `boolean` | |
 
 U `(user_id, workspace_id, status)`. User scope only, like `notification_preference`: a setting names no issue, project or team. No Activity: a view preference is not issue data.
+
+### GitHub integration
+
+The [GitHub integration](../guides/github.md) (#693). `issue_git_link` and `git_settings` sync; the other three don't.
+
+| Table | Columns | Keys and notes |
+| --- | --- | --- |
+| `github_integration` | `id`, `workspace_id`, `secret_encrypted`, `link_commits`, `created_by`, `last_delivery_at`, `created_at`, `updated_at` | U `(workspace_id)`. The webhook secret, AES-256-GCM. `created_by` is the actor of the Activity the integration writes |
+| `github_pull_request` | `id`, `workspace_id`, `repository`, `number`, `review_requested`, `merged`, `base_ref`, `external_updated_at`, `created_at` | U `(workspace_id, repository, number)`. What one delivery needs to know of the ones before it; the row every delivery about a pull request locks |
+| `issue_git_link` | `id`, `workspace_id`, `issue_id`, `kind` (`pull_request`, `commit`), `relation` (`closes`, `contributes`, `related`), `repository`, `number`, `sha`, `title`, `url`, `state`, `author`, `branch`, `created_at`, `updated_at` | U `(issue_id, repository, number)` and `(issue_id, repository, sha)`; a pull request has a `number`, a commit a `sha` |
+| `git_settings` | `id`, `workspace_id`, `branch_format` | U `(workspace_id)`. No row means the default format |
+| `team_git_automation` | `team_id`, `rules`, `updated_at` | PK `team_id`. The team's status automation and branch rules (`jsonb`). No row means the defaults |
 
 ### Sign-in and invitations
 
@@ -764,8 +864,11 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | User, workspace, team, project, issue | Not deleted in the MVP. Projects are archived, issues are Canceled |
 | Workspace member | `removed_at` set. Their `team_member` and `project_member` rows are deleted |
 | Team member, project member | Row deleted. A team removal also deletes the person's `project_member` rows in that team |
+| Milestone | Row deleted by `milestone.delete`, after its issues are taken out of it |
+| Project update | Row deleted by `project_update.delete` |
 | Cycle | Row deleted only when it has not started and has no issue, by turning cycles off. A cycle that started is kept |
-| Comment | Row deleted, and its `comment_search` row with it. `activity_event.comment_id` keeps the ID |
+| Comment | Row deleted, with its reactions and its `comment_search` row. Its replies stay. `activity_event.comment_id` keeps the ID |
+| Reaction | Row deleted by `reaction.remove`, or with its comment |
 | Label | Not deleted in the MVP. If added later, `issue_label` rows cascade |
 | Issue label | Row deleted by `issue.remove_label` |
 | Issue relation | Row deleted by `issue_relation.remove` |
@@ -780,6 +883,8 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry or 90 days after it was created |
 | API token | Revoked (`revoked_at`). Deleted by the cleanup job 30 days after it expired or was revoked |
 | Webhook delivery | Deleted by the cleanup job 30 days after it was made (#527) |
+| GitHub integration | Row deleted when an owner disconnects. Its links stay |
+| Issue Git link | Row deleted when the pull request no longer names the issue |
 
 The cleanup job is a pg-boss schedule, hourly by default (`CLEANUP_CRON`, [setup guide](../guides/setup.md#background-jobs)). It deletes in batches of 1,000 rows, each its own statement, and skips rows another transaction holds.
 | Invitation | Revoked (`revoked_at`). Deleted by the cleanup job once past `expires_at`, unless accepted: an accepted one stays as the record of who joined |
@@ -890,9 +995,9 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 
 | Scope | Columns set | Rows it carries | Who gets them |
 | --- | --- | --- | --- |
-| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label` | Every current member |
+| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings` | Every current member |
 | **Team** | `team_id` | `team`, `team_member`, `cycle` | Members of the team, and owners |
-| **Project** | `project_id` | `project`, `project_member`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `activity_event` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
+| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
 | **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 | **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
@@ -926,12 +1031,16 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `issue.set_due_date` | `issue_id`, `due_date` or null | yes | Should |
 | `issue.set_parent` | `issue_id`, `parent_id` or null | yes | Should. Same project, one level: `invalid_parent` for a parent in another project, the issue itself, a sub-issue, or an issue that has sub-issues (so no cycle). `parent_changed` with `{ from, to }`. No-op for the parent it has |
 | `issue.set_cycle` | `issue_id`, `cycle_id` or null | yes | P2. The cycle must belong to the team of the issue's project: `invalid_cycle` for a cycle of another team the person can see, `not_found` for one of a team they can't see or that doesn't exist. Cycles being off and a cycle that has ended are not refused. `cycle_changed` with `{ from, to }`. No-op for the cycle it has. Takes the cycle's team row lock first |
-| `issue.move` | `issue_id`, `project_id` | **online** | Needs the target visible. New number, new alias, `moved` with its refs. Applies D9. Clears `parent_id` and the sub-issues' `parent_id`, each with a `parent_changed` entry (the moved issue's own too, when it had a parent). A move to a project of another team clears `cycle_id` with a `cycle_changed` entry (P2, like D9 for the assignee; before `moved`, `{ from: null, to: null, reason: 'moved' }`). Moving into the project it is in answers its number and writes nothing |
+| `issue.set_milestone` | `issue_id`, `milestone_id` or null | yes | A milestone of the issue's project, else `not_found`. `milestone_changed` with `{ from, to }`. No-op for the milestone it has |
+| `issue.move` | `issue_id`, `project_id` | **online** | Needs the target visible. New number, new alias, `moved` with its refs. Applies D9. Clears `milestone_id` with a `milestone_changed` entry (`reason: 'moved'`, no ids). Clears `parent_id` and the sub-issues' `parent_id`, each with a `parent_changed` entry (the moved issue's own too, when it had a parent). A move to a project of another team clears `cycle_id` with a `cycle_changed` entry (P2, like D9 for the assignee; before `moved`, `{ from: null, to: null, reason: 'moved' }`). Moving into the project it is in answers its number and writes nothing |
 | `issue_relation.add` | `issue_id`, `related_issue_id`, `type` | yes | Post-MVP (P15). Needs **both** issues visible (`not_found` for either, as for an issue that does not exist) and neither project archived. `issue_id` blocks, or is a duplicate of, `related_issue_id`; for `related` the order does not matter. An issue is not related to itself (`validation_failed`). A relation that exists is a no-op. `relation_added` on both issues, with a ref to the other |
 | `issue_relation.remove` | `issue_id`, `related_issue_id`, `type` | yes | Same arguments and checks. A relation that is not there is a no-op. `relation_removed` on both issues |
-| `comment.create` | `id`, `issue_id`, `body` | yes | |
+| `comment.create` | `id`, `issue_id`, `body`, `parent_id?` | yes | `parent_id` makes a reply to a thread's first comment |
 | `comment.edit` | `comment_id`, `body` | yes | Author only. Rejected if deleted |
 | `comment.delete` | `comment_id` | yes | Author only |
+| `comment.set_resolved` | `comment_id`, `resolved` | yes | Anyone who sees the issue. The thread's first comment only. `comment_resolved` or `comment_unresolved` |
+| `reaction.add` | `id`, `issue_id`, `comment_id?`, `emoji` | yes | Own reaction. No Activity |
+| `reaction.remove` | `issue_id`, `comment_id?`, `emoji` | yes | Own reaction. No Activity |
 | `label.create` | `id`, `name`, `color` | **online** | Anyone (D22). Unique name per workspace |
 | `assignment.mark_seen` | `issue_id` | yes | Own marker only |
 | `assignment.mark_all_seen` | none | yes | All own markers. Writes one change per marker |
@@ -942,6 +1051,7 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | --- | --- | --- | --- |
 | `saved_view.create` | `id`, `name`, `scope`, `project_id` / `team_id`, `filters`, `layout` | yes | Should. Always personal |
 | `saved_view.update` | `saved_view_id`, any of `name`, `filters`, `layout` | yes | Should. Creator only: `forbidden` for somebody a view is shared with. A shared view needs access to its project or team, else `not_found` |
+| `saved_view.set_display` | `saved_view_id`, `display` or null | yes | [#694](https://github.com/Hagrid862/Thrustq/issues/694). As `saved_view.update`: creator only. Stores the view's [display options](#display-options); `null` is the default |
 | `saved_view.delete` | `saved_view_id` | yes | Should. The creator (a personal view also after losing its project or team), or an owner of the workspace for a shared view whose creator lost access to it |
 | `saved_view.set_sharing` | `saved_view_id`, `team_id` or null | yes | Post-MVP (P5). Creator only. Shares the view with its own team (or its project's), or `null` makes it personal again. Another team, or any team for My issues, is `validation_failed`; a team the person can't see is `not_found`. Needs access to the view's project or team, else `not_found`. Setting what it is is a no-op |
 
@@ -965,6 +1075,20 @@ All offline, and all about the person's own rows only: another person's notifica
 | --- | --- | --- |
 | `user.set_name` | `name` | The person's own display name: 1 to 80 characters on one line, with at least one visible character (no control or direction characters). The person is the one who pushes, never an argument (strict). Written to every workspace the person is or was a member of ([sync scopes](#sync-scopes)). The same name is a no-op. The name can be changed, not removed |
 
+### Project overview, milestones and updates: any member who can see the project, all online
+
+| Mutation | Arguments | Notes |
+| --- | --- | --- |
+| `project.set_overview` | `project_id`, and at least one of `description`, `icon`, `color`, `status`, `priority`, `lead_id`, `start_date`, `target_date` | Only the fields sent are written. A lead who can't see the project is `assignee_no_access`; a target before the start is `validation_failed`. The Triage project too |
+| `milestone.create` | `id`, `project_id`, `name`, `target_date` | |
+| `milestone.update` | `milestone_id`, `name` and/or `target_date` | |
+| `milestone.delete` | `milestone_id` | Its issues stay, without a milestone, each with `milestone_changed` (`reason: 'deleted'`) |
+| `project_update.create` | `id`, `project_id`, `health`, `body` | |
+| `project_update.edit` | `project_update_id`, `health` and/or `body` | Author only. Sets `edited_at` |
+| `project_update.delete` | `project_update_id` | The author, or an owner |
+
+All are `archived` in an archived project.
+
 ### Workspace, teams, projects, members: owners only, all online
 
 | Mutation | Arguments | Notes |
@@ -982,6 +1106,7 @@ All offline, and all about the person's own rows only: another person's notifica
 | `project.rename` | `project_id`, `name` | The Triage project too |
 | `project.set_access` | `project_id`, `access`, `member_ids` (who stays, when going private) | Refused for the Triage project. Going public deletes the `project_member` rows. Going private revokes the pending invitations for the project. Applies D9 |
 | `project.archive` | `project_id` | Should. Refused for the Triage project |
+| `project.unarchive` | `project_id` | A project that is not archived is a no-op |
 | `project_member.add` | `project_id`, `user_id` | Private projects only. The person must be in the team |
 | `project_member.remove` | `project_id`, `user_id` | Revokes the pending invitations to their address for the project, and closes its pending links to the person. Applies D9 |
 
@@ -1003,19 +1128,21 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 | Make, list, revoke API tokens (#404) | Signed in, browser session only | `api_token` |
 | Manage webhooks (#440, #446) | Owners, browser session only | `webhook`, `webhook_delivery` |
 | One-click unsubscribe (#445) | Anyone with a signed link | `notification_preference` |
+| GitHub settings, branch format, team automation (#693) | Owners, browser session only | `github_integration`, `git_settings`, `team_git_automation` |
+| GitHub webhook delivery (#693) | Anyone with the integration's secret | `github_pull_request`, `issue_git_link`, `issue.status`, `activity_event` |
 
 ## Rules that span tables
 
 These run inside the mutation's transaction. Tests in #62–#64 cover each.
 
-- **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then, when a cycle is named (`issue.create` with `cycle_id`, `issue.set_cycle`), the cycle's team row (`FOR NO KEY UPDATE`, the lock `team.set_cycle_settings` takes before it removes empty upcoming cycles, so that the delete never meets the `restrict` foreign key; `issue.set_cycle` holds no project row, so the team row comes before its issue row), then the workspace row when owner counts matter, then `workspace_counter` last. `issue_relation.add` and `.remove` lock the two issue rows in one statement, in id order, like `issue.move`, and nothing before them. The change writer takes `workspace_counter` before it reads the scope of the rows it records, so a scope that another transaction changed is read after its commit, and holds it to commit ([sync protocol](sync-protocol.md#decisions-made-here), decision 55). A project row is locked `FOR NO KEY UPDATE`, not `FOR UPDATE`: rows that point at the project (a move's `from` reference) take `KEY SHARE` on it through their foreign key, and `FOR UPDATE` would make two moves in opposite directions deadlock.
+- **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then, when a cycle is named (`issue.create` with `cycle_id`, `issue.set_cycle`), the cycle's team row (`FOR NO KEY UPDATE`, the lock `team.set_cycle_settings` takes before it removes empty upcoming cycles, so that the delete never meets the `restrict` foreign key; `issue.set_cycle` holds no project row, so the team row comes before its issue row), then the workspace row when owner counts matter, then `workspace_counter` last. A GitHub delivery (#693) locks its `github_pull_request` row, then the issues it names in id order, then the counter. `issue_relation.add` and `.remove` lock the two issue rows in one statement, in id order, like `issue.move`, and nothing before them. The change writer takes `workspace_counter` before it reads the scope of the rows it records, so a scope that another transaction changed is read after its commit, and holds it to commit ([sync protocol](sync-protocol.md#decisions-made-here), decision 55). A project row is locked `FOR NO KEY UPDATE`, not `FOR UPDATE`: rows that point at the project (a move's `from` reference) take `KEY SHARE` on it through their foreign key, and `FOR UPDATE` would make two moves in opposite directions deadlock.
 - **At least one owner (D10).** `workspace_member.set_role` and `workspace_member.remove` lock the `workspace` row, then refuse if no other current owner would remain.
-- **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `workspace_member.set_role` from owner to member, `team_member.remove`, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction finds the affected issues whose `assignee_id` no longer passes `visible_project`. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
+- **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `workspace_member.set_role` from owner to member, `team_member.remove`, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction clears the `lead_id` of each affected project whose lead no longer passes `visible_project`, and finds the affected issues whose `assignee_id` no longer passes it. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
 - **Triage project (D8, D21).** `team.default_project_id` is never null and points to a project of the same team (deferred foreign key). `project.set_access` and `project.archive` refuse it. Nothing deletes it.
 - **Fixed values (D12, D15).** No mutation changes `project.team_id`, `project.prefix` or `workspace.slug`.
 - **Archived projects** accept no issue or comment mutations, and can't be a move target. A relation changes both issues, so `issue_relation.add` and `.remove` need both projects open.
 - **One workspace per person (D13, D19).** Not a database constraint, so several workspaces stay possible later. Creating a workspace and accepting an invitation refuse when the person is a current member of another workspace.
-- **Every change has Activity.** Every issue and comment mutation writes its `activity_event` rows in the same transaction (ADR 0002 invariant). Saved views, markers, notifications, subscriptions and switches are not issue data and have none.
+- **Every change has Activity.** Every issue and comment mutation writes its `activity_event` rows in the same transaction (ADR 0002 invariant). Saved views, markers, notifications, subscriptions, switches and reactions are not issue data and have none.
 
 ## Decisions D1–D26 in the model
 

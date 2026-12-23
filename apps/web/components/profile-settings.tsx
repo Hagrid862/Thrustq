@@ -3,6 +3,7 @@
 import { setNameMessage, setOwnName } from '../lib/profile/set-name';
 import { useStoreStatus, useUser, useWorkspaceRole } from '../lib/store';
 import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { GitBranchPreferences } from './git-branch-preferences';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
 import { ShellContent } from './shell-content';
@@ -53,6 +54,7 @@ export function ProfileSettings({ save = setOwnName }: Props) {
           renamedToast="Name saved"
           autoComplete="name"
         />
+        <GitBranchPreferences />
       </ShellContent>
     </>
   );

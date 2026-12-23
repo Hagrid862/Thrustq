@@ -126,6 +126,14 @@
         "prefix": "WEB",
         "access": "public",
         "archived_at": null,
+        "description": "",
+        "icon": null,
+        "color": null,
+        "status": "backlog",
+        "priority": "none",
+        "lead_id": null,
+        "start_date": null,
+        "target_date": null,
         "created_at": "2026-12-01T08:00:00.000Z",
         "updated_at": "2026-12-01T08:00:00.000Z"
       },
@@ -137,6 +145,14 @@
         "prefix": "SEC",
         "access": "private",
         "archived_at": null,
+        "description": "",
+        "icon": null,
+        "color": null,
+        "status": "backlog",
+        "priority": "none",
+        "lead_id": null,
+        "start_date": null,
+        "target_date": null,
         "created_at": "2026-12-01T08:00:00.000Z",
         "updated_at": "2026-12-01T08:00:00.000Z"
       }
@@ -164,6 +180,7 @@
         "parent_id": null,
         "due_date": null,
         "cycle_id": null,
+        "milestone_id": null,
         "created_at": "2026-12-02T08:00:00.000Z",
         "updated_at": "2026-12-02T08:00:00.000Z"
       },
@@ -181,6 +198,7 @@
         "parent_id": null,
         "due_date": null,
         "cycle_id": null,
+        "milestone_id": null,
         "created_at": "2026-12-02T08:00:00.000Z",
         "updated_at": "2026-12-02T08:00:00.000Z"
       }
@@ -237,7 +255,10 @@
         "author_id": "01939000-0000-7000-8000-0000000000a1",
         "body": "Reproduced on Safari 18.",
         "edited_at": null,
-        "created_at": "2026-12-03T09:00:00.000Z"
+        "created_at": "2026-12-03T09:00:00.000Z",
+        "parent_id": null,
+        "resolved_at": null,
+        "resolved_by": null
       }
     ]
   },
@@ -429,6 +450,14 @@
                 "prefix": "WEB",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -445,6 +474,14 @@
                 "prefix": "SEC",
                 "access": "private",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -478,6 +515,7 @@
                 "parent_id": null,
                 "due_date": null,
                 "cycle_id": null,
+                "milestone_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -500,6 +538,7 @@
                 "parent_id": null,
                 "due_date": null,
                 "cycle_id": null,
+                "milestone_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -566,7 +605,10 @@
                 "author_id": "01939000-0000-7000-8000-0000000000a1",
                 "body": "Reproduced on Safari 18.",
                 "edited_at": null,
-                "created_at": "2026-12-03T09:00:00.000Z"
+                "created_at": "2026-12-03T09:00:00.000Z",
+                "parent_id": null,
+                "resolved_at": null,
+                "resolved_by": null
               }
             },
             {
@@ -764,6 +806,14 @@
                 "prefix": "WEB",
                 "access": "public",
                 "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -786,6 +836,7 @@
                 "parent_id": null,
                 "due_date": null,
                 "cycle_id": null,
+                "milestone_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -826,7 +877,10 @@
                 "author_id": "01939000-0000-7000-8000-0000000000a1",
                 "body": "Reproduced on Safari 18.",
                 "edited_at": null,
-                "created_at": "2026-12-03T09:00:00.000Z"
+                "created_at": "2026-12-03T09:00:00.000Z",
+                "parent_id": null,
+                "resolved_at": null,
+                "resolved_by": null
               }
             },
             {
@@ -1110,7 +1164,10 @@
                 "author_id": "01939000-0000-7000-8000-0000000000a2",
                 "body": "Same here on Chrome 120.",
                 "edited_at": null,
-                "created_at": "2026-12-08T10:00:00.000Z"
+                "created_at": "2026-12-08T10:00:00.000Z",
+                "parent_id": null,
+                "resolved_at": null,
+                "resolved_by": null
               }
             },
             {
@@ -1156,7 +1213,10 @@
                 "author_id": "01939000-0000-7000-8000-0000000000a1",
                 "body": "Will look at it tomorrow.",
                 "edited_at": null,
-                "created_at": "2026-12-08T10:00:00.000Z"
+                "created_at": "2026-12-08T10:00:00.000Z",
+                "parent_id": null,
+                "resolved_at": null,
+                "resolved_by": null
               }
             },
             {
@@ -1252,7 +1312,10 @@
                 "author_id": "01939000-0000-7000-8000-0000000000a2",
                 "body": "Same here on Chrome 120.",
                 "edited_at": null,
-                "created_at": "2026-12-08T10:00:00.000Z"
+                "created_at": "2026-12-08T10:00:00.000Z",
+                "parent_id": null,
+                "resolved_at": null,
+                "resolved_by": null
               }
             },
             {
@@ -1298,7 +1361,10 @@
                 "author_id": "01939000-0000-7000-8000-0000000000a1",
                 "body": "Will look at it tomorrow.",
                 "edited_at": null,
-                "created_at": "2026-12-08T10:00:00.000Z"
+                "created_at": "2026-12-08T10:00:00.000Z",
+                "parent_id": null,
+                "resolved_at": null,
+                "resolved_by": null
               }
             },
             {

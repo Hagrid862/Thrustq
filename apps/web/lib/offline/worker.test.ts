@@ -264,6 +264,68 @@ describe('a page that is opened', () => {
   });
 });
 
+describe('the installed app’s start, `/`', () => {
+  it('is the server’s answer while it answers, and the start page kept last without a connection', async () => {
+    let online = true;
+    const { worker, cache } = setup(async () => {
+      if (!online) throw new TypeError('Failed to fetch');
+      return html('<html>start</html>');
+    });
+
+    online = false;
+    const none = fetchEvent(`${ORIGIN}/`);
+    worker.onFetch(none.event);
+    await expect(none.response()).rejects.toThrow('Failed to fetch');
+
+    online = true;
+    for (const path of ['/first/my-issues', '/acme/my-issues', '/acme/inbox']) {
+      const visit = fetchEvent(`${ORIGIN}${path}`);
+      worker.onFetch(visit.event);
+      await visit.response();
+    }
+    const root = fetchEvent(`${ORIGIN}/`);
+    worker.onFetch(root.event);
+    expect((await root.response()).status).toBe(200);
+    // The root itself is never kept.
+    expect([...(await cache()).entries.keys()]).not.toContain(`${ORIGIN}/`);
+
+    online = false;
+    const offline = fetchEvent(`${ORIGIN}/`);
+    worker.onFetch(offline.event);
+    const redirect = await offline.response();
+    expect(redirect.status).toBe(302);
+    expect(redirect.headers.get('location')).toBe(`${ORIGIN}/acme/my-issues`);
+  });
+
+  it('opens the workspace whose tab reported last, also after a deploy', async () => {
+    let online = true;
+    const stores = new Map<string, ReturnType<typeof fakeCache>>();
+    const answer = async () => {
+      if (!online) throw new TypeError('Failed to fetch');
+      return html();
+    };
+    const old = setup(answer, { stores });
+    for (const path of ['/beta/inbox', '/beta/my-issues', '/acme/my-issues']) {
+      const visit = fetchEvent(`${ORIGIN}${path}`);
+      old.worker.onFetch(visit.event);
+      await visit.response();
+    }
+
+    const { worker } = setup(answer, { stores, buildId: 'build-2' });
+    const pending: Promise<unknown>[] = [];
+    worker.onMessage({
+      data: { type: 'warm', url: `${ORIGIN}/acme/inbox`, assets: [] },
+      waitUntil: (p) => pending.push(p),
+    });
+    await Promise.all(pending);
+
+    online = false;
+    const offline = fetchEvent(`${ORIGIN}/`);
+    worker.onFetch(offline.event);
+    expect((await offline.response()).headers.get('location')).toBe(`${ORIGIN}/acme/my-issues`);
+  });
+});
+
 describe('everything else', () => {
   it('is not answered by the worker: the API, RSC fetches, writes, other origins, pages that are not kept', async () => {
     const { worker, fetch } = setup(async () => html());
@@ -356,7 +418,8 @@ describe('what a page tells the worker', () => {
     worker.onMessage(event);
     await event.done();
     const keys = [...(await cache()).entries.keys()];
-    expect(keys).toEqual([PAGE, `${ORIGIN}/_next/static/chunks/a.js`, `${ORIGIN}/_next/static/media/inter.woff2`]);
+    // The start page moves to the end of the order once its files are kept (`startPageLast`).
+    expect(keys).toEqual([`${ORIGIN}/_next/static/chunks/a.js`, `${ORIGIN}/_next/static/media/inter.woff2`, PAGE]);
     // The page and its two files.
     expect(fetch).toHaveBeenCalledTimes(3);
 

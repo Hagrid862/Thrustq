@@ -65,7 +65,7 @@ The API starts without a database and reports `"database": "not-configured"`. In
 `POST /api/auth/sign-in` sends the sign-in email (F1, D16). The API needs three settings for it:
 
 - `PUBLIC_APP_URL`: the origin people open, e.g. `https://thrustq.example.com` (the `web` domain). The link in the email points at `/sign-in/confirm` there. Required in production, where it must be `https` (the link carries the sign-in token); locally it defaults to `http://localhost:3000`.
-- `SIGN_IN_CODE_SECRET`: the key of the HMAC the database keeps of each sign-in code, at least 32 characters. Required in production, which refuses the example value from `.env.example`. Make one with `openssl rand -base64 48` and set it once: changing it voids the sign-in emails already sent, and the unsubscribe links of the notification emails already sent (their key is derived from it, [below](#the-notification-email-digest)), and makes every webhook secret unreadable ([below](#webhooks)). Outside production, leaving it unset uses a random key per process.
+- `SIGN_IN_CODE_SECRET`: the key of the HMAC the database keeps of each sign-in code, at least 32 characters. Required in production, which refuses the example value from `.env.example`. Make one with `openssl rand -base64 48` and set it once: changing it voids the sign-in emails already sent, and the unsubscribe links of the notification emails already sent (their key is derived from it, [below](#the-notification-email-digest)), and makes every webhook secret and the [GitHub integration](github.md)'s secret unreadable ([below](#webhooks)). Outside production, leaving it unset uses a random key per process.
 - `SIGN_IN_ALLOWLIST` (optional): comma-separated addresses that may sign in without an account or an invitation, and so create a workspace (D17). The first user ever may always sign in.
 
 Everyone else gets the invite-only answer and no email.
@@ -118,6 +118,10 @@ A `first_sync_cut` warning in the log is an answer cut off because its reader wa
 | --- | --- | --- |
 | `FIRST_SYNC_CONCURRENCY` | `2` | First syncs built at once, 1 to 20. A higher number answers a crowd sooner and takes more memory: about 0.2 GB for each while it is built. |
 | `FIRST_SYNC_WAIT_SECONDS` | `15` | How long one waits for its turn before `503` with `Retry-After`, 0 to 25. |
+
+## Installable web app
+
+[#699](https://github.com/Hagrid862/Thrustq/issues/699). The web app has a manifest (`apps/web/app/manifest.ts`, served as `/manifest.webmanifest`), so a browser offers to install it; it then opens in a window of its own. The icons are our own drawing, the lines of `brand/mark` on the accent square: `app/icon.svg` (the tab), `app/apple-icon.png` (iOS home screen) and `public/icon-*.png` (the manifest, one of them maskable). The production image copies `public/` (`apps/web/Dockerfile`); a file there is served from the root, so give it a name with a dot, which no workspace can have. Offline, the installed app's `/` opens the start page the [offline shell](offline-shell.md) kept.
 
 ## Security headers
 
@@ -257,7 +261,7 @@ The data is made in `apps/api/src/seed/seed-data.ts` from the seeded random sour
 CI runs seeds 1 to 12 with 60 steps each, so the runs are the same every time. A failure prints the seed, the command that replays it and the last steps:
 
 ```bash
-SYNC_PROPERTY_SEED=7 SYNC_PROPERTY_STEPS=60 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts
+SYNC_PROPERTY_SEED=7 SYNC_PROPERTY_STEPS=75 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts
 SYNC_PROPERTY_SEED=100,101,102 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts   # several seeds
 SYNC_PROPERTY_RUNS=100 SYNC_PROPERTY_STEPS=150 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts   # search longer
 SYNC_PROPERTY_TRACE=1 …   # print every step of every run
@@ -456,7 +460,7 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `api` | `DATABASE_URL` | `railway.ts` | A reference to the `postgres` service. Required. |
 | `api` | `RESEND_API_KEY`, `EMAIL_FROM` | **you** | The mail provider ([Email](#email-resend)). Required; `MAIL_TRANSPORT` defaults to `resend` and `local` is refused. |
 | `api` | `PUBLIC_APP_URL` | **you** | The `web` domain, `https`, an origin only ([Sign-in](#sign-in)). Required. |
-| `api` | `SIGN_IN_CODE_SECRET` | **you** | The HMAC key, 32 characters or more, made once ([Sign-in](#sign-in)). Required. Also the root of the keys of the unsubscribe links and of the webhook secrets: changing it rotates every webhook secret ([Webhooks](#webhooks)). |
+| `api` | `SIGN_IN_CODE_SECRET` | **you** | The HMAC key, 32 characters or more, made once ([Sign-in](#sign-in)). Required. Also the root of the keys of the unsubscribe links and of the webhook secrets: changing it rotates every webhook secret ([Webhooks](#webhooks)) and voids the [GitHub integration](github.md)'s. |
 | `api` | `SIGN_IN_ALLOWLIST` | **you** | Optional. Addresses that may sign in and create a workspace without an invitation (D17). Your own belongs here. |
 | `api` | `TRUSTED_PROXY_HOPS` | `railway.ts` | `1` ([Rate limits](#rate-limits)). Required. |
 | `api` | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `railway.ts` | `30`, the time between SIGTERM and SIGKILL ([Background jobs](#settings)). |

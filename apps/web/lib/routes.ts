@@ -64,6 +64,10 @@ export const routes = {
   cycles: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/cycles`,
   project: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}`,
   projectSettings: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}/settings`,
+  /** A project's description, properties, milestones and updates (#696). */
+  projectOverview: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}/overview`,
+  /** Every project the person can see, with sorting and filtering (#696). */
+  projects: (workspace: string) => `/${segment(workspace)}/projects`,
   issue: (workspace: string, issue: string) => `/${segment(workspace)}/issue/${segment(issue)}`,
   /** A saved view (F19, #129): personal, so the address only opens for the person who made it. */
   view: (workspace: string, viewId: string) => `/${segment(workspace)}/views/${segment(viewId)}`,
@@ -78,6 +82,8 @@ export const routes = {
   tokens: (workspace: string) => `/${segment(workspace)}/settings/tokens`,
   /** The workspace's webhooks, their delivery log, test events and redeliveries (#446): owners only. */
   webhooks: (workspace: string) => `/${segment(workspace)}/settings/webhooks`,
+  /** The GitHub integration and the branch name format (#693): owners only. */
+  github: (workspace: string) => `/${segment(workspace)}/settings/github`,
   /** The person's own notification switches for the workspace (#442): every member has the page. */
   notifications: (workspace: string) => `/${segment(workspace)}/settings/notifications`,
 } as const;
@@ -106,6 +112,8 @@ export const routePatterns: Record<RouteName, string> = {
   cycles: '/[workspace]/team/[teamId]/cycles',
   project: '/[workspace]/project/[prefix]',
   projectSettings: '/[workspace]/project/[prefix]/settings',
+  projectOverview: '/[workspace]/project/[prefix]/overview',
+  projects: '/[workspace]/projects',
   issue: '/[workspace]/issue/[issue]',
   view: '/[workspace]/views/[viewId]',
   settings: '/[workspace]/settings',
@@ -114,5 +122,6 @@ export const routePatterns: Record<RouteName, string> = {
   sessions: '/[workspace]/settings/sessions',
   tokens: '/[workspace]/settings/tokens',
   webhooks: '/[workspace]/settings/webhooks',
+  github: '/[workspace]/settings/github',
   notifications: '/[workspace]/settings/notifications',
 };

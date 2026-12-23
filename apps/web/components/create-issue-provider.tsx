@@ -1,9 +1,10 @@
 'use client';
 
-import type { IssueStatus } from '@thrustq/shared';
+import type { IssuePriority, IssueStatus } from '@thrustq/shared';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  assigneeAfterMove,
   canPickProject,
   type Draft,
   defaultProject,
@@ -29,6 +30,10 @@ export type CreateIssueOptions = {
   projectId?: string;
   /** A status to start with: the "+" on a board column header sets its column (F7). */
   status?: IssueStatus;
+  /** What a group's "+" starts with when the page groups by something else than status (#694). */
+  priority?: IssuePriority;
+  assigneeId?: string;
+  labelIds?: readonly string[];
   /** A cycle to start in (a cycle page's own buttons, #427). It must be a cycle of the team that owns the project. */
   cycleId?: string;
 };
@@ -120,24 +125,35 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
       const query = new Query(store);
       const chosen =
         options.projectId && canPickProject(query, identity.userId, options.projectId) ? options.projectId : null;
-      const project = chosen
-        ? { id: chosen }
+      const cycle = options.cycleId ? query.row('cycle', options.cycleId) : undefined;
+      let project = chosen
+        ? query.row('project', chosen)
         : defaultProject(query, identity.userId, {
             openProjectPrefix: openProjectPrefix(pathname, workspace),
             lastProjectId: readLastProject(identity.workspaceId),
           });
+      // A cycle group on My issues names no project: the new issue goes to the cycle's team, so it keeps the cycle (#694).
+      if (!chosen && cycle && project?.team_id !== cycle.team_id) {
+        const triage = query.row('team', cycle.team_id)?.default_project_id;
+        if (triage && canPickProject(query, identity.userId, triage)) project = query.row('project', triage);
+      }
       if (!project) {
         // On a new device the first sync is still bringing the teams: an empty copy says nothing about membership yet.
         sayOnce(storeStatus === 'loading' || !hasCopy ? STILL_LOADING_NOTICE : NO_TEAM_NOTICE);
         return;
       }
       // P2: only a cycle of the project's team. A cycle the person can't see, or another team's, is left off.
-      const cycle = options.cycleId ? query.row('cycle', options.cycleId) : undefined;
-      const cycleId = cycle && cycle.team_id === query.row('project', project.id)?.team_id ? cycle.id : null;
+      const cycleId = cycle && cycle.team_id === project.team_id ? cycle.id : null;
       setSession({
         id: (session?.id ?? 0) + 1,
         open: true,
-        initial: emptyDraft(project.id, options.status, cycleId),
+        initial: {
+          ...emptyDraft(project.id, options.status, cycleId),
+          priority: options.priority ?? 'none',
+          // Only someone who can see the project can be given it (F6).
+          assigneeId: assigneeAfterMove(query, project.id, options.assigneeId ?? null),
+          labelIds: options.labelIds ?? [],
+        },
       });
     },
     [identity, noAccess, cannotEdit, canEdit, store, storeStatus, hasCopy, pathname, workspace, session],

@@ -1,5 +1,5 @@
 {
-  "id": "5e0d2f93-8132-4675-ba4c-61b9ba6fa4d9",
+  "id": "929663d8-6719-42fd-a22c-0da0194a40ef",
   "prevId": "6ce6d0a3-3184-41eb-9bae-d6bf6b5745bc",
   "version": "7",
   "dialect": "postgresql",
@@ -1176,13 +1176,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "role": {
-          "name": "role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'member'"
-        },
         "token_hash": {
           "name": "token_hash",
           "type": "bytea",
@@ -1387,14 +1380,6 @@
         "invitation_kind_check": {
           "name": "invitation_kind_check",
           "value": "\"invitation\".\"kind\" in ('email', 'link')"
-        },
-        "invitation_role_check": {
-          "name": "invitation_role_check",
-          "value": "\"invitation\".\"role\" in ('owner', 'member')"
-        },
-        "invitation_link_role_check": {
-          "name": "invitation_link_role_check",
-          "value": "\"invitation\".\"kind\" <> 'link' or \"invitation\".\"role\" = 'member'"
         },
         "invitation_email_check": {
           "name": "invitation_email_check",
@@ -3107,6 +3092,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "display": {
+          "name": "display",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3241,6 +3232,10 @@
         "saved_view_filters_check": {
           "name": "saved_view_filters_check",
           "value": "jsonb_typeof(\"saved_view\".\"filters\") = 'object'"
+        },
+        "saved_view_display_check": {
+          "name": "saved_view_display_check",
+          "value": "\"saved_view\".\"display\" is null or jsonb_typeof(\"saved_view\".\"display\") = 'object'"
         },
         "saved_view_scope_target_check": {
           "name": "saved_view_scope_target_check",

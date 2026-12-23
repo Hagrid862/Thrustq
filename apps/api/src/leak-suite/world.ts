@@ -22,8 +22,10 @@ import {
   assignmentMarker,
   comment,
   issueAlias,
+  issueGitLink,
   issueRelation,
   projectMember,
+  reaction,
   teamMember,
   workspaceMember,
 } from '../database/schema.js';
@@ -31,16 +33,20 @@ import { changes } from '../sync/change-writer.js';
 import {
   createComment,
   createCycle,
+  createGitSettings,
   createGroupCollapse,
   createIssue,
+  createIssueGitLink,
   createIssueLabel,
   createIssueRelation,
   createIssueSubscription,
   createLabel,
+  createMilestone,
   createNotification,
   createNotificationPreference,
   createProject,
   createProjectMember,
+  createProjectUpdate,
   createSavedView,
   createTeam,
   createTeamMember,
@@ -165,6 +171,9 @@ export interface World {
     readonly issuePToS: string;
     readonly commentS: string;
     readonly labelId: string;
+    /** The milestone and the update of S. */
+    readonly milestoneS: string;
+    readonly updateS: string;
   };
 }
 
@@ -202,6 +211,12 @@ export function as(app: INestApplication, userId: string | null) {
           .post(path)
           .send(body as object),
       ),
+    put: (path: string, body: unknown = {}) =>
+      withUser(
+        http()
+          .put(path)
+          .send(body as object),
+      ),
     patch: (path: string, body: unknown = {}) =>
       withUser(
         http()
@@ -209,6 +224,8 @@ export function as(app: INestApplication, userId: string | null) {
           .send(body as object),
       ),
     delete: (path: string) => withUser(http().delete(path)),
+    /** A body sent as it is, for a route that reads bytes. */
+    raw: (path: string, body: string) => withUser(http().post(path).send(body)),
   };
 }
 
@@ -409,6 +426,26 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     });
   }
 
+  // Milestones and updates (#696) are in the project scope: their names and bodies are what a leak would show.
+  const milestones: Record<string, string> = {};
+  const updates: Record<string, string> = {};
+  for (const [project, label, to, tag] of [
+    [projectP, 'P', inP, 'P'],
+    [projectS, 'S', inS, 'S'],
+    [projectA, 'A', inS, 'A'],
+  ] as const) {
+    const step = await createMilestone(db, { projectId: project.id, name: `Milestone zq-milestone-${tag}` });
+    track('milestone', step.id, `milestone of ${tag}`, to, { needles: [step.name], projects: [label] });
+    milestones[tag] = step.id;
+    const report = await createProjectUpdate(db, {
+      projectId: project.id,
+      authorId: owner.userId,
+      body: `Update zq-update-${tag}`,
+    });
+    track('project_update', report.id, `update of ${tag}`, to, { needles: [report.body], projects: [label] });
+    updates[tag] = report.id;
+  }
+
   /** An issue with a comment, a label, and everything `createIssue` and `createComment` write under it. */
   async function family(
     project: { id: string },
@@ -428,12 +465,31 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     const note = await createComment(db, { issueId: created.id, authorId: owner.userId, body: `Comment zq-${tag}` });
     track('issue', created.id, `issue ${tag}`, to, { needles: [created.title, created.description ?? ''], projects });
     track('comment', note.id, `comment ${tag}`, to, { needles: [note.body], projects });
+    for (const row of await db
+      .insert(reaction)
+      .values([
+        { issueId: created.id, userId: owner.userId, emoji: '👍' },
+        { issueId: created.id, commentId: note.id, userId: owner.userId, emoji: '🎉' },
+      ])
+      .returning()) {
+      track('reaction', row.id, `reaction on ${tag}`, to, { projects });
+    }
     for (const row of await db.select().from(issueAlias).where(eq(issueAlias.issueId, created.id))) {
       track('issue_alias', row.id, `alias of ${tag}`, to, { projects });
     }
     for (const row of await db.select().from(activityEvent).where(eq(activityEvent.issueId, created.id))) {
       track('activity_event', row.id, `activity ${row.kind} of ${tag}`, to, { projects });
     }
+    const link = await createIssueGitLink(db, {
+      issueId: created.id,
+      title: `Pull request zq-pr-${tag}`,
+      url: `https://github.com/acme/zq-repo-${tag}/pull/1`,
+      repository: `acme/zq-repo-${tag}`,
+    });
+    track('issue_git_link', link.id, `pull request of ${tag}`, to, {
+      needles: [link.title, link.repository],
+      projects,
+    });
     if (extra.label) {
       const attached = await createIssueLabel(db, { issueId: created.id, labelId: workspaceLabel.id });
       track('issue_label', attached.id, `label on ${tag}`, to, { projects });
@@ -441,6 +497,17 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     return { issue: created, comment: note };
   }
 
+  // The branch name format (#693): every member's.
+  const gitFormat = await createGitSettings(db, { workspaceId, branchFormat: 'zq-format-w/{key}' });
+  track(
+    'git_settings',
+    gitFormat.id,
+    'branch format of W',
+    ['owner', 'teamMember', 'projectMember', 'nonMember', 'otherTeamMember'],
+    {
+      needles: [gitFormat.branchFormat],
+    },
+  );
   const open = await family(projectP, 'P', inP, 'open', { label: true });
   const secret = await family(projectS, 'S', inS, 'secret', { label: true });
   const archived = await family(projectA, 'A', inS, 'archived');
@@ -623,6 +690,12 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     for (const row of await db.select().from(comment).where(eq(comment.issueId, moving))) {
       retarget('comment', row.id, nowIn, wasIn, inNow);
     }
+    for (const row of await db.select().from(issueGitLink).where(eq(issueGitLink.issueId, moving))) {
+      retarget('issue_git_link', row.id, nowIn, wasIn, inNow);
+    }
+    for (const row of await db.select().from(reaction).where(eq(reaction.issueId, moving))) {
+      retarget('reaction', row.id, nowIn, wasIn, inNow);
+    }
     for (const row of await db.select().from(issueAlias).where(eq(issueAlias.issueId, moving))) {
       if (!known.has(`issue_alias ${row.id}`)) {
         track('issue_alias', row.id, `alias made by the move ${tag}`, nowIn, { projects: inNow });
@@ -714,7 +787,16 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     needles: [foreign.title],
     projects: ['X'],
   });
+  const foreignFormat = await createGitSettings(db, {
+    workspaceId: otherWorkspaceId,
+    branchFormat: 'zq-format-x/{key}',
+  });
+  track('git_settings', foreignFormat.id, 'branch format of workspace X', ['outsider'], {
+    workspace: 'X',
+    needles: [foreignFormat.branchFormat],
+  });
   await db.transaction(async (tx) => {
+    await changes.upsert(tx, 'git_settings', [foreignFormat.id]);
     await changes.upsert(tx, 'project', [foreignProject.id]);
     await changes.upsert(tx, 'issue', [foreign.id]);
   });
@@ -741,6 +823,8 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
       issueSToP: sToP.issue.id,
       issuePToS: pToS.issue.id,
       commentS: secret.comment.id,
+      milestoneS: milestones.S as string,
+      updateS: updates.S as string,
       labelId: workspaceLabel.id,
     },
   };

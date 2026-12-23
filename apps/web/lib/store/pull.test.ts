@@ -110,6 +110,27 @@ describe('applyPull', () => {
     expect(store.groupIds('issuesByProjectStatus', `${SEC}:todo`)).toEqual([]);
   });
 
+  it('purges the milestones and updates of a lost project with it (#696)', async () => {
+    const at = '2026-12-08T09:00:00.000Z';
+    const ofSecurity = { workspace_id: WORKSPACE, project_id: SEC, created_at: at };
+    await both(
+      pull('1051', [
+        upsert('milestone', { ...ofSecurity, id: id('f1'), name: 'Alpha', target_date: null, updated_at: at }),
+        upsert('project_update', {
+          ...ofSecurity,
+          id: id('f2'),
+          author_id: ANA,
+          health: 'on_track',
+          body: 'Fine',
+          edited_at: null,
+        }),
+      ]),
+    );
+    await both(pull('1057', [], { purge: { projects: [SEC] } }));
+    expect(store.rows('milestone')).toEqual([]);
+    expect(store.rows('project_update')).toEqual([]);
+  });
+
   it('purges a lost team with its members and cycles', async () => {
     await both(pull('1057', [], { purge: { teams: [TEAM], projects: [WEB, SEC] } }));
     expect(store.rows('workspace')).toHaveLength(1);

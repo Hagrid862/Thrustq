@@ -339,6 +339,7 @@ describe.runIf(hasTestDatabase)('notification producers', () => {
         { type: 'mentioned', in_app: true, email: true },
         { type: 'commented', in_app: true, email: false },
         { type: 'status_changed', in_app: true, email: false },
+        { type: 'reacted', in_app: true, email: false },
       ]);
       // With no preference row, every type the helper makes is written for a person who follows the issue.
       const target = await followedIssue();

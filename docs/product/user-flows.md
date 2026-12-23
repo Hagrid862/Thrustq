@@ -471,11 +471,11 @@ Shared views (post-MVP, P5, [#444](https://github.com/Hagrid862/Thrustq/issues/4
 
 1. `[PROJECT-SETTINGS]` is a page in the content card: name, access (Public | Private), members of a private project.
 2. Access changes follow F5. Member changes follow F2 and F15. Making a project private also revokes its pending invitations, and the confirm dialog says so.
-3. **Archive** (Should) asks for confirmation, which says that a project can't be unarchived, then the project leaves the navigation. Its issues stay in team lists, My issues and search, read-only.
+3. **Archive** (Should) asks for confirmation, which says that an owner can unarchive it, then the project leaves the navigation. Its issues stay in team lists, My issues and search, read-only.
 
 **Alternatives and errors**
 - The prefix can't be changed (D15). The Triage project has no access toggle and can't be deleted (D21).
-- Listing and unarchiving archived projects is not designed yet.
+- The projects page lists archived projects when asked to; an owner unarchives one there, on its overview or in its settings.
 - Offline: these actions need a connection (F17).
 
 **Screens:** `[PROJECT-SETTINGS]`, confirm dialog.

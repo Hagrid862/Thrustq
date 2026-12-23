@@ -169,6 +169,43 @@ export function LabelsCell({ issue, picker }: { issue: SyncRow<'issue'>; picker:
   );
 }
 
+/**
+ * A picker with no cell to hang from: a card, or a row whose property is not shown (#694). Its anchor is an invisible
+ * button over the whole card or row, and it opens below it.
+ */
+export function AnchoredPicker({ issueId, name, picker }: { issueId: string; name: RowPicker; picker: CellPicker }) {
+  const { applyTo, ...open } = picker;
+  const anchor = (
+    <button type="button" tabIndex={-1} aria-hidden className="pointer-events-none absolute inset-0 outline-none" />
+  );
+  switch (name) {
+    case 'status':
+      return applyTo ? (
+        <BulkStatusPicker issueIds={applyTo} {...open} trigger={anchor} />
+      ) : (
+        <StatusPicker issueId={issueId} {...open} trigger={anchor} />
+      );
+    case 'priority':
+      return applyTo ? (
+        <BulkPriorityPicker issueIds={applyTo} {...open} trigger={anchor} />
+      ) : (
+        <PriorityPicker issueId={issueId} {...open} trigger={anchor} />
+      );
+    case 'assignee':
+      return applyTo ? (
+        <BulkAssigneePicker issueIds={applyTo} {...open} trigger={anchor} />
+      ) : (
+        <AssigneePicker issueId={issueId} {...open} trigger={anchor} />
+      );
+    case 'labels':
+      return applyTo ? (
+        <BulkLabelsPicker issueIds={applyTo} {...open} trigger={anchor} />
+      ) : (
+        <LabelsPicker issueId={issueId} {...open} trigger={anchor} />
+      );
+  }
+}
+
 /** The picker of a row that is open, if any, as the props of that cell; closing puts focus back on the row. */
 export function cellPicker(
   open: RowPicker | null,

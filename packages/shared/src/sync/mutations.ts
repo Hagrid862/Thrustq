@@ -15,6 +15,7 @@ import { savedViewFiltersSchema } from './rows.js';
 import {
   bodySchema,
   dateSchema,
+  labelDescriptionSchema,
   savedViewLayoutSchema,
   syncNameSchema,
   textSchema,
@@ -210,9 +211,53 @@ export const commentDelete = defineMutation({
   online: false,
 });
 
+/** `is_group` makes a group of labels instead of a label; `parent_id` puts the label in one. A group is in none. */
 export const labelCreate = defineMutation({
   name: 'label.create',
-  args: z.strictObject({ id: uuid7Schema, name: syncNameSchema, color: labelColorSchema }),
+  args: z
+    .strictObject({
+      id: uuid7Schema,
+      name: syncNameSchema,
+      color: labelColorSchema,
+      description: labelDescriptionSchema.optional(),
+      parent_id: uuidSchema.nullable().optional(),
+      is_group: z.boolean().optional(),
+    })
+    .refine((args) => !args.is_group || !args.parent_id, { message: 'A group is in no group', path: ['parent_id'] }),
+  result: empty,
+  online: true,
+});
+
+/** A key left out keeps its value; `parent_id: null` takes the label out of its group. */
+export const labelUpdate = defineMutation({
+  name: 'label.update',
+  args: z
+    .strictObject({
+      label_id: uuidSchema,
+      name: syncNameSchema.optional(),
+      color: labelColorSchema.optional(),
+      description: labelDescriptionSchema.optional(),
+      parent_id: uuidSchema.nullable().optional(),
+    })
+    .refine((args) => Object.keys(args).length > 1, {
+      message: 'Needs at least one of name, color, description, parent_id',
+    }),
+  result: empty,
+  online: true,
+});
+
+/** Takes the label off every issue and removes it. The labels of a deleted group stay, in no group. Owners only. */
+export const labelDelete = defineMutation({
+  name: 'label.delete',
+  args: z.strictObject({ label_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+/** Puts `into_label_id` on every issue that has `label_id`, then removes `label_id`. Owners only. */
+export const labelMerge = defineMutation({
+  name: 'label.merge',
+  args: z.strictObject({ label_id: uuidSchema, into_label_id: uuidSchema }),
   result: empty,
   online: true,
 });
@@ -546,6 +591,9 @@ export const mutationRegistry = createMutationRegistry([
   commentEdit,
   commentDelete,
   labelCreate,
+  labelUpdate,
+  labelDelete,
+  labelMerge,
   assignmentMarkSeen,
   assignmentMarkAllSeen,
   savedViewCreate,

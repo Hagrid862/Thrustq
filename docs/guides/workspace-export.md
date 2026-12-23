@@ -96,7 +96,7 @@ In the order of their prefixes.
 
 ### `labels`
 
-Workspace-wide: `id`, `name`, `color` (`red`, `blue`, `purple`, `orange`, `green`), `createdAt`.
+Workspace-wide: `id`, `name`, `color` (`red`, `blue`, `purple`, `orange`, `green`), `description`, `parentId` (the `id` of the [group](../product/labels.md) it is in, or null), `isGroup`, `createdAt`.
 
 ### `cycles`
 

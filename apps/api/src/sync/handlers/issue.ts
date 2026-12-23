@@ -30,6 +30,39 @@ async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, iss
   return current;
 }
 
+/** The labels a new issue asks for, in the order asked, each found in the workspace and held against being moved. */
+async function lockNewLabels(
+  { tx, actor }: Pick<MutationContext, 'tx' | 'actor'>,
+  labelIds: readonly string[],
+): Promise<{ id: string; parentId: string | null; isGroup: boolean }[]> {
+  const ids = [...new Set(labelIds)];
+  if (ids.length === 0) return [];
+  const columns = { id: label.id, parentId: label.parentId, isGroup: label.isGroup };
+  const inWorkspace = (wanted: string[]) =>
+    tx
+      .select(columns)
+      .from(label)
+      .where(and(eq(label.workspaceId, actor.workspaceId), isAnyUuid(label.id, wanted)))
+      .orderBy(label.id)
+      .for('share');
+  const found = await inWorkspace(ids);
+  if (found.length !== ids.length) throw new MutationRejection('not_found', 'Not found');
+  const groups = [...new Set(found.flatMap((row) => (row.parentId ? [row.parentId] : [])))];
+  if (groups.length > 0) await inWorkspace(groups);
+  const byId = new Map(found.map((row) => [row.id, row]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+/** A group is refused (`invalid_label`); of two labels of one group the later one asked for stays, as an add would. */
+function oneOfEachGroup(labels: readonly { id: string; parentId: string | null; isGroup: boolean }[]): string[] {
+  const slots = new Map<string, string>();
+  for (const found of labels) {
+    if (found.isGroup) throw new MutationRejection('invalid_label', 'A group is not put on an issue');
+    slots.set(found.parentId ?? found.id, found.id);
+  }
+  return [...slots.values()].sort();
+}
+
 /**
  * `issue.create` (data-model.md, "Named mutations"; offline). The server gives the number: the project's counter,
  * taken in this transaction, so numbers are unique and never reused (D4). It is the result, and the pull brings the
@@ -66,14 +99,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   // The issue can't be its own parent. It has no row yet, so the parent lookup below would say not found.
   if (parentId === id) throw new MutationRejection('invalid_parent', "An issue can't be its own parent");
   const parent = parentId === null ? null : await lockVisibleParent(context, parentId);
-  const labelIds = [...new Set(args.label_ids ?? [])].sort();
-  if (labelIds.length > 0) {
-    const found = await tx
-      .select({ id: label.id })
-      .from(label)
-      .where(and(eq(label.workspaceId, actor.workspaceId), isAnyUuid(label.id, labelIds)));
-    if (found.length !== labelIds.length) throw new MutationRejection('not_found', 'Not found');
-  }
+  const wantedLabels = await lockNewLabels(context, args.label_ids ?? []);
   if (cycleRow) await permissions.assertCanSeeTeam(tx, actor, cycleRow.teamId);
   await assertProjectNotArchived(tx, projectId);
 
@@ -85,6 +111,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
     throw new MutationRejection('invalid_parent', "Can't make this a sub-issue");
   }
   if (cycleRow) assertCycleInTeam(cycleRow, inProject.teamId);
+  const labelIds = oneOfEachGroup(wantedLabels);
 
   // The counter is not synced data: `updated_at` stays, so the project's row on the wire doesn't change.
   const [counter] = await tx

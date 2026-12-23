@@ -260,6 +260,13 @@
       "when": 1798057964444,
       "tag": "0036_issue-lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798060227003,
+      "tag": "0037_label-management",
+      "breakpoints": true
     }
   ]
 }

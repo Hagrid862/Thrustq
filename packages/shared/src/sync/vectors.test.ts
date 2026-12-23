@@ -31,6 +31,7 @@ describe('the sync test vectors', () => {
       '24-group-collapse.json',
       '25-display-name.json',
       '26-issue-lifecycle.json',
+      '27-label-management.json',
       '3-removed-from-private.json',
       '4-moved-into-private.json',
       '5-concurrent-status.json',

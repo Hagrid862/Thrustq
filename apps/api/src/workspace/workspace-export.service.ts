@@ -200,7 +200,15 @@ export class WorkspaceExportService {
           })),
         )}\n  ],`,
         `\n  "labels": [${lines(
-          labels.map((row) => ({ id: row.id, name: row.name, color: row.color, createdAt: iso(row.createdAt) })),
+          labels.map((row) => ({
+            id: row.id,
+            name: row.name,
+            color: row.color,
+            description: row.description,
+            parentId: row.parentId,
+            isGroup: row.isGroup,
+            createdAt: iso(row.createdAt),
+          })),
         )}\n  ],`,
         `\n  "cycles": [${lines(
           cycles.map((row) => ({

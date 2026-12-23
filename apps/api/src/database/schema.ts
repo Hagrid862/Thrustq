@@ -20,6 +20,7 @@ import {
   issuePrioritySchema,
   issueRelationTypeSchema,
   issueStatusSchema,
+  LABEL_DESCRIPTION_MAX_LENGTH,
   type LabelColor,
   LIFECYCLE_MONTHS,
   type LifecycleMonths,
@@ -542,6 +543,11 @@ export const label = pgTable(
       .references(() => workspace.id, { onDelete: 'restrict' }),
     name: text().notNull(),
     color: text().$type<LabelColor>().notNull(),
+    description: text().notNull().default(''),
+    /** The group the label is in (a label with `is_group`), or null. */
+    parentId: uuid(),
+    /** A group holds labels and is never on an issue. A group is in no group. */
+    isGroup: boolean().notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -550,6 +556,12 @@ export const label = pgTable(
     uniqueIndex('label_workspace_id_lower_name_unique').on(t.workspaceId, sql`lower(${t.name})`),
     check('label_name_check', isName(t.name)),
     check('label_color_check', isOneOf(t.color, labelColorSchema.options)),
+    check('label_description_check', isAtMost(t.description, LABEL_DESCRIPTION_MAX_LENGTH)),
+    check('label_group_check', sql`not (${t.isGroup} and ${t.parentId} is not null)`),
+    foreignKey({ name: 'label_parent_id_label_id_fk', columns: [t.parentId], foreignColumns: [t.id] }).onDelete(
+      'set null',
+    ),
+    index('label_parent_id_idx').on(t.parentId).where(sql`${t.parentId} is not null`),
   ],
 );
 

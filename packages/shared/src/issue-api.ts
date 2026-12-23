@@ -250,7 +250,15 @@ export type CycleItem = z.infer<typeof cycleItemSchema>;
 export const cycleListSchema = z.object({ cycles: z.array(cycleItemSchema) });
 export type CycleList = z.infer<typeof cycleListSchema>;
 
-export const labelListSchema = z.object({ labels: z.array(labelRefSchema) });
+/** A label as the workspace's list gives it: with its description and its group. */
+export const labelDetailSchema = labelRefSchema.extend({
+  description: z.string(),
+  /** The group the label is in, else `null`. */
+  parent_id: z.uuid().nullable(),
+  /** A group holds labels and can't be put on an issue. */
+  is_group: z.boolean(),
+});
+export const labelListSchema = z.object({ labels: z.array(labelDetailSchema) });
 export type LabelList = z.infer<typeof labelListSchema>;
 
 /** The fixed workflow, in workflow order, with the priorities (highest first) for a client that builds a form. */

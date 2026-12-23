@@ -45,6 +45,7 @@ describe('contentSecurityPolicy', () => {
   it('keeps everything else on this origin, and frames, plugins and a changed base URL out', () => {
     expect(directive(policy, 'default-src')).toEqual(["'self'"]);
     expect(directive(policy, 'connect-src')).toEqual(["'self'"]);
+    expect(directive(policy, 'worker-src')).toEqual(["'self'"]);
     expect(directive(policy, 'font-src')).toEqual(["'self'"]);
     expect(directive(policy, 'img-src')).toEqual(["'self'", 'data:']);
     expect(directive(policy, 'object-src')).toEqual(["'none'"]);

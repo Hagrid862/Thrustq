@@ -1,0 +1,95 @@
+import type { Root, RootContent } from 'mdast';
+import remarkGfm from 'remark-gfm';
+import remarkParse from 'remark-parse';
+import { unified } from 'unified';
+
+// Stored Markdown as a tree, for the renderer (`components/markdown.tsx`). No DOM: it runs on the page for a short text
+// and in `parse.worker.ts` for a long one (`trees.ts`).
+
+/** Elements inside elements. Nobody writes this deep, and a tree much deeper runs React out of stack. */
+const MAX_DEPTH = 300;
+/** What the page still builds from the tree: elements, and the characters of their text, links and titles. */
+const MAX_NODES = 60_000;
+const MAX_CHARS = 2_000_000;
+/** Items of one list: turning it into elements looks through the whole list again for each item. */
+const MAX_LIST_ITEMS = 10_000;
+
+const parser = unified().use(remarkParse).use(remarkGfm).freeze();
+
+/**
+ * The tree of the text, or null for one that is shown as it was typed: nested too deep, or too large for the page to
+ * build. The tree holds no positions, so it is cheap to hand from the worker to the page.
+ */
+export function parseMarkdown(markdown: string): Root | null {
+  try {
+    const tree = parser.parse(markdown);
+    return prepare(tree, markdown) ? tree : null;
+  } catch (error) {
+    // The parser runs out of stack before `prepare` can count the levels.
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
+/**
+ * GFM footnotes are not supported (the native apps don't render them, and their fixed ids would clash between comments
+ * on one page). This is the text the person wrote, `[^1]` and `[^1]: …`, in place of one.
+ */
+function footnoteAsWritten(node: RootContent, source: string): RootContent {
+  if (node.type !== 'footnoteReference' && node.type !== 'footnoteDefinition') return node;
+  const start = node.position?.start.offset;
+  const end = node.position?.end.offset;
+  const fallback = `[^${node.label ?? node.identifier}]${node.type === 'footnoteDefinition' ? ':' : ''}`;
+  const value = start === undefined || end === undefined ? fallback : source.slice(start, end);
+  const text = { type: 'text' as const, value };
+  return node.type === 'footnoteReference' ? text : { type: 'paragraph', children: [text] };
+}
+
+type AnyNode = {
+  type: string;
+  position?: unknown;
+  identifier?: string;
+  value?: string;
+  url?: string;
+  title?: string | null;
+  alt?: string | null;
+  align?: unknown[] | null;
+  children?: AnyNode[];
+};
+
+const length = (node: AnyNode) =>
+  (node.value?.length ?? 0) + (node.url?.length ?? 0) + (node.title?.length ?? 0) + (node.alt?.length ?? 0);
+
+/** Makes the tree ready for the page, in place, and says whether it is within the limits. */
+function prepare(tree: Root, source: string): boolean {
+  let nodes = 0;
+  let chars = 0;
+  /** A link by reference gets the address and title of its definition, each time it is used. */
+  const definitions = new Map<string, number>();
+  const references: string[] = [];
+  const open: [AnyNode, number][] = [[tree, 0]];
+  for (let next = open.pop(); next; next = open.pop()) {
+    const [node, depth] = next;
+    if (depth > MAX_DEPTH) return false;
+    delete node.position;
+    nodes++;
+    chars += length(node);
+    if (node.type === 'definition' && !definitions.has(node.identifier ?? '')) {
+      definitions.set(node.identifier ?? '', length(node));
+    } else if (node.type === 'linkReference' || node.type === 'imageReference') {
+      references.push(node.identifier ?? '');
+    } else if (node.type === 'table') {
+      // Every row gets as many cells as the header, written or not.
+      const columns = node.align?.length ?? 0;
+      for (const row of node.children ?? []) nodes += Math.max(0, columns - (row.children?.length ?? 0));
+    }
+    const { children } = node;
+    if (nodes > MAX_NODES || (node.type === 'list' && (children?.length ?? 0) > MAX_LIST_ITEMS)) return false;
+    for (let i = 0; children && i < children.length; i++) {
+      children[i] = footnoteAsWritten(children[i] as RootContent, source) as AnyNode;
+      open.push([children[i] as AnyNode, depth + 1]);
+    }
+  }
+  for (const identifier of references) chars += definitions.get(identifier) ?? 0;
+  return chars <= MAX_CHARS;
+}

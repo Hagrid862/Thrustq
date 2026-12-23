@@ -96,7 +96,7 @@ const bringing = (heavy: RegExp, except: readonly string[] = []) =>
     .filter((entry) => !except.includes(entry))
     .flatMap((entry) => [...packagesOf(entry)].filter(([name]) => heavy.test(name)).map(([, chain]) => chain));
 
-const renderer = /^(react-markdown|remark-gfm)$/;
+const renderer = /^(react-markdown|remark-gfm|remark-parse|unified)$/;
 const dragLibrary = /^@dnd-kit\//;
 
 describe('the walk', () => {

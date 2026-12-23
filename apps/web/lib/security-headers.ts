@@ -22,7 +22,8 @@ export function makeNonce(): string {
  * - **Style attributes** are the one exception: a `style="…"` the server renders cannot carry a nonce. The sidebar's
  *   remembered width (a cookie, `sidebar-dock.tsx`) is one; without the exception the first paint ignores it. A style
  *   attribute cannot run script, so it is allowed without opening `<style>` elements.
- * - Fonts, images (and `data:` ones, for the CSS icons), `fetch`, sync and the dev server's socket stay on this origin.
+ * - Fonts, images (and `data:` ones, for the CSS icons), workers, `fetch`, sync and the dev server's socket stay on this
+ *   origin.
  *   Nothing is framed, no plugin loads, the page cannot change its base URL, and forms post only to this origin.
  */
 export function contentSecurityPolicy(nonce: string, { development }: { development: boolean }): string {
@@ -36,6 +37,9 @@ export function contentSecurityPolicy(nonce: string, { development }: { developm
     "img-src 'self' data:",
     "font-src 'self'",
     "connect-src 'self'",
+    // The app's own web workers (the Markdown parser's, the shell's). Said outright: `'strict-dynamic'` in
+    // `script-src`, which would stand in, ignores `'self'`.
+    "worker-src 'self'",
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",

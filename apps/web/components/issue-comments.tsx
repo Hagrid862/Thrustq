@@ -2,7 +2,8 @@
 
 import { IconMessage } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
-import { memo, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { CommandSource } from '../lib/command-menu/commands';
 import { type ThreadItem, useThread } from '../lib/issue/activity';
 import { hasKeptForm } from '../lib/kept-forms';
@@ -21,8 +22,15 @@ const NO_ROWS: readonly ThreadItem[] = [];
  * A thread can hold thousands of rows. All of them are in the page, in one list, so the browser's search and a screen
  * reader reach each one, and a row that changes place is moved, not made anew: an edit that is open in it keeps its
  * text. What keeps that usable: a row is drawn again only when its own data changes, it follows neither the clock nor
- * the sync status as a whole, and a long thread goes into the page a step at a time (`useDrawnRows`).
+ * the sync status as a whole, the browser lays each row out on its own (`ROW`), and a long thread goes into the page a
+ * step at a time (`useDrawnRows`).
  */
+
+/**
+ * A change inside a row, or a new row, costs the browser that row and not the whole list. Not while the row is worked
+ * in: the containment would cut off what an editor or a focus ring draws outside it.
+ */
+const ROW = '[contain:content] focus-within:[contain:none]';
 
 /** The oldest rows drawn with the thread itself, more than a screen holds, and how many each step after that adds. */
 export const FIRST_ROWS = 100;
@@ -48,35 +56,26 @@ function useDrawnRows(thread: readonly ThreadItem[], section: RefObject<HTMLElem
   const [limit, setLimit] = useState(FIRST_ROWS);
   const identity = useSyncIdentity();
   const drawn = useRef(new Set<string>());
-  /** Where the composer was on screen before a step, to keep it there. */
-  const pinned = useRef<number | null>(null);
+  const held = useRef<Held | null>(null);
   const total = thread.length;
 
   useEffect(() => {
     // No rows yet, or none any more (the copy is still being read, or was reset): the next ones arrive in steps again.
     if (total === 0) {
       drawn.current.clear();
+      held.current = null;
       return setLimit(FIRST_ROWS);
     }
     if (limit === Number.POSITIVE_INFINITY) return;
     // An edit that is coming back after a reload takes focus when its row is drawn, which must not be later.
-    if (limit >= total || (identity && hasKeptForm(identity, 'comment:'))) return setLimit(Number.POSITIVE_INFINITY);
+    if (identity && hasKeptForm(identity, 'comment:')) return setLimit(Number.POSITIVE_INFINITY);
+    // The turn after the last step makes up for the text of that step that was formatted late.
+    const next = limit >= total ? Number.POSITIVE_INFINITY : limit + ROWS_PER_STEP;
     const timer = setTimeout(() => {
-      pinned.current = composerTop(section.current);
-      setLimit(limit + ROWS_PER_STEP);
+      held.current = drawStep(section.current, held.current, () => setLimit(next));
     });
     return () => clearTimeout(timer);
   }, [limit, total, identity, section]);
-
-  // Rows drawn above the composer are not as tall as the room they had. Not every browser holds the page still.
-  useLayoutEffect(() => {
-    const before = pinned.current;
-    pinned.current = null;
-    if (before === null || limit <= FIRST_ROWS) return;
-    const after = composerTop(section.current);
-    const main = section.current?.closest('main');
-    if (main && after !== null && after !== before) main.scrollTop += after - before;
-  }, [limit, section]);
 
   const rows: Drawn[] = [];
   let height = -ROW_GAP;
@@ -97,10 +96,27 @@ function useDrawnRows(thread: readonly ThreadItem[], section: RefObject<HTMLElem
 const composerField = (section: HTMLElement | null) =>
   section?.querySelector<HTMLElement>('[aria-label="Add a comment"]');
 
-/** The composer's place in the window while it is on screen, else `null`. */
-function composerTop(section: HTMLElement | null): number | null {
-  const box = composerField(section)?.getBoundingClientRect();
-  return box && box.bottom > 0 && box.top < window.innerHeight ? box.top : null;
+/** Where a step left the composer on screen, and how far the page was scrolled then. */
+type Held = { top: number; scrollTop: number };
+
+/**
+ * Draws the next step with the composer kept where it is, if it is on screen. Rows drawn above it are not as tall as
+ * the room they had, a long run of text is formatted a turn later and grows, and not every browser holds the page still.
+ * So a step also makes up for what has moved since the one before, unless the person has scrolled. `flushSync` puts the
+ * rows in the page before it returns, so nothing the person does comes between looking where the composer is and drawing.
+ */
+function drawStep(section: HTMLElement | null, held: Held | null, draw: () => void): Held | null {
+  const composer = composerField(section);
+  const main = composer?.closest('main');
+  const box = composer?.getBoundingClientRect();
+  let top: number | null = null;
+  if (main && held && main.scrollTop === held.scrollTop) top = held.top;
+  else if (box && box.bottom > 0 && box.top < window.innerHeight) top = box.top;
+  flushSync(draw);
+  if (!composer || !main || top === null) return null;
+  const moved = composer.getBoundingClientRect().top - top;
+  if (moved !== 0) main.scrollTop += moved;
+  return { top, scrollTop: main.scrollTop };
 }
 
 /**
@@ -176,7 +192,7 @@ export function IssueComments({ issue }: Props) {
 
 const EventRow = memo(function EventRow({ id }: { id: string }) {
   return (
-    <li>
+    <li className={ROW}>
       <IssueActivity eventId={id} />
     </li>
   );
@@ -184,7 +200,7 @@ const EventRow = memo(function EventRow({ id }: { id: string }) {
 
 const CommentRow = memo(function CommentRow({ id, myId, open }: { id: string; myId: string | null; open: boolean }) {
   const comment = useRow('comment', id);
-  return <li>{comment && <IssueComment comment={comment} myId={myId} open={open} />}</li>;
+  return <li className={ROW}>{comment && <IssueComment comment={comment} myId={myId} open={open} />}</li>;
 });
 
 const RECENT_MS = 2 * 60_000;

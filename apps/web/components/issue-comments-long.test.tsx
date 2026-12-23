@@ -41,7 +41,7 @@ const comment = (n: number, extra: Partial<SyncRow<'comment'>> = {}): SyncRow<'c
   ...extra,
 });
 
-function setup({ partial = false, queued = [] as SyncRow<'comment'>[] } = {}) {
+function setup({ partial = false, queued = [] as SyncRow<'comment'>[], inMain = false } = {}) {
   const store = new Store();
   store.batch((tx) => {
     tx.replaceConfirmed({
@@ -66,15 +66,16 @@ function setup({ partial = false, queued = [] as SyncRow<'comment'>[] } = {}) {
       status = next;
       for (const listener of listeners) listener();
     });
-  render(
+  const page = (
     <StoreProvider store={store}>
       <SyncIdentityProvider value={{ userId: ANA, workspaceId: id('1') }}>
         <SyncEngineProvider value={engine}>
           <IssueComments issue={{ id: ISSUE, project_id: issueRows.issue[0]?.project_id as string }} />
         </SyncEngineProvider>
       </SyncIdentityProvider>
-    </StoreProvider>,
+    </StoreProvider>
   );
+  render(inMain ? <main>{page}</main> : page);
   const put = (row: SyncRow<'comment'>) =>
     act(() => {
       store.batch((tx) => tx.putConfirmed('comment', row));
@@ -150,10 +151,13 @@ describe('a long thread', () => {
     await user.click(within(row).getByRole('button', { name: 'Edit' }));
     const field = within(row).getByRole('textbox', { name: 'Edit comment' }) as HTMLTextAreaElement;
     await user.type(field, ' and more');
+    field.setSelectionRange(3, 7);
     return () => {
+      // The very same field: the row was moved, not made anew.
       expect(field.isConnected).toBe(true);
       expect(field.value).toBe(`comment number ${n} and more`);
       expect(document.activeElement).toBe(field);
+      expect([field.selectionStart, field.selectionEnd]).toEqual([3, 7]);
     };
   }
 
@@ -192,6 +196,65 @@ describe('a long thread', () => {
     stillOpen();
     for (let n = 0; n < 40; n++) remove(comment(n).id);
     stillOpen();
+  });
+
+  it('keeps every open edit through any reordering and arrival of rows', async () => {
+    const { user, put, remove } = setup();
+    await all(COUNT);
+    await editing(user, 302);
+    const first = screen.getByDisplayValue('comment number 302 and more');
+    await user.click(
+      within(screen.getByText('comment number 52').closest('li') as HTMLElement).getByRole('button', { name: 'Edit' }),
+    );
+    await user.keyboard(' too');
+    const second = screen.getByDisplayValue('comment number 52 too');
+
+    let seed = 7;
+    const random = (below: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % below;
+    };
+    const anywhere = () => at(random(COUNT * 10));
+    let added = 1000;
+    for (let step = 0; step < 60; step++) {
+      const kind = random(4);
+      // The two being edited move more than the rest.
+      if (kind === 0) put(comment(52, { created_at: anywhere() }));
+      else if (kind === 1) put(comment(302, { created_at: anywhere() }));
+      else if (kind === 2) {
+        const n = random(COUNT);
+        if (n !== 52 && n !== 302) put(comment(n, { created_at: anywhere() }));
+      } else {
+        for (let i = 0; i < 1 + random(8); i++) put(comment(added++, { created_at: anywhere() }));
+        remove(comment(added - 1).id);
+      }
+      expect(first.isConnected && second.isConnected).toBe(true);
+      expect(screen.getByDisplayValue('comment number 302 and more')).toBe(first);
+      expect(screen.getByDisplayValue('comment number 52 too')).toBe(second);
+      expect(document.activeElement).toBe(second);
+    }
+  }, 30_000);
+
+  it('keeps the comment box where it is while the rows arrive', async () => {
+    // No layout in jsdom: the box is as far down as the rows above it are tall, less what the page is scrolled.
+    let scrolled = 0;
+    const box = vi.spyOn(HTMLTextAreaElement.prototype, 'getBoundingClientRect').mockImplementation(() => {
+      const top = items().length * 10 - scrolled;
+      return { top, bottom: top + 40 } as DOMRect;
+    });
+    setup({ inMain: true });
+    Object.defineProperty(document.querySelector('main'), 'scrollTop', {
+      get: () => scrolled,
+      set: (value: number) => {
+        scrolled = value;
+      },
+    });
+    // The person goes to the bottom before the rest of the rows is in.
+    scrolled = items().length * 10 - 500;
+
+    await all(COUNT);
+    expect(document.querySelector('textarea')?.getBoundingClientRect().top).toBe(500);
+    box.mockRestore();
   });
 
   it('keeps an edit open in one of the newest rows while the older ones arrive', async () => {

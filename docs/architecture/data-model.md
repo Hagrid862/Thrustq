@@ -608,6 +608,18 @@ Whether one person closed (`true`) or opened (`false`) the group of one issue st
 
 U `(user_id, workspace_id, status)`. User scope only, like `notification_preference`: a setting names no issue, project or team. No Activity: a view preference is not issue data.
 
+### GitHub integration
+
+The [GitHub integration](../guides/github.md) (#693). `issue_git_link` and `git_settings` sync; the other three don't.
+
+| Table | Columns | Keys and notes |
+| --- | --- | --- |
+| `github_integration` | `id`, `workspace_id`, `secret_encrypted`, `link_commits`, `created_by`, `last_delivery_at`, `created_at`, `updated_at` | U `(workspace_id)`. The webhook secret, AES-256-GCM. `created_by` is the actor of the Activity the integration writes |
+| `github_pull_request` | `id`, `workspace_id`, `repository`, `number`, `review_requested`, `merged`, `base_ref`, `external_updated_at`, `created_at` | U `(workspace_id, repository, number)`. What one delivery needs to know of the ones before it; the row every delivery about a pull request locks |
+| `issue_git_link` | `id`, `workspace_id`, `issue_id`, `kind` (`pull_request`, `commit`), `relation` (`closes`, `contributes`, `related`), `repository`, `number`, `sha`, `title`, `url`, `state`, `author`, `branch`, `created_at`, `updated_at` | U `(issue_id, repository, number)` and `(issue_id, repository, sha)`; a pull request has a `number`, a commit a `sha` |
+| `git_settings` | `id`, `workspace_id`, `branch_format` | U `(workspace_id)`. No row means the default format |
+| `team_git_automation` | `team_id`, `rules`, `updated_at` | PK `team_id`. The team's status automation and branch rules (`jsonb`). No row means the defaults |
+
 ### Sign-in and invitations
 
 Server-only. None of these tables sync.
@@ -852,6 +864,8 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry or 90 days after it was created |
 | API token | Revoked (`revoked_at`). Deleted by the cleanup job 30 days after it expired or was revoked |
 | Webhook delivery | Deleted by the cleanup job 30 days after it was made (#527) |
+| GitHub integration | Row deleted when an owner disconnects. Its links stay |
+| Issue Git link | Row deleted when the pull request no longer names the issue |
 
 The cleanup job is a pg-boss schedule, hourly by default (`CLEANUP_CRON`, [setup guide](../guides/setup.md#background-jobs)). It deletes in batches of 1,000 rows, each its own statement, and skips rows another transaction holds.
 | Invitation | Revoked (`revoked_at`). Deleted by the cleanup job once past `expires_at`, unless accepted: an accepted one stays as the record of who joined |
@@ -962,9 +976,9 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 
 | Scope | Columns set | Rows it carries | Who gets them |
 | --- | --- | --- | --- |
-| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label` | Every current member |
+| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings` | Every current member |
 | **Team** | `team_id` | `team`, `team_member`, `cycle` | Members of the team, and owners |
-| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
+| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
 | **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 | **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
@@ -1095,12 +1109,14 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 | Make, list, revoke API tokens (#404) | Signed in, browser session only | `api_token` |
 | Manage webhooks (#440, #446) | Owners, browser session only | `webhook`, `webhook_delivery` |
 | One-click unsubscribe (#445) | Anyone with a signed link | `notification_preference` |
+| GitHub settings, branch format, team automation (#693) | Owners, browser session only | `github_integration`, `git_settings`, `team_git_automation` |
+| GitHub webhook delivery (#693) | Anyone with the integration's secret | `github_pull_request`, `issue_git_link`, `issue.status`, `activity_event` |
 
 ## Rules that span tables
 
 These run inside the mutation's transaction. Tests in #62–#64 cover each.
 
-- **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then, when a cycle is named (`issue.create` with `cycle_id`, `issue.set_cycle`), the cycle's team row (`FOR NO KEY UPDATE`, the lock `team.set_cycle_settings` takes before it removes empty upcoming cycles, so that the delete never meets the `restrict` foreign key; `issue.set_cycle` holds no project row, so the team row comes before its issue row), then the workspace row when owner counts matter, then `workspace_counter` last. `issue_relation.add` and `.remove` lock the two issue rows in one statement, in id order, like `issue.move`, and nothing before them. The change writer takes `workspace_counter` before it reads the scope of the rows it records, so a scope that another transaction changed is read after its commit, and holds it to commit ([sync protocol](sync-protocol.md#decisions-made-here), decision 55). A project row is locked `FOR NO KEY UPDATE`, not `FOR UPDATE`: rows that point at the project (a move's `from` reference) take `KEY SHARE` on it through their foreign key, and `FOR UPDATE` would make two moves in opposite directions deadlock.
+- **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then, when a cycle is named (`issue.create` with `cycle_id`, `issue.set_cycle`), the cycle's team row (`FOR NO KEY UPDATE`, the lock `team.set_cycle_settings` takes before it removes empty upcoming cycles, so that the delete never meets the `restrict` foreign key; `issue.set_cycle` holds no project row, so the team row comes before its issue row), then the workspace row when owner counts matter, then `workspace_counter` last. A GitHub delivery (#693) locks its `github_pull_request` row, then the issues it names in id order, then the counter. `issue_relation.add` and `.remove` lock the two issue rows in one statement, in id order, like `issue.move`, and nothing before them. The change writer takes `workspace_counter` before it reads the scope of the rows it records, so a scope that another transaction changed is read after its commit, and holds it to commit ([sync protocol](sync-protocol.md#decisions-made-here), decision 55). A project row is locked `FOR NO KEY UPDATE`, not `FOR UPDATE`: rows that point at the project (a move's `from` reference) take `KEY SHARE` on it through their foreign key, and `FOR UPDATE` would make two moves in opposite directions deadlock.
 - **At least one owner (D10).** `workspace_member.set_role` and `workspace_member.remove` lock the `workspace` row, then refuse if no other current owner would remain.
 - **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `workspace_member.set_role` from owner to member, `team_member.remove`, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction clears the `lead_id` of each affected project whose lead no longer passes `visible_project`, and finds the affected issues whose `assignee_id` no longer passes it. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
 - **Triage project (D8, D21).** `team.default_project_id` is never null and points to a project of the same team (deferred foreign key). `project.set_access` and `project.archive` refuse it. Nothing deletes it.

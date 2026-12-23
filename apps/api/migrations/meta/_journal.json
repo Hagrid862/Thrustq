@@ -274,6 +274,13 @@
       "when": 1798063922007,
       "tag": "0038_add-comment-threads-and-reactions",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798066331132,
+      "tag": "0039_add-github-integration",
+      "breakpoints": true
     }
   ]
 }

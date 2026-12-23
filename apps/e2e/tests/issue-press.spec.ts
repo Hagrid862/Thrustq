@@ -3,9 +3,9 @@ import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun } from '../support/flows';
 import { createIssue } from '../support/issue-ui';
 
-// Feedback around the description and Create issue (#689): a press below the description editor lands although the
-// editor gives way to the text on the way, with a mouse and with a finger, and `C` says what is true at an address of
-// a workspace the person is not in.
+// The issue page and Create issue (#689): a press below the description editor lands although the editor gives way to
+// the text on the way, with a mouse and with a finger, a title being typed is kept when the browser goes back, and `C`
+// says what is true at an address of a workspace the person is not in.
 
 /** The issue page with the description editor open and focused, taller than what it will show as once left. */
 async function writingADescription(page: Page): Promise<void> {
@@ -42,6 +42,21 @@ test.describe('on a touch screen', () => {
     await page.getByRole('button', { name: 'Add sub-issue' }).tap();
     await expectSubIssueForm(page);
   });
+});
+
+test('going back with the caret in the title keeps what was typed', async ({ page }) => {
+  await firstRun(page, newAddress('ada'), 'Acme Rockets');
+  await createIssue(page, 'Fix the login page');
+  await page.goto('/acme-rockets/project/ACM');
+  // Into the issue inside the app, so that going back stays in it.
+  const link = page.getByRole('main').getByRole('link', { name: /Fix the login page/ });
+  await link.click();
+  const title = page.getByRole('textbox', { name: 'Title' });
+  await title.fill('Fix the sign-in page');
+  await expect(title).toBeFocused();
+  await page.goBack();
+  await expect(title).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('link', { name: /Fix the sign-in page/ })).toBeVisible();
 });
 
 test('at an address of another workspace, C says there is no access', async ({ page }) => {

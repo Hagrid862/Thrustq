@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { connectionGuard, NEEDS_CONNECTION_TEXT } from './connection-guard';
+import { connectionGuard, NEEDS_CONNECTION_TEXT, RELOAD_TEXT } from './connection-guard';
+import type { SyncStopReason } from './status';
 
-const status = (state: 'idle' | 'syncing' | 'offline' | 'error', stopped: 'unauthorized' | null = null) => ({
+const status = (state: 'idle' | 'syncing' | 'offline' | 'error', stopped: SyncStopReason | null = null) => ({
   state,
   stopped,
 });
@@ -32,5 +33,11 @@ describe('connectionGuard', () => {
       unavailable: NEEDS_CONNECTION_TEXT,
     });
     expect(connectionGuard(true, status('error', 'unauthorized'))).toMatchObject({ canEdit: false, online: false });
+  });
+
+  it('asks for a reload once only a reload starts sync again', () => {
+    for (const stopped of ['client_error', 'upgrade_required'] as const) {
+      expect(connectionGuard(true, status('error', stopped)).unavailable).toBe(RELOAD_TEXT);
+    }
   });
 });

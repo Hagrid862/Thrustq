@@ -198,6 +198,144 @@ describe.runIf(hasTestDatabase)('invitations of a removed or demoted person', { 
       expect(await lookup(person.userId, link.token)).toBe('pending');
       expect(await accept(person.userId, link.token)).toBe('accepted');
     });
+
+    it('keeps an earlier one closed to them after they join again', async () => {
+      const s = await setup();
+      const person = await teammate(s);
+      const earlier = await invite(s, s.owner, null, { teamId: s.team.id });
+      applied(await removeFromWorkspace(s, person.userId));
+      const later = await invite(s, s.owner, null);
+      expect(await accept(person.userId, later.token)).toBe('accepted');
+
+      expect(await lookup(person.userId, earlier.token)).toBe('revoked');
+      expect(await accept(person.userId, earlier.token)).toBe('revoked');
+      expect(await database.db.select().from(teamMember).where(eq(teamMember.userId, person.userId))).toEqual([]);
+    });
+
+    it('is closed to them for a team they were removed from and its projects only', async () => {
+      const s = await setup();
+      const person = await teammate(s);
+      const closed = [
+        await invite(s, s.owner, null, { teamId: s.team.id }),
+        await invite(s, s.owner, null, { teamId: s.team.id, projectId: s.secret.id }),
+      ];
+      const open = [await invite(s, s.owner, null), await invite(s, s.owner, null, { teamId: s.secondTeam.id })];
+
+      applied(await run(s, 'team_member.remove', { team_id: s.team.id, user_id: person.userId }));
+
+      for (const { token } of closed) expect(await accept(person.userId, token)).toBe('revoked');
+      for (const { token } of open) expect(await accept(person.userId, token)).toBe('accepted');
+      expect(await revoked(...closed)).toEqual([false, false]);
+      const someone = await createUser(database.db, { email: address() });
+      expect(await accept(someone.id, closed[0]?.token ?? '')).toBe('accepted');
+    });
+
+    it('is closed to them for a project they were removed from only', async () => {
+      const s = await setup();
+      const person = await teammate(s);
+      const closed = await invite(s, s.owner, null, { teamId: s.team.id, projectId: s.secret.id });
+      const open = await invite(s, s.owner, null, { teamId: s.team.id });
+
+      applied(await run(s, 'project_member.remove', { project_id: s.secret.id, user_id: person.userId }));
+
+      expect(await lookup(person.userId, closed.token)).toBe('revoked');
+      expect(await accept(person.userId, closed.token)).toBe('revoked');
+      expect(await accept(person.userId, open.token)).toBe('accepted');
+      expect(await database.db.select().from(projectMember).where(eq(projectMember.projectId, s.secret.id))).toEqual(
+        [],
+      );
+    });
+  });
+
+  // While migration 0034 is applied the API from before it still serves: its removals write no invitation.
+  describe('a removal that closed no link', () => {
+    /** As that API removes: `removed_at` set and the memberships gone, nothing written to the invitations. */
+    async function removeWithoutClosing(userId: string) {
+      const db = database.db;
+      await db.delete(projectMember).where(eq(projectMember.userId, userId));
+      await db.delete(teamMember).where(eq(teamMember.userId, userId));
+      await db.update(workspaceMember).set({ removedAt: sql`now()` }).where(eq(workspaceMember.userId, userId));
+    }
+    const lookup = async (userId: string, token: string) =>
+      (await http().post('/api/invitations/lookup').set(TEST_USER_HEADER, userId).send({ token }).expect(200)).body
+        .status as string;
+    const excluded = async (id: string) =>
+      (await database.db.select().from(invitation).where(eq(invitation.id, id)))[0]?.excludedUserIds;
+
+    it('keeps a link made before it from them, while they are out and after they join again', async () => {
+      const s = await setup();
+      const person = await teammate(s);
+      const earlier = await invite(s, s.owner, null, { teamId: s.team.id });
+      await removeWithoutClosing(person.userId);
+      expect(await lookup(person.userId, earlier.token)).toBe('revoked');
+      expect(await accept(person.userId, earlier.token)).toBe('revoked');
+
+      const later = await invite(s, s.owner, null);
+      expect(await accept(person.userId, later.token)).toBe('accepted');
+
+      expect(await excluded(earlier.id)).toEqual([person.userId]);
+      expect(await lookup(person.userId, earlier.token)).toBe('revoked');
+      expect(await accept(person.userId, earlier.token)).toBe('revoked');
+      expect(await database.db.select().from(teamMember).where(eq(teamMember.userId, person.userId))).toEqual([]);
+      const someone = await createUser(database.db, { email: address() });
+      expect(await accept(someone.id, earlier.token)).toBe('accepted');
+    });
+
+    it('leaves a link made after it open to them when they join by email', async () => {
+      const s = await setup();
+      const person = await teammate(s);
+      await removeWithoutClosing(person.userId);
+      const link = await invite(s, s.owner, null, { teamId: s.team.id });
+      const byEmail = await invite(s, s.owner, person.address);
+
+      expect(await accept(person.userId, byEmail.token)).toBe('accepted');
+
+      expect(await excluded(link.id)).toEqual([]);
+      expect(await accept(person.userId, link.token)).toBe('accepted');
+    });
+  });
+
+  describe('turning a project private', () => {
+    const setAccess = (s: Setup, projectId: string, access: 'public' | 'private') =>
+      run(
+        s,
+        'project.set_access',
+        access === 'private'
+          ? { project_id: projectId, access, member_ids: [] }
+          : {
+              project_id: projectId,
+              access,
+            },
+      );
+
+    it('revokes every pending invitation for that project', async () => {
+      const s = await setup();
+      const open = await createProject(database.db, { teamId: s.team.id, access: 'public' });
+      const scope = { teamId: s.team.id, projectId: open.id };
+      const sent = [await invite(s, s.owner, address(), scope), await invite(s, s.owner, null, scope)];
+      const kept = [
+        await invite(s, s.owner, address()),
+        await invite(s, s.owner, null, { teamId: s.team.id }),
+        await invite(s, s.owner, null, { teamId: s.team.id, projectId: s.secret.id }),
+      ];
+
+      applied(await setAccess(s, open.id, 'private'));
+
+      expect(await revoked(...sent, ...kept)).toEqual([true, true, false, false, false]);
+      const someone = await createUser(database.db);
+      expect(await accept(someone.id, sent[1]?.token ?? '')).toBe('revoked');
+      expect(await database.db.select().from(projectMember).where(eq(projectMember.projectId, open.id))).toEqual([]);
+    });
+
+    it('leaves invitations alone when the access does not become private', async () => {
+      const s = await setup();
+      const sent = await invite(s, s.owner, null, { teamId: s.team.id, projectId: s.secret.id });
+
+      applied(await setAccess(s, s.secret.id, 'private'));
+      applied(await setAccess(s, s.secret.id, 'public'));
+
+      expect(await revoked(sent)).toEqual([false]);
+    });
   });
 
   describe('demoting an owner', () => {
@@ -342,6 +480,23 @@ describe.runIf(hasTestDatabase)('invitations of a removed or demoted person', { 
       expect(status).toBe('accepted');
       applied(demoted);
       expect(await revoked(used, open)).toEqual([false, true]);
+    });
+
+    it('refuses an accept that runs while the project turns private', async () => {
+      const s = await setup();
+      const open = await createProject(database.db, { teamId: s.team.id, access: 'public' });
+      const person = await createUser(database.db);
+      const { token } = await invite(s, s.owner, null, { teamId: s.team.id, projectId: open.id });
+
+      const [changed, status] = await inOrder(
+        s,
+        () => run(s, 'project.set_access', { project_id: open.id, access: 'private', member_ids: [] }),
+        () => accept(person.id, token),
+      );
+
+      applied(changed);
+      expect(status).toBe('revoked');
+      expect(await database.db.select().from(teamMember).where(eq(teamMember.userId, person.id))).toEqual([]);
     });
 
     it('keeps the removal when the person accepts while it commits', async () => {

@@ -116,16 +116,26 @@ test('the line of a field that is not ready lies on nothing, at any width', asyn
   const steps = Array.from({ length: 6 }, (_, i) => `Step ${i + 1}.`).join('\n\n');
   await page.getByRole('textbox', { name: 'Description' }).fill(`${steps}\n\n\`\`\`\nnpm start\n\`\`\``);
   await page.keyboard.press('Escape');
-  // Back from the editor, focus rests on "Edit description", which shows while it has it. It lies on nothing, at a
-  // phone's width too, and a press below it lands (#682).
+  // Back from the editor, focus rests on "Edit description", which shows while it has it. A press anywhere on it is
+  // its own, at a phone's width too, where the button below has a larger hit area; and a press below it lands (#682).
   const edit = page.getByRole('button', { name: 'Edit description' });
   await expect(edit).toBeFocused();
   const subIssues = page.getByRole('region', { name: 'Sub-issues' });
-  for (const width of [390, 1280]) {
+  for (const width of [390, 767, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    const [above, below] = await Promise.all([edit.boundingBox(), subIssues.boundingBox()]);
-    if (!above || !below) throw new Error('Nothing to measure');
-    expect(above.y + above.height, `under the description at ${width}`).toBeLessThanOrEqual(below.y);
+    await edit.scrollIntoViewIfNeeded();
+    const pressed = await edit.evaluate((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      // Clear of the rounded corners, which are not part of the button to a press.
+      const points = [1, height / 2, height - 1].flatMap((down) =>
+        [8, width / 2, width - 8].map((across) => document.elementFromPoint(x + across, y + down) === button),
+      );
+      return { height, elsewhere: points.filter((own) => !own).length, bottom: y + height };
+    });
+    expect(pressed.elsewhere, `presses on Edit description that go elsewhere at ${width}`).toBe(0);
+    expect(pressed.height, `target height at ${width}`).toBeGreaterThanOrEqual(24);
+    const below = await subIssues.boundingBox();
+    expect(pressed.bottom, `under the description at ${width}`).toBeLessThanOrEqual(below?.y ?? 0);
   }
   await subIssues.getByRole('button', { name: 'Add sub-issue' }).click({ delay: 100 });
   await page.getByRole('textbox', { name: 'Sub-issue title' }).fill('Order more fuel');

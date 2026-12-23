@@ -10,11 +10,22 @@ import { readPullLines } from './pull-lines';
 export function syncSenders(userId: string): { send: PushSender; sendPull: PullSender } {
   const headers = { [SYNC_USER_HEADER]: userId };
   // A first sync is asked for a change a line; a server that only knows JSON ignores that and answers JSON (#617).
-  const asLines = { headers: { ...headers, accept: `${PULL_LINES_TYPE}, application/json` }, readBody: readPullLines };
+  const asLines = { ...headers, accept: `${PULL_LINES_TYPE}, application/json` };
   return {
     send: (request, signal) => api('post', '/api/sync/push', { body: request, signal, headers }),
     // The engine parses the answer with the shared schema.
-    sendPull: (request, signal) =>
-      api('post', '/api/sync/pull', { body: request, signal, ...(request.cursor === null ? asLines : { headers }) }),
+    sendPull: (request, signal, answering) => {
+      const first = request.cursor === null;
+      return api('post', '/api/sync/pull', {
+        body: request,
+        signal,
+        headers: first ? asLines : headers,
+        // `undefined` from it has the answer read as JSON.
+        readBody: (response) => {
+          answering?.();
+          return first ? readPullLines(response) : undefined;
+        },
+      });
+    },
   };
 }

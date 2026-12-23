@@ -36,6 +36,7 @@ export {
   useSidebarProjects,
   useSidebarTeams,
   useStore,
+  useStorePartial,
   useStoreStatus,
   useSubIssueIds,
   useSubIssueProgress,

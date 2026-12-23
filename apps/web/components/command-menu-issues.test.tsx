@@ -74,6 +74,24 @@ describe('IssueJumpCommands in the command menu', () => {
     vi.clearAllMocks();
   });
 
+  it('searches again, with the menu open, once the comments are read', async () => {
+    const store = listStore();
+    store.batch((tx) => tx.setPartial(true));
+    const user = setup(BEN, store);
+    await open(user);
+    await user.keyboard('tangerine');
+    expect(issueOptions()).toHaveLength(0);
+
+    act(() => {
+      const issueId = listRows.issue[0]?.id as string;
+      store.stage('comment', [{ ...rows.comment(id('e9'), issueId), body: 'Seen with tangerine' }]);
+      store.batch((tx) => tx.setPartial(false));
+    });
+
+    await waitFor(() => expect(issueOptions()).toHaveLength(1));
+    expect(titles()[0]).toContain('Comment: Seen with tangerine');
+  });
+
   it('lists no issue until something is typed', async () => {
     const user = setup(BEN);
     await open(user);

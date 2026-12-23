@@ -179,6 +179,18 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
       expect(await titleOf(publicIssue().id)).not.toBe('x');
     });
 
+    // The web relies on both (sync-protocol.md, A refused change): it sends changes one at a time to name the one.
+    it('points every issue of a bad mutation into its entry, and runs nothing of that request', async () => {
+      const userId = viewers().teamMember.actor.userId;
+      const good = setTitle(publicIssue().id, 'x');
+      const response = await send(userId, body([good, { ...setTitle(publicIssue().id, 'y'), name: '' }]));
+      await expectError(response, 400, 'validation_failed');
+      expect(apiErrorSchema.parse(response.body).issues?.map((issue) => issue.path.slice(0, 2))).toEqual([
+        ['mutations', 1],
+      ]);
+      expect(await titleOf(publicIssue().id)).not.toBe('x');
+    });
+
     it('takes a body up to 4 MB and answers 400 bad_request above it', async () => {
       const userId = viewers().teamMember.actor.userId;
       const big = (size: number) =>

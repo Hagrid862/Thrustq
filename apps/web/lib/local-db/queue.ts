@@ -28,6 +28,11 @@ export function readQueue(db: LocalDatabase): Promise<QueueEntry[]> {
   return db.queue.orderBy('seq').toArray();
 }
 
+/** Marks the entry the server refuses (`QueueEntry.refused`). One no longer in the queue is ignored. */
+export async function markMutationRefused(db: LocalDatabase, mutationId: string): Promise<void> {
+  await db.queue.where('mutation_id').equals(mutationId).modify({ refused: true });
+}
+
 /** The next push: `pending` entries, oldest first, at most `limit` (100 by default). */
 export function pendingMutations(
   db: LocalDatabase,
@@ -122,10 +127,12 @@ export async function recordPushResults(
         recorded.ignored.push(result.mutation_id);
         continue;
       }
+      // A result of any kind: the server took the change, so it is not refused any more.
+      const { refused: _, ...taken } = entry;
       if (result.status === 'applied') {
         meta = { ...meta, result_mark: meta.result_mark + 1 };
         const applied: QueueEntry = {
-          ...entry,
+          ...taken,
           state: 'applied',
           result: result.result,
           applied_mark: meta.result_mark,
@@ -148,7 +155,7 @@ export async function recordPushResults(
           await db.queue.delete(entry.seq);
           recorded.dropped.push(entry);
         } else {
-          await db.queue.put({ ...entry, error_count: count });
+          await db.queue.put({ ...taken, error_count: count });
           recorded.errored.push({ entry, count });
         }
       }

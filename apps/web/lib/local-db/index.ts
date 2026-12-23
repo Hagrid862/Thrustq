@@ -42,6 +42,7 @@ export {
   getResultMark,
   MAX_ERROR_RESULTS,
   markMutationApplied,
+  markMutationRefused,
   pendingMutations,
   type RecordedPushResults,
   readQueue,

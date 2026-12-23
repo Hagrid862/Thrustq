@@ -375,13 +375,13 @@ At 50,000 issues with 200,000 Activity entries (160 MB), one first sync now peak
 
 ## First sync, second tab and snapshot rows at 50,000 issues
 
-[#610](https://github.com/Hagrid862/Thrustq/issues/610). Measured on 2026-12-23 on the machine of the `desktop` profile, busy with other work (load average 10 to 80 on 28 cores), so read the figures as approximate. The seed with `--issues 50000` (425,000 rows, 163 MB of JSON in the owner's first sync), headless Chromium against the production builds. Three changes: the web shows a download of the whole copy before it writes it to IndexedDB, a tab hands the pulls it applied to the other tabs on its copy, and the database writes each row of a snapshot as JSON from the joins that decide its scope.
+[#610](https://github.com/Hagrid862/Thrustq/issues/610). Measured on 2026-12-23 on the machine of the `desktop` profile, busy with other work (load average 10 to 120 on 28 cores), so read the figures as approximate. The seed with `--issues 50000` (425,000 rows, 163 MB of JSON in the owner's first sync), headless Chromium against the production builds. Three changes: the web shows a download of the whole copy before it writes it to IndexedDB, a tab hands the pulls it applied to the other tabs on its copy, and the database writes each row of a snapshot as JSON from the joins that decide its scope.
 
-| Browser | Before (3 runs) | After (6 runs) |
+| Browser | Before (3 runs) | After (9 runs) |
 | --- | --- | --- |
-| First sync: navigation to the first issue row | 13.6 to 16.2 s | 3.5 to 6.9 s |
-| First sync: the whole copy in IndexedDB | 13.7 to 16.3 s | 12.8 to 17.2 s |
-| Second tab, after a pull of the first: a change shows | 6.7 to 7.0 s | 21 to 33 ms (3 runs) |
+| First sync: navigation to the first issue row | 13.6 to 16.2 s | 3.5 to 9.8 s, about 1 s after the answer is in |
+| First sync: the whole copy in IndexedDB | 13.7 to 16.3 s | 12.8 to 19.9 s |
+| Second tab, after a pull of the first: a change shows | 6.7 to 7.0 s | 21 to 44 ms (6 runs) |
 | Second tab: JavaScript heap, peak and after a collection | 377 and 323 MB | 199 and 198 MB |
 
 The one long task of a first sync, about 1 s while the rows go into the store, is there before and after. The write itself is not faster: until it ends, the pages show the rows but count the device as having no copy, so quick create still asks to wait, and a change made meanwhile is shown at once and queued when the write ends.

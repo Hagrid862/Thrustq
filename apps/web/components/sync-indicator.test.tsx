@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { OFFLINE_TEXT, SYNCING_TEXT, SyncIndicator } from './sync-indicator';
+import { OFFLINE_TEXT, STOPPED_TEXT, SYNCING_TEXT, SyncIndicator } from './sync-indicator';
 
 describe('SyncIndicator', () => {
   afterEach(cleanup);
@@ -26,6 +26,15 @@ describe('SyncIndicator', () => {
   it('shows the offline line for an error: no third text', () => {
     const { container } = render(<SyncIndicator state="error" />);
     expect(container.textContent).toBe(OFFLINE_TEXT);
+  });
+
+  it('promises no sync once only a reload starts it again, offline too', () => {
+    for (const state of ['error', 'offline'] as const) {
+      const { container, unmount } = render(<SyncIndicator state={state} stopped />);
+      expect(container.textContent).toBe(STOPPED_TEXT);
+      expect(screen.getByText(STOPPED_TEXT).className).not.toContain('sr-only');
+      unmount();
+    }
   });
 
   it('is not a live region: the announcer in the shell speaks for it', () => {

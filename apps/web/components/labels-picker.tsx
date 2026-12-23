@@ -6,7 +6,7 @@ import { labelsChangeText } from '../lib/issue/change-announcement';
 import { useIssueEditing } from '../lib/issue/use-archived';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { useIssue, useIssueLabels, useLabels } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import type { IssuePickerProps } from './issue-picker';
 import { LabelDot } from './label-chip';
@@ -31,6 +31,7 @@ export function labelItems(labels: readonly SyncRow<'label'>[]): PickerItem[] {
  * server has made it.
  */
 export function LabelsPicker({ issueId, trigger, open, onOpenChange, returnFocusTo }: IssuePickerProps) {
+  const needsConnection = useNeedsConnectionText();
   const issue = useIssue(issueId);
   const labels = useLabels();
   const applied = useIssueLabels(issueId);
@@ -83,7 +84,7 @@ export function LabelsPicker({ issueId, trigger, open, onOpenChange, returnFocus
       create={{
         label: (query) => `Create label “${query}”`,
         onCreate: (query) => void create(query),
-        unavailable: online ? undefined : NEEDS_CONNECTION_TEXT,
+        unavailable: online ? undefined : needsConnection,
       }}
       trigger={trigger}
       open={open}

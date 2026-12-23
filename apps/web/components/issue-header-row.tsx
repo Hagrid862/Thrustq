@@ -15,7 +15,7 @@ import { useState } from 'react';
 import { relationActions } from '../lib/issue/relations';
 import { useIssueCopy } from '../lib/issue/use-issue-copy';
 import { useIssueSubscription } from '../lib/notification/use-subscription';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { Button } from './button';
 import { useOpenCommandStep } from './command-menu-provider';
 import { IconButton } from './icon-button';
@@ -41,6 +41,7 @@ type Props = {
  * offline; the ID can only be copied once the server has numbered the issue.
  */
 export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
+  const needsConnection = useNeedsConnectionText();
   const [open, setOpen] = useState(false);
   const copy = useIssueCopy(issueId, workspace);
   const subscription = useIssueSubscription(issueId, issueKey);
@@ -67,11 +68,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
             icon: IconArrowsExchange,
             disabled: copy?.id == null || !canEdit || !online,
             disabledReason:
-              copy?.id == null
-                ? 'The ID comes when the issue has synced'
-                : canEdit
-                  ? NEEDS_CONNECTION_TEXT
-                  : 'Sync stopped',
+              copy?.id == null ? 'The ID comes when the issue has synced' : canEdit ? needsConnection : 'Sync stopped',
             submenu: projectItems,
           },
         ]

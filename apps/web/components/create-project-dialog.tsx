@@ -6,8 +6,8 @@ import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRe
 import { cx } from '../lib/cx';
 import { type CreateProjectOutcome, createProject, type ProjectAccess } from '../lib/project/create-project';
 import { personLabel, usePrefixHolder, useTeamMembers, useTeams } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { nameMessage, prefixMessage, proposePrefix, suggestPrefix } from '../lib/team/create-team';
 import { useKeptForm } from '../lib/use-kept-form';
 import { Button } from './button';
@@ -124,7 +124,7 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
   // Set by the form while a running mutation holds the dialog open: `Esc` waits for it.
   const locked = useRef(false);
   const snapshot = useRef<() => KeptProjectForm | null>(() => null);
-  const forget = useKeptForm('project', () => (open ? snapshot.current() : null));
+  const forget = useKeptForm('project', () => (open ? (snapshot.current() ?? 'empty') : null));
   const change = (next: boolean) => {
     if (!next) forget();
     onOpenChange(next);
@@ -186,6 +186,8 @@ function CreateProjectForm({
   onClose: () => void;
   onCreated: (prefix: string) => void;
 }) {
+  const needsConnection = useNeedsConnectionText();
+  const lostNote = useNeedsConnectionText("Connection lost. The project is created when you're back online.");
   const engine = useSyncEngine();
   const holder = usePrefixHolder();
   const teams = useTeams();
@@ -315,9 +317,7 @@ function CreateProjectForm({
     }
   }
 
-  const note = lostConnection
-    ? "Connection lost. The project is created when you're back online."
-    : unavailable && NEEDS_CONNECTION_TEXT;
+  const note = lostConnection ? lostNote : unavailable && needsConnection;
   const accessHintId = useId();
   const membersHintId = useId();
 

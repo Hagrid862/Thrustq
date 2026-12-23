@@ -17,6 +17,14 @@ export type SyncStatusState = 'idle' | 'syncing' | 'offline' | 'error';
 /** Why sync stopped for good, until the app reloads or the person signs in again. */
 export type SyncStopReason = 'unauthorized' | 'removed' | 'conflict' | 'client_error' | 'upgrade_required' | 'closed';
 
+/**
+ * Sync stopped and stays stopped on this page, and only a reload can start it again: a client error, or an upgrade that
+ * one reload didn't bring. After the other reasons the app takes the person on by itself (sign-in, a removal, a restart)
+ * or is on its way out. The queue stays on the device, so nothing is promised about it until then (#671).
+ */
+export const needsReload = (stopped: SyncStopReason | null) =>
+  stopped === 'client_error' || stopped === 'upgrade_required';
+
 export type SyncStatus = {
   state: SyncStatusState;
   /** Queue entries not yet pushed (`pending`), this tab's and other tabs'. */

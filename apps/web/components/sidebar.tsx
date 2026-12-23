@@ -43,8 +43,9 @@ import {
   useWorkspace,
   useWorkspaceRole,
 } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { needsReload } from '../lib/sync/status';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { Avatar } from './avatar';
 import { useOpenIssueSearch } from './command-menu-provider';
 import { CountBadge } from './count-badge';
@@ -153,6 +154,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
  * is made, the person lands on its Triage project, and the phone drawer closes.
  */
 function CreateTeamButton({ workspace }: { workspace: string }) {
+  const needsConnection = useNeedsConnectionText();
   const router = useRouter();
   const sidebar = useSidebar();
   const { online: canCreate } = useConnectionGuard();
@@ -165,7 +167,7 @@ function CreateTeamButton({ workspace }: { workspace: string }) {
         ref={button}
         icon={IconPlus}
         label="Create team"
-        tooltip={canCreate ? undefined : NEEDS_CONNECTION_TEXT}
+        tooltip={canCreate ? undefined : needsConnection}
         aria-disabled={canCreate ? undefined : true}
         aria-haspopup="dialog"
         className="max-md:size-44"
@@ -192,6 +194,7 @@ function CreateTeamButton({ workspace }: { workspace: string }) {
  * lives in it.
  */
 function InviteButton() {
+  const needsConnection = useNeedsConnectionText();
   const { online: canInvite } = useConnectionGuard();
   const scope = useInviteScope();
   const [open, setOpen] = useState(false);
@@ -202,7 +205,7 @@ function InviteButton() {
         ref={row}
         icon={IconUserPlus}
         label="Invite people"
-        unavailable={canInvite ? undefined : NEEDS_CONNECTION_TEXT}
+        unavailable={canInvite ? undefined : needsConnection}
         onClick={() => setOpen(true)}
       />
       <InviteDialog open={open} onOpenChange={setOpen} scope={scope} returnFocus={row} />
@@ -216,6 +219,7 @@ function InviteButton() {
  * person lands on it, and the phone drawer closes.
  */
 function CreateProjectButton({ workspace, team }: { workspace: string; team: SyncRow<'team'> }) {
+  const needsConnection = useNeedsConnectionText();
   const router = useRouter();
   const sidebar = useSidebar();
   const { online: canCreate } = useConnectionGuard();
@@ -228,7 +232,7 @@ function CreateProjectButton({ workspace, team }: { workspace: string; team: Syn
         ref={button}
         icon={IconPlus}
         label={`Create project in ${team.name}`}
-        tooltip={canCreate ? undefined : NEEDS_CONNECTION_TEXT}
+        tooltip={canCreate ? undefined : needsConnection}
         size="small"
         aria-disabled={canCreate ? undefined : true}
         aria-haspopup="dialog"
@@ -576,7 +580,7 @@ export function Sidebar({ workspace, className }: Props) {
 
       <div className="flex shrink-0 flex-col gap-2">
         {owner && <InviteButton />}
-        <SyncIndicator state={sync.state} />
+        <SyncIndicator state={sync.state} stopped={needsReload(sync.stopped)} />
       </div>
     </nav>
   );

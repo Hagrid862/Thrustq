@@ -11,6 +11,9 @@ import type { SyncStatus } from './status';
 /** Why an online-only action can't run now: there is no connection, or sync isn't running. */
 export const NEEDS_CONNECTION_TEXT = 'Needs a connection';
 
+/** Sync stopped and only a reload starts it again (`needsReload`): the words of the indicator and of what is disabled. */
+export const RELOAD_TEXT = 'Sync stopped. Reload the page.';
+
 export type ConnectionGuard = {
   /** Sync is running (the copy is loaded and nothing stopped it): edits can be queued, online or not. */
   canEdit: boolean;

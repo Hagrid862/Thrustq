@@ -256,7 +256,7 @@ function InviteForm({
     <form noValidate onSubmit={submit} aria-busy={busy || undefined} className="flex flex-col">
       <Dialog.Title className="text-section text-text-primary">{inviteTitle(scope, workspaceName)}</Dialog.Title>
       <Dialog.Description className="mt-8 text-reading text-text-secondary">
-        {scopeExplanation(scope, workspaceName)} {EXPIRY_TEXT}
+        {scopeExplanation(scope, workspaceName, role)} {EXPIRY_TEXT}
       </Dialog.Description>
       <div className="mt-16 flex flex-col gap-16">
         <Field
@@ -289,9 +289,9 @@ function InviteForm({
           />
         </Field>
         <div className="flex flex-col gap-6">
-          <span className="text-small-medium text-text-secondary">Role</span>
+          <span className="text-small-medium text-text-secondary">Workspace role</span>
           <SegmentedControl
-            label="Role"
+            label="Workspace role"
             options={[
               { value: 'member', label: 'Member' },
               { value: 'owner', label: 'Owner' },

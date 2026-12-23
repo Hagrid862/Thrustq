@@ -118,6 +118,18 @@ describe('scope', () => {
     );
   });
 
+  it('says an owner sees everything, whatever the invitation is scoped to (#700)', () => {
+    expect(scopeExplanation(workspace, 'Acme', 'owner')).toBe(
+      'They join Acme as an owner and can see and change everything in it.',
+    );
+    expect(scopeExplanation(team, 'Acme', 'owner')).toBe(
+      'They join Acme as an owner and can see and change everything in it. They are added to the Web team.',
+    );
+    expect(scopeExplanation(project, 'Acme', 'owner')).toBe(
+      'They join Acme as an owner and can see and change everything in it. They are added to the Web team and the Website project.',
+    );
+  });
+
   it('says what each name is when two of them are the same', () => {
     expect(scopeExplanation(team, 'Web')).toBe(
       'They join the Web workspace and the Web team, and see the team’s public projects.',

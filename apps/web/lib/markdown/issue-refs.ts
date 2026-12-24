@@ -1,6 +1,8 @@
 // Issue keys in a text become links (#698): `WEB-42` of an issue the person's copy holds. A key nobody knows stays text,
 // so nothing is said about an issue the person can't see. Keys in code and inside links are left as they are.
 
+import type { LabelColor } from '@thrustq/shared';
+
 /** A key on its own: upper case, not part of a longer word. Every repeat is bounded, so a scan is linear in the text. */
 const keyPattern = /(?<![\w-])[A-Z]{2,5}-[1-9]\d{0,8}(?![\w-])/g;
 
@@ -19,7 +21,14 @@ export function issueKeysIn(text: string): string[] {
 }
 
 /** What a link to an issue shows and where it goes. */
-export type IssueRef = { status: string; title: string; href: string };
+export type IssueRef = {
+  status: string;
+  /** The team's name and color for the status (#714). */
+  statusName?: string;
+  statusColor?: LabelColor | null;
+  title: string;
+  href: string;
+};
 export type IssueRefs = Readonly<Record<string, IssueRef>>;
 
 type Element = {
@@ -49,7 +58,13 @@ export function rehypeIssueRefs({ refs }: { refs: IssueRefs }) {
         parts.push({
           type: 'element',
           tagName: 'a',
-          properties: { href: ref.href, title: ref.title, dataIssue: ref.status },
+          properties: {
+            href: ref.href,
+            title: ref.title,
+            dataIssue: ref.status,
+            dataStatusName: ref.statusName,
+            dataStatusColor: ref.statusColor ?? undefined,
+          },
           children: [{ type: 'text', value: match[0] }],
         });
         from = match.index + match[0].length;

@@ -61,7 +61,7 @@ function ArchivedRow({ issueId, workspace }: { issueId: string; workspace: strin
     <KeptIssueRow
       issueKey={key}
       title={issue.title}
-      status={issue.status}
+      issue={issue}
       note={`Archived ${listDate(issue.archived_at)}`}
       href={routes.issue(workspace, key)}
       action={

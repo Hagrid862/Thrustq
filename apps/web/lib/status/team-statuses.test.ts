@@ -69,6 +69,24 @@ describe('grouping by a team’s statuses (#714)', () => {
     expect(groupDefaults(column(QA))).toEqual({ status: 'in_review', statusId: QA });
   });
 
+  it('keeps the category’s key with its oldest status when the team reorders', () => {
+    const reordered = teamStatuses.map((status) => {
+      if (status.id === QA) return { ...status, position: 0, created_at: '2026-12-09T09:00:00.000Z' };
+      return status.id === statusIdOf('in_review') ? { ...status, position: 1 } : status;
+    });
+    const found = selectDisplayGroups(new Query(makeStore(reordered)), {
+      scope: { teamId: TEAM },
+      options: DEFAULT_DISPLAY_OPTIONS,
+      layout: 'board',
+      userId: BEN,
+      filtered: false,
+    });
+    expect(found.filter((group) => group.status?.category === 'in_review').map((group) => group.key)).toEqual([
+      `status:${QA}`,
+      'status:in_review',
+    ]);
+  });
+
   it('keeps the categories where the page has no one team', () => {
     const mine = groups({}, { scope: { assigneeId: BEN } });
     expect(mine.find((group) => group.value === 'in_review')?.issueIds).toHaveLength(2);

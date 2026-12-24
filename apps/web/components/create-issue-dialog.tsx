@@ -185,6 +185,11 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const statuses = statusPicker(teamStatuses);
   // Picked for another team, or for another category since: the category's first status stands.
   const statusRow = statusOfIssue(teamStatuses, { status: draft.status, status_id: draft.statusId });
+  // No status picked and the category's first one picked are the same choice: going back to it is no change to discard.
+  const resolved = (of: typeof draft) => ({
+    ...of,
+    statusId: statusOfIssue(teamStatuses, { status: of.status, status_id: of.statusId })?.id ?? null,
+  });
   const statusName = statusRow?.name ?? statusNames[draft.status];
   const created = useRef(new Set<string>());
   const chosenLabels = labels.filter((label) => draft.labelIds.includes(label.id));
@@ -204,7 +209,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
 
   // The page is about to load again: what is in the form waits in this tab and opens again. `CreateIssueProvider`
   // forgets it when the form closes.
-  useKeptForm('issue', () => (open ? (hasContent(draft, baseline) ? draft : 'empty') : null));
+  useKeptForm('issue', () => (open ? (hasContent(resolved(draft), resolved(baseline)) ? draft : 'empty') : null));
 
   // Expanding with "Add details" puts the caret in the description, where the person goes next.
   useEffect(() => {
@@ -456,7 +461,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
         open={open}
         onOpenChange={(next, details) => {
           if (next) return;
-          if (hasContent(draft, baseline)) {
+          if (hasContent(resolved(draft), resolved(baseline))) {
             // `Esc` with content asks first (F6); nothing is lost until the person says so.
             details.cancel();
             setConfirming(true);

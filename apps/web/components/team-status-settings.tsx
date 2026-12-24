@@ -334,7 +334,9 @@ function DeleteStatusDialog({
       tone="danger"
       title={`Delete ${status.name}?`}
       confirmLabel={`Delete ${status.name}`}
-      unavailable={online ? undefined : needsConnection}
+      unavailable={
+        !online ? needsConnection : target ? undefined : 'It is now the only status of its category, so it stays.'
+      }
       onConfirm={remove}
       onOpenChange={(open) => !open && onClose()}
       returnFocus={returnFocus}

@@ -96,7 +96,7 @@ export function TrashView({ workspace }: { workspace: string }) {
                   key={issue.id}
                   issueKey={issue.key}
                   title={issue.title}
-                  status={issue.status}
+                  issue={{ project_id: issue.project.id, status: issue.status, status_id: issue.status_id }}
                   note={trashNote(issue)}
                   action={
                     <Button

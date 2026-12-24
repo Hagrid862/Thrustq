@@ -301,8 +301,12 @@ function columnsOf(
         })
       : [],
   );
-  return inCategory.map((status, index) => {
-    const value = index === 0 ? category : status.id;
+  // The category's own key, which saved `hidden_columns` and closed groups name, stays with its oldest status (the one
+  // the team started with): a reorder must not pass it to another.
+  const age = (status: SyncRow<'team_status'>) => `${status.created_at} ${status.id}`;
+  const oldest = inCategory.reduce((first, status) => (age(status) < age(first) ? status : first));
+  return inCategory.map((status) => {
+    const value = status.id === oldest.id ? category : status.id;
     return {
       key: groupKey('status', value),
       value,

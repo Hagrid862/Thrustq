@@ -8,6 +8,7 @@ import { priorityNames } from '../../components/priority-icon';
 import { statusNames } from '../../components/status-icon';
 import { type DisplayGroupsInput, selectDisplayGroups } from '../display/groups';
 import { issueKey } from '../issue/issue-key';
+import { selectStatusName } from '../status/team-statuses';
 import { personLabel, type Query, selectIssueLabels } from '../store';
 import { toCsv } from './csv';
 
@@ -16,6 +17,7 @@ export const EXPORT_COLUMNS = [
   'Title',
   'Description',
   'Status',
+  'Team status',
   'Priority',
   'Assignee',
   'Labels',
@@ -54,6 +56,7 @@ export function issuesCsv(query: Query, issueIds: readonly string[]): string {
         issue.title,
         issue.description,
         statusNames[issue.status],
+        selectStatusName(query, issue),
         priorityNames[issue.priority],
         assignee ? personLabel(assignee) : '',
         selectIssueLabels(query, id)

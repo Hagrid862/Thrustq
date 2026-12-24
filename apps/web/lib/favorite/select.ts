@@ -9,10 +9,12 @@ import {
   type FavoriteKind,
   hasIssueNumber,
   type IssueStatus,
+  type LabelColor,
   type SyncRow,
 } from '@thrustq/shared';
 import { issueKey } from '../issue/issue-key';
 import { routes } from '../routes';
+import { selectIssueStatusRow } from '../status/team-statuses';
 import {
   canSeeProject,
   type Query,
@@ -31,6 +33,9 @@ export type FavoriteEntry = {
   href: string;
   /** An issue's status, for its icon. */
   status: IssueStatus | null;
+  /** The team's name and color for that status (#714), where this device has them. */
+  statusName?: string;
+  statusColor?: LabelColor | null;
   /** A team's Triage project has the inbox icon. */
   triage: boolean;
   /** A project's own icon and color. */
@@ -67,7 +72,9 @@ export function selectFavorites(query: Query, userId: string, workspace: string)
       if (!issue || !project) return [];
       const key = issueKey(project.prefix, issue);
       const href = routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id);
-      return [{ ...entry, label: issue.title, detail: key, status: issue.status, href }];
+      const row = selectIssueStatusRow(query, issue);
+      const team = row && { statusName: row.name, statusColor: row.color };
+      return [{ ...entry, ...team, label: issue.title, detail: key, status: issue.status, href }];
     }
     if (kind === 'project') {
       const project = visibleProject(targetId);

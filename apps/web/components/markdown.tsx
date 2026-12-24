@@ -1,5 +1,6 @@
 'use client';
 
+import type { LabelColor } from '@thrustq/shared';
 import { isAttachmentPath, isMentionUserId, MENTION_SCHEME, parseMentions } from '@thrustq/shared';
 import type { Root } from 'mdast';
 import Link from 'next/link';
@@ -279,11 +280,15 @@ function IssueLink({
   href,
   title,
   status,
+  statusName,
+  statusColor,
   children,
 }: {
   href: string;
   title?: string;
   status: string;
+  statusName?: string;
+  statusColor?: LabelColor;
   children?: ReactNode;
 }) {
   return (
@@ -293,7 +298,12 @@ function IssueLink({
       className="whitespace-nowrap rounded-4 bg-surface-raised px-4 py-px font-medium text-accent-text hover:underline"
     >
       {Object.hasOwn(statusNames, status) && (
-        <StatusIcon status={status as keyof typeof statusNames} className="mr-4 inline-block align-[-2px]" />
+        <StatusIcon
+          status={status as keyof typeof statusNames}
+          name={statusName}
+          color={statusColor}
+          className="mr-4 inline-block align-[-2px]"
+        />
       )}
       {children}
     </Link>
@@ -330,7 +340,13 @@ const baseComponents: Components = {
   a: ({ href, title, children, node }) => {
     const status = node?.properties.dataIssue;
     return typeof status === 'string' && href ? (
-      <IssueLink href={href} title={title} status={status}>
+      <IssueLink
+        href={href}
+        title={title}
+        status={status}
+        statusName={node?.properties.dataStatusName as string | undefined}
+        statusColor={node?.properties.dataStatusColor as LabelColor | undefined}
+      >
         {children}
       </IssueLink>
     ) : (

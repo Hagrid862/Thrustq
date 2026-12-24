@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import type { SyncRow, TrashedIssue } from '@thrustq/shared';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { id, TEAM } from '../lib/local-db/testing';
+import { id, TEAM, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueRows } from '../lib/store/issue-fixture';
 import { ANA } from '../lib/store/sidebar-fixture';
@@ -47,6 +47,8 @@ const deleted = {
   key: 'WEB-42',
   title: 'Fix the login',
   status: 'todo',
+  status_id: null,
+  project: { id: WEB },
   deleted_at: '2026-12-20T10:00:00.000Z',
   deleted_by: { id: ANA, name: 'Ana' },
   purge_at: '2099-01-01T00:00:00.000Z',

@@ -25,6 +25,7 @@ import { compileFilters, type IssueFilters, isFiltering } from '../filters/model
 import { issueKey } from '../issue/issue-key';
 import type { IssueRefs } from '../markdown/issue-refs';
 import { routes } from '../routes';
+import { selectIssueStatusRow } from '../status/team-statuses';
 import {
   compareIssues,
   entityTopic,
@@ -491,8 +492,10 @@ export function selectIssueRefs(query: Query, keys: readonly string[], userId: s
     const project = issue && query.row('project', issue.project_id);
     const workspace = project && query.row('workspace', project.workspace_id);
     if (!issue || !project || !workspace || !canSeeProject(query, project, userId, role)) continue;
+    const row = selectIssueStatusRow(query, issue);
     refs[key] = {
       status: issue.status,
+      ...(row && { statusName: row.name, statusColor: row.color }),
       title: issue.title,
       href: routes.issue(workspace.slug, issueKey(project.prefix, issue)),
     };

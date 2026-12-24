@@ -10,6 +10,7 @@ Each team has its own statuses. Each status belongs to one of six **categories**
 - A status has a name (1 to 40 characters, unique in the team ignoring case), a color (red, blue, purple, orange, green, or the category's own) and a place in its category. The category never changes.
 - A team has at most 30 statuses and **at least one in each category**, so anything that names a category always has somewhere to go.
 - The first status of a category is its default: what an issue gets when only the category is named.
+- A board or list keeps what it remembers of a category (a hidden column, a closed group) with the category's oldest status, so a reorder does not move it to another.
 - Only workspace owners add, rename, color, reorder and delete statuses, online. Any member who can see an issue sets its status, offline too.
 - Deleting a status moves its issues to another status of the same category (the first one, or the one named). Their category does not change, so this writes no Activity and does not touch `updated_at`.
 - Moving an issue to another team gives it that team's status of the same name in the category, else the default. The old team's status names leave the issue's Activity and notifications, which keep the categories: the people of the new team need not see the old one.

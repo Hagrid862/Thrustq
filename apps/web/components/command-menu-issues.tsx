@@ -15,7 +15,6 @@ import { canSeeProject, Query, selectWorkspaceRole, useQuery, useStore, useStore
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useCommandMenu, useProvideIssueSearch, useRegisterCommands } from './command-menu-provider';
 import { IssueStatusIcon } from './issue-status-icon';
-import { StatusIcon } from './status-icon';
 
 /** Said before a snippet that is from a comment; it is no match, so the marks of the snippet move past it. */
 const COMMENT_LABEL = 'Comment: ';
@@ -51,18 +50,19 @@ function useRecentCommands(workspace: string): Command[] {
         if (!issue || !project || !canSeeProject(query, project, userId, role)) return [];
         const key = issueKey(project.prefix, issue);
         const ref = hasIssueNumber(issue) ? key : issue.id;
-        return ref === openRef ? [] : [{ id, key, ref, title: issue.title, status: issue.status }];
+        const { project_id, status, status_id } = issue;
+        return ref === openRef ? [] : [{ id, key, ref, title: issue.title, project_id, status, status_id }];
       })
       .slice(0, RECENT_SHOWN);
   });
   return useMemo(
     () =>
-      recent.map(({ id, key, ref, title, status }) => ({
+      recent.map(({ id, key, ref, title, ...issue }) => ({
         id: `recent:${id}`,
         title,
         reference: key,
         group: 'recent' as const,
-        leading: <StatusIcon status={status} />,
+        leading: <IssueStatusIcon issue={issue} />,
         idleOnly: true,
         run: (context) => {
           context.close();

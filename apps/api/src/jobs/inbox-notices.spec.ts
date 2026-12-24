@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   change,
@@ -8,6 +8,8 @@ import {
   issueSubscription,
   notification,
   project,
+  team,
+  workspaceMember,
 } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
@@ -17,7 +19,7 @@ import {
   createNotificationPreference,
 } from '../test/factories.js';
 import { createLeakFixture, type LeakFixture } from '../test/leak.js';
-import { deliverReminders, noticeDueDates } from './inbox-notices.js';
+import { deliverReminders, noticeDueDates, noticeSlas, noticeSnoozeEnds } from './inbox-notices.js';
 import { runIssueLifecycle } from './issue-lifecycle.js';
 
 const now = new Date('2026-06-10T12:00:00.000Z');
@@ -70,6 +72,91 @@ describe.runIf(hasTestDatabase)('inbox notices', () => {
       expect(await deliverReminders(database.db, now)).toBe(1);
       expect(await notes()).toEqual([]);
       expect(await database.db.select().from(issueReminder)).toEqual([]);
+    });
+  });
+
+  describe('snoozes in triage', () => {
+    const snooze = (until: Date, by = ana(), id = fixture.public.issue.id) =>
+      database.db.update(issue).set({ status: 'triage', snoozedUntil: until, snoozedBy: by }).where(eq(issue.id, id));
+
+    it('tells whoever snoozed it, once, that it is back', async () => {
+      await snooze(new Date(now.getTime() + 60_000));
+      expect(await noticeSnoozeEnds(database.db, now)).toBe(0);
+      await snooze(now);
+      expect(await noticeSnoozeEnds(database.db, now)).toBe(1);
+      expect(await notes()).toMatchObject([{ userId: ana(), type: 'reminder', data: { snooze: true } }]);
+      expect(await noticeSnoozeEnds(database.db, now)).toBe(0);
+    });
+
+    it('tells nobody once the issue has left triage, or a person who can’t see it', async () => {
+      await snooze(now);
+      await database.db.update(issue).set({ status: 'backlog' }).where(eq(issue.id, fixture.public.issue.id));
+      expect(await noticeSnoozeEnds(database.db, now)).toBe(0);
+      await snooze(now, ana(), fixture.private.issue.id);
+      await noticeSnoozeEnds(database.db, now);
+      expect(await notes()).toEqual([]);
+    });
+  });
+
+  describe('SLAs', () => {
+    const hour = 3_600_000;
+    /** An SLA of 8 hours on the public issue, ending `left` hours from now: at risk with 2 or fewer. */
+    const running = (left: number) =>
+      database.db
+        .update(issue)
+        .set({
+          assigneeId: ana(),
+          slaStartedAt: new Date(now.getTime() + (left - 8) * hour),
+          slaBreachesAt: new Date(now.getTime() + left * hour),
+          slaCompletedAt: null,
+          slaRiskNoticedFor: null,
+          slaBreachNoticedFor: null,
+        })
+        .where(eq(issue.id, fixture.public.issue.id));
+    const states = async () => (await notes()).filter((row) => row.userId === ana()).map((row) => row.data.sla);
+
+    it('tells the subscribers when it is at risk and again when it is breached, each once', async () => {
+      await running(3);
+      expect(await noticeSlas(database.db, now)).toBe(0);
+      await running(2);
+      expect(await noticeSlas(database.db, now)).toBe(1);
+      expect(await noticeSlas(database.db, now)).toBe(0);
+      expect(await states()).toEqual(['at_risk']);
+      const later = new Date(now.getTime() + 2 * hour);
+      expect(await noticeSlas(database.db, later)).toBe(1);
+      expect(await noticeSlas(database.db, later)).toBe(0);
+      expect((await states()).sort()).toEqual(['at_risk', 'breached']);
+    });
+
+    it('tells a person of the workspace outside a public team, unless they are a guest', async () => {
+      const bob = fixture.viewers.nonMember.actor.userId;
+      const theirs = and(eq(workspaceMember.workspaceId, fixture.workspace.id), eq(workspaceMember.userId, bob));
+      await database.db.update(team).set({ access: 'public' }).where(eq(team.id, fixture.team.id));
+      await createIssueSubscription(database.db, { issueId: fixture.public.issue.id, userId: bob });
+      try {
+        await database.db.update(workspaceMember).set({ role: 'guest' }).where(theirs);
+        await running(1);
+        await noticeSlas(database.db, now);
+        expect(await told()).not.toContain(bob);
+
+        await database.db.update(workspaceMember).set({ role: 'member' }).where(theirs);
+        await running(-1);
+        await noticeSlas(database.db, now);
+        expect(await told()).toContain(bob);
+      } finally {
+        await database.db.update(workspaceMember).set({ role: 'member' }).where(theirs);
+        await database.db.update(team).set({ access: 'private' }).where(eq(team.id, fixture.team.id));
+      }
+    });
+
+    it('tells nothing of one that is done', async () => {
+      await running(-1);
+      await database.db
+        .update(issue)
+        .set({ status: 'done', slaCompletedAt: now })
+        .where(eq(issue.id, fixture.public.issue.id));
+      expect(await noticeSlas(database.db, now)).toBe(0);
+      expect(await notes()).toEqual([]);
     });
   });
 

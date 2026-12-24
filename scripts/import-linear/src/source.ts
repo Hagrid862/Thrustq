@@ -80,7 +80,7 @@ export function unmappedNotes(data: LinearData, droppedLinks: number): string[] 
   );
   add(
     issues.filter((issue) => importStatus(issue.state).guessed).length,
-    'Issues in a Triage state (or one this script does not know)',
+    'Issues in a state this script does not know',
     'Imported as Backlog',
   );
   add(

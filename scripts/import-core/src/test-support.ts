@@ -51,7 +51,7 @@ export class FakeThrustq {
   labels: { id: string; name: string; color: string }[] = [];
   /** The team's estimate scale and statuses, and the person's role in the workspace. */
   estimateScale = 'none';
-  role: 'owner' | 'member' = 'owner';
+  role: 'owner' | 'admin' | 'member' = 'owner';
   teamStatuses = [
     ['backlog', 'Backlog'],
     ['todo', 'Todo'],
@@ -218,7 +218,7 @@ export class FakeThrustq {
       const { name, category } = body as { name: string; category: string };
       const replay = key ? this.replays.get(key) : undefined;
       if (replay) return json(201, replay, { 'idempotent-replayed': 'true' });
-      if (this.role !== 'owner') return json(403, { code: 'forbidden', message: 'Forbidden' });
+      if (this.role === 'member') return json(403, { code: 'forbidden', message: 'Forbidden' });
       if (this.teamStatuses.some((entry) => entry.name.toLowerCase() === name.toLowerCase())) {
         return json(409, { code: 'conflict', message: 'The team has a status with this name' });
       }

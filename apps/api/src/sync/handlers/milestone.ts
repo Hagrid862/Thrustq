@@ -38,6 +38,7 @@ export const milestoneCreate: MutationHandler<'milestone.create'> = async (args,
       workspaceId: actor.workspaceId,
       projectId: args.project_id,
       name: args.name,
+      description: args.description ?? '',
       targetDate: args.target_date ?? null,
     })
     .onConflictDoNothing({ target: milestone.id })
@@ -51,10 +52,11 @@ export const milestoneUpdate: MutationHandler<'milestone.update'> = async (args,
   const { tx } = context;
   const current = await lockMilestone(context, args.milestone_id);
   const name = args.name ?? current.name;
+  const description = args.description ?? current.description;
   const targetDate = args.target_date === undefined ? current.targetDate : args.target_date;
-  if (name === current.name && targetDate === current.targetDate) return {};
+  if (name === current.name && description === current.description && targetDate === current.targetDate) return {};
 
-  await tx.update(milestone).set({ name, targetDate }).where(eq(milestone.id, current.id));
+  await tx.update(milestone).set({ name, description, targetDate }).where(eq(milestone.id, current.id));
   await changes.upsert(tx, 'milestone', current.id);
   return {};
 };

@@ -1350,6 +1350,31 @@ describe('team statuses, estimates and comment threads', () => {
     expect((await runVerify(await prepare(source(named, []), OPTIONS, deps), 20)).mismatches).toEqual([]);
   });
 
+  it('makes the missing status for an admin', async () => {
+    const { fake, deps } = setup();
+    fake.role = 'admin';
+    const report = await runImport(source(named, []), OPTIONS, deps);
+
+    expect(report.statuses).toEqual({ made: 1, notMade: 0 });
+    expect(fake.teamStatuses.map((status) => status.name)).toContain('Code review');
+  });
+
+  it('makes no Triage or Duplicate status, whatever the source calls its own', async () => {
+    const { fake, deps } = setup();
+    const own = [
+      issue('ENG-1', { statusName: 'Inbox', status: 'triage' }),
+      issue('ENG-2', { statusName: 'Copy', status: 'duplicate' }),
+    ];
+    const report = await runImport(source(own, []), OPTIONS, deps);
+
+    expect(report.failures).toEqual([]);
+    expect(report.statuses).toEqual({ made: 0, notMade: 0 });
+    expect(fake.issues.map((entry) => [entry.status, entry.status_id])).toEqual([
+      ['triage', undefined],
+      ['duplicate', undefined],
+    ]);
+  });
+
   it('leaves the category for a member, who cannot make a status', async () => {
     const { fake, deps } = setup();
     fake.role = 'member';
@@ -1361,7 +1386,11 @@ describe('team statuses, estimates and comment threads', () => {
     );
     expect(fake.issues[1]).toMatchObject({ status: 'in_review' });
     expect(fake.issues[1]?.status_id).toBeUndefined();
-    expect(report.statuses).toEqual({ made: 0, notMade: 1, why: "only the workspace's owner can make one" });
+    expect(report.statuses).toEqual({
+      made: 0,
+      notMade: 1,
+      why: "only the workspace's owner or an admin can make one",
+    });
   });
 
   it('leaves an issue for a later run when its status could not be asked for', async () => {

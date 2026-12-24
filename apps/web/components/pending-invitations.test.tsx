@@ -58,7 +58,7 @@ function setup({ owner = true, status = online }: { owner?: boolean; status?: Sy
   render(
     <StoreProvider store={sidebarStore()}>
       <SyncEngineProvider value={engine as never}>
-        <PendingInvitations owner={owner} />
+        <PendingInvitations manages={owner} />
       </SyncEngineProvider>
     </StoreProvider>,
   );

@@ -115,8 +115,8 @@ export interface Context {
   readonly keyScope: string;
   /** The token's person: who made what an earlier run made, and part of the id of what a write creates (`createdId`). */
   readonly userId: string;
-  /** Whether that person owns the workspace. */
-  readonly owner: boolean;
+  /** Whether that person is an owner or admin of the workspace. */
+  readonly admin: boolean;
   /** New in every run: part of the keys of the writes that are safe to send again (`runKey`). */
   readonly runId: string;
 }
@@ -175,7 +175,7 @@ export async function prepare(input: ImportSource, options: ImportOptions, deps:
     scope: scopeOf(source, options.limit),
     keyScope: `${source.scope}\n${workspaceId}`,
     userId: me.user.id,
-    owner: me.workspace?.id === workspaceId && me.workspace.role === 'owner',
+    admin: me.workspace?.id === workspaceId && ['owner', 'admin'].includes(me.workspace.role),
     runId: randomBytes(6).toString('hex'),
   };
 }
@@ -788,7 +788,7 @@ async function loadTeamStatuses(context: Context, report: Report): Promise<TeamS
     : {};
   return new TeamStatuses(list.team_statuses ?? [], {
     // A server without team statuses lists none: nothing to match or make there.
-    mayMake: context.owner && list.team_statuses !== undefined,
+    mayMake: context.admin && list.team_statuses !== undefined,
     dryRun: context.options.dryRun,
     make: (teamId, name, category) =>
       client.post<TeamStatus>(

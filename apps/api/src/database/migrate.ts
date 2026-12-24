@@ -151,6 +151,39 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public."user"', 'share row exclusive'],
     ['public.change', 'access exclusive'],
   ],
+  '0056_team-access-and-roles': [
+    ['public.workspace_member', 'access exclusive'],
+    ['public.team', 'access exclusive'],
+    ['public.invitation', 'access exclusive'],
+  ],
+  '0057_triage-sla': [
+    ['public.issue', 'access exclusive'],
+    ['public.team', 'access exclusive'],
+    ['public.team_status', 'access exclusive'],
+    ['public.group_collapse', 'access exclusive'],
+  ],
+  // The project first (an issue create writes it, so it is the one waited for), the change log last.
+  '0058_add-documents': [
+    ['public.project', 'share row exclusive'],
+    ['public.team', 'share row exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+    ['public.attachment', 'access exclusive'],
+    ['public.favorite', 'access exclusive'],
+    ['public.change', 'access exclusive'],
+  ],
+  // The issue first, the change log last.
+  '0059_add-planning-gaps': [
+    ['public.issue', 'access exclusive'],
+    ['public.milestone', 'access exclusive'],
+    ['public.project', 'share row exclusive'],
+    ['public.project_update', 'share row exclusive'],
+    ['public.team_status', 'share row exclusive'],
+    ['public.issue_template', 'access exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+    ['public.change', 'access exclusive'],
+  ],
 };
 
 /**

@@ -64,6 +64,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'POST /api/sync/pull': { reach: 'cookie', kind: 'read', testedIn: 'pull-paths.spec.ts' },
   'POST /api/sync/push': { reach: 'cookie', kind: 'write', testedIn: 'owner-actions.spec.ts' },
   'GET /api/workspaces/{workspaceId}/trash': { reach: 'cookie', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
+  // Emptying the trash early (#776): owners only.
+  'POST /api/workspaces/{workspaceId}/trash/purge': {
+    reach: 'cookie',
+    kind: 'owner',
+    testedIn: 'owner-actions.spec.ts',
+  },
   // Avatars and workspace logos (#700).
   'PUT /api/me/avatar': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
   'DELETE /api/me/avatar': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
@@ -75,6 +81,19 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'POST /api/workspaces/{workspaceId}/attachments': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
   'GET /api/attachments/{attachmentId}': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
   'DELETE /api/attachments/{attachmentId}': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
+  // Documents (#710): their files, history and trash. Everything else of them is sync.
+  'POST /api/documents/{documentId}/attachments': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
+  'GET /api/documents/{documentId}/versions': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
+  'GET /api/documents/{documentId}/versions/{versionId}': {
+    reach: 'cookie',
+    kind: 'read',
+    testedIn: 'rest-paths.spec.ts',
+  },
+  'GET /api/workspaces/{workspaceId}/documents/trash': {
+    reach: 'cookie',
+    kind: 'read',
+    testedIn: 'rest-paths.spec.ts',
+  },
   'GET /api/workspaces/{workspaceId}/export': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/members/{userId}/removal-impact': {
     reach: 'cookie',
@@ -157,7 +176,7 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     kind: 'write',
     testedIn: 'issue-api-paths.spec.ts',
   },
-  // A team's new status (#776), for the importers: owners only, as in the settings.
+  // A team's new status (#776), for the importers: owners and admins, as in the settings.
   'POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses': {
     reach: 'read_write',
     kind: 'owner',
@@ -224,13 +243,14 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
 
 /**
  * - `member`: any member who can see the project the mutation names (issues, comments, labels, a project's overview,
- *   milestones and updates, the projects of an initiative, a team's issue templates; an initiative and its updates are
+ *   milestones and updates, the projects of an initiative, a team's issue templates, documents; an initiative and its updates are
  *   every member's): a hidden project is
  *   `not_found`, tested in `owner-actions.spec.ts` ("writes under a hidden project").
  * - `own`: only the person's own rows (saved views, which a team that a person shares one with may name but not change, markers, notifications, subscriptions, preferences). Another person's saved view is `not_found`; another
  *   person's marker is a no-op that writes nothing, so nobody learns whom an issue is assigned to. An issue they
  *   can't see is `not_found` for `assignment.mark_seen`.
- * - `owner`: owners only, in the matrix of `owner-cases.ts`.
+ * - `owner`: not for plain members or guests, in the matrix of `owner-cases.ts`. Which of them admins may do too is
+ *   in docs/architecture/permissions.md and tested in `roles.spec.ts`.
  * - `not_built`: registered, no handler yet (push answers `unknown_mutation`); it must be classified when it ships.
  */
 export type MutationKind = 'member' | 'own' | 'owner' | 'not_built';
@@ -252,6 +272,8 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'issue.set_cycle': 'member',
   'issue.set_milestone': 'member',
   'issue.set_estimate': 'member',
+  'issue.snooze': 'member',
+  'issue.mark_duplicate': 'member',
   'project.set_overview': 'member',
   'milestone.create': 'member',
   'milestone.update': 'member',
@@ -267,6 +289,11 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'initiative_update.create': 'member',
   'initiative_update.edit': 'member',
   'initiative_update.delete': 'member',
+  'project_update_comment.create': 'member',
+  'project_update_comment.edit': 'member',
+  'project_update_comment.delete': 'member',
+  'project_update_reaction.add': 'member',
+  'project_update_reaction.remove': 'member',
   'issue_template.create': 'member',
   'issue_template.update': 'member',
   'issue_template.delete': 'member',
@@ -306,6 +333,19 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'favorite.add': 'own',
   'favorite.remove': 'own',
   'favorite.move': 'own',
+  'document.create': 'member',
+  'document.set_title': 'member',
+  'document.set_content': 'member',
+  'document.set_appearance': 'member',
+  'document.react': 'member',
+  'document.move': 'member',
+  'document.delete': 'member',
+  'document.restore': 'member',
+  'document_comment.create': 'member',
+  'document_comment.edit': 'member',
+  'document_comment.delete': 'member',
+  'document_comment.set_resolved': 'member',
+  'document_comment.react': 'member',
   'user.set_name': 'own',
   'workspace.rename': 'owner',
   'workspace.leave': 'own',
@@ -315,6 +355,10 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'workspace_member.remove': 'owner',
   'team.create': 'owner',
   'team.rename': 'owner',
+  'team.set_access': 'owner',
+  'team.set_parent': 'owner',
+  'team.join': 'own',
+  'team.leave': 'own',
   'team_member.add': 'owner',
   'team_member.remove': 'owner',
   'team.set_cycle_settings': 'owner',
@@ -323,6 +367,8 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'team_status.delete': 'owner',
   'team_status.reorder': 'owner',
   'team.set_estimate_scale': 'owner',
+  'team.set_triage': 'owner',
+  'team.set_sla_rules': 'owner',
   'cycle.rename': 'owner',
   'team.set_cycle_options': 'owner',
   'cycle.set_description': 'owner',

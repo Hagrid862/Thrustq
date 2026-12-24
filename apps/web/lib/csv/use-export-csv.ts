@@ -25,6 +25,11 @@ export function useExportCsv(): (view: CsvView) => Promise<void> {
       try {
         const { csvFilename, downloadCsv, issuesCsv, viewIssueIds } = await import('./export-issues');
         const query = new Query(store);
+        // Comments come after the rest of a first load: a file without them would look whole.
+        if (query.partial()) {
+          toast('Still loading. Try again in a moment.');
+          return;
+        }
         const ids = viewIssueIds(query, {
           scope,
           options,
@@ -37,7 +42,7 @@ export function useExportCsv(): (view: CsvView) => Promise<void> {
           toast('No issues to export');
           return;
         }
-        downloadCsv(csvFilename(name), issuesCsv(query, ids));
+        downloadCsv(csvFilename(name), issuesCsv(query, ids, userId));
         toast(ids.length === 1 ? 'Exported 1 issue' : `Exported ${ids.length} issues`);
       } catch (error) {
         safeReportError(error);

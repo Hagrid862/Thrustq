@@ -119,10 +119,13 @@ describe('CreateTeamDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('tabs through name, prefix, Cancel and Create, and Esc closes', async () => {
+  it('tabs through name, prefix, access, Cancel and Create, and Esc closes', async () => {
     const { user, onOpenChange } = setup();
     await user.type(nameInput(), 'Design');
     await user.tab();
+    await user.tab();
+    // Access is one tab stop, on the chosen side.
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Private' }));
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
     await user.tab();
@@ -201,7 +204,9 @@ describe('CreateTeamDialog', () => {
       const { user, onCreated } = setup({ status: 'rejected', code: 'forbidden', message: 'Only owners' });
       await user.type(nameInput(), 'Design');
       await user.click(create());
-      expect((await screen.findByRole('alert')).textContent).toBe("You can't create a team here. Only owners can.");
+      expect((await screen.findByRole('alert')).textContent).toBe(
+        "You can't create a team here. Only owners and admins can.",
+      );
       expect(nameInput().value).toBe('Design');
       expect(onCreated).not.toHaveBeenCalled();
     });
@@ -299,5 +304,22 @@ describe('CreateTeamDialog', () => {
       expect(screen.getByText('Needs a connection')).toBeDefined();
       cleanup();
     });
+  });
+});
+
+describe('CreateTeamDialog, access (#715)', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('makes a public team when Public is chosen', async () => {
+    const { user, mutate } = setup();
+    await user.type(nameInput(), 'Design');
+    await user.click(screen.getByRole('radio', { name: 'Public' }));
+    await user.click(create());
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith('team.create', expect.objectContaining({ access: 'public' })),
+    );
   });
 });

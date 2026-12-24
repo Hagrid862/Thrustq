@@ -29,6 +29,7 @@ import { LabelsPicker } from './labels-picker';
 import { MilestonePicker } from './milestone-picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { PriorityPicker } from './priority-picker';
+import { SlaBadge } from './sla-badge';
 import { StatusPicker } from './status-picker';
 
 type PickerName = 'status' | 'priority' | 'assignee' | 'labels' | 'estimate' | 'cycle' | 'milestone';
@@ -61,6 +62,8 @@ export function IssueProperties({ issue, workspace, className }: Props) {
   useShortcut('issue.set-priority', toggle('priority'), { enabled: canEdit });
   useShortcut('issue.assign', toggle('assignee'), { enabled: canEdit });
   useShortcut('issue.add-labels', toggle('labels'), { enabled: canEdit });
+  const estimates = useEstimateScale(issue.project_id) !== 'none';
+  useShortcut('issue.set-estimate', toggle('estimate'), { enabled: canEdit && estimates });
   // `I` assigns to you without a picker. It declines the key when it would do nothing, like the picker's own row.
   const canAssignMe = canEdit && !!myId && issue.assignee_id !== myId && viewers.some((user) => user.id === myId);
   useShortcut(
@@ -133,6 +136,13 @@ export function IssueProperties({ issue, workspace, className }: Props) {
         <CycleRow issue={issue} {...picker('cycle')} />
         <MilestoneRow issue={issue} {...picker('milestone')} />
         <DueDate issueId={issue.id} value={issue.due_date} />
+        {issue.sla_breaches_at && (
+          <Row name="SLA">
+            <span className="flex h-menu-item items-center px-8 max-md:h-44">
+              <SlaBadge times={issue} />
+            </span>
+          </Row>
+        )}
       </dl>
       <ChangeAnnouncer issue={issue} />
     </section>
@@ -256,7 +266,7 @@ function EstimateRow({
         issueId={issue.id}
         {...picker}
         trigger={
-          <ValueButton name="Estimate" text={text} muted={issue.estimate === null}>
+          <ValueButton name="Estimate" text={text} muted={issue.estimate === null} shortcut="issue.set-estimate">
             <Icon as={IconTriangle} className="shrink-0 text-text-secondary" />
             <span className="truncate">{text}</span>
           </ValueButton>
@@ -332,6 +342,23 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
   const { canEdit, mutate } = useIssueEditing(issueId);
   const [draft, setDraft] = useState(value ?? '');
   const [editing, setEditing] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  // Where the focus came from: `Esc` gives it back, as closing a picker does, so the issue's keys work again.
+  const cameFrom = useRef<EventTarget | null>(null);
+  const dueKeys = useAriaKeyShortcuts('issue.set-due-date');
+  // `⇧D` goes to the field and opens the browser's calendar (#775).
+  useShortcut(
+    'issue.set-due-date',
+    () => {
+      input.current?.focus();
+      try {
+        input.current?.showPicker();
+      } catch {
+        // Not every browser opens it from a key: the field has the focus, to type in.
+      }
+    },
+    { enabled: canEdit },
+  );
 
   // Not typing: follow the stored date (a pull, a rollback).
   useEffect(() => {
@@ -350,12 +377,24 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
       <span className="flex items-center gap-8 px-8">
         <Icon as={IconCalendar} className="shrink-0 text-text-secondary" />
         <input
+          ref={input}
           type="date"
           aria-label="Due date"
+          aria-keyshortcuts={dueKeys}
           value={draft}
           disabled={!canEdit}
-          onFocus={() => setEditing(true)}
+          onFocus={(event) => {
+            cameFrom.current = event.relatedTarget;
+            setEditing(true);
+          }}
           onBlur={() => setEditing(false)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.blur();
+            if (cameFrom.current instanceof HTMLElement) cameFrom.current.focus();
+          }}
           onChange={(event) => change(event.currentTarget.value)}
           className={cx(
             'h-menu-item min-w-0 flex-1 rounded-6 bg-transparent max-md:h-44 text-body -outline-offset-2 hover:bg-surface-hover disabled:text-text-disabled',

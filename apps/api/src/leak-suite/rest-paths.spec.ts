@@ -14,7 +14,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { SessionService } from '../auth/session.service.js';
-import { issue, issueGitLink, project, pushSubscription, session } from '../database/schema.js';
+import { documentVersion, issue, issueGitLink, project, pushSubscription, session } from '../database/schema.js';
 import { createInvitationToken, hashInvitationToken } from '../invitation/invitation-token.js';
 import { deriveUnsubscribeKey, signUnsubscribeToken } from '../notification-digest/unsubscribe-token.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -42,7 +42,9 @@ import {
 
 /** What the owner of W alone may read in the export: the rows of the world that the owner may receive. */
 const exportedByOwner = (row: TrackedRow) =>
-  row.workspace === 'W' && row.to.includes('owner') && ['team', 'project', 'issue', 'comment'].includes(row.entity); // personal rows (saved views, markers) are not workspace data
+  row.workspace === 'W' &&
+  row.to.includes('owner') &&
+  ['team', 'project', 'issue', 'comment', 'document', 'document_comment'].includes(row.entity); // personal rows (saved views, markers) are not workspace data
 
 describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', () => {
   const database = setupTestDatabase();
@@ -429,6 +431,78 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
         const status = (await as_(viewer).delete(`/api/attachments/${file}`)).status;
         expect(status, label(viewer)).toBe(!sees ? 404 : viewer === 'owner' ? 200 : 403);
       }
+    });
+  });
+
+  describe('POST /api/documents/{documentId}/attachments, GET /api/documents/{documentId}/versions, GET /api/documents/{documentId}/versions/{versionId} and GET /api/workspaces/{workspaceId}/documents/trash', () => {
+    /** Each document of the world, with who sees it. */
+    const documents = () => world.rows.filter((row) => row.entity === 'document' && row.workspace === 'W');
+    const addTo = (viewer: Viewer | null, documentId: string) => {
+      const call = request(app.getHttpServer())
+        .post(`/api/documents/${documentId}/attachments`)
+        .set('Content-Type', 'application/octet-stream');
+      if (viewer) call.set(TEST_USER_HEADER, world.people[viewer]);
+      return call.send('zq-file-bytes');
+    };
+
+    it('lets a file be added to a document and read by exactly those who see it', async () => {
+      for (const row of documents().filter((entry) => entry.to.length > 0 && !entry.name.includes('archived'))) {
+        const file = attachmentSchema.parse((await addTo('owner', row.id).expect(201)).body).id;
+        for (const viewer of viewers) {
+          const sees = row.to.includes(viewer);
+          const read = await as_(viewer).get(`/api/attachments/${file}`);
+          expect(read.status, `${label(viewer)} reading a file of ${row.name}`).toBe(sees ? 200 : 404);
+          expect((await addTo(viewer, row.id)).status, `${label(viewer)} adding to ${row.name}`).toBe(sees ? 201 : 404);
+        }
+        expect((await addTo(null, row.id)).status).toBe(401);
+      }
+    });
+
+    it('gives the history of a document to exactly those who see it, and none of one in the trash', async () => {
+      // A save of the owner's, so that the documents of the world have a version to guess at.
+      const planted = new Map<string, string>();
+      for (const row of documents()) {
+        const [version] = await database.db
+          .insert(documentVersion)
+          .values({
+            documentId: row.id,
+            title: 'zq-version-title',
+            content: 'zq-version-text',
+            authorId: world.people.owner,
+          })
+          .returning({ id: documentVersion.id });
+        planted.set(row.id, version?.id ?? '');
+      }
+      for (const row of documents()) {
+        for (const viewer of viewers) {
+          const sees = row.to.includes(viewer);
+          for (const path of [
+            `/api/documents/${row.id}/versions`,
+            `/api/documents/${row.id}/versions/${planted.get(row.id)}`,
+          ]) {
+            const answer = await as_(viewer).get(path);
+            expect(answer.status, `${label(viewer)} on ${row.name}`).toBe(sees ? 200 : 404);
+            if (!sees) expectAbsent(answer.text, 'zq-version', `${label(viewer)} on ${row.name}`);
+          }
+        }
+        expect((await as_(null).get(`/api/documents/${row.id}/versions`)).status).toBe(401);
+      }
+      // A version is read only under its own document.
+      const other = planted.get(world.ids.documentS);
+      expect((await as_('owner').get(`/api/documents/${world.ids.documentP}/versions/${other}`)).status).toBe(404);
+    });
+
+    it('lists in the trash only what the person sees the place of', async () => {
+      const path = `/api/workspaces/${world.workspaceId}/documents/trash`;
+      for (const viewer of viewers) {
+        const answer = await as_(viewer).get(path);
+        const member = ['owner', 'teamMember', 'projectMember', 'nonMember', 'otherTeamMember'].includes(viewer);
+        expect(answer.status, label(viewer)).toBe(member ? 200 : 404);
+        const sees = ['owner', 'teamMember', 'projectMember'].includes(viewer);
+        if (sees) expectPresent(answer.text, 'zq-document-trashed', label(viewer));
+        else expectAbsent(answer.text, 'zq-document-trashed', label(viewer));
+      }
+      expect((await as_(null).get(path)).status).toBe(401);
     });
   });
 

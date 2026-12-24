@@ -3,6 +3,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import {
   IconCalendar,
+  IconFlag,
   IconPaperclip,
   IconPlus,
   IconRefresh,
@@ -52,13 +53,16 @@ import { useTeamStatuses } from '../lib/status/use-statuses';
 import {
   personLabel,
   Query,
+  selectStartsInTriage,
   useLabels,
+  useMilestonesOf,
   useMoveTargets,
   useProjectViewers,
   useQuery,
   useRow,
   useStore,
   useUser,
+  useWorkspaceRole,
 } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useCannotEditText, useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
@@ -87,6 +91,7 @@ import { IconButton } from './icon-button';
 import { LabelDot } from './label-chip';
 import { labelItems, nextLabelColor } from './labels-picker';
 import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
+import { milestoneSections, NO_MILESTONE } from './milestone-picker';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
@@ -135,6 +140,8 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const store = useStore();
   const identity = useSyncIdentity();
   const myId = identity?.userId;
+  // A guest can't make labels (#715).
+  const guest = useWorkspaceRole(myId) === 'guest';
   const { canEdit, online, mutate } = useIssueMutation();
   const [draft, setDraft] = useState<Draft>(restored ?? initial);
   /** What the form holds that the person didn't put there: `initial`, and after "Create more" what stayed. */
@@ -180,17 +187,25 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     [cycleChoices.cycles, cycleChoices.today],
   );
   const chosenCycle = cycleChoices.cycles.find((cycle) => cycle.id === draft.cycleId);
+  const milestones = useMilestonesOf(draft.projectId);
+  const chosenMilestone = milestones.find((milestone) => milestone.id === draft.milestoneId);
+  const milestoneRows = useMemo(() => milestoneSections(milestones), [milestones]);
   const scale = useEstimateScale(draft.projectId);
   const teamStatuses = useTeamStatuses(project?.team_id);
   const statuses = statusPicker(teamStatuses);
+  // With no status chosen, an outsider's issue goes to the team's triage queue (#708): the chip says so.
+  const triaged = useQuery(`starts-in-triage:${draft.projectId}`, (query) =>
+    identity ? selectStartsInTriage(query, draft.projectId, identity.userId) : false,
+  );
+  const shownStatus = triaged && !draft.statusPicked && draft.status === 'backlog' ? 'triage' : draft.status;
   // Picked for another team, or for another category since: the category's first status stands.
-  const statusRow = statusOfIssue(teamStatuses, { status: draft.status, status_id: draft.statusId });
+  const statusRow = statusOfIssue(teamStatuses, { status: shownStatus, status_id: draft.statusId });
   // No status picked and the category's first one picked are the same choice: going back to it is no change to discard.
   const resolved = (of: typeof draft) => ({
     ...of,
     statusId: statusOfIssue(teamStatuses, { status: of.status, status_id: of.statusId })?.id ?? null,
   });
-  const statusName = statusRow?.name ?? statusNames[draft.status];
+  const statusName = statusRow?.name ?? statusNames[shownStatus];
   const created = useRef(new Set<string>());
   const chosenLabels = labels.filter((label) => draft.labelIds.includes(label.id));
   const templateItems = useMemo(() => {
@@ -257,11 +272,19 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
         ? ''
         : `${personLabel(assignee)} was unassigned: they can't see ${next.name}.`,
       cycleGone ? `The cycle was removed: it belongs to another team than ${next.name}.` : '',
+      draft.milestoneId === null ? '' : 'The milestone was removed: it is in another project.',
       // A sub-issue is in its parent's project.
       draft.parentId === null ? '' : 'The parent was removed: it is in another project.',
     ];
     setNote(notes.filter(Boolean).join(' '));
-    set({ projectId: next.id, assigneeId, cycleId: cycleGone ? null : draft.cycleId, estimate, parentId: null });
+    set({
+      projectId: next.id,
+      assigneeId,
+      cycleId: cycleGone ? null : draft.cycleId,
+      milestoneId: null,
+      estimate,
+      parentId: null,
+    });
   };
 
   const pickAssignee = (value: string | null) => {
@@ -345,7 +368,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
         set({ templateId: null, templateFill: null });
         return;
       }
-      // A duplicate is canceled, as when the relation is added later (P15).
+      // A duplicate gets the Duplicate status, as when the relation is added later (P15, #708).
       const duplicate = relations.some((relation) => relation.action === 'duplicate_of');
       const handle = await mutate(
         'issue.create',
@@ -353,9 +376,10 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
           {
             ...draft,
             cycleId: chosenCycle ? draft.cycleId : null,
+            milestoneId: chosenMilestone ? draft.milestoneId : null,
             estimate,
             parentId,
-            status: duplicate ? 'canceled' : draft.status,
+            status: duplicate ? 'duplicate' : draft.status,
             statusId: !duplicate && draft.statusId && draft.statusId === statusRow?.id ? draft.statusId : null,
             // A label deleted or merged while the form was open is left out, not a reason to refuse the issue.
             labelIds: draft.labelIds.filter(
@@ -398,7 +422,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const active = open && !confirming;
   useShortcut('submit', () => void submit(), { enabled: active });
 
-  // `P`, `A` and `L` open their picker from a chip (not while typing, and not from inside a picker's own popover).
+  // `P`, `A`, `L`, `⇧E` and `⇧D` open their picker from a chip (not while typing, and not from inside a picker's own popover).
   // The registry's `issue` scope belongs to the list under the dialog, so the keys are matched here.
   const onChipKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
@@ -410,7 +434,11 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
         ? 'assignee'
         : matchesShortcut(native, 'issue.add-labels')
           ? 'labels'
-          : null;
+          : matchesShortcut(native, 'issue.set-estimate') && scale !== 'none'
+            ? 'estimate'
+            : matchesShortcut(native, 'issue.set-due-date')
+              ? 'due'
+              : null;
     if (!name) return;
     event.preventDefault();
     showPicker(name);
@@ -563,15 +591,15 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                     label="Set status"
                     placeholder="Set status…"
                     items={statuses.items}
-                    value={statusRow?.id ?? draft.status}
+                    value={statusRow?.id ?? shownStatus}
                     onValueChange={(value) => {
                       const choice = statuses.choiceOf(value);
                       if (choice && !isCurrentStatus(choice, draft, statusRow))
-                        set({ status: choice.category, statusId: choice.id ?? null });
+                        set({ status: choice.category, statusId: choice.id ?? null, statusPicked: true });
                     }}
                     trigger={
                       <Button ref={chipRef('status')} size="small" aria-label={chipName('Status', statusName)}>
-                        <StatusIcon status={draft.status} name={statusRow?.name} color={statusRow?.color} />
+                        <StatusIcon status={shownStatus} name={statusRow?.name} color={statusRow?.color} />
                         {statusName}
                       </Button>
                     }
@@ -629,11 +657,15 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                     items={labelRows}
                     value={draft.labelIds}
                     onValueChange={(labelIds) => set({ labelIds: pickedLabels(labels, draft.labelIds, labelIds) })}
-                    create={{
-                      label: (query) => `Create label “${query}”`,
-                      onCreate: (query) => void createLabel(query),
-                      unavailable: online ? undefined : needsConnection,
-                    }}
+                    create={
+                      guest
+                        ? undefined
+                        : {
+                            label: (query) => `Create label “${query}”`,
+                            onCreate: (query) => void createLabel(query),
+                            unavailable: online ? undefined : needsConnection,
+                          }
+                    }
                     trigger={
                       <Button
                         ref={chipRef('labels')}
@@ -677,6 +709,28 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                       {...picker('cycle')}
                     />
                   )}
+                  {milestones.length > 0 && (
+                    <Picker
+                      label="Set milestone"
+                      placeholder="Set milestone…"
+                      items={milestoneRows}
+                      value={chosenMilestone?.id ?? NO_MILESTONE}
+                      onValueChange={(value) => {
+                        if (value !== null) set({ milestoneId: value === NO_MILESTONE ? null : value });
+                      }}
+                      trigger={
+                        <Button
+                          ref={chipRef('milestone')}
+                          size="small"
+                          aria-label={chipName('Milestone', chosenMilestone?.name ?? 'none')}
+                        >
+                          <Icon as={IconFlag} className="text-text-secondary" />
+                          <span className="truncate">{chosenMilestone?.name ?? 'Milestone'}</span>
+                        </Button>
+                      }
+                      {...picker('milestone')}
+                    />
+                  )}
                   {scale !== 'none' && (
                     <EstimateChoice
                       label="Set estimate"
@@ -685,7 +739,9 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                       onPick={(estimate) => set({ estimate })}
                       trigger={
                         <Button
+                          ref={chipRef('estimate')}
                           size="small"
+                          shortcut="issue.set-estimate"
                           aria-label={chipName(
                             'Estimate',
                             draft.estimate === null ? 'none' : estimateName(scale, draft.estimate),
@@ -704,7 +760,9 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                     onPick={(dueDate) => set({ dueDate })}
                     trigger={
                       <Button
+                        ref={chipRef('due')}
                         size="small"
+                        shortcut="issue.set-due-date"
                         aria-label={chipName('Due date', draft.dueDate ? dueLabel(draft.dueDate) : 'none')}
                       >
                         <Icon as={IconCalendar} className="text-text-secondary" />
@@ -794,7 +852,17 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   );
 }
 
-type PickerName = 'project' | 'status' | 'priority' | 'assignee' | 'labels' | 'cycle' | 'estimate' | 'due' | 'template';
+type PickerName =
+  | 'project'
+  | 'status'
+  | 'priority'
+  | 'assignee'
+  | 'labels'
+  | 'cycle'
+  | 'milestone'
+  | 'estimate'
+  | 'due'
+  | 'template';
 
 /** The template picker's row that takes the template off again. */
 const NO_TEMPLATE = 'none';

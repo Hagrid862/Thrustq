@@ -51,7 +51,8 @@ A real run prints one line per issue (`created  #12 → WEB-7`, `skip     #12 is
 | Body | The description, Markdown kept, after a header (below), cut at 100,000 characters |
 | Open | Todo |
 | Closed as completed (or with no reason) | Done |
-| Closed as "not planned" or as a duplicate | Canceled |
+| Closed as "not planned" | Canceled |
+| Closed as a duplicate | Duplicate |
 | Labels | The workspace's labels, with the same name (ignoring case). Missing ones are created, with the colour closest to the GitHub colour (red, orange, green, blue, purple) |
 | Comments | Comments, oldest first. The authors are not Thrustq users, so each starts with `**@login** commented on 2026-12-01 · [GitHub](url)` |
 | Parent and sub-issues | The parent link, see [one level](#one-level-of-sub-issues) |
@@ -174,7 +175,7 @@ A source reads its own system with its own credentials (never stored, never prin
 | --- | --- |
 | `name` | As in the header: `Linear` gives `Imported from Linear ENG-42 · <url>` |
 | `keyPrefix`, `scope` | The first part of every `Idempotency-Key`, and what the issues come from (the repository, a team). The key is `<keyPrefix>-<12 hex of the scope>-<item>` (the core adds the workspace to the scope, and an id of the run for the [writes that are safe to send again](#how-it-stays-safe-to-repeat)): another source or scope never shares a key. **Never change a prefix after a real run**: a retry would no longer find the earlier write |
-| `issues` | The issues to make, **a parent before its sub-issues** (`planStructure` gives that order). Each is a `PlannedIssue`: `ref` (its id in the source, stable), `title`, `description` (starts with `headerLine(...)`), `status` (`backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled`), `statusName` and `estimate` (optional: a source with its own [statuses and estimates](import-linear.md#statuses-estimates-and-threads)), `priority` (leave it out when the source has none: the key is then not sent), `labels` (name and one of the five colours), `parentRef`, `projectKey` (a key of `mapping.projects`, or null: Triage, or the parent's project; a sub-issue whose key names another project than its parent's is made top-level), `comments` (oldest first), `relations` (optional, [below](#relations)) |
+| `issues` | The issues to make, **a parent before its sub-issues** (`planStructure` gives that order). Each is a `PlannedIssue`: `ref` (its id in the source, stable), `title`, `description` (starts with `headerLine(...)`), `status` (`backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled`, `triage`, `duplicate`), `statusName` and `estimate` (optional: a source with its own [statuses and estimates](import-linear.md#statuses-estimates-and-threads)), `priority` (leave it out when the source has none: the key is then not sent), `labels` (name and one of the five colours), `parentRef`, `projectKey` (a key of `mapping.projects`, or null: Triage, or the parent's project; a sub-issue whose key names another project than its parent's is made top-level), `comments` (oldest first), `relations` (optional, [below](#relations)) |
 | `droppedLinks` | The parent links the one level rule could not keep (only counted in the report) |
 | `labelOf(ref)`, `refOfHeader(description)` | How a person names an issue (`#42`), and the ref a description's header is the import of (`null` when the header is not of this source and scope: this is how a run finds what an earlier run made, on an issue under an id a run gives) |
 | `scopeOfHeader(description)` | Optional: how that header spells `scope`, when an earlier run may have made its keys of another spelling (GitHub's `Owner/Name`) |

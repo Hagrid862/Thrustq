@@ -26,6 +26,7 @@ import {
 } from './issue-row-cells';
 import { priorityNames } from './priority-icon';
 import { CommentsDetail, CycleDetail, DateDetail, SubIssuesDetail } from './row-details';
+import { SlaBadge } from './sla-badge';
 
 type Props = {
   issueId: string;
@@ -168,6 +169,7 @@ export const IssueRow = memo(function IssueRow({
         <EstimateCell issue={issue} picker={cellPicker(picker, 'estimate', change, row, targets)} />
       )}
       {/* Only on a row that has a date, left of the columns of a fixed width, so those stay in line (#702). */}
+      <SlaBadge times={issue} running />
       {properties.due_date && (issue.due_date !== null || picker === 'due_date') && (
         <DueDateCell issue={issue} picker={cellPicker(picker, 'due_date', change, row, targets)} />
       )}
@@ -186,7 +188,7 @@ export const IssueRow = memo(function IssueRow({
       {properties.created && <DateDetail at={issue.created_at} label="Created" className={DATE_COLUMN} />}
       {properties.updated && <DateDetail at={issue.updated_at} label="Updated" className={DATE_COLUMN} />}
       {/* A key opens a picker whether or not the row shows its cell. */}
-      {picker !== null && !properties[picker] && (
+      {picker !== null && (!properties[picker] || (picker === 'estimate' && !estimates)) && (
         <AnchoredPicker issueId={issueId} name={picker} picker={cellPicker(picker, picker, change, row, targets)} />
       )}
     </div>

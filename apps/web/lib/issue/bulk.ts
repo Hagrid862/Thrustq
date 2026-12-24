@@ -75,6 +75,16 @@ export function cycleRequests(issues: readonly Issue[], cycleId: string | null):
     }));
 }
 
+/** `null` takes the issues out of their milestone. Offered only while every issue is in one project. */
+export function milestoneRequests(issues: readonly Issue[], milestoneId: string | null): BulkRequest[] {
+  return issues
+    .filter((issue) => issue.milestone_id !== milestoneId)
+    .map((issue) => ({
+      issueId: issue.id,
+      request: { name: 'issue.set_milestone', args: { issue_id: issue.id, milestone_id: milestoneId } },
+    }));
+}
+
 /**
  * Giving several issues one parent, or none (`null`). One level only: an issue with sub-issues of its own can't go
  * under another, and the parent can't go under itself, so those are left out.

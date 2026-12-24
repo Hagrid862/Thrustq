@@ -14,12 +14,15 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IssueJumpCommands } from '../../components/command-menu-issues';
 import { CommandMenuProvider } from '../../components/command-menu-provider';
+import { InitiativePage } from '../../components/initiative-page';
+import { InitiativesPage } from '../../components/initiatives-page';
 import { IssueView } from '../../components/issue-view';
 import { loadIssueBoard } from '../../components/lazy-issue-board';
 import { fakeEngine, ListProviders, pulled } from '../../components/list-view-testing';
 import { MyIssuesView } from '../../components/my-issues-view';
 import { ProjectView } from '../../components/project-view';
 import { SavedViewPage } from '../../components/saved-view-page';
+import { TimelinePage } from '../../components/timeline-page';
 import { selectFavorites } from '../favorite/select';
 import { selectActivityLine, selectThread } from '../issue/activity';
 import { buildIssuePrompt } from '../issue/prompt';
@@ -47,6 +50,7 @@ import {
   EVE,
   FAVORITES,
   GROUP_COLLAPSE,
+  INITIATIVE,
   ISSUES,
   type LeakServer,
   NOTIFICATIONS,
@@ -106,6 +110,10 @@ async function everyone() {
   for (const person of [OLGA, ANA, BEN, CAL]) clients.push(await openClient(server, person));
   return clients;
 }
+
+/** The projects whose link to an initiative the copy holds (#709). */
+const linkedIn = (client: Client) =>
+  [...client.store.confirmed.initiative_project.values()].map((link) => link.project_id).sort();
 
 /** The titles of the issues of groups, to read what a list or a board shows. */
 const titlesIn = (client: Client, scope: IssueScope, order = WORKFLOW_STATUS_ORDER) =>
@@ -242,6 +250,37 @@ describe('client leak suite: list, board and My issues', () => {
     await ana.engine.pull();
     expect(titlesIn(ana, { assigneeId: ANA })).toEqual([]);
     expect(selectNewAssignmentCount(ana.query(), ANA)).toBe(0);
+  });
+});
+
+describe('client leak suite: initiatives and the timeline', () => {
+  it('shows, counts and draws only the projects the person may see', async () => {
+    const visible: Record<string, string[]> = {
+      [OLGA]: [OPEN, SECRET, ARCHIVED, OTHER],
+      [ANA]: [OPEN, SECRET, ARCHIVED],
+      [BEN]: [OPEN],
+      [CAL]: [],
+    };
+    for (const client of await everyone()) {
+      const links = [...client.store.confirmed.initiative_project.values()].map((link) => link.project_id);
+      expect(links.sort(), `${NAME[client.person]} holds the links`).toEqual(
+        [...(visible[client.person] ?? [])].sort(),
+      );
+      for (const [where, page] of [
+        ['the list of initiatives', <InitiativesPage key="list" workspace="acme" />],
+        ['the initiative', <InitiativePage key="page" workspace="acme" initiativeId={INITIATIVE} />],
+        ['the timeline', <TimelinePage key="timeline" workspace="acme" />],
+      ] as const) {
+        renderIn(client, page);
+        const text = `${document.body.textContent}${document.body.innerHTML}`;
+        expectNothingHidden(text, client, where);
+        cleanup();
+      }
+      renderIn(client, <InitiativesPage workspace="acme" />);
+      const row = screen.getByRole('row', { name: /Initiative of the workspace/ });
+      expect(within(row).getByText(String(visible[client.person]?.length))).toBeTruthy();
+      cleanup();
+    }
   });
 });
 
@@ -568,6 +607,7 @@ describe('client leak suite: losing access and being removed', () => {
     expect(selectIssueByKey(ana.query(), 'SECR-3')).toBeNull();
     expect(buildIssuePrompt(ana.query(), { issueId: ISSUES.secret, userId: ANA, link: 'x' })).toBeNull();
     expect(selectThread(ana.query(), ISSUES.secret)).toEqual([]);
+    expect(linkedIn(ana)).toEqual([OPEN, ARCHIVED].sort());
     // The archived private project is another one: Ana is still in it.
     expect(text).toContain('zq-archived');
   });
@@ -579,6 +619,7 @@ describe('client leak suite: losing access and being removed', () => {
     expect((await ben.engine.pull()).status).toBe('pulled');
     expectNothingHidden(textOf(ben.store), { ...ben, person: CAL } as Client, 'the copy of someone who left the team');
     expect(searchIssues(ben.query(), BEN, 'zq-open')).toEqual([]);
+    expect(linkedIn(ben)).toEqual([]);
   });
 
   it('a project made private: someone outside it loses its issues at the next pull', async () => {

@@ -44,7 +44,7 @@ test('relations are added and removed from the keyboard, and the second person s
   };
   const relations = ada.getByRole('region', { name: 'Relations' });
 
-  // Three types, from the issue view of ACM-1 (the fourth comes below: it cancels the issue).
+  // Three types, from the issue view of ACM-1 (the fourth comes below: it closes the issue).
   await selectIssue(ada, 'ACM-1');
   await ada.keyboard.press('Enter');
   await expect(ada.getByRole('heading', { level: 1, name: 'Fix the login page' })).toBeVisible();
@@ -78,12 +78,12 @@ test('relations are added and removed from the keyboard, and the second person s
   await expect(listRow(ada, 'ACM-3')).toHaveAccessibleName(/, blocked/);
   await expect(listRow(ada, 'ACM-2')).not.toHaveAccessibleName(/blocked/);
 
-  // "Mark as duplicate of" also cancels the issue: two mutations, one gesture. ACM-1 is Canceled, so it no longer blocks ACM-3.
+  // "Mark as duplicate of" also gives the issue the status Duplicate, in one mutation. ACM-1 is closed, so it no longer blocks ACM-3.
   await selectIssue(ada, 'ACM-1');
   await ada.keyboard.press('Enter');
   await relate('mark as duplicate of', 'again', 'ACM-5');
   await expect(relations.getByRole('heading', { level: 3, name: 'Duplicate of' })).toBeVisible();
-  await expect(ada.getByRole('button', { name: 'Status: Canceled' })).toBeVisible();
+  await expect(ada.getByRole('button', { name: 'Status: Duplicate' })).toBeVisible();
   await ada.keyboard.press('Escape');
   await expect(ada).toHaveURL(/\/acme-rockets\/project\/ACM$/);
   await expect(listRow(ada, 'ACM-3')).not.toHaveAccessibleName(/blocked/);
@@ -128,8 +128,8 @@ test('relations are added and removed from the keyboard, and the second person s
   await ada.keyboard.press('Enter');
   await expect(relations).toHaveCount(0);
   await expect(ada.getByRole('button', { name: 'More' })).toBeFocused();
-  // Removing the duplicate leaves the issue Canceled: it is a status the person can change back.
-  await expect(ada.getByRole('button', { name: 'Status: Canceled' })).toBeVisible();
+  // Removing the duplicate relation leaves the status Duplicate: the person can change it back.
+  await expect(ada.getByRole('button', { name: 'Status: Duplicate' })).toBeVisible();
 
   await ben.goto('/acme-rockets/issue/ACM-2');
   await expect(ben.getByRole('heading', { level: 1, name: 'Add dark mode' })).toBeVisible();

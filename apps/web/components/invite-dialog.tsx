@@ -11,6 +11,7 @@ import {
   createInviteLink,
   EXPIRY_TEXT,
   emailProblem,
+  GUEST_NEEDS_TEAM_TEXT,
   type InviteScope,
   inviteByEmail,
   inviteTitle,
@@ -26,7 +27,7 @@ import {
   troubleText,
 } from '../lib/invitation/invite';
 import { safeReportError } from '../lib/report-error';
-import { useWorkspace, useWorkspaceMembers } from '../lib/store';
+import { useWorkspace, useWorkspaceMembers, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
@@ -110,8 +111,11 @@ function InviteForm({
   const [text, setText] = useState('');
   const [role, setRole] = useState<WorkspaceRole>('member');
   const linkNoteId = useId();
-  /** A link is for whoever holds it, so it never makes an owner. */
-  const linkOff = role === 'owner';
+  const viewerRole = useWorkspaceRole(identity?.userId);
+  /** A link is for whoever holds it, so it only ever makes a member. */
+  const linkOff = role !== 'member';
+  /** A guest sees only the teams they are in: their invitation has to name one (#715). */
+  const noTeam = role === 'guest' && scope.kind === 'workspace';
   const [problems, setProblems] = useState<Line[]>([]);
   const [notes, setNotes] = useState<Line[]>([]);
   const [form, setForm] = useState<string | undefined>();
@@ -167,7 +171,7 @@ function InviteForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (running.current || unavailable || busy) return;
+    if (running.current || unavailable || busy || noTeam) return;
     if (emails.length === 0) {
       setForm('Enter an email address.');
       field.current?.focus();
@@ -201,7 +205,7 @@ function InviteForm({
       } else if (result.status === 'in_workspace') {
         if (await addDirectly(result.email)) {
           sent.push(result.email);
-          if (role === 'owner') hints.push({ key: result.email, text: keptRoleText(result.email) });
+          if (role !== 'member') hints.push({ key: result.email, text: keptRoleText(result.email) });
         } else
           left.push({ key: result.email, text: `${result.email}: couldn’t add them to the ${scope.kind}. Try again.` });
       } else {
@@ -294,13 +298,17 @@ function InviteForm({
             label="Workspace role"
             options={[
               { value: 'member', label: 'Member' },
-              { value: 'owner', label: 'Owner' },
+              { value: 'admin', label: 'Admin' },
+              { value: 'guest', label: 'Guest' },
+              // Only an owner makes owners.
+              ...(viewerRole === 'owner' ? [{ value: 'owner' as const, label: 'Owner' }] : []),
             ]}
             value={role}
             onValueChange={setRole}
             className="self-start"
           />
           <p className="m-0 text-small text-text-tertiary">{ROLE_EXPLANATION[role]}</p>
+          {noTeam && <p className="m-0 text-small text-text-secondary">{GUEST_NEEDS_TEAM_TEXT}</p>}
         </div>
         {notes.length > 0 && (
           <p role="status" className="text-small text-text-secondary">
@@ -364,7 +372,7 @@ function InviteForm({
         <Button
           type="submit"
           variant="primary"
-          aria-disabled={unavailable || busy || count === 0 ? true : undefined}
+          aria-disabled={unavailable || busy || noTeam || count === 0 ? true : undefined}
           aria-busy={sending || undefined}
           aria-describedby={unavailable ? noteId : undefined}
         >

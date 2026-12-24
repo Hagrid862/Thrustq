@@ -2,7 +2,7 @@
  * The trash (#697): what `GET /api/workspaces/{workspaceId}/trash` answers, and the words of its rows. A deleted issue
  * is not in the local copy, so this list needs the server. Plain TypeScript, no React.
  */
-import type { TrashedIssue, TrashPage } from '@thrustq/shared';
+import type { TrashedIssue, TrashPage, TrashPurge } from '@thrustq/shared';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
 
@@ -23,6 +23,22 @@ export async function fetchTrash(
     return { ok: true, page: page as TrashPage };
   } catch (error) {
     return { ok: false, offline: error instanceof ApiRequestError && error.code === 'network_error' };
+  }
+}
+
+/** `more` is whether everything was asked for and some is left, for another request. */
+export type PurgeResult = { ok: true; purged: string[]; more: boolean } | { ok: false };
+
+/** Removes these deleted issues for good, or everything in the trash without `issueIds` (#776). Never throws. */
+export async function purgeTrash(workspaceId: string, issueIds?: readonly string[]): Promise<PurgeResult> {
+  try {
+    const answer = (await api('post', '/api/workspaces/{workspaceId}/trash/purge', {
+      path: { workspaceId },
+      body: issueIds ? { issue_ids: [...issueIds] } : {},
+    })) as TrashPurge;
+    return { ok: true, ...answer };
+  } catch {
+    return { ok: false };
   }
 }
 

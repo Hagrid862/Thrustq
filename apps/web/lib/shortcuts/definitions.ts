@@ -91,6 +91,8 @@ export const shortcuts = defineShortcuts({
   search: { scope: 'global', label: 'Search issues', keys: [{ key: '/' }] },
   /** Narrows the list or board on screen (#706). In its field the key is the browser's again. */
   'find-in-view': { scope: 'global', label: 'Find in view', keys: [{ key: 'f', mod: true }] },
+  /** The Display menu of the list or board on screen (#775), as in Linear. */
+  'view.display': { scope: 'global', label: 'Display options', keys: [{ key: 'v', shift: true }] },
   'toggle-sidebar': {
     scope: 'global',
     label: 'Toggle sidebar',
@@ -159,6 +161,9 @@ export const shortcuts = defineShortcuts({
   'issue.assign': letter('issue', 'a', 'Assign to…'),
   'issue.assign-to-me': letter('issue', 'i', 'Assign to me'),
   'issue.add-labels': letter('issue', 'l', 'Add labels'),
+  /** As in Linear (#775). */
+  'issue.set-estimate': { scope: 'issue', label: 'Set estimate…', keys: [{ key: 'e', shift: true }] },
+  'issue.set-due-date': { scope: 'issue', label: 'Set due date…', keys: [{ key: 'd', shift: true }] },
   'issue.remind': { scope: 'issue', label: 'Remind me…', keys: [{ key: 'h', shift: true }] },
   /** #693, as in Linear. */
   'issue.copy-branch': {

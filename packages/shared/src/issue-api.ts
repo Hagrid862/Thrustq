@@ -4,8 +4,8 @@ import { activityEventKindSchema, labelColorSchema } from './issue.js';
 import { type IssueFilter, issueFilterSchema, timeZoneSchema } from './issue-filter.js';
 import { issuePrioritySchema } from './issue-priority.js';
 import { issueRelationSideSchema } from './issue-relation.js';
-import { issueStatusSchema } from './issue-status.js';
-import { projectAccessSchema, workspaceRoleSchema } from './organization.js';
+import { issueStatusSchema, workflowStatusSchema } from './issue-status.js';
+import { projectAccessSchema, teamAccessSchema, workspaceRoleSchema } from './organization.js';
 import { emojiSchema } from './reaction.js';
 import {
   bodySchema,
@@ -229,6 +229,26 @@ export const trashedIssueSchema = issueSummarySchema.extend({
 export type TrashedIssue = z.infer<typeof trashedIssueSchema>;
 export const trashPageSchema = pageOf(trashedIssueSchema);
 export type TrashPage = z.infer<typeof trashPageSchema>;
+
+/** The most issues one `trash/purge` names, and the most it removes when it names none. */
+export const TRASH_PURGE_MAX = 200;
+
+/**
+ * `POST /api/workspaces/{workspaceId}/trash/purge`: removes deleted issues for good, before their 30 days are over.
+ * With `issue_ids` only those; without them everything in the trash, up to `TRASH_PURGE_MAX` a request.
+ */
+export const trashPurgeBodySchema = z.strictObject({
+  issue_ids: uniqueList(uuidSchema, TRASH_PURGE_MAX).min(1).optional(),
+});
+export type TrashPurgeBody = z.infer<typeof trashPurgeBodySchema>;
+
+export const trashPurgeSchema = z.object({
+  /** The ids removed by this request. */
+  purged: z.array(z.uuid()),
+  /** With no `issue_ids`: whether more is waiting for another request. */
+  more: z.boolean(),
+});
+export type TrashPurge = z.infer<typeof trashPurgeSchema>;
 export type CommentPage = z.infer<typeof commentPageSchema>;
 export const activityPageSchema = pageOf(activityEntrySchema);
 export type ActivityPage = z.infer<typeof activityPageSchema>;
@@ -245,6 +265,10 @@ export const teamItemSchema = z.object({
   name: z.string(),
   /** The team's Triage project: where an issue goes when only the team is named. */
   default_project_id: z.uuid(),
+  /** `public`: every member of the workspace except guests sees the team. */
+  access: teamAccessSchema,
+  /** The parent of a sub-team, else `null`. */
+  parent_id: z.uuid().nullable(),
   /** Which estimates the team's issues take; `none` is off. */
   estimate_scale: estimateScaleSchema,
   created_at: timestampSchema,
@@ -604,7 +628,7 @@ export type CreateLabelBody = z.infer<typeof createLabelBodySchema>;
 /** `POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses` (#776): owners only, as in the team's settings. */
 export const createTeamStatusBodySchema = z.strictObject({
   name: teamStatusNameSchema.refine(isStorableText, 'Must be Unicode text without U+0000'),
-  category: issueStatusSchema,
+  category: workflowStatusSchema,
   color: labelColorSchema.nullable().optional(),
 });
 export type CreateTeamStatusBody = z.infer<typeof createTeamStatusBodySchema>;

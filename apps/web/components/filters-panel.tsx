@@ -12,10 +12,12 @@ import {
   FIELD_NAMES,
   NO_CYCLE_NAME,
   NO_DUE_DATE_NAME,
+  NO_ESTIMATE_NAME,
   NO_LABEL_NAME,
   NO_MILESTONE_NAME,
   NO_PARENT_NAME,
   NO_RELATION_NAME,
+  NOT_COMPLETED_NAME,
   rangeName,
 } from '../lib/filters/chips';
 import {
@@ -23,6 +25,8 @@ import {
   filterOperator,
   filterRange,
   filterValues,
+  isDateField,
+  isSingleChoice,
   NO_CYCLE,
   NO_DUE_DATE,
   NO_LABEL,
@@ -41,6 +45,7 @@ import { useEscape } from '../lib/shortcuts/hooks';
 import { useDesktop } from '../lib/use-media-query';
 import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
+import { ContentFilterField } from './content-filter-field';
 import { DateRangeFields } from './date-range-fields';
 import { FilterSection } from './filter-section';
 import { filtersToggleAttribute } from './filters-toggle-attribute';
@@ -108,11 +113,13 @@ const EXCLUSIVE_NONE: Partial<Record<FilterField, { value: string; name: string;
   milestone: { value: NO_MILESTONE, name: NO_MILESTONE_NAME, others: 'milestones' },
   parent: { value: NO_PARENT, name: NO_PARENT_NAME, others: 'parent issues' },
   relation: { value: NO_RELATION, name: NO_RELATION_NAME, others: 'relations' },
+  estimate: { value: 'none', name: NO_ESTIMATE_NAME, others: 'estimates' },
+  completed: { value: 'none', name: NOT_COMPLETED_NAME, others: 'dates' },
 };
 
 function announceExclusive(field: FilterField, current: readonly string[], value: string) {
   if (current.includes(value)) return;
-  if (field === 'created' || field === 'updated') {
+  if (isSingleChoice(field)) {
     const was = current[0];
     if (was !== undefined) {
       const name = (windowValue: string) => rangeName(windowValue) ?? AGE_NAMES[windowValue as keyof typeof AGE_NAMES];
@@ -204,11 +211,19 @@ function PanelContent({
               state.toggle(field, value, operatorOf(field));
             }}
             footer={
-              field === 'due_date' || field === 'created' || field === 'updated' ? (
+              isDateField(field) ? (
                 <DateRangeFields
                   name={FIELD_NAMES[field]}
                   value={filterRange(state.filters, field)}
                   onChange={(range) => state.setRange(field, range, operatorOf(field))}
+                />
+              ) : field === 'content' ? (
+                <ContentFilterField
+                  onAdd={(text) => {
+                    if (filterValues(state.filters, field).includes(text)) return;
+                    setChosen((was) => ({ ...was, [field]: operatorOf(field) }));
+                    state.toggle(field, text, operatorOf(field));
+                  }}
                 />
               ) : undefined
             }

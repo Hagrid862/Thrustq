@@ -87,6 +87,15 @@ afterEach(() => {
 });
 
 describe('display options of a list (#694)', () => {
+  it('opens the panel with ⇧V, and Escape closes it (#775)', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.keyboard('{Shift>}V{/Shift}');
+    expect(await screen.findByRole('dialog', { name: 'Display options' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Display options' })).toBeNull();
+  });
+
   it('regroups from the menu, and a group’s "+" starts an issue in that group', async () => {
     const user = userEvent.setup();
     show();

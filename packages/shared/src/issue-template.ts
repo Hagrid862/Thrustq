@@ -6,7 +6,7 @@ import { addDays } from './cycle.js';
 import { estimateSchema } from './estimate.js';
 import { ISSUE_TITLE_MAX_LENGTH } from './issue.js';
 import { issuePrioritySchema } from './issue-priority.js';
-import { issueStatusSchema } from './issue-status.js';
+import { issueStatusSchema, workflowStatusSchema } from './issue-status.js';
 import {
   dateSchema,
   syncNameSchema,
@@ -44,7 +44,10 @@ export type TemplateRepeat = z.infer<typeof templateRepeatSchema>;
 export const templateSubIssueSchema = z.strictObject({
   title: titleSchema,
   description: textSchema,
-  status: issueStatusSchema.nullable(),
+  // A template presets work, so never `triage` or `duplicate`.
+  status: workflowStatusSchema.nullable(),
+  /** A status of the template's team inside `status`. Left out by a client from before it. */
+  status_id: uuidSchema.nullable().optional(),
   priority: issuePrioritySchema.nullable(),
   estimate: estimateSchema.nullable(),
   assignee_id: uuidSchema.nullable(),
@@ -57,6 +60,7 @@ export const templateSubIssueRowSchema = z.object({
   title: z.string(),
   description: z.string(),
   status: issueStatusSchema.nullable(),
+  status_id: uuidSchema.nullable().optional(),
   priority: issuePrioritySchema.nullable(),
   estimate: z.int().nullable(),
   assignee_id: uuidSchema.nullable(),
@@ -72,7 +76,12 @@ const templateFields = {
   name: syncNameSchema,
   title: lengthBetween(z.string().trim(), 0, ISSUE_TITLE_MAX_LENGTH),
   description: textSchema,
-  status: issueStatusSchema.nullable(),
+  status: workflowStatusSchema.nullable(),
+  /**
+   * A status of the team, whose category wins over `status`. A template of the workspace has no team, so none. A client
+   * from before it leaves the key out: the template keeps the status it has while `status` still names its category.
+   */
+  status_id: uuidSchema.nullable().optional(),
   priority: issuePrioritySchema.nullable(),
   estimate: estimateSchema.nullable(),
   assignee_id: uuidSchema.nullable(),

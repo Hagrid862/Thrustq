@@ -1,14 +1,14 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { cycleLabel, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
+import { cycleLabel, isWorkspaceAdmin, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { cycleRange, cycleStage, shortDate, todayOf } from '../lib/cycle/cycles';
 import { capacityUsed, type Velocity } from '../lib/cycle/history';
 import { cycleFailureText, setCycleDescription } from '../lib/cycle/settings';
 import { useNow } from '../lib/issue/use-now';
-import { useCycleDays, useStorePartial, useTeamVelocity, useWorkspaceRole } from '../lib/store';
+import { useCycleDays, useCyclePoints, useStorePartial, useTeamVelocity, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { Button } from './button';
 import { CycleChart } from './cycle-chart';
@@ -26,7 +26,7 @@ type Props = {
 /**
  * "Cycle details" of a cycle page (#705): what the cycle is for, its burn-up chart, and how its scope compares with the
  * team's capacity, the issues it completed per cycle lately. Everything is read from the local copy; only the
- * description is written, by an owner and while online.
+ * description is written, by an owner or admin and while online.
  */
 export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
   return (
@@ -78,6 +78,7 @@ function Details({ cycle }: { cycle: SyncRow<'cycle'> }) {
   const stage = cycleStage(cycle, today);
   const days = useCycleDays(cycle.id, viewerId, today);
   const progress = useViewerCycleProgress(cycle.id);
+  const points = useCyclePoints(cycle.id, viewerId);
   const velocity = useTeamVelocity(cycle.team_id, viewerId, today);
   // The days are read from Activity, which the first load brings last.
   const loading = useStorePartial();
@@ -102,6 +103,9 @@ function Details({ cycle }: { cycle: SyncRow<'cycle'> }) {
           <dl className="m-0 flex flex-wrap gap-x-32 gap-y-12">
             <Stat label="Scope" value={scope} />
             <Stat label="Completed" value={completed} />
+            {/* The unfinished issues of a past cycle have moved on, so only what it completed still adds up. */}
+            {points && stage !== 'past' && <Stat label="Points" value={points.total} />}
+            {points && <Stat label="Points completed" value={points.done} />}
             {stage !== 'past' && velocity && (
               <Stat label="Capacity" value={velocity.issues} note={capacityNote(scope, velocity)} />
             )}
@@ -120,11 +124,11 @@ function Details({ cycle }: { cycle: SyncRow<'cycle'> }) {
 
 const focusOnMount = (field: HTMLTextAreaElement | null) => field?.focus();
 
-/** The cycle's description: read as Markdown, edited by an owner behind "Edit" and saved with "Save". */
+/** The cycle's description: read as Markdown, edited by an owner or admin behind "Edit" and saved with "Save". */
 function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
   const engine = useSyncEngine();
   const viewerId = useSyncIdentity()?.userId;
-  const owner = useWorkspaceRole(viewerId) === 'owner';
+  const manages = isWorkspaceAdmin(useWorkspaceRole(viewerId));
   const { unavailable } = useConnectionGuard();
   const headingId = useId();
   const [draft, setDraft] = useState<string | null>(null);
@@ -172,7 +176,7 @@ function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
     close();
   };
 
-  if (!owner && shown.trim() === '') return null;
+  if (!manages && shown.trim() === '') return null;
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-8">
@@ -180,7 +184,7 @@ function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
         <h3 id={headingId} className="text-body-medium text-text-primary">
           Description
         </h3>
-        {owner && draft === null && (
+        {manages && draft === null && (
           <Button
             ref={editButton}
             size="small"

@@ -63,6 +63,29 @@ describe('ProjectsPage', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    window.localStorage.clear();
+  });
+
+  it('remembers the sort and the filters for the next visit (#775)', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: 'Name' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'in_progress');
+    cleanup();
+    setup();
+    expect(shown()).toEqual(['Website']);
+    expect((screen.getByRole('combobox', { name: 'Status' }) as HTMLSelectElement).value).toBe('in_progress');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), '');
+    expect(shown()).toEqual(['Website', 'Triage', 'Security', 'Ops', 'Mobile']);
+  });
+
+  it('ignores a remembered team that no project has, and anything unreadable (#775)', () => {
+    window.localStorage.setItem(`thrustq:projects-view:${WORKSPACE}`, '{"filters":{"teamId":"gone","status":"nope"}}');
+    setup();
+    expect(shown()).toHaveLength(5);
+    cleanup();
+    window.localStorage.setItem(`thrustq:projects-view:${WORKSPACE}`, 'not json');
+    setup();
+    expect(shown()).toHaveLength(5);
   });
 
   it('lists the projects the person can see, by name, without the archived ones', () => {

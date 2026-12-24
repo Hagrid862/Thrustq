@@ -3,7 +3,8 @@
 import { IconPaperclip } from '@tabler/icons-react';
 import { bodySchema, MARKDOWN_MAX_LENGTH } from '@thrustq/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useAttach } from '../lib/attachment/use-attach';
+import { type CommentSubject, commentEntity, createComment } from '../lib/comment/subject';
+import { useCommentEditing, useSubjectCommentIds } from '../lib/comment/use-subject';
 import { useFindIssues } from '../lib/editor/issue-options';
 import {
   addPendingPost,
@@ -18,11 +19,10 @@ import {
 } from '../lib/issue/comment-drafts';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
-import { useCommentIds, useStore, useStorePartial } from '../lib/store';
+import { useStore, useStorePartial } from '../lib/store';
 import { useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNotReady } from '../lib/sync/use-not-ready';
 import { toast } from '../lib/toast';
-import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { Button } from './button';
 import { IconButton } from './icon-button';
 import { useParseAhead } from './markdown';
@@ -33,7 +33,9 @@ import { NotReadyLine } from './not-ready-line';
 const NOT_POSTED = 'Your comment wasn’t posted. The text is still here.';
 
 type Props = {
-  issueId: string;
+  /** What the comment is on: an issue, or a document (#710). One of the two. */
+  issueId?: string;
+  documentId?: string;
   /** The project is archived: the server would refuse every comment, so the box says so and stays closed. */
   archived?: boolean;
   /** The box replies in the thread this comment starts (#695), with a draft of its own. */
@@ -51,13 +53,22 @@ type Props = {
  * (lost access, archived), doesn't lose it: a refused text comes back into the box, with a notice. Boxes of the issue
  * open in other tabs show the same draft. The reply box of a thread (#695) is the same box with `parentId`.
  */
-export function CommentComposer({ issueId, archived = false, parentId, request, onCancel }: Props) {
+export function CommentComposer({
+  issueId: ofIssue,
+  documentId,
+  archived = false,
+  parentId,
+  request,
+  onCancel,
+}: Props) {
+  const kind: CommentSubject['kind'] = documentId ? 'document' : 'issue';
+  /** The key of the drafts and waiting posts, and what the comments are listed under. */
+  const issueId = (documentId ?? ofIssue) as string;
   const identity = useSyncIdentity();
   const engine = useSyncEngine();
   const { canEdit, mutate } = useIssueMutation();
-  const mentionPeople = useIssueMentionPeople(issueId);
+  const { attach, mentionPeople } = useCommentEditing({ kind, id: issueId });
   const findIssues = useFindIssues();
-  const attach = useAttach({ issueId });
   const files = useRef<MarkdownEditorFiles>(null);
   /** A comment sent now would leave the file that is on its way behind. */
   const uploading = useRef(false);
@@ -176,7 +187,7 @@ export function CommentComposer({ issueId, archived = false, parentId, request, 
   // comment the person deleted on another device while no box was open looks refused too, and its text comes back:
   // rare, and the person can clear it.)
   const store = useStore();
-  const ids = useCommentIds(issueId);
+  const ids = useSubjectCommentIds({ kind, id: issueId });
   const partial = useStorePartial();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `postedElsewhere` says that there are new records.
   useEffect(() => {
@@ -188,11 +199,12 @@ export function CommentComposer({ issueId, archived = false, parentId, request, 
       reply || partial
         ? []
         : threadsWithText(owner).filter(
-            (threadId) => !ids.some((id) => id === threadId || store.visible.comment.get(id)?.parent_id === threadId),
+            (threadId) =>
+              !ids.some((id) => id === threadId || store.visible[commentEntity(kind)].get(id)?.parent_id === threadId),
           );
     for (const box of [owner, ...gone.map((threadId) => ({ ...owner, threadId }))]) {
       for (const [commentId] of pendingPosts(box)) {
-        if (store.confirmed.comment.has(commentId)) takePendingPost(box, commentId);
+        if (store.confirmed[commentEntity(kind)].has(commentId)) takePendingPost(box, commentId);
         // Not in the thread may only mean this tab has not read it: another tab's comment waits in the shared queue
         // (#579), and may be refused later, so it is watched. Without an engine the queue can't be asked, so the
         // record waits.
@@ -223,7 +235,7 @@ export function CommentComposer({ issueId, archived = false, parentId, request, 
     return () => {
       for (const stop of stops) stop();
     };
-  }, [owner, reply, partial, ids, store, restore, engine, postedElsewhere]);
+  }, [owner, kind, reply, partial, ids, store, restore, engine, postedElsewhere]);
 
   const post = useCallback(async () => {
     const body = textRef.current;
@@ -237,12 +249,7 @@ export function CommentComposer({ issueId, archived = false, parentId, request, 
       return;
     }
     const commentId = uuid7();
-    const sent = mutate('comment.create', {
-      id: commentId,
-      issue_id: issueId,
-      body,
-      ...(parentId !== undefined && { parent_id: parentId }),
-    });
+    const sent = createComment(mutate, { kind, id: issueId }, { id: commentId, body, parentId });
     // The box empties before the queue has the comment: from this moment a reload brings the comment back (#566), so a
     // text still in the box or the draft could be posted a second time.
     textRef.current = '';
@@ -270,7 +277,7 @@ export function CommentComposer({ issueId, archived = false, parentId, request, 
       // Refused (lost access, archived) or given up: the engine rolled the comment back, so the text comes back.
       if (pending !== null && outcome.status !== 'applied') restore(pending);
     });
-  }, [writable, mutate, issueId, parentId, owner, restore]);
+  }, [writable, mutate, kind, issueId, parentId, owner, restore]);
 
   return (
     <div className="flex flex-col gap-8">

@@ -207,14 +207,14 @@ export class IssueApiController {
     return reply(response, await this.writer.createLabel(user, params.workspaceId, body, keyOf(key)));
   }
 
-  /** Adds a status to a team (`team_status.create`). Owners only, as in the team's settings. */
+  /** Adds a status to a team (`team_status.create`). Owners and admins, as in the team's settings. */
   @Post('workspaces/:workspaceId/teams/:teamId/statuses')
   @AllowApiToken('read_write')
   @Header('Cache-Control', 'no-store')
   @idempotencyHeader
   @ApiCreatedResponse({ standardSchema: teamStatusRefSchema })
   @ApiBadRequestResponse({ description: 'The body is not valid, or the team has as many statuses as it may' })
-  @ApiForbiddenResponse({ description: 'The caller is not an owner, or the API token can only read' })
+  @ApiForbiddenResponse({ description: 'The caller is not an owner or admin, or the API token can only read' })
   @ApiConflictResponse({ description: 'The team has a status with this name' })
   @ApiTooManyRequestsResponse({
     description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',

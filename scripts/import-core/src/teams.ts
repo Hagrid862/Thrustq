@@ -36,7 +36,10 @@ export function statusKey(name: string): string {
   return bare || name.trim().toLowerCase();
 }
 
-const CLOSED = new Set(['done', 'canceled']);
+const EXACT = new Set(['done', 'canceled', 'triage', 'duplicate']);
+
+/** Every team has one status of each already, and nobody makes a second. */
+const NEVER_MADE = new Set(['triage', 'duplicate']);
 
 /**
  * Whether an issue the source puts in `planned` may be in a status of `category`: the same one, or both still open (a
@@ -44,7 +47,7 @@ const CLOSED = new Set(['done', 'canceled']);
  * for Canceled.
  */
 export const statusFits = (category: string, planned: string): boolean =>
-  category === planned || (!CLOSED.has(category) && !CLOSED.has(planned));
+  category === planned || (!EXACT.has(category) && !EXACT.has(planned));
 
 /** Whether an imported issue has the status the plan gives it: the category, or the status of the source's name. */
 export function hasPlannedStatus(
@@ -72,7 +75,7 @@ export interface StatusCounts {
 }
 
 export interface StatusOptions {
-  /** False for a person who does not own the workspace: only an owner makes a status. */
+  /** False for a person who is not an owner or admin of the workspace: only they make a status. */
   readonly mayMake: boolean;
   readonly dryRun: boolean;
   /** `POST /api/workspaces/{id}/teams/{teamId}/statuses`. */
@@ -87,7 +90,7 @@ export class TeamStatuses {
   private readonly named = new Map<string, Pick<TeamStatus, 'id' | 'category'>>();
   /** By team and `statusKey`: the first status of each, or null for a name that could not be made. */
   private readonly alike = new Map<string, Pick<TeamStatus, 'id' | 'category'> | null>();
-  /** How many statuses each team has. */
+  /** How many statuses each team has that count against `STATUSES_MAX`: not its `triage` and `duplicate` ones. */
   private readonly sizes = new Map<string, number>();
   private mayMake: boolean;
   private readonly options: StatusOptions;
@@ -102,7 +105,7 @@ export class TeamStatuses {
     this.named.set(`${teamId}\n${name.trim().toLowerCase()}`, status);
     const key = `${teamId}\n${statusKey(name)}`;
     if (!this.alike.get(key)) this.alike.set(key, status);
-    this.sizes.set(teamId, (this.sizes.get(teamId) ?? 0) + 1);
+    if (!NEVER_MADE.has(status.category)) this.sizes.set(teamId, (this.sizes.get(teamId) ?? 0) + 1);
   }
 
   /**
@@ -119,6 +122,7 @@ export class TeamStatuses {
     );
     if (status === undefined) status = this.alike.get(key);
     if (status === undefined) {
+      if (NEVER_MADE.has(category)) return undefined;
       status = await this.add(teamId, clipped, category);
       if (status) this.keep(teamId, clipped, status);
       else this.alike.set(key, null);
@@ -135,7 +139,9 @@ export class TeamStatuses {
     const full = (this.sizes.get(teamId) ?? 0) >= STATUSES_MAX;
     if (!this.mayMake || full) {
       counts.notMade++;
-      counts.why ??= full ? `a team has at most ${STATUSES_MAX} statuses` : "only the workspace's owner can make one";
+      counts.why ??= full
+        ? `a team has at most ${STATUSES_MAX} statuses`
+        : "only the workspace's owner or an admin can make one";
       return null;
     }
     if (dryRun) {

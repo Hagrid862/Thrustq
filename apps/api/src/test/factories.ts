@@ -12,6 +12,10 @@ import {
   type Cycle,
   comment,
   cycle,
+  type DocumentCommentRow,
+  type DocumentRow,
+  document,
+  documentComment,
   type Favorite,
   favorite,
   type GroupCollapse,
@@ -66,6 +70,8 @@ import {
   type NewProject,
   type NewProjectMember,
   type NewProjectUpdate,
+  type NewProjectUpdateComment,
+  type NewProjectUpdateReaction,
   type NewSavedView,
   type NewTeam,
   type NewTeamMember,
@@ -78,10 +84,14 @@ import {
   notificationPreference,
   type Project,
   type ProjectMember,
+  type ProjectUpdateCommentRow,
+  type ProjectUpdateReactionRow,
   type ProjectUpdateRow,
   project,
   projectMember,
   projectUpdate,
+  projectUpdateComment,
+  projectUpdateReaction,
   type SavedView,
   savedView,
   type Team,
@@ -260,6 +270,44 @@ export async function createMilestone(db: Client, overrides: Partial<NewMileston
   );
 }
 
+/**
+ * A document (#710), of the workspace unless a team or a project is given; without `workspaceId`, of a new one, and
+ * without `creatorId`, by a new owner of it.
+ */
+export async function createDocument(
+  db: Client,
+  overrides: Partial<typeof document.$inferInsert> = {},
+): Promise<DocumentRow> {
+  const workspaceId = overrides.workspaceId ?? (await createWorkspace(db)).id;
+  const creatorId = overrides.creatorId ?? (await createWorkspaceMember(db, { workspaceId, role: 'owner' })).userId;
+  return one(
+    await db
+      .insert(document)
+      .values({ title: `Document ${nextSequence()}`, updatedBy: creatorId, ...overrides, workspaceId, creatorId })
+      .returning(),
+  );
+}
+
+/** A comment on a document; `documentId` is needed, and without `authorId` it is the document's creator. */
+export async function createDocumentComment(
+  db: Client,
+  { documentId, ...overrides }: Partial<typeof documentComment.$inferInsert> & { documentId: string },
+): Promise<DocumentCommentRow> {
+  const target = one(await db.select().from(document).where(eq(document.id, documentId)));
+  return one(
+    await db
+      .insert(documentComment)
+      .values({
+        body: `Comment ${nextSequence()}`,
+        authorId: target.creatorId,
+        ...overrides,
+        documentId,
+        workspaceId: target.workspaceId,
+      })
+      .returning(),
+  );
+}
+
 /** A project update; without `projectId`, of a new project, and without `authorId`, by a new owner of its workspace. */
 export async function createProjectUpdate(
   db: Client,
@@ -309,6 +357,52 @@ export async function createInitiativeUpdate(
     await db
       .insert(initiativeUpdate)
       .values({ health: 'on_track', body: `Update ${nextSequence()}`, ...overrides, workspaceId })
+      .returning(),
+  );
+}
+
+/** A comment on a project update; without `projectUpdateId`, on a new one. In the update's project. */
+export async function createProjectUpdateComment(
+  db: Client,
+  overrides: Partial<NewProjectUpdateComment> = {},
+): Promise<ProjectUpdateCommentRow> {
+  const updateId = overrides.projectUpdateId ?? (await createProjectUpdate(db)).id;
+  const update = one(await db.select().from(projectUpdate).where(eq(projectUpdate.id, updateId)));
+  const { workspaceId, projectId } = update;
+  return one(
+    await db
+      .insert(projectUpdateComment)
+      .values({
+        body: `Comment ${nextSequence()}`,
+        authorId: update.authorId,
+        ...overrides,
+        projectUpdateId: updateId,
+        workspaceId,
+        projectId,
+      })
+      .returning(),
+  );
+}
+
+/** A reaction on a project update, or with `commentId` on a comment of it; without `projectUpdateId`, on a new one. */
+export async function createProjectUpdateReaction(
+  db: Client,
+  overrides: Partial<NewProjectUpdateReaction> = {},
+): Promise<ProjectUpdateReactionRow> {
+  const updateId = overrides.projectUpdateId ?? (await createProjectUpdate(db)).id;
+  const update = one(await db.select().from(projectUpdate).where(eq(projectUpdate.id, updateId)));
+  const { workspaceId, projectId } = update;
+  return one(
+    await db
+      .insert(projectUpdateReaction)
+      .values({
+        emoji: '👍',
+        userId: update.authorId,
+        ...overrides,
+        projectUpdateId: updateId,
+        workspaceId,
+        projectId,
+      })
       .returning(),
   );
 }

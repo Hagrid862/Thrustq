@@ -384,12 +384,13 @@ It takes 200 issues in a transaction, skips the ones another transaction holds (
 
 ### Reminders and due date notices
 
-Two jobs of `apps/api/src/jobs/inbox-notices.ts` (#704), with fixed schedules in UTC:
+Three jobs of `apps/api/src/jobs/inbox-notices.ts` (#704, #708), with fixed schedules in UTC:
 
 - `notification.reminders`, every minute, turns each due `issue_reminder` into a `reminder` notification and deletes the reminder.
 - `notification.due-dates`, every hour at minute 37, tells an issue's subscribers that it is due today or tomorrow ("due soon") or was due in the last 3 days ("overdue"), once per issue, person, date and kind. Only open issues (not Done or Canceled), not archived or in the trash, in projects that are not archived. Days are UTC dates.
+- `notification.triage`, every minute, tells whoever snoozed an issue in [triage](../product/triage.md) that the snooze ended (a `reminder`), and tells an issue's subscribers that its running SLA is at risk or breached (a `due_soon`), once per state and deadline. At most 500 of each per run.
 
-Both respect the person's switches for the type and whether they can still see the issue.
+All respect the person's switches for the type and whether they can still see the issue.
 
 ### In tests
 

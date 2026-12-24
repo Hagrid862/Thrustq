@@ -2,6 +2,7 @@
 
 import { IconDots, IconPencil, IconTrash } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { useRef, useState } from 'react';
 import { useQuery, useSidebarTeams, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
@@ -22,14 +23,14 @@ type Open = { dialog: 'form' | 'delete'; template: SyncRow<'issue_template'> | n
 
 /**
  * The issue templates of the workspace and of the person's teams (#703, docs/product/issue-templates.md). A team's are
- * anyone's who sees them to change; the workspace's are the owners'. Every change is online; using one is not, and is
+ * anyone's who sees them to change; the workspace's are the owners' and admins'. Every change is online; using one is not, and is
  * the create form's.
  */
 export function TemplatesView() {
   const ready = useStoreStatus() === 'ready';
   const groups = useQuery('template-groups', selectTemplateGroups);
   const identity = useSyncIdentity();
-  const owner = useWorkspaceRole(identity?.userId ?? null) === 'owner';
+  const manages = isWorkspaceAdmin(useWorkspaceRole(identity?.userId ?? null));
   const teams = useSidebarTeams(identity?.userId);
   const engine = useSyncEngine();
   const { online } = useConnectionGuard();
@@ -39,7 +40,7 @@ export function TemplatesView() {
   const close = () => setOpen(null);
   const unavailable = online ? undefined : needsConnection;
   const places = [
-    ...(owner ? [{ teamId: null, name: 'The whole workspace' }] : []),
+    ...(manages ? [{ teamId: null, name: 'The whole workspace' }] : []),
     ...teams.map((team) => ({ teamId: team.id, name: team.name })),
   ];
 
@@ -91,7 +92,7 @@ export function TemplatesView() {
                     <TemplateRow
                       key={template.id}
                       template={template}
-                      editable={owner || template.team_id !== null}
+                      editable={manages || template.team_id !== null}
                       unavailable={unavailable}
                       show={show}
                     />

@@ -54,7 +54,7 @@ All need a token of either scope.
 | `GET /api/issues/{idOrKey}` | One issue with its description, sub-issues, [relations](#relations), and the first page of its comments and Activity |
 | `GET /api/issues/{idOrKey}/comments` | The comments, oldest first, paged, with their [threads and reactions](#threads-and-reactions) |
 | `GET /api/issues/{idOrKey}/activity` | The Activity, oldest first, paged. A `moved` entry has `moved: { from, to }`: the keys, and `null` for a project you may not see. A `cycle_rollover` entry has `rollover: { from, to, text }` ([cycles](#cycles)) |
-| `GET /api/workspaces/{workspaceId}/teams` | The teams you may see (an owner sees all, a member their own), each with its `estimate_scale` ([estimates](../product/estimates.md): `none`, `exponential`, `fibonacci`, `linear` or `tshirt`). Every issue has `estimate`, a number or `null` |
+| `GET /api/workspaces/{workspaceId}/teams` | The teams you may see (an owner sees all, a guest their own, everyone else their own and the public ones: [permissions](../architecture/permissions.md)), each with `access`, `parent_id` and its `estimate_scale` ([estimates](../product/estimates.md): `none`, `exponential`, `fibonacci`, `linear` or `tshirt`). Every issue has `estimate`, a number or `null` |
 | `GET /api/workspaces/{workspaceId}/projects` | The projects you may see, archived ones too. `?team_id=` narrows it |
 | `GET /api/workspaces/{workspaceId}/cycles` | The [cycles](#cycles) of the teams you may see, newest first within a team. `?team_id=` (one or more ids) and `?current=true\|false` narrow it |
 | `GET /api/workspaces/{workspaceId}/members` | The current members, with `user_id`, name, address and role |
@@ -209,7 +209,7 @@ All need a token made with **Read and write**; a `read` token is `403` before an
 | `PUT /api/issues/{idOrKey}/reactions/{emoji}` | `reaction.add` | Your [reaction](#threads-and-reactions) on the description, or on a comment with `?comment_id=`. Answers the target's reactions |
 | `DELETE /api/issues/{idOrKey}/reactions/{emoji}` | `reaction.remove` | Takes it away. One that isn't there is fine |
 | `POST /api/workspaces/{workspaceId}/labels` | `label.create` | `{ "name", "color" }` (`red`, `blue`, `purple`, `orange` or `green`), `201`, answers the label. A name used already, ignoring case, is `409`. Added for the [GitHub import](import-github.md) (#407); the MCP tool `create_label` uses it too; any current member may make a label, as in the app |
-| `POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses` | `team_status.create` | `{ "name", "category", "color"? }`, `201`, answers the status (`id`, `team_id`, `category`, `name`, `color`). Only the workspace's **owner**, as in the app. A name the team has, ignoring case, is `409`. Added for the [importers](import-linear.md#statuses-estimates-and-threads) |
+| `POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses` | `team_status.create` | `{ "name", "category", "color"? }`, `201`, answers the status (`id`, `team_id`, `category`, `name`, `color`). Only an **owner or admin** of the workspace, on a team they see, as in the app. `triage` and `duplicate` are not categories a status can be made in. A name the team has, ignoring case, is `409`. Added for the [importers](import-linear.md#statuses-estimates-and-threads) |
 
 ```bash
 # Make an issue in a project, assigned, with a label
@@ -306,7 +306,7 @@ Issue relations ([#430](https://github.com/Hagrid862/Thrustq/issues/430), roadma
 - `type` is how **this** issue reads the relation: `blocks`, `blocked_by`, `related`, `duplicate_of` or `duplicated_by`. The other issue reads it turned around. The relation is stored once for both sides, and `id` is the same from either end.
 - **Only a relation to an issue you can see is listed.** A relation to an issue in a project you may not see is not in the answer, and nothing counts it: the visibility rule is the sync pull's, so the API shows the relations the web app would hold.
 - `POST /api/issues/{idOrKey}/relations` takes `{ "type": "<side>", "related_issue": "WEB-7" }` from the side of the issue in the path: `"blocked_by"` means WEB-7 blocks this issue. `related_issue` is a key (any key it ever had) or an id, in the same workspace. An issue related to itself is `400`; an issue you can't see, either one, is `404`; a project that is archived, on either issue, is `409`. A `related` pair reads the same from both ends, so sending it from either end is one relation.
-- "Mark as duplicate of" in the web app also cancels the issue (P15). Here `duplicate_of` only adds the relation: send `PATCH` with `{"status":"canceled"}` too if you want that.
+- "Mark as duplicate of" in the web app also gives the issue the status Duplicate (P15, [triage](../product/triage.md#duplicate)). Here `duplicate_of` only adds the relation: send `PATCH` with `{"status":"duplicate"}` too if you want that.
 - Both writes are offline mutations of the sync protocol and leave what the web app's do: the `issue_relation` change (carrying the other issue's project when it differs) and one Activity entry on **each** issue, which the [parity test](../../apps/api/src/issue-api/issue-api.spec.ts) pins. They take an `Idempotency-Key`. A retried `DELETE` with the same key gets the first answer, though the relation is gone by then.
 
 ```bash

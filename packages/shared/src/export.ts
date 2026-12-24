@@ -5,7 +5,7 @@ import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema }
 import { issuePrioritySchema } from './issue-priority.js';
 import { issueRelationTypeSchema } from './issue-relation.js';
 import { issueStatusSchema } from './issue-status.js';
-import { projectAccessSchema, workspaceRoleSchema } from './organization.js';
+import { projectAccessSchema, teamAccessSchema, workspaceRoleSchema } from './organization.js';
 import { projectHealthSchema, projectStatusSchema } from './project.js';
 
 // The owner's export of a workspace (#133): `GET /api/workspaces/{workspaceId}/export`. One JSON file. The format is
@@ -44,6 +44,9 @@ export const exportedTeamSchema = z.object({
   name: z.string(),
   /** The team's Triage project. */
   defaultProjectId: z.uuid(),
+  /** Public teams and sub-teams (#715). A file from before them reads as private, top-level teams. */
+  access: teamAccessSchema.default('private'),
+  parentId: z.uuid().nullable().default(null),
   memberIds: z.array(z.uuid()),
   /** Cycles are on for this team (P1). Version 2; a version 1 file reads as off. */
   cyclesEnabled: z.boolean().default(false),
@@ -56,6 +59,16 @@ export const exportedTeamSchema = z.object({
   cycleAutoAdd: z.boolean().default(false),
   /** The team's estimate scale; `none` is off. A file made before estimates reads as off. */
   estimateScale: estimateScaleSchema.default('none'),
+  /** Triage and the SLA rules in hours by priority (#708). A file made before them reads as off. */
+  triageEnabled: z.boolean().default(false),
+  slaRules: z
+    .object({
+      urgent: z.number().int().nullable(),
+      high: z.number().int().nullable(),
+      medium: z.number().int().nullable(),
+      low: z.number().int().nullable(),
+    })
+    .default({ urgent: null, high: null, medium: null, low: null }),
   /** The team's workflow statuses, in workflow order. A file made before them has none. */
   statuses: z
     .array(
@@ -92,9 +105,25 @@ export const exportedMilestoneSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid(),
   name: z.string(),
+  /** Markdown. Empty in a file made before milestones had one. */
+  description: z.string().default(''),
   /** `YYYY-MM-DD`. */
   targetDate: z.string().nullable(),
   createdAt: timestamp,
+});
+
+/** One person's reaction (#695), oldest first. */
+export const exportedReactionSchema = z.object({ userId: z.uuid(), emoji: z.string(), createdAt: timestamp });
+
+/** A comment on a project update (#775), oldest first. */
+export const exportedProjectUpdateCommentSchema = z.object({
+  id: z.uuid(),
+  authorId: z.uuid(),
+  /** Markdown. */
+  body: z.string(),
+  createdAt: timestamp,
+  editedAt: timestamp.nullable(),
+  reactions: z.array(exportedReactionSchema),
 });
 
 export const exportedProjectUpdateSchema = z.object({
@@ -106,6 +135,9 @@ export const exportedProjectUpdateSchema = z.object({
   body: z.string(),
   createdAt: timestamp,
   editedAt: timestamp.nullable(),
+  /** The comments and reactions (#775). A file made before them has none. */
+  comments: z.array(exportedProjectUpdateCommentSchema).default([]),
+  reactions: z.array(exportedReactionSchema).default([]),
 });
 
 export const exportedInitiativeSchema = z.object({
@@ -162,9 +194,6 @@ export const exportedCycleSchema = z.object({
   description: z.string().default(''),
   createdAt: timestamp,
 });
-
-/** One person's reaction (#695), oldest first. */
-export const exportedReactionSchema = z.object({ userId: z.uuid(), emoji: z.string(), createdAt: timestamp });
 
 export const exportedCommentSchema = z.object({
   id: z.uuid(),
@@ -231,6 +260,12 @@ export const exportedIssueSchema = z.object({
   milestoneId: z.uuid().nullable().default(null),
   /** The issue's size, on its team's `estimateScale`. */
   estimate: z.number().int().nullable().default(null),
+  /** When the issue was last set to Done. A file made before it has none: null, which there means "not carried". */
+  completedAt: timestamp.nullable().default(null),
+  /** The SLA's times (#708). A file made before them has none. */
+  slaStartedAt: timestamp.nullable().default(null),
+  slaBreachesAt: timestamp.nullable().default(null),
+  slaCompletedAt: timestamp.nullable().default(null),
   /** When the issue was archived. A file made before archiving has none: null. Issues in the trash are not exported. */
   archivedAt: timestamp.nullable().default(null),
   createdAt: timestamp,
@@ -252,6 +287,42 @@ export const exportedRelationSchema = z.object({
   type: issueRelationTypeSchema,
   createdBy: z.uuid(),
   createdAt: timestamp,
+});
+
+/** A comment on a document (#710). Deleted ones are not listed. */
+export const exportedDocumentCommentSchema = z.object({
+  id: z.uuid(),
+  authorId: z.uuid(),
+  /** Markdown. */
+  body: z.string(),
+  /** The first comment of the thread this one replies in. It may have been deleted since, and is then not listed. */
+  parentId: z.uuid().nullable(),
+  createdAt: timestamp,
+  editedAt: timestamp.nullable(),
+  resolvedAt: timestamp.nullable(),
+  resolvedById: z.uuid().nullable(),
+  reactions: z.array(z.object({ userId: z.uuid(), emoji: z.string() })),
+});
+
+/** A document (#710). `teamId` and `projectId` both null: it is the workspace's. Those in the trash are not exported. */
+export const exportedDocumentSchema = z.object({
+  id: z.uuid(),
+  teamId: z.uuid().nullable(),
+  projectId: z.uuid().nullable(),
+  /** The document it is under, in the same place. */
+  parentId: z.uuid().nullable(),
+  title: z.string(),
+  /** Markdown. */
+  content: z.string(),
+  /** The icon chosen for it, and its colour; null draws the default. */
+  icon: z.string().nullable(),
+  color: labelColorSchema.nullable(),
+  creatorId: z.uuid(),
+  updatedById: z.uuid(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  reactions: z.array(z.object({ userId: z.uuid(), emoji: z.string() })),
+  comments: z.array(exportedDocumentCommentSchema),
 });
 
 /** The whole file. */
@@ -276,6 +347,8 @@ export const workspaceExportSchema = z.object({
   issues: z.array(exportedIssueSchema),
   /** After `issues`, the one list that can be as long. */
   relations: z.array(exportedRelationSchema).default([]),
+  /** Last. A file made before documents has none. */
+  documents: z.array(exportedDocumentSchema).default([]),
 });
 
 export type WorkspaceExport = z.infer<typeof workspaceExportSchema>;

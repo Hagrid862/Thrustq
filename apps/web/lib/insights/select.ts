@@ -7,6 +7,7 @@ import {
   addDays,
   cycleLabel,
   type EstimateScale,
+  isClosedStatus,
   issuePrioritySchema,
   issueStatusSchema,
   type SyncRow,
@@ -36,17 +37,18 @@ import {
   durationStats,
   elapsedDays,
   groupRecords,
+  type IssueRecord,
   inRange,
   percentile,
-  type Record_,
   rangeStart,
   type StatusStep,
   startedAt,
   statusSteps,
   sum,
   type TimedIssue,
+  timeInStatus,
 } from './compute';
-import { type Dimension, hasSlice, type InsightConfig } from './model';
+import { type Dimension, type InsightConfig, isSliced } from './model';
 
 export type Unit = 'issues' | 'points' | 'days';
 
@@ -73,12 +75,41 @@ export type BarsResult = {
   total: number;
   stats: DurationStats | null;
   notes: string[];
+  /** One per issue counted: what is behind each bar. */
+  records: IssueRecord[];
+};
+
+/**
+ * One dot: an issue's days (`value`) on its day, in the colour of its first segment. `segment` is the name of that
+ * colour, which may be "Other"; `segmentNames` are all the segments the issue is in, for the CSV file.
+ */
+export type Point = IssueRecord & { color: string; segment: string | null; segmentNames: readonly string[] };
+
+/** Past this many dots they are one smear and slow to draw. */
+export const SCATTER_MAX = 1_500;
+
+export type ScatterResult = {
+  kind: 'scatter';
+  unit: 'days';
+  /** Oldest first. */
+  points: Point[];
+  /** The dots on screen and in the picture: at most `SCATTER_MAX` of `points`, which are the ones `kept` names. */
+  drawn: Point[];
+  kept: 'oldest' | 'latest';
+  /** The first and last day of the horizontal axis. */
+  from: string;
+  to: string;
+  series: Series[];
+  issues: number;
+  stats: DurationStats;
+  notes: string[];
 };
 
 export type InsightResult =
   | { kind: 'loading' }
   | { kind: 'burnup'; days: CycleDay[]; issues: number; today: string }
-  | BarsResult;
+  | BarsResult
+  | ScatterResult;
 
 type Entry = TimedIssue & {
   issue: SyncRow<'issue'>;
@@ -298,6 +329,42 @@ function seriesOf(dimension: Dimension, by: Grouping, sizes: ReadonlyMap<string,
   return series;
 }
 
+/** The colour of a chart without segments. */
+export const PLAIN_COLOR = 'bg-label-blue';
+
+/** `value` is what the piece counts, `size` how much of the bar it takes; `keys` are the segments it covers. */
+export type BarPart = {
+  key: string;
+  name: string;
+  color: string;
+  value: number;
+  size: number;
+  keys: readonly string[] | null;
+};
+
+/** The coloured pieces of a bar: the legend's series, or the whole value without segments. */
+export function partsOf(row: Row, series: readonly Series[]): BarPart[] {
+  if (series.length === 0) {
+    return [{ key: 'all', name: row.name, color: PLAIN_COLOR, value: row.value, size: row.value, keys: null }];
+  }
+  const parts = series.flatMap(({ key, name, color, keys }) => {
+    const value = row.cells.reduce((total, cell) => (keys.includes(cell.key) ? total + cell.value : total), 0);
+    return value > 0 ? [{ key, name, color, value, keys }] : [];
+  });
+  // An issue with two labels is in two pieces but in the row once: the pieces share the row's own length.
+  const counted = parts.reduce((total, part) => total + part.value, 0);
+  return parts.map((part) => ({ ...part, size: (part.value * row.value) / counted }));
+}
+
+/** How many records each segment has. */
+function countBy(records: readonly IssueRecord[]): Map<string, number> {
+  const sizes = new Map<string, number>();
+  for (const record of records) {
+    for (const key of record.segments) sizes.set(key, (sizes.get(key) ?? 0) + 1);
+  }
+  return sizes;
+}
+
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 export function selectInsight(
@@ -306,9 +373,10 @@ export function selectInsight(
   config: InsightConfig,
   filters: IssueFilters,
   today: string,
+  now: string = new Date().toISOString(),
 ): InsightResult {
-  const { measure, range } = config;
-  const overTime = measure !== 'count' && measure !== 'points';
+  const { measure, range, scatter } = config;
+  const overTime = measure !== 'count' && measure !== 'points' && measure !== 'age';
   // Without the Activity, still being read, the past would read as the present.
   if (overTime && query.partial()) return { kind: 'loading' };
 
@@ -320,21 +388,22 @@ export function selectInsight(
   if (measure === 'burnup')
     return { kind: 'burnup', days: burnupDays(entries, from, today), issues: entries.length, today };
 
-  const sliced = hasSlice(measure) ? grouping(query, config.slice) : null;
+  const sliced = isSliced(config) ? grouping(query, config.slice) : null;
   const segmented = config.segment ? grouping(query, config.segment) : null;
   const unit: Unit =
     measure === 'points' ? 'points' : measure === 'count' || measure === 'throughput' ? 'issues' : 'days';
   const notes: string[] = [];
-  const records: Record_[] = [];
+  const records: IssueRecord[] = [];
   let neverStarted = 0;
   let unestimated = 0;
   let earliest = today;
 
   for (const entry of entries) {
     let value = 1;
+    let date = entry.issue.created_at;
     let slices: readonly string[] | null = null;
     if (measure === 'count' || measure === 'points') {
-      if (!inRange(entry.issue.created_at, from, today)) continue;
+      if (!inRange(date, from, today)) continue;
       if (measure === 'points') {
         if (entry.estimate === null) {
           unestimated++;
@@ -342,10 +411,20 @@ export function selectInsight(
         }
         value = entry.estimate;
       }
+    } else if (measure === 'age') {
+      // Open work only: a closed or archived issue is not waiting any more.
+      if (isClosedStatus(entry.issue.status) || entry.issue.archived_at || !inRange(date, from, today)) continue;
+      value = elapsedDays(date, now);
+    } else if (measure === 'status_time') {
+      const spent = timeInStatus(entry, config.status, now);
+      if (spent === null || !inRange(spent.last, from, addDays(today, 1))) continue;
+      value = spent.days;
+      date = spent.last;
     } else {
       const completed = completedAt(entry);
       // A clock a little ahead must not lose today's work.
       if (completed === null || !inRange(completed, from, addDays(today, 1))) continue;
+      date = completed;
       if (measure === 'cycle_time') {
         const started = startedAt(entry);
         if (started === null) {
@@ -355,14 +434,16 @@ export function selectInsight(
         value = elapsedDays(started, completed);
       } else if (measure === 'lead_time') {
         value = elapsedDays(entry.issue.created_at, completed);
-      } else {
-        const date = completed.slice(0, 10) > today ? today : completed.slice(0, 10);
-        if (date < earliest) earliest = date;
-        slices = [bucketOf(date, bucket)];
       }
     }
+    // A clock ahead of this one must not push a day past the end of the axis.
+    const day = date.slice(0, 10) > today ? today : date.slice(0, 10);
+    if (day < earliest) earliest = day;
+    if (measure === 'throughput') slices = [bucketOf(day, bucket)];
     records.push({
-      slices: slices ?? (sliced as Grouping).keys(entry),
+      id: entry.issue.id,
+      date: day,
+      slices: slices ?? (sliced ? sliced.keys(entry) : []),
       segments: segmented ? segmented.keys(entry) : [],
       value,
     });
@@ -377,6 +458,43 @@ export function selectInsight(
   const segmentKeys = segmented
     ? sortKeys([...segmentSizes.keys()], segmented, (key) => segmentSizes.get(key) ?? 0)
     : [];
+
+  if (unestimated > 0) notes.push(`${plural(unestimated, 'issue', 'issues')} without an estimate left out.`);
+  if (neverStarted > 0) {
+    notes.push(`${plural(neverStarted, 'finished issue was', 'finished issues were')} never started and left out.`);
+  }
+  const all = records.map((record) => record.value);
+
+  if (scatter) {
+    const series = segmented && config.segment ? seriesOf(config.segment, segmented, countBy(records)) : [];
+    const points = [...records]
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+      .map((record): Point => {
+        // An issue with two labels is one dot, in the colour of the first of its series.
+        const own = series.find(({ keys }) => keys.some((key) => record.segments.includes(key)));
+        return {
+          ...record,
+          color: own?.color ?? PLAIN_COLOR,
+          segment: own?.name ?? null,
+          segmentNames: segmented ? record.segments.map(segmented.name) : [],
+        };
+      });
+    // Of issue age the oldest are the largest values, the ones the chart is read for.
+    const kept = measure === 'age' ? 'oldest' : 'latest';
+    return {
+      kind: 'scatter',
+      unit: 'days',
+      points,
+      drawn: kept === 'oldest' ? points.slice(0, SCATTER_MAX) : points.slice(-SCATTER_MAX),
+      kept,
+      from: from ?? earliest,
+      to: today,
+      series,
+      issues: records.length,
+      stats: durationStats(all),
+      notes,
+    };
+  }
 
   const sliceKeys = sliced
     ? sortKeys([...groups.keys()], sliced, (key) => reduce(groups.get(key)?.values ?? []))
@@ -410,10 +528,6 @@ export function selectInsight(
     };
   });
 
-  if (unestimated > 0) notes.push(`${plural(unestimated, 'issue', 'issues')} without an estimate left out.`);
-  if (neverStarted > 0) {
-    notes.push(`${plural(neverStarted, 'finished issue was', 'finished issues were')} never started and left out.`);
-  }
   if ([config.slice, config.segment].includes('label') && records.length > 0) {
     notes.push('An issue with several labels counts under each.');
   }
@@ -428,7 +542,6 @@ export function selectInsight(
     notes.push(`The current ${bucket} isn’t over yet.`);
   }
 
-  const all = records.map((record) => record.value);
   return {
     kind: measure === 'throughput' ? 'columns' : 'bars',
     unit,
@@ -439,6 +552,7 @@ export function selectInsight(
     total: reduce(all),
     stats: unit === 'days' ? durationStats(all) : null,
     notes,
+    records,
   };
 }
 

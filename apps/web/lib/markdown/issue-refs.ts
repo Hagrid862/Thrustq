@@ -1,10 +1,7 @@
 // Issue keys in a text become links (#698): `WEB-42` of an issue the person's copy holds. A key nobody knows stays text,
 // so nothing is said about an issue the person can't see. Keys in code and inside links are left as they are.
 
-import type { LabelColor } from '@thrustq/shared';
-
-/** A key on its own: upper case, not part of a longer word. Every repeat is bounded, so a scan is linear in the text. */
-const keyPattern = /(?<![\w-])[A-Z]{2,5}-[1-9]\d{0,8}(?![\w-])/g;
+import { ISSUE_KEY_PATTERN as keyPattern, type LabelColor } from '@thrustq/shared';
 
 /** How many different keys of one text are looked up, and how many links it gets. The rest stay text. */
 export const MAX_ISSUE_KEYS = 200;

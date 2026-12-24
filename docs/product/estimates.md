@@ -31,10 +31,16 @@ An **estimate** is how big an issue is, on the scale its team uses. It is a numb
 
 All of these are absent while the team has estimates off.
 
+## Filtering, grouping and totals
+
+- **Filter** by estimate, "No estimate" included. A filter holds the numbers, so it means the same on every scale.
+- **Group** a list or a board by estimate, the largest first and "No estimate" last; dragging a board card to another column sets the estimate, where that value is on the scale of the issue's team. **Order** by estimate, largest or smallest first; issues without one stay last.
+- **Point totals:** the sum of the estimates of the done issues out of the sum of all of them, canceled ones left out. A project's is on its overview; a cycle's is on the cycles page and in the cycle's details. Nothing shows where the team has estimates off or nothing is estimated.
+
 ## In the API, the export and webhooks
 
 The [REST API](../guides/api.md) and the [MCP server](../guides/mcp.md) read and write `estimate` as the number, and list each team's scale. The [workspace export](../guides/workspace-export.md) carries both. A [webhook](../guides/webhooks.md) sends `issue.updated` with `estimate` among the changed fields.
 
 ## Not built
 
-Filtering, grouping and ordering lists by estimate, a zero or an extended scale, and importing estimates from other tools. [Insights](insights.md) sums estimates and slices its charts by them.
+A zero or an extended scale, and importing estimates from other tools. [Insights](insights.md) sums estimates and slices its charts by them.

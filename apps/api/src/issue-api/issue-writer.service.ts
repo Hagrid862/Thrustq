@@ -183,7 +183,7 @@ export class IssueWriter {
 
   /**
    * `POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses` (#776): `team_status.create`, whose own check lets
-   * owners only through.
+   * only owners and admins of a team they see through.
    */
   async createTeamStatus(
     user: RequestUser,

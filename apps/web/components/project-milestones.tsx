@@ -1,14 +1,17 @@
 'use client';
 
-import { nameSchema, type SyncRow } from '@thrustq/shared';
+import { MARKDOWN_MAX_LENGTH, nameSchema, type SyncRow } from '@thrustq/shared';
 import { type FormEvent, useRef, useState } from 'react';
 import { uuid7 } from '../lib/local-db/uuid7';
-import { dayLabel, progressSentence, sendOverviewMutation } from '../lib/project/overview';
+import { dayLabel, progressSentence } from '../lib/project/format';
+import { sendOverviewMutation } from '../lib/project/overview';
 import { useMilestoneProgress, useMilestonesOf } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { LazyMarkdown } from './lazy-markdown';
+import { MarkdownEditor } from './markdown-editor';
 import { TextInput } from './text-input';
 
 type Props = {
@@ -19,7 +22,8 @@ type Props = {
 
 /**
  * The milestones of a project (#696): each with its target date and progress, the earliest first. Anyone who sees the
- * project adds, renames and deletes them, with a connection (`milestone.*` are online). Deleting one keeps its issues.
+ * project adds, renames, describes and deletes them, with a connection (`milestone.*` are online). Deleting one keeps
+ * its issues.
  */
 export function ProjectMilestones({ projectId, readOnly }: Props) {
   const milestones = useMilestonesOf(projectId);
@@ -52,7 +56,7 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
   const { unavailable } = useConnectionGuard();
   const progress = useMilestoneProgress(milestone.id);
   // The values the edit form opened with; `null` while the row is not being edited.
-  const [editing, setEditing] = useState<{ name: string; date: string } | null>(null);
+  const [editing, setEditing] = useState<{ name: string; date: string; description: string } | null>(null);
   const percent = progress.total === 0 ? 0 : Math.round((progress.done / progress.total) * 100);
 
   const remove = async () => {
@@ -69,11 +73,12 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
           initial={editing}
           submitLabel="Save milestone"
           onCancel={() => setEditing(null)}
-          onSubmit={async (name, date) => {
-            // Only what was changed here, so a change someone else made to the other field stays.
+          onSubmit={async (name, date, description) => {
+            // Only what was changed here, so a change someone else made to another field stays.
             const change = {
               ...(name !== editing.name && { name }),
               ...(date !== (editing.date || null) && { target_date: date }),
+              ...(description !== editing.description && { description }),
             };
             const failure =
               Object.keys(change).length === 0
@@ -103,7 +108,13 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
           <Button
             size="small"
             aria-label={`Edit ${milestone.name}`}
-            onClick={() => setEditing({ name: milestone.name, date: milestone.target_date ?? '' })}
+            onClick={() =>
+              setEditing({
+                name: milestone.name,
+                date: milestone.target_date ?? '',
+                description: milestone.description ?? '',
+              })
+            }
           >
             Edit
           </Button>
@@ -122,6 +133,11 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
             Its issues stay in the project, without a milestone.
           </ConfirmDialog>
         </span>
+      )}
+      {milestone.description?.trim() && (
+        <div className="w-full">
+          <LazyMarkdown>{milestone.description}</LazyMarkdown>
+        </div>
       )}
     </li>
   );
@@ -156,28 +172,31 @@ function MilestoneForm({
   onSubmit,
   onCancel,
 }: {
-  initial: { name: string; date: string };
+  /** With a `description` the form has a Markdown field for it: the edit form, so adding stays one line. */
+  initial: { name: string; date: string; description?: string };
   submitLabel: string;
   /** Answers what went wrong, or `null`. */
-  onSubmit: (name: string, date: string | null) => Promise<string | null>;
+  onSubmit: (name: string, date: string | null, description: string) => Promise<string | null>;
   onCancel?: () => void;
 }) {
   const { unavailable } = useConnectionGuard();
   const [name, setName] = useState(initial.name);
   const [date, setDate] = useState(initial.date);
+  const [description, setDescription] = useState(initial.description ?? '');
   const [error, setError] = useState<string | null>(null);
   // The state updates after the render; the ref stops a second submit in the same tick.
   const sending = useRef(false);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async (event?: FormEvent) => {
+    event?.preventDefault();
     if (sending.current || unavailable) return;
-    const problem = nameProblem(name);
+    const problem =
+      nameProblem(name) ?? (description.length > MARKDOWN_MAX_LENGTH ? 'This description is too long.' : null);
     setError(problem);
     if (problem) return;
     sending.current = true;
     try {
-      const failure = await onSubmit(name.trim(), date || null);
+      const failure = await onSubmit(name.trim(), date || null, description);
       if (failure) toast(failure);
     } finally {
       sending.current = false;
@@ -211,6 +230,15 @@ function MilestoneForm({
           </Button>
         )}
       </div>
+      {initial.description !== undefined && (
+        <MarkdownEditor
+          aria-label="Milestone description"
+          placeholder="What is this milestone about?"
+          value={description}
+          onChange={setDescription}
+          onSubmit={() => void submit()}
+        />
+      )}
       {error && (
         <p role="alert" className="text-small text-danger-text">
           {error}

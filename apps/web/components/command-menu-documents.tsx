@@ -1,6 +1,5 @@
 'use client';
 
-import { IconFileText } from '@tabler/icons-react';
 import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
@@ -9,6 +8,7 @@ import { routes } from '../lib/routes';
 import { Query, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useRegisterCommands } from './command-menu-provider';
+import { DocumentGlyph } from './document-glyph';
 
 /** How many documents the menu lists under the issues. */
 const LIMIT = 8;
@@ -31,7 +31,7 @@ export function DocumentJumpCommands({ workspace }: { workspace: string }) {
           description: match ? match.snippet : place,
           descriptionRanges: match?.ranges,
           group: 'documents',
-          icon: IconFileText,
+          leading: <DocumentGlyph document={document} />,
           run: (context) => {
             context.close();
             router.push(routes.document(workspace, document.id));

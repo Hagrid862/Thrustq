@@ -1,6 +1,6 @@
 'use client';
 
-import { IconClockHour4, IconFileText, IconX } from '@tabler/icons-react';
+import { IconClockHour4, IconX } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -24,6 +24,7 @@ import { type ProjectHit, SEARCH_PAGE_SIZE, useSearchResults } from '../lib/sear
 import { useQuery, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Button } from './button';
+import { DocumentGlyph } from './document-glyph';
 import { FilterBar } from './filter-bar';
 import { FilterToggle } from './filter-toggle';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
@@ -143,7 +144,7 @@ function DocumentResult({ hit, workspace, onOpen }: { hit: DocumentHit; workspac
   return (
     <li>
       <Link data-result href={routes.document(workspace, document.id)} onClick={onOpen} className={resultLink}>
-        <Icon as={IconFileText} className="shrink-0 text-text-tertiary" />
+        <DocumentGlyph document={document} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">
             <HighlightedText text={document.title} ranges={titleRanges} />

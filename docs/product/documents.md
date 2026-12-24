@@ -36,7 +36,7 @@ Deleting a document takes everything under it to the trash. For 30 days, anyone 
 
 ## In the web app
 
-"Documents" in the sidebar lists them by place, each place's as a tree; a team's header links to its own, and a project's overview lists the project's. A document has its title and text, its sub-documents, its comments and a menu: new sub-document, move, copy link, download, version history, delete. The deleted ones are behind "Deleted" on the list.
+"Documents" in the sidebar lists them by place, each place's as a tree; a team's header links to its own, and a project's overview lists the project's. A document has its icon, title and text, its reactions, sub-documents, comments and a menu: new sub-document, move, copy link, download, version history, delete. The deleted ones are behind "Deleted" on the list.
 
 ## With the rest of the app
 

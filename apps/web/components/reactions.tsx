@@ -30,11 +30,15 @@ function useReact({ issueId, commentId }: Target): React {
   };
 }
 
-/** The same on a comment of a document (#710), which holds its reactions itself. */
-function useDocumentReact(commentId: string): React {
+/** What reactions of a document (#710) are on: the document itself, or a comment on it. Each holds its own. */
+type DocumentTarget = { documentId: string } | { commentId: string };
+
+function useDocumentReact(target: DocumentTarget): React {
   const mutate = useIssueMutate();
   const set = (emoji: string, reacted: boolean) =>
-    void mutate('document_comment.react', { document_comment_id: commentId, emoji, reacted });
+    void ('documentId' in target
+      ? mutate('document.react', { document_id: target.documentId, emoji, reacted })
+      : mutate('document_comment.react', { document_comment_id: target.commentId, emoji, reacted }));
   return { add: (emoji) => set(emoji, true), remove: (emoji) => set(emoji, false) };
 }
 /** The button that opens the emoji to react with: a few common ones, and a field that takes any other. */
@@ -43,7 +47,7 @@ export function ReactionPicker({ issueId, commentId }: Target) {
 }
 
 export function DocumentReactionPicker({ commentId }: { commentId: string }) {
-  return <Picker react={useDocumentReact(commentId)} />;
+  return <Picker react={useDocumentReact({ commentId })} />;
 }
 
 function Picker({ react }: { react: React }) {
@@ -130,13 +134,13 @@ export function Reactions({ issueId, commentId, ...props }: Target & RowProps) {
   return <ReactionRow {...props} groups={groups} react={react} />;
 }
 
-export function DocumentReactions({ comment, open }: { comment: SyncRow<'document_comment'>; open: boolean }) {
+/** The reactions a document or a comment on it holds, by emoji. `key` names whose they are. */
+function useHeldGroups(key: string, reactions: SyncRow<'document'>['reactions']) {
   const myId = useSyncIdentity()?.userId ?? null;
-  const react = useDocumentReact(comment.id);
-  const given = comment.reactions.map(({ emoji, user_id }) => `${emoji}${user_id}`).join();
-  const groups = useQuery(`document-reactions:${comment.id}:${myId}:${given}`, (query) => {
+  const given = reactions.map(({ emoji, user_id }) => `${emoji}${user_id}`).join();
+  return useQuery(`document-reactions:${key}:${myId}:${given}`, (query) => {
     const byEmoji = new Map<string, { emoji: string; count: number; mine: boolean; names: string[] }>();
-    for (const { emoji, user_id: userId } of comment.reactions) {
+    for (const { emoji, user_id: userId } of reactions) {
       const group = byEmoji.get(emoji) ?? { emoji, count: 0, mine: false, names: [] };
       group.count += 1;
       group.mine ||= userId === myId;
@@ -145,7 +149,18 @@ export function DocumentReactions({ comment, open }: { comment: SyncRow<'documen
     }
     return [...byEmoji.values()];
   });
-  return <ReactionRow open={open} groups={groups} react={react} />;
+}
+
+export function DocumentReactions({ comment, open }: { comment: SyncRow<'document_comment'>; open: boolean }) {
+  const react = useDocumentReact({ commentId: comment.id });
+  return <ReactionRow open={open} groups={useHeldGroups(comment.id, comment.reactions)} react={react} />;
+}
+
+/** The reactions on a document itself, with the button to add one. */
+export function OwnDocumentReactions({ document, open }: { document: SyncRow<'document'>; open: boolean }) {
+  const react = useDocumentReact({ documentId: document.id });
+  const groups = useHeldGroups(document.id, document.reactions);
+  return <ReactionRow open={open} offer className="px-8" groups={groups} react={react} />;
 }
 
 function ReactionRow({

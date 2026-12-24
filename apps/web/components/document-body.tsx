@@ -9,7 +9,7 @@ import {
   IconLink,
   IconTrash,
 } from '@tabler/icons-react';
-import type { SyncRow } from '@thrustq/shared';
+import { DOCUMENT_MAX_DEPTH, type SyncRow } from '@thrustq/shared';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -36,12 +36,14 @@ import { useNotReady } from '../lib/sync/use-not-ready';
 import { useDocumentTitle } from '../lib/use-document-title';
 import { ConfirmDialog } from './confirm-dialog';
 import { DocumentComments } from './document-comments';
+import { DocumentIconPicker } from './document-icon-picker';
 import { DocumentRows } from './document-rows';
 import { EditableTitle } from './editable-title';
 import { FavoriteButton } from './favorite-button';
 import { IconButton } from './icon-button';
 import { TextConflict } from './issue-description-conflict';
 import { DropdownMenu, type MenuItems } from './menu';
+import { OwnDocumentReactions } from './reactions';
 import { SavedMarkdown } from './saved-markdown';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -104,8 +106,16 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
 
   const why = archived ? 'This project is archived.' : unavailable;
   const blocked = { disabled: !canEdit, disabledReason: why };
+  const deepest = ancestors.length + 1 >= DOCUMENT_MAX_DEPTH;
   const items: MenuItems = [
-    { id: 'child', label: 'New sub-document', icon: IconFilePlus, ...blocked, onSelect: () => void addChild() },
+    {
+      id: 'child',
+      label: 'New sub-document',
+      icon: IconFilePlus,
+      disabled: !canEdit || deepest,
+      disabledReason: canEdit ? `Documents nest ${DOCUMENT_MAX_DEPTH} levels at most.` : why,
+      onSelect: () => void addChild(),
+    },
     { id: 'move', label: 'Move…', icon: IconFolderSymlink, ...blocked, onSelect: () => setDialog('move') },
     {
       id: 'link',
@@ -166,6 +176,9 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
       />
       <ShellContent>
         <div className="mx-auto flex w-full max-w-800 flex-col gap-16 px-16 py-24 max-md:px-8">
+          <div className="flex px-8">
+            <DocumentIconPicker document={document} canEdit={canEdit} />
+          </div>
           <EditableTitle
             title={document.title}
             placeholder="Document title"
@@ -199,6 +212,7 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
             mentionPeople={mentionPeople}
             words={WORDS}
           />
+          <OwnDocumentReactions document={document} open={!archived} />
           {children.length > 0 && (
             <section aria-label="Sub-documents" className="flex flex-col gap-4">
               <h2 className="px-8 text-body-medium text-text-primary">Sub-documents</h2>

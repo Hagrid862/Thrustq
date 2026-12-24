@@ -5,7 +5,14 @@
  * carries them.
  */
 import { Dialog } from '@base-ui/react/dialog';
-import type { DocumentTrash, DocumentVersionContent, DocumentVersions, SyncRow } from '@thrustq/shared';
+import {
+  DOCUMENT_MAX_DEPTH,
+  type DocumentTrash,
+  type DocumentVersionContent,
+  type DocumentVersions,
+  documentDepth,
+  type SyncRow,
+} from '@thrustq/shared';
 import { type ReactNode, useEffect, useState } from 'react';
 import { announce } from '../lib/announce';
 import { cx } from '../lib/cx';
@@ -100,8 +107,14 @@ export function MoveDocumentDialog({ document, onClose }: { document: SyncRow<'d
     const option = selectDocumentPlaces(query, userId).find((candidate) => candidate.key === place);
     if (!option) return [];
     const under = descendantIds(query.rows('document'), document.id);
+    // The levels that move: a parent they don't fit under is refused, so it isn't offered.
+    const depthOf = (id: string) => documentDepth((above) => query.row('document', above), id);
+    const height = 1 + Math.max(0, ...[...under].map((id) => depthOf(id) - depthOf(document.id)));
     return selectPlaceDocuments(query, option).filter(
-      (node) => node.document.id !== document.id && !under.has(node.document.id),
+      (node) =>
+        node.document.id !== document.id &&
+        !under.has(node.document.id) &&
+        node.depth + 1 + height <= DOCUMENT_MAX_DEPTH,
     );
   });
 

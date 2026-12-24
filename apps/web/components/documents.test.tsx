@@ -98,6 +98,21 @@ describe('a document (#710)', () => {
     });
   });
 
+  it('takes an icon, a color and reactions of its own', async () => {
+    const { user, mutate } = show(<Body />);
+    await user.click(screen.getByRole('button', { name: 'Change icon and color' }));
+    await user.click(await screen.findByRole('button', { name: 'Rocket' }));
+    expect(mutate).toHaveBeenLastCalledWith('document.set_appearance', { document_id: GUIDE, icon: 'rocket' });
+    await user.click(screen.getByRole('button', { name: 'Blue' }));
+    expect(mutate).toHaveBeenLastCalledWith('document.set_appearance', { document_id: GUIDE, color: 'blue' });
+    await user.keyboard('{Escape}');
+
+    // The document's own button comes before the comment's.
+    await user.click(screen.getAllByRole('button', { name: 'Add reaction' })[0] as HTMLElement);
+    await user.click(await screen.findByRole('button', { name: 'React with 👍' }));
+    expect(mutate).toHaveBeenLastCalledWith('document.react', { document_id: GUIDE, emoji: '👍', reacted: true });
+  });
+
   it('saves the text against the version it was written on', async () => {
     const { user, mutate } = show(<Body />);
     await user.click(screen.getByRole('button', { name: 'Edit text' }));

@@ -79,6 +79,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // Attached files (#701).
   'POST /api/issues/{issueId}/attachments': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
   'POST /api/workspaces/{workspaceId}/attachments': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
+  // The owner's list of files (#776).
+  'GET /api/workspaces/{workspaceId}/attachments': {
+    reach: 'cookie',
+    kind: 'owner',
+    testedIn: 'owner-actions.spec.ts',
+  },
   'GET /api/attachments/{attachmentId}': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
   'DELETE /api/attachments/{attachmentId}': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
   // Documents (#710): their files, history and trash. Everything else of them is sync.

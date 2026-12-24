@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, Header, Headers, Param, Post, Req, Res } from '@nestjs/common';
+import { Controller, Delete, Get, Header, Headers, Param, Post, Query, Req, Res } from '@nestjs/common';
 import {
   ApiBody,
   ApiConflictResponse,
@@ -14,7 +14,9 @@ import {
 import {
   ATTACHMENT_NAME_HEADER,
   type Attachment,
+  type AttachmentListQuery,
   type AttachmentParams,
+  attachmentListQuerySchema,
   attachmentParamsSchema,
   attachmentSchema,
   type DocumentAttachmentParams,
@@ -23,7 +25,9 @@ import {
   isAttachmentImage,
   issueAttachmentParamsSchema,
   type WorkspaceAttachmentParams,
+  type WorkspaceFilePage,
   workspaceAttachmentParamsSchema,
+  workspaceFilePageSchema,
 } from '@thrustq/shared';
 import type { Request, Response } from 'express';
 import { SignedIn } from '../actor/actor.guard.js';
@@ -108,6 +112,20 @@ export class AttachmentController {
     @Req() request: Request,
   ): Promise<Attachment> {
     return this.attachments.upload(signedIn.userId, params, name, request);
+  }
+
+  /** The workspace's files, for an owner: what takes up the room, and what no text links to any more. */
+  @Get('workspaces/:workspaceId/attachments')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: workspaceFilePageSchema })
+  @ApiForbiddenResponse({ description: 'Only an owner may list the files' })
+  @ApiNotFoundResponse({ description: 'No such workspace, or the person is not a current member of it' })
+  list(
+    @SignedIn() signedIn: RequestUser,
+    @Param({ schema: workspaceAttachmentParamsSchema }) params: WorkspaceAttachmentParams,
+    @Query({ schema: attachmentListQuerySchema }) query: AttachmentListQuery,
+  ): Promise<WorkspaceFilePage> {
+    return this.attachments.list(signedIn.userId, params.workspaceId, query);
   }
 
   /**

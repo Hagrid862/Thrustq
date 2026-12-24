@@ -82,6 +82,14 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
     }
 
     const cases: readonly EndpointCase[] = [
+      // The owner's list of files (#776).
+      {
+        route: 'GET /api/workspaces/{workspaceId}/attachments',
+        send: (who, w) => who.get(`/api/workspaces/${w.workspaceId}/attachments`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
       // Emptying the trash early (#776). Nothing of the world is in the trash, so the owner removes nothing.
       {
         route: 'POST /api/workspaces/{workspaceId}/trash/purge',

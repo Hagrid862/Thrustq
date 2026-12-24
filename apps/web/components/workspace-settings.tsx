@@ -2,6 +2,8 @@
 
 import { IconDownload } from '@tabler/icons-react';
 import { isWorkspaceAdmin } from '@thrustq/shared';
+import dynamic from 'next/dynamic';
+import { useParams } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
 import { useStoreStatus, useWorkspace, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
@@ -19,6 +21,11 @@ import { Tooltip } from './tooltip';
 import { DeleteWorkspace } from './workspace-deletion';
 
 const TITLE = 'Settings';
+
+/** Loaded when an owner asks for the list. */
+const WorkspaceFiles = dynamic(() => import('./workspace-files').then((module) => module.WorkspaceFiles), {
+  ssr: false,
+});
 
 /** How long Export data stays off after a click. */
 export const EXPORT_COOLDOWN_MS = 5000;
@@ -89,6 +96,7 @@ function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, 
         />
         <WorkspaceRenameForm name={name} rename={rename} />
         {owner && <ExportData workspaceId={workspaceId} exportData={exportData} />}
+        {owner && <Files workspaceId={workspaceId} />}
         {owner && <DeleteWorkspace name={name} deleteAfter={deleteAfter} />}
       </ShellContent>
     </>
@@ -112,6 +120,32 @@ function WorkspaceRenameForm({ name, rename }: { name: string; rename: typeof re
       renamedToast="Workspace renamed"
       autoComplete="organization"
     />
+  );
+}
+
+/** The workspace's files (#776), listed on request: most visits to the settings are for something else. */
+function Files({ workspaceId }: { workspaceId: string }) {
+  const { workspace } = useParams<{ workspace: string }>();
+  const [shown, setShown] = useState(false);
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-24 pt-8">
+      <div className="flex flex-col gap-4">
+        <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
+          Files
+        </h2>
+        <p className="m-0 text-small text-text-secondary">
+          Everything attached to issues, with the ones no text links to any more.
+        </p>
+      </div>
+      {shown ? (
+        <WorkspaceFiles workspaceId={workspaceId} workspace={workspace} />
+      ) : (
+        <Button variant="secondary" className="self-start" onClick={() => setShown(true)}>
+          Show files
+        </Button>
+      )}
+    </section>
   );
 }
 
@@ -158,8 +192,8 @@ function ExportData({ workspaceId, exportData }: { workspaceId: string; exportDa
           Export data
         </h2>
         <p className="m-0 text-small text-text-secondary">
-          Download everything in the workspace as one JSON file: people, teams, projects, labels, and every issue with
-          its comments and Activity.
+          Download everything in the workspace as one JSON file: people, teams, projects, labels, templates, every issue
+          with its comments and Activity, and the attached files.
         </p>
       </div>
       <div className="flex items-center gap-12">

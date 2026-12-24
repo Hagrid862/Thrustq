@@ -3,7 +3,13 @@
  * for a project the person sees, so every count here (projects, progress, the timeline) is of those alone; the
  * permission rule is checked again, as the sidebar does.
  */
-import type { SyncRow } from '@thrustq/shared';
+import {
+  INITIATIVE_DEPTH_MAX,
+  initiativeAncestors,
+  initiativeDescendants,
+  initiativeParentProblem,
+  type SyncRow,
+} from '@thrustq/shared';
 import {
   canSeeProject,
   personLabel,
@@ -31,6 +37,8 @@ export type InitiativeListRow = {
   projects: number;
   done: number;
   total: number;
+  /** How many initiatives it is under (#810): the list indents it by this much. */
+  depth: number;
 };
 
 export type TimelineProject = { project: SyncRow<'project'>; milestones: SyncRow<'milestone'>[] };
@@ -96,19 +104,96 @@ export function selectInitiativeHealth(query: Query, initiativeId: string): Heal
   return (newest ? query.row('initiative_update', newest)?.health : undefined) ?? null;
 }
 
+const initiativesById = (query: Query) => new Map(query.rows('initiative').map((row) => [row.id, row]));
+
+/** Every initiative, each sub-initiative (#810) after the one it is part of, with how deep it is. */
+function initiativeTree(query: Query): { initiative: SyncRow<'initiative'>; depth: number }[] {
+  const all = initiativesInOrder(query);
+  const held = initiativesById(query);
+  const children = new Map<string | null, SyncRow<'initiative'>[]>();
+  for (const row of all) {
+    const parent = row.parent_id && held.has(row.parent_id) ? row.parent_id : null;
+    const siblings = children.get(parent);
+    if (siblings) siblings.push(row);
+    else children.set(parent, [row]);
+  }
+  const tree: { initiative: SyncRow<'initiative'>; depth: number }[] = [];
+  const placed = new Set<string>();
+  const place = (initiative: SyncRow<'initiative'>, depth: number) => {
+    if (placed.has(initiative.id)) return;
+    placed.add(initiative.id);
+    tree.push({ initiative, depth });
+    for (const child of children.get(initiative.id) ?? []) place(child, depth + 1);
+  };
+  for (const root of children.get(null) ?? []) place(root, 0);
+  // A copy between two pulls can hold a loop: what no root reaches is listed all the same.
+  for (const row of all) place(row, 0);
+  return tree;
+}
+
+/** The progress of an initiative: of its projects and those of the ones under it (#810), each project once. */
+export function selectInitiativeProgress(query: Query, initiativeId: string, userId: string) {
+  const ids = [initiativeId, ...initiativeDescendants(initiativesById(query), initiativeId).flat()];
+  const projects = new Set(ids.flatMap((id) => linkedProjects(query, id, userId).map((project) => project.id)));
+  let done = 0;
+  let total = 0;
+  for (const id of projects) {
+    const progress = selectProjectProgress(query, id);
+    done += progress.done;
+    total += progress.total;
+  }
+  return { projects: projects.size, done, total };
+}
+
+function listRow(
+  query: Query,
+  userId: string,
+  { initiative, depth }: { initiative: SyncRow<'initiative'>; depth: number },
+): InitiativeListRow {
+  const owner = initiative.owner_id ? query.row('user', initiative.owner_id) : undefined;
+  return {
+    initiative,
+    depth,
+    ownerName: owner ? personLabel(owner) : null,
+    health: selectInitiativeHealth(query, initiative.id),
+    ...selectInitiativeProgress(query, initiative.id, userId),
+  };
+}
+
 export function selectInitiativeList(query: Query, userId: string): InitiativeListRow[] {
-  return initiativesInOrder(query).map((initiative) => {
-    const owner = initiative.owner_id ? query.row('user', initiative.owner_id) : undefined;
-    const projects = selectInitiativeProjects(query, initiative.id, userId);
-    return {
-      initiative,
-      ownerName: owner ? personLabel(owner) : null,
-      health: selectInitiativeHealth(query, initiative.id),
-      projects: projects.length,
-      done: projects.reduce((sum, row) => sum + row.done, 0),
-      total: projects.reduce((sum, row) => sum + row.total, 0),
-    };
-  });
+  return initiativeTree(query).map((entry) => listRow(query, userId, entry));
+}
+
+/** The sub-initiatives of one (#810), in the list's order. */
+export function selectSubInitiatives(query: Query, initiativeId: string, userId: string): InitiativeListRow[] {
+  return initiativesInOrder(query)
+    .filter((initiative) => initiative.parent_id === initiativeId)
+    .map((initiative) => listRow(query, userId, { initiative, depth: 0 }));
+}
+
+/** The initiatives this one can be part of: not itself or one under it, and not so deep that the levels run out. */
+export function selectParentChoices(query: Query, initiativeId: string): SyncRow<'initiative'>[] {
+  const held = initiativesById(query);
+  return initiativesInOrder(query).filter((row) => initiativeParentProblem(held, initiativeId, row.id) === null);
+}
+
+/** Whether an initiative is at the deepest level (#810): it can have no sub-initiative. */
+export function selectAtDeepest(query: Query, initiativeId: string): boolean {
+  return initiativeAncestors(initiativesById(query), initiativeId).length + 1 >= INITIATIVE_DEPTH_MAX;
+}
+
+/**
+ * Whether the person follows the initiative (#810): their own choice where they made one, else because they created
+ * it, own it or posted an update of it. The same rules the server notifies by.
+ */
+export function selectInitiativeSubscribed(query: Query, userId: string, initiativeId: string): boolean {
+  const own = query
+    .rows('page_subscription')
+    .find((row) => row.user_id === userId && row.initiative_id === initiativeId);
+  if (own) return own.subscribed;
+  const initiative = query.row('initiative', initiativeId);
+  if (initiative?.creator_id === userId || initiative?.owner_id === userId) return true;
+  return selectInitiativeUpdates(query, initiativeId).some((update) => update.author_id === userId);
 }
 
 /** The projects the person sees and can add: those not in the initiative yet, archived ones too. */

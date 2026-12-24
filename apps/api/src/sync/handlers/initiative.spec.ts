@@ -9,7 +9,7 @@ import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
 import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
-import { change, initiative, initiativeProject, initiativeUpdate } from '../../database/schema.js';
+import { change, initiative, initiativeProject, initiativeUpdate, pageNotification } from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import {
   createProject,
@@ -271,5 +271,69 @@ describe.runIf(hasTestDatabase)('initiatives', () => {
     expect(await run(w, w.owner, 'workspace_member.remove', { user_id: w.insider })).toMatchObject(applied);
     expect(await initiativeRow(id)).toMatchObject({ ownerId: null });
     expect(await changesOf(id)).toHaveLength(before + 1);
+  });
+
+  it('nests five levels deep at most, without loops, and moves sub-initiatives up on delete (#810)', async () => {
+    const w = await world();
+    const levels: string[] = [await created(w, w.member)];
+    for (let depth = 2; depth <= 5; depth++) {
+      levels.push(await created(w, w.member, { parent_id: levels.at(-1) }));
+    }
+    const [top, second, third, , deepest] = levels as [string, string, string, string, string];
+    expect(
+      await run(w, w.member, 'initiative.create', { id: uuid7(), name: 'Sixth', parent_id: deepest }),
+    ).toMatchObject(rejected('validation_failed'));
+    for (const parent_id of [top, third]) {
+      expect(await run(w, w.member, 'initiative.update', { initiative_id: top, parent_id })).toMatchObject(
+        rejected('validation_failed'),
+      );
+    }
+    expect(await run(w, w.member, 'initiative.update', { initiative_id: top, parent_id: uuid7() })).toMatchObject(
+      rejected('not_found'),
+    );
+
+    expect(await run(w, w.member, 'initiative.delete', { initiative_id: second })).toMatchObject(applied);
+    expect(await initiativeRow(third)).toMatchObject({ parentId: top });
+    expect((await changesOf(third)).at(-1)).toMatchObject({ op: 'upsert' });
+  });
+
+  it('tells the followers of an update: its creator, its owner and subscribers, never its author (#810)', async () => {
+    const w = await world();
+    const id = await created(w, w.member, { owner_id: w.insider });
+    expect(await run(w, w.stranger, 'initiative.subscribe', { initiative_id: id })).toMatchObject(applied);
+    expect(await run(w, w.insider, 'initiative.unsubscribe', { initiative_id: id })).toMatchObject(applied);
+    const post = { id: uuid7(), initiative_id: id, health: 'at_risk', body: 'Late' };
+    expect(await run(w, w.owner, 'initiative_update.create', post)).toMatchObject(applied);
+
+    const told = await database.db.select().from(pageNotification).where(eq(pageNotification.initiativeId, id));
+    expect(told.map((row) => row.userId).sort()).toEqual([w.member, w.stranger].sort());
+    expect(told[0]).toMatchObject({ type: 'initiative_updated', actorId: w.owner, commentId: post.id });
+    for (const userId of [w.member, w.stranger]) {
+      const ids = await pulled(w, userId);
+      expect(ids('page_notification')).toHaveLength(1);
+    }
+    expect((await pulled(w, w.insider))('page_notification')).toEqual([]);
+
+    const mine = told.find((row) => row.userId === w.member)?.id as string;
+    expect(await run(w, w.stranger, 'notification.mark_read', { notification_id: mine })).toMatchObject(
+      rejected('not_found'),
+    );
+    expect(await run(w, w.member, 'notification.mark_read', { notification_id: mine })).toMatchObject(applied);
+    const [read] = await database.db.select().from(pageNotification).where(eq(pageNotification.id, mine));
+    expect(read?.readAt).not.toBeNull();
+    expect((await changesOf(mine)).at(-1)).toMatchObject({ entity: 'page_notification', userId: w.member });
+
+    expect(await run(w, w.owner, 'initiative.delete', { initiative_id: id })).toMatchObject(applied);
+    expect(await database.db.select().from(pageNotification).where(eq(pageNotification.initiativeId, id))).toEqual([]);
+    expect((await changesOf(mine)).at(-1)).toMatchObject({ op: 'delete' });
+  });
+
+  it('is nothing a guest follows or hears of (#810)', async () => {
+    const w = await world();
+    const id = await created(w, w.member);
+    const { userId: guest } = await createWorkspaceMember(database.db, { workspaceId: w.workspaceId, role: 'guest' });
+    for (const name of ['initiative.subscribe', 'initiative.unsubscribe']) {
+      expect(await run(w, guest, name, { initiative_id: id })).toMatchObject(rejected('not_found'));
+    }
   });
 });

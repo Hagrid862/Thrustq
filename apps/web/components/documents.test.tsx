@@ -34,12 +34,12 @@ const documents = {
   document_comment: [{ ...rows.documentComment(COMMENT, GUIDE), body: 'Looks right to me.' }],
 };
 
-function Body() {
-  const document = useRow('document', GUIDE);
+function Body({ documentId = GUIDE }: { documentId?: string }) {
+  const document = useRow('document', documentId);
   return document ? <DocumentBody workspace="acme" document={document} /> : null;
 }
 
-function show(ui: React.ReactElement, userId = BEN, data: typeof documents = documents) {
+function show(ui: React.ReactElement, userId = BEN, data: Parameters<typeof sidebarStore>[0] = documents) {
   const store = sidebarStore(data);
   const fake = fakeEngine();
   const user = userEvent.setup();
@@ -163,5 +163,80 @@ describe('a document (#710)', () => {
     expect(dialog.textContent).toContain('the document under it');
     await user.click(within(dialog).getByRole('button', { name: 'Delete document' }));
     expect(mutate).toHaveBeenCalledWith('document.delete', { document_id: GUIDE });
+  });
+});
+
+describe('following a document and document templates (#810)', () => {
+  const MEETING = id('f1');
+  const RETRO = id('f2');
+  const withTemplates = {
+    ...documents,
+    document_template: [
+      rows.documentTemplate(MEETING, { team_id: TEAM, name: 'Meeting', title: 'Minutes', content: '## Agenda' }),
+      rows.documentTemplate(RETRO, { name: 'Retro' }),
+    ],
+  };
+
+  it('subscribes a person who neither wrote nor commented', async () => {
+    const { user, mutate } = show(<Body />);
+    await user.click(screen.getByRole('button', { name: 'Document actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Subscribe' }));
+    expect(mutate).toHaveBeenCalledWith('document.subscribe', { document_id: GUIDE });
+  });
+
+  it('unsubscribes the one who made it', async () => {
+    const { user, mutate } = show(<Body />, ANA);
+    await user.click(screen.getByRole('button', { name: 'Document actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Unsubscribe' }));
+    expect(mutate).toHaveBeenCalledWith('document.unsubscribe', { document_id: GUIDE });
+  });
+
+  it('starts an empty document from a template of its team or the workspace', async () => {
+    const { user, mutate } = show(<Body documentId={CHAPTER} />, BEN, withTemplates);
+    await user.click(await screen.findByRole('button', { name: 'Meeting' }));
+    expect(screen.getByRole('button', { name: 'Retro' })).toBeDefined();
+    expect(mutate).toHaveBeenCalledWith('document.set_content', {
+      document_id: CHAPTER,
+      content: '## Agenda',
+      base_version: 0,
+    });
+  });
+
+  it('leaves alone the icon a template has none of', async () => {
+    const { user, mutate } = show(<Body documentId={CHAPTER} />, BEN, {
+      ...documents,
+      document_template: [rows.documentTemplate(MEETING, { name: 'Meeting', content: '## Agenda', color: 'blue' })],
+    });
+    await user.click(await screen.findByRole('button', { name: 'Meeting' }));
+    expect(mutate).toHaveBeenLastCalledWith('document.set_appearance', { document_id: CHAPTER, color: 'blue' });
+  });
+
+  it('saves a document as a template of its team', async () => {
+    const { user, mutate } = show(<Body />);
+    await user.click(screen.getByRole('button', { name: 'Document actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Save as template…' }));
+    await user.click(await screen.findByRole('button', { name: 'Save template' }));
+    expect(mutate).toHaveBeenCalledWith(
+      'document_template.create',
+      expect.objectContaining({ team_id: TEAM, name: 'Guide', title: 'Guide', content: 'Read this first.' }),
+    );
+  });
+
+  it('changes and deletes templates, the workspace’s only for an admin', async () => {
+    const { user, mutate } = show(<DocumentsView workspace="acme" />, BEN, withTemplates);
+    await user.click(screen.getByRole('button', { name: 'Templates' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit Meeting' }));
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    await user.clear(name);
+    await user.type(name, 'Weekly');
+    expect(screen.queryByRole('button', { name: 'Delete Retro' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(mutate).toHaveBeenCalledWith(
+      'document_template.update',
+      expect.objectContaining({ template_id: MEETING, name: 'Weekly', content: '## Agenda' }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Delete Meeting' }));
+    await user.click(screen.getByRole('button', { name: 'Delete “Meeting”' }));
+    expect(mutate).toHaveBeenCalledWith('document_template.delete', { template_id: MEETING });
   });
 });

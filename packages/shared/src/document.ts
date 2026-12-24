@@ -22,6 +22,9 @@ export const DOCUMENT_VERSION_SHRINK = 200;
 /** How long a deleted document can be restored. */
 export const DOCUMENT_TRASH_DAYS = 30;
 
+/** How many document templates a workspace holds (#810). */
+export const DOCUMENT_TEMPLATE_LIMIT = 100;
+
 /** The most reactions a document, or one comment on it, holds. */
 export const DOCUMENT_REACTION_LIMIT = 500;
 

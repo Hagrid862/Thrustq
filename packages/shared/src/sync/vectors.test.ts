@@ -52,6 +52,8 @@ describe('the sync test vectors', () => {
       '43-documents.json',
       '44-planning-gaps.json',
       '45-dashboards.json',
+      '46-initiative-following.json',
+      '47-document-templates-and-following.json',
       '5-concurrent-status.json',
       '6-offline-create.json',
       '7-concurrent-fields.json',

@@ -392,9 +392,10 @@ A goal of the workspace that groups projects ([initiatives](../product/initiativ
 | `owner_id` | `uuid` | FK `user`, null. A current member; cleared when they leave |
 | `creator_id` | `uuid` | FK `user` |
 | `target_date` | `date` | Null |
+| `parent_id` | `uuid` | Null. FK `initiative` with `workspace_id` (#810): the one it is part of. Never itself; no loops; five levels at most (checked by the handler) |
 | `created_at`, `updated_at` | `timestamptz` | `updated_at` is not touched when its projects change |
 
-U `(id, workspace_id)`. Index `(workspace_id)`.
+U `(id, workspace_id)`. Index `(workspace_id)`, `(parent_id)`.
 
 `initiative_project` is one project of an initiative: `id`, `workspace_id`, `initiative_id` (FK with `workspace_id`), `project_id` (FK `project`), `created_at`. U `(initiative_id, project_id)`, index `(project_id)`. A project can be in several initiatives.
 
@@ -460,6 +461,8 @@ U `(id, workspace_id)`. Index `(workspace_id)`.
 `document_comment`: `id`, `workspace_id`, `document_id` (`ON DELETE CASCADE`), `parent_id` (the first comment of the thread; no FK), `author_id`, `body` (empty only when deleted), `reactions` (`jsonb`, `[{ "emoji", "user_id" }]`, at most 500), `edited_at`, `resolved_at`, `resolved_by`, `created_at`, `deleted_at`. A deleted comment stays as an empty row until its document goes.
 
 `document_version`: `id`, `document_id` (`ON DELETE CASCADE`), `title`, `content`, `author_id`, `client_id` (the device that saved it), `created_at`, `updated_at`. At most 200 a document.
+
+`document_template` (#810, synced): `id`, `workspace_id`, `team_id` (null for a workspace template), `name`, `title`, `content`, `icon`, `color`, `created_by`, `created_at`, `updated_at`. Deleted for real; at most 100 a workspace. A team's scope, else the workspace's; a guest gets no workspace template.
 
 The advisory lock `documents:{workspace_id}` is taken before any document row by what changes the tree (create under a parent, move, delete, restore), so two such changes can't make a loop.
 
@@ -795,7 +798,7 @@ One line of a person's Inbox (post-MVP, decisions P7 to P11 of the [roadmap](../
 | `workspace_id` | `uuid` | FK `workspace`. Copied from the issue's project, for the change log |
 | `user_id` | `uuid` | FK `user`. Who receives it. Never the person who caused it (P7) |
 | `issue_id` | `uuid` | FK `issue` |
-| `type` | `text` | `assigned`, `mentioned`, `commented`, `status_changed`, `reacted`, `reminder`, `due_soon`. Check |
+| `type` | `text` | `assigned`, `mentioned`, `commented`, `status_changed`, `reacted`, `reminder`, `due_soon`. Check. (`initiative_updated` is a [`page_notification`](#page_notification-page_subscription) only) |
 | `actor_id` | `uuid` | FK `user`. Who did it. For `reminder` and `due_soon`, which nobody does, the recipient; the app then names no person |
 | `comment_id` | `uuid` | Null. For `mentioned`, `commented` and a `reacted` on a comment. **No foreign key**, like `activity_event.comment_id`: a deleted comment leaves the notification, and what it then shows is left to the Inbox screen |
 | `data` | `jsonb` | An object, default `{}`. Small, per type: `{ from, to }` (with `from_name`, `to_name` as in Activity) for `status_changed`, `{ parent_id }` for `commented` on a reply, `{ emoji }` for `reacted`, `{ due_date, overdue }` for `due_soon`. A job's [triage and SLA](../product/triage.md#notifications) notices are a `reminder` with `{ snooze: true }` and a `due_soon` with `{ sla }` |
@@ -849,6 +852,14 @@ U `(user_id, issue_id)`. Indexes `(issue_id)` and `(remind_at)`. User scope with
 #### `due_notice`
 
 What the due date job has already told (#704), so each notice is made once. Server only, not synced: `id`, `user_id`, `issue_id`, `due_date`, `kind` (`soon` or `overdue`), `created_at`; U `(user_id, issue_id, due_date, kind)`. A new due date is told again. The cleanup deletes rows older than 90 days.
+
+#### `page_notification`, `page_subscription`
+
+The notifications and the follow choices that are about an initiative or a document instead of an issue (#810). Exactly one of `initiative_id` and `document_id` is set.
+
+`page_notification`: `id`, `workspace_id`, `user_id`, `initiative_id`, `document_id`, `type` (`mentioned`, `commented`, `initiative_updated`), `actor_id`, `comment_id` (a document comment or an initiative update, no FK), `data`, `read_at`, `snoozed_until`, `emailed_at`, `pushed_at`, `created_at`. Read, snoozed, emailed, pushed and expired like `notification`.
+
+`page_subscription`: `id`, `workspace_id`, `user_id`, `initiative_id`, `document_id`, `subscribed`, `created_at`. The person's own choice; U `(user_id, initiative_id)` and `(user_id, document_id)`. Without a row, an initiative's creator, owner and update authors follow it, and a document's creator and commenters.
 
 #### `notification_preference`
 
@@ -1153,7 +1164,7 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | Team member, project member | Row deleted. A team removal also deletes the person's `project_member` rows in that team |
 | Milestone | Row deleted by `milestone.delete`, after its issues are taken out of it |
 | Project update | Row deleted by `project_update.delete` |
-| Initiative | Row deleted by `initiative.delete`, with its `initiative_project` and `initiative_update` rows, each written to the change log |
+| Initiative | Row deleted by `initiative.delete`, with its `initiative_project`, `initiative_update`, `page_notification` and `page_subscription` rows and everybody's favorite of it, each written to the change log; its sub-initiatives move to its parent |
 | Cycle | Row deleted only when it has not started and has no issue, by turning cycles off. A cycle that started is kept |
 | Attached file (#701) | Row deleted by `DELETE /api/attachments/{attachmentId}`, with its issue, with its workspace, or by the cleanup: 7 days after its upload without an issue, 30 days after it if no text ever linked to it. A trigger releases the bytes with the last row that names them |
 | Comment | Row deleted, with its reactions and its `comment_search` row. Its replies stay. `activity_event.comment_id` keeps the ID |
@@ -1308,11 +1319,11 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 
 | Scope | Columns set | Rows it carries | Who gets them |
 | --- | --- | --- | --- |
-| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings`, `initiative`, `initiative_update`, `issue_template` of the workspace, `document` of the workspace with its `document_comment` rows | Every current member. A guest gets no initiative, no initiative update, no workspace template and no document of the workspace, and only the `user` and `workspace_member` rows of the people they may know of ([permissions](permissions.md#guests-and-people)) |
-| **Team** | `team_id` | `team`, `team_member`, `team_status`, `cycle`, `issue_template` of the team that names no project, `document` of the team with its comments | People who can see the team (`visible_team`) |
+| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings`, `initiative`, `initiative_update`, `issue_template` and `document_template` of the workspace, `document` of the workspace with its `document_comment` rows | Every current member. A guest gets no initiative, no initiative update, no workspace template and no document of the workspace, and only the `user` and `workspace_member` rows of the people they may know of ([permissions](permissions.md#guests-and-people)) |
+| **Team** | `team_id` | `team`, `team_member`, `team_status`, `cycle`, `issue_template` of the team that names no project, `document_template` of the team, `document` of the team with its comments | People who can see the team (`visible_team`) |
 | **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, `project_update_comment`, `project_update_reaction`, `initiative_project` (so only who sees a project learns that an initiative holds it), and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link`, `issue_template` that names the project, `document` of the project with its comments | People who can see the project; a guest gets no `initiative_project`. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
-| **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` and `dashboard` while personal; `notification_preference`; `group_collapse`; `favorite`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
+| **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` and `dashboard` while personal; `notification_preference`; `group_collapse`; `favorite`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project); `page_notification` and `page_subscription` (a document's with its project or team) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 | **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` and `dashboard` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
 
 Not synced: `sign_in_request`, `session`, `api_token`, `webhook`, `webhook_delivery` (owners manage webhooks through plain endpoints, online), `rate_limit_counter`, `invitation` (owners and admins read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`, `issue_search`, `comment_search`, `document_version`.
@@ -1420,7 +1431,7 @@ A workspace template is the owners' and admins' (guests don't receive it); a tea
 
 ### Documents and their comments: anyone who sees the place
 
-`document.create`, `.set_title`, `.set_content`, `.set_appearance`, `.react`, `.delete`, `document_comment.create`, `.edit`, `.delete` (author), `.set_resolved` and `.react` are offline; `document.move` and `document.restore` are online. Arguments: [sync protocol](sync-protocol.md#arguments-and-results).
+`document.create`, `.set_title`, `.set_content`, `.set_appearance`, `.react`, `.delete`, `document_comment.create`, `.edit`, `.delete` (author), `.set_resolved` and `.react` are offline; `document.move` and `document.restore` are online. `document.subscribe` and `.unsubscribe` (the person's own choice) and `document_template.create`, `.update` and `.delete` (workspace templates: owners and admins; a team's: anyone who sees the team) are online too. Arguments: [sync protocol](sync-protocol.md#arguments-and-results).
 
 ### Your own account: any member, online
 
@@ -1447,9 +1458,10 @@ All are `archived` in an archived project.
 
 | Mutation | Arguments | Notes |
 | --- | --- | --- |
-| `initiative.create` | `id`, `name`, and optionally `description`, `icon`, `color`, `status`, `owner_id`, `target_date` | An owner who is not a current member, or is a guest, is `membership_invalid` |
+| `initiative.create` | `id`, `name`, and optionally `description`, `icon`, `color`, `status`, `owner_id`, `target_date`, `parent_id` | An owner who is not a current member, or is a guest, is `membership_invalid` |
 | `initiative.update` | `initiative_id`, and at least one of the fields of `create` | Only the fields sent are written |
 | `initiative.delete` | `initiative_id` | Its creator, an owner or an admin, else `forbidden` |
+| `initiative.subscribe`, `initiative.unsubscribe` | `initiative_id` | The person's own choice; a guest gets `not_found` |
 | `initiative.add_project` | `initiative_id`, `project_id` | The person must see the project (`not_found`). Already there is a no-op. An archived project too |
 | `initiative.remove_project` | `initiative_id`, `project_id` | As above. Not there is a no-op |
 | `initiative_update.create` | `id`, `initiative_id`, `health`, `body` | |

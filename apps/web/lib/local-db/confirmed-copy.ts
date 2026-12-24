@@ -89,6 +89,8 @@ async function deleteIssues(db: LocalDatabase, issueIds: string[]): Promise<void
 async function deleteDocuments(db: LocalDatabase, documentIds: string[]): Promise<void> {
   if (documentIds.length === 0) return;
   await db.document_comment.where('document_id').anyOf(documentIds).delete();
+  await db.notification.where('document_id').anyOf(documentIds).delete();
+  await db.page_subscription.where('document_id').anyOf(documentIds).delete();
   await db.document.bulkDelete(documentIds);
 }
 
@@ -128,6 +130,7 @@ export async function purgeScopes(db: LocalDatabase, purge: PullChanges['purge']
     // Dashboards shared with the team, the same way (#777).
     await db.dashboard.where('shared_with_team_id').anyOf(teams).delete();
     await db.issue_template.where('team_id').anyOf(teams).delete();
+    await db.document_template.where('team_id').anyOf(teams).delete();
     await deleteDocuments(db, await db.document.where('team_id').anyOf(teams).primaryKeys());
     await db.team.bulkDelete(teams);
   }

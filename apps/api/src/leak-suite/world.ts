@@ -38,6 +38,7 @@ import {
   createDashboard,
   createDocument,
   createDocumentComment,
+  createDocumentTemplate,
   createFavorite,
   createGitSettings,
   createGroupCollapse,
@@ -55,6 +56,8 @@ import {
   createMilestone,
   createNotification,
   createNotificationPreference,
+  createPageNotification,
+  createPageSubscription,
   createProject,
   createProjectMember,
   createProjectUpdate,
@@ -195,6 +198,7 @@ export interface World {
     readonly initiativeId: string;
     /** The document of S and its comment, and the document of P. */
     readonly documentS: string;
+    readonly documentTemplateT: string;
     readonly documentCommentS: string;
     readonly documentP: string;
   };
@@ -555,6 +559,23 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     track('document_comment', note.id, `comment on the document ${tag}`, to, { needles: [note.body], projects });
     documents[tag] = { id: made.id, commentId: note.id };
   }
+  // Document templates (#810): the workspace's, or a team's.
+  const documentTemplates: Record<string, string> = {};
+  for (const [tag, teamId, to] of [
+    ['workspace', null, currentMembers],
+    ['team-t', teamT.id, inP],
+    ['team-b', teamB.id, inB],
+  ] as const) {
+    const made = await createDocumentTemplate(db, {
+      workspaceId,
+      createdBy: owner.userId,
+      teamId,
+      name: `Doc template zq-doc-template-${tag}`,
+      content: `Preset zq-doc-preset-${tag}`,
+    });
+    track('document_template', made.id, `document template ${tag}`, to, { needles: [made.name, made.content] });
+    documentTemplates[tag] = made.id;
+  }
   // One in the trash: who saw it is told it is gone, and nobody gets the row.
   const trashed = await createDocument(db, {
     workspaceId,
@@ -780,6 +801,27 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     const kept = await createFavorite(db, { userId: people[person], workspaceId, targetId });
     track('favorite', kept.id, `favorite of ${person}`, [person]);
   }
+  // Notifications and subscriptions of initiatives and documents (#810): the person's own, in the user scope. A
+  // document's only while the person sees it.
+  for (const [person, tag, receives] of [
+    ['teamMember', 'in-open', true],
+    ['projectMember', 'in-secret', true],
+    ['teamMember', 'in-secret', false],
+  ] as const) {
+    const documentId = documents[tag]?.id as string;
+    const about = { userId: people[person], workspaceId, documentId };
+    const note = await createPageNotification(db, {
+      ...about,
+      type: 'commented',
+      data: { note: `zq-page-notification-${person}-${tag}` },
+    });
+    const choice = await createPageSubscription(db, about);
+    const to = receives ? [person] : [];
+    track('page_notification', note.id, `notification of ${person} about the document ${tag}`, to, {
+      needles: [`zq-page-notification-${person}-${tag}`],
+    });
+    track('page_subscription', choice.id, `subscription of ${person} to the document ${tag}`, to);
+  }
 
   // The two issues that move: S to P (a person who sees P but not S gets the issue, not the ID it had in S) and P to S
   // (a person who saw it in P is told it is gone, and gets nothing else of it).
@@ -833,6 +875,13 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     body: 'Update zq-initiative-update',
   });
   track('initiative_update', report.id, 'update of the initiative', currentMembers, { needles: [report.body] });
+  const followed = { userId: people.nonMember, workspaceId, initiativeId: goal.id };
+  const news = await createPageNotification(db, { ...followed, data: { note: 'zq-initiative-notification' } });
+  track('page_notification', news.id, 'notification about the initiative', ['nonMember'], {
+    needles: ['zq-initiative-notification'],
+  });
+  const follows = await createPageSubscription(db, followed);
+  track('page_subscription', follows.id, 'subscription to the initiative', ['nonMember']);
 
   // The rows were written without changes: log them, as their mutations would have. The moves come after, as they are.
   const entities = new Map<SyncEntity, string[]>();
@@ -1023,6 +1072,7 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
       templateS: templates['in-secret'] as string,
       initiativeId: goal.id,
       documentS: documents['in-secret']?.id as string,
+      documentTemplateT: documentTemplates['team-t'] as string,
       documentCommentS: documents['in-secret']?.commentId as string,
       documentP: documents['in-open']?.id as string,
       labelId: workspaceLabel.id,

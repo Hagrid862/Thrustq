@@ -37,6 +37,7 @@ export const INBOX_TYPE_NAMES: Readonly<Record<NotificationType, string>> = {
   reacted: 'Reactions',
   reminder: 'Reminders',
   due_soon: 'Due dates',
+  initiative_updated: 'Initiative updates',
 };
 
 /** A notification no person caused (#704): the row shows no one, though `actor_id` is filled in. */

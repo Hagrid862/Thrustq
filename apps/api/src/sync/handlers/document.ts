@@ -3,7 +3,7 @@ import { DOCUMENT_MAX_DEPTH, type DocumentReaction, withReaction } from '@thrust
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { claimDocumentAttachments } from '../../attachment/claim.js';
 import { isAnyUuid, type Transaction } from '../../database/database.js';
-import { type DocumentRow, document, documentComment } from '../../database/schema.js';
+import { type DocumentRow, document, documentComment, pageSubscription } from '../../database/schema.js';
 import {
   assertPlaceVisible,
   depthOf,
@@ -16,6 +16,8 @@ import {
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { assertProjectNotArchived } from './checks.js';
+import { notifyDocumentMentions, recordPageMentions } from './notify-page.js';
+import { deletePageRows, pageRowsOf, upsertPageRows } from './page-rows.js';
 
 // Documents (#710; docs/product/documents.md, sync-protocol.md). Anyone who sees the place of a document (the
 // workspace, a team, a project) reads and writes it. One in the trash is not found, as one the person can't see is.
@@ -117,7 +119,13 @@ export const documentCreate: MutationHandler<'document.create'> = async (args, c
   if (!created) throw new MutationRejection('id_conflict', 'This id is already in use');
   await claimDocumentAttachments(tx, actor, created.id, created.content);
   await recordVersion(context, created);
+  const mentions = await notifyDocumentMentions(context, {
+    documentId: created.id,
+    before: '',
+    after: created.content,
+  });
   await changes.upsert(tx, 'document', created.id);
+  await recordPageMentions(tx, mentions);
   return {};
 };
 
@@ -165,7 +173,9 @@ export const documentSetContent: MutationHandler<'document.set_content'> = async
     .where(eq(document.id, documentId));
   await claimDocumentAttachments(tx, actor, documentId, content);
   await recordVersion(context, { ...row, content }, apart);
+  const mentions = await notifyDocumentMentions(context, { documentId, before: row.content, after: content });
   await changes.upsert(tx, 'document', documentId);
+  await recordPageMentions(tx, mentions);
   return { content_version: version };
 };
 
@@ -262,9 +272,11 @@ export const documentMove: MutationHandler<'document.move'> = async (args, conte
   const live = before.map((entry) => entry.id);
   const commentIds = await commentIdsOf(tx, live);
   const comments = commentIds.map((id) => ({ id, documentId: row.id }));
+  const pageRows = await pageRowsOf(tx, live);
   // Read before the move, so their scope is the old one.
   await changes.delete(tx, 'document', before);
   if (comments.length > 0) await changes.delete(tx, 'document_comment', comments);
+  await deletePageRows(tx, pageRows);
   await tx
     .update(document)
     .set({ ...place, updatedAt: sql`${document.updatedAt}` })
@@ -272,6 +284,7 @@ export const documentMove: MutationHandler<'document.move'> = async (args, conte
   await tx.update(document).set({ parentId }).where(eq(document.id, row.id));
   await changes.upsert(tx, 'document', live);
   await changes.upsert(tx, 'document_comment', commentIds);
+  await upsertPageRows(tx, pageRows);
   return {};
 };
 
@@ -302,9 +315,11 @@ export const documentDelete: MutationHandler<'document.delete'> = async ({ docum
     .update(document)
     .set({ deletedAt: now, deletedBy: actor.userId, deletedRootId: row.id, updatedAt: sql`${document.updatedAt}` })
     .where(isAnyUuid(document.id, ids));
+  const pageRows = await pageRowsOf(tx, ids);
   // Rows in the trash are recorded as deleted.
   await changes.upsert(tx, 'document', ids);
   await changes.upsert(tx, 'document_comment', commentIds);
+  await upsertPageRows(tx, pageRows);
   return {};
 };
 
@@ -339,7 +354,37 @@ export const documentRestore: MutationHandler<'document.restore'> = async ({ doc
       .set({ parentId: null, updatedAt: sql`${document.updatedAt}` })
       .where(eq(document.id, row.id));
   }
+  const commentIds = await commentIdsOf(tx, ids);
+  const pageRows = await pageRowsOf(tx, ids);
   await changes.upsert(tx, 'document', ids);
-  await changes.upsert(tx, 'document_comment', await commentIdsOf(tx, ids));
+  await changes.upsert(tx, 'document_comment', commentIds);
+  await upsertPageRows(tx, pageRows);
   return {};
 };
+
+/**
+ * `document.subscribe` and `.unsubscribe` (online; #810): the person's one choice for the document, also in an archived
+ * project. One that says the same already is a no-op.
+ */
+async function setSubscribed(context: MutationContext, documentId: string, subscribed: boolean) {
+  const { tx, actor } = context;
+  const row = await lockAny(context, documentId);
+  if (row.deletedAt !== null) throw new NotFoundException();
+  const [changed] = await tx
+    .insert(pageSubscription)
+    .values({ workspaceId: actor.workspaceId, userId: actor.userId, documentId, subscribed })
+    .onConflictDoUpdate({
+      target: [pageSubscription.userId, pageSubscription.documentId],
+      set: { subscribed },
+      setWhere: sql`${pageSubscription.subscribed} is distinct from ${subscribed}`,
+    })
+    .returning({ id: pageSubscription.id });
+  if (changed) await changes.upsert(tx, 'page_subscription', changed.id);
+  return {};
+}
+
+export const documentSubscribe: MutationHandler<'document.subscribe'> = ({ document_id }, context) =>
+  setSubscribed(context, document_id, true);
+
+export const documentUnsubscribe: MutationHandler<'document.unsubscribe'> = ({ document_id }, context) =>
+  setSubscribed(context, document_id, false);

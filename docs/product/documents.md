@@ -28,7 +28,23 @@ Each save is kept. Saves of one person from one device made within 10 minutes of
 
 ## Comments
 
-Threads, one level deep, with reactions and "resolve", as on issues. Anyone who sees the document comments and resolves; only the author edits or deletes. Comments work offline. A document's comments send no notifications.
+Threads, one level deep, with reactions and "resolve", as on issues. Anyone who sees the document comments and resolves; only the author edits or deletes. Comments work offline.
+
+## Following a document, and notifications
+
+A person follows a document they made or commented on, or were mentioned in; anyone who sees it can also subscribe or unsubscribe from the document's menu (online). A choice made by hand wins over the automatic rules.
+
+- **A new comment** tells the followers (`commented`), not its author.
+- **A mention** in the text or in a comment tells the person (`mentioned`) and makes them follow, if they have chosen nothing. It reaches them after an unsubscribe too. A person the text already mentioned is not told again.
+- Nobody is told of a document they can't see, and the switches in the notification settings apply. The notifications are in the Inbox, the push notifications and the email digest like the others. The issue API lists only those about issues.
+
+A document that moves takes these along, one in the trash hides them until it is restored, and the purge removes them.
+
+## Templates
+
+A document template has a name, a title, text and an icon. It belongs to the workspace or to one team, with the rules of [issue templates](issue-templates.md): the workspace's are the owners' and admins' to change and guests don't get them; a team's are anyone's who sees the team. A workspace holds 100 at most.
+
+"Save as template…" on a document's menu keeps its title, text and icon. An empty document offers the workspace's templates and its team's; choosing one writes the text (and the title of an untitled document), offline too. "Templates" on the documents page renames, rewrites and deletes them. Making, changing and deleting a template needs a connection. A template is a copy: changing it changes no document, and files are not copied with it, so a link to an attachment in it works only for those who see where the file is.
 
 ## Trash
 
@@ -47,4 +63,4 @@ Deleting a document takes everything under it to the trash. For 30 days, anyone 
 
 ## Not included
 
-Templates for documents, subscriptions and notifications (mentions included), live co-editing, and documents in the public API, MCP and webhooks.
+Live co-editing, and documents in the public API, MCP and webhooks.

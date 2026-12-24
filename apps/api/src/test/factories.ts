@@ -18,6 +18,7 @@ import {
   dashboard,
   document,
   documentComment,
+  documentTemplate,
   type Favorite,
   favorite,
   type GroupCollapse,
@@ -70,6 +71,8 @@ import {
   type NewMilestone,
   type NewNotification,
   type NewNotificationPreference,
+  type NewPageNotification,
+  type NewPageSubscription,
   type NewProject,
   type NewProjectMember,
   type NewProjectUpdate,
@@ -85,11 +88,15 @@ import {
   type NotificationPreference,
   notification,
   notificationPreference,
+  type PageNotificationRow,
+  type PageSubscriptionRow,
   type Project,
   type ProjectMember,
   type ProjectUpdateCommentRow,
   type ProjectUpdateReactionRow,
   type ProjectUpdateRow,
+  pageNotification,
+  pageSubscription,
   project,
   projectMember,
   projectUpdate,
@@ -749,6 +756,32 @@ export async function createIssueSubscription(
   );
 }
 
+/** A notification about an initiative or a document: an initiative update, unless overridden. */
+export async function createPageNotification(
+  db: Client,
+  overrides: Partial<NewPageNotification> & Pick<NewPageNotification, 'userId' | 'workspaceId'>,
+): Promise<PageNotificationRow> {
+  return one(
+    await db
+      .insert(pageNotification)
+      .values({ type: 'initiative_updated', actorId: (await createUser(db)).id, ...overrides })
+      .returning(),
+  );
+}
+
+/** A person's own choice to follow (or not) an initiative or a document. */
+export async function createPageSubscription(
+  db: Client,
+  overrides: Partial<NewPageSubscription> & Pick<NewPageSubscription, 'userId' | 'workspaceId'>,
+): Promise<PageSubscriptionRow> {
+  return one(
+    await db
+      .insert(pageSubscription)
+      .values({ subscribed: true, ...overrides })
+      .returning(),
+  );
+}
+
 /** The switches of a person for one type in a workspace: in-app on, email off, for `commented`. */
 export async function createNotificationPreference(
   db: Client,
@@ -811,6 +844,19 @@ export async function createFavorite(
 }
 
 /** A workspace template with nothing preset, unless overridden. */
+export async function createDocumentTemplate(
+  db: Client,
+  overrides: Partial<typeof documentTemplate.$inferInsert> &
+    Pick<typeof documentTemplate.$inferInsert, 'workspaceId' | 'createdBy'>,
+) {
+  return one(
+    await db
+      .insert(documentTemplate)
+      .values({ name: `Template ${nextSequence()}`, title: 'Untitled', ...overrides })
+      .returning(),
+  );
+}
+
 export async function createIssueTemplate(
   db: Client,
   overrides: Partial<typeof issueTemplate.$inferInsert> &

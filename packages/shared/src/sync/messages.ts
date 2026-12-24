@@ -2,7 +2,7 @@
 // Requests are strict: unknown keys are a `400 validation_failed`. Responses drop keys a client doesn't know.
 import { z } from 'zod';
 import { apiErrorIssueSchema } from '../api-error.js';
-import { syncChangeSchema, syncEntities } from './rows.js';
+import { type SyncChange, syncChangeSchema, syncEntities } from './rows.js';
 import { cursorSchema, isUnique, uuid7Schema, uuidSchema } from './types.js';
 
 /** The protocol version this code speaks. */
@@ -182,6 +182,18 @@ export const pushResponseSchema = z.discriminatedUnion('type', [
   upgradeRequiredResponseSchema,
 ]);
 export type PushResponse = z.infer<typeof pushResponseSchema>;
+
+/**
+ * The changes as a client keeps them: a `page_notification` (#810) is a `notification` with `issue_id: null`, so the
+ * Inbox reads one table. The wire keeps them apart, so a client from before them reads its notifications as it did.
+ */
+export function asNotificationChanges(changes: readonly SyncChange[]): SyncChange[] {
+  return changes.map((change) => {
+    if (change.entity !== 'page_notification') return change;
+    if (change.op === 'delete') return { ...change, entity: 'notification' };
+    return { ...change, entity: 'notification', row: { ...change.row, issue_id: null } };
+  });
+}
 
 const knownEntities: ReadonlySet<string> = new Set(syncEntities);
 

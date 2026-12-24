@@ -27,6 +27,7 @@ const icons = { view: IconFilter2, cycle: IconRefresh };
 function iconOf({ kind, triage, look }: FavoriteEntry) {
   if (kind === 'issue') return undefined;
   if (kind === 'document') return documentIconOf({ icon: look?.icon ?? null });
+  if (kind === 'initiative') return projectIconOf({ icon: look?.icon ?? null });
   if (kind !== 'project') return icons[kind];
   return triage && !look?.icon ? IconInbox : projectIconOf({ icon: look?.icon ?? null });
 }

@@ -8,7 +8,7 @@ import type { Query } from '../store/query';
 
 export type TypePreference = { type: NotificationType; in_app: boolean; email: boolean };
 
-/** In the order of P7: assigned, mentioned, commented, status changed. Then reactions (#695), reminders and due dates (#704). */
+/** In the order of P7: assigned, mentioned, commented, status changed. Then reactions (#695), reminders and due dates (#704), initiatives (#810). */
 export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   'assigned',
   'mentioned',
@@ -17,6 +17,7 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   'reacted',
   'reminder',
   'due_soon',
+  'initiative_updated',
 ];
 
 export function selectPreferences(query: Query, userId: string, workspaceId: string): TypePreference[] {

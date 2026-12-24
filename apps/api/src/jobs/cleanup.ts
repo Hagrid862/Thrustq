@@ -15,6 +15,7 @@ import {
   dueNotice,
   invitation,
   notification,
+  pageNotification,
   session,
   signInRequest,
   webhookDelivery,
@@ -146,35 +147,37 @@ export async function deleteExpiredNotifications(
   { batchSize = CLEANUP_BATCH_SIZE, maxBatches = CLEANUP_MAX_BATCHES, signal }: CleanupOptions = {},
 ): Promise<number> {
   let deleted = 0;
-  for (let batch = 0; batch < maxBatches && !signal?.aborted; batch++) {
-    const count = await db.transaction(async (tx) => {
-      const expired = await tx
-        .select({ id: notification.id })
-        .from(notification)
-        // A snoozed one counts its age from when it came back (#704).
-        .where(
-          sql`${notification.createdAt} <= now() - make_interval(days => ${NOTIFICATION_RETENTION_DAYS})
-            and (${notification.snoozedUntil} is null
-              or ${notification.snoozedUntil} <= now() - make_interval(days => ${NOTIFICATION_RETENTION_DAYS}))`,
-        )
-        .orderBy(asc(notification.id))
-        .limit(batchSize)
-        .for('update', { skipLocked: true });
-      if (expired.length === 0) return 0;
-      const removed = await tx
-        .delete(notification)
-        .where(
-          inArray(
-            notification.id,
-            expired.map((row) => row.id),
-          ),
-        )
-        .returning();
-      await changes.delete(tx, 'notification', removed);
-      return removed.length;
-    });
-    deleted += count;
-    if (count < batchSize) break;
+  // Those of issues, then those of documents and initiatives (#810).
+  for (const entity of ['notification', 'page_notification'] as const) {
+    const table = entity === 'notification' ? notification : pageNotification;
+    for (let batch = 0; batch < maxBatches && !signal?.aborted; batch++) {
+      const count = await db.transaction(async (tx) => {
+        const expired = await tx
+          .select({ id: table.id })
+          .from(table)
+          // A snoozed one counts its age from when it came back (#704).
+          .where(
+            sql`${table.createdAt} <= now() - make_interval(days => ${NOTIFICATION_RETENTION_DAYS})
+              and (${table.snoozedUntil} is null
+                or ${table.snoozedUntil} <= now() - make_interval(days => ${NOTIFICATION_RETENTION_DAYS}))`,
+          )
+          .orderBy(asc(table.id))
+          .limit(batchSize)
+          .for('update', { skipLocked: true });
+        if (expired.length === 0) return 0;
+        const ids = expired.map((row) => row.id);
+        if (entity === 'notification') {
+          const removed = await tx.delete(notification).where(inArray(notification.id, ids)).returning();
+          await changes.delete(tx, entity, removed);
+          return removed.length;
+        }
+        const removed = await tx.delete(pageNotification).where(inArray(pageNotification.id, ids)).returning();
+        await changes.delete(tx, entity, removed);
+        return removed.length;
+      });
+      deleted += count;
+      if (count < batchSize) break;
+    }
   }
   return deleted;
 }

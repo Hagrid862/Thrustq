@@ -4,6 +4,7 @@ import {
   DISPLAY_GROUPINGS,
   DISPLAY_ORDERINGS,
   estimateScaleSchema,
+  formatMention,
   syncEntities,
 } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
@@ -31,6 +32,7 @@ import {
   createProject,
   createProjectMember,
   createProjectUpdate,
+  createProjectUpdateComment,
   createTeam,
   createTeamMember,
   createWorkspace,
@@ -43,6 +45,17 @@ import { currentMembership, knownPeople, visibleProjectIds, visibleTeamIds, type
 // planner that turns the database as it is now (a `World`) and a seed into the next mutation. The planner mostly
 // plans what is valid, so the interesting paths run, and sometimes what is stale, forbidden, in another workspace or
 // malformed, so the rejections are exercised too. `mustReject` marks the plans that must never be applied.
+
+/** What a person edits of a document template. */
+function documentTemplateFields(p: { rng: Random }) {
+  return {
+    name: `Doc template ${p.rng.hex(3)}`,
+    title: `Title ${p.rng.hex(3)}`,
+    content: `Preset ${p.rng.hex(5)}`,
+    icon: p.rng.pick([null, 'rocket', 'bug']),
+    color: null,
+  };
+}
 
 /** A second workspace that nobody in the first one may see or touch. */
 export interface Decoy {
@@ -168,6 +181,12 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
     }
     await createInitiativeUpdate(db, { initiativeId: goal.id, authorId: creatorId as string });
   }
+  // A comment on a project update in every run, so its author has one to edit whatever the run draws.
+  const [reported] = allProjects;
+  if (reported) {
+    const report = await createProjectUpdate(db, { projectId: reported.id, authorId: owners[0] as string });
+    await createProjectUpdateComment(db, { projectUpdateId: report.id, authorId: owners[0] as string });
+  }
 
   for (const userId of rng.subset(members, 0.4)) {
     await createNotificationPreference(db, {
@@ -239,7 +258,7 @@ const LABEL_NAMES = ['bug', 'Bug', 'feature', 'chore', 'Docs', 'docs'] as const;
 class Planner {
   readonly members: string[];
   readonly owners: string[];
-  private readonly admins: string[];
+  readonly admins: string[];
   private readonly visible = new Map<string, Set<string>>();
 
   constructor(
@@ -844,13 +863,15 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     3,
     (p, userId) => {
       const { rng } = p;
-      const kind = rng.pick(['issue', 'project', 'view', 'cycle'] as const);
+      const kind = rng.pick(['issue', 'project', 'view', 'cycle', 'initiative'] as const);
       const target =
         kind === 'issue'
           ? p.issueFor(userId)
           : kind === 'project'
             ? p.projectFor(userId)
-            : rng.maybePick<{ id: string }>(kind === 'view' ? p.world.rows.saved_view : p.world.rows.cycle);
+            : kind === 'initiative'
+              ? p.initiative()
+              : rng.maybePick<{ id: string }>(kind === 'view' ? p.world.rows.saved_view : p.world.rows.cycle);
       return target ? { name: 'favorite.add', args: { kind, target_id: target.id } } : null;
     },
   ],
@@ -1093,6 +1114,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
         id: p.rng.uuid7(),
         name: `Initiative ${p.rng.hex(6)}`,
         ...(p.rng.chance(0.5) && { owner_id: p.rng.maybePick(p.members) ?? userId }),
+        ...(p.rng.chance(0.3) && { parent_id: p.initiative()?.id ?? null }),
       },
     }),
   ],
@@ -1108,9 +1130,24 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
               name: `Initiative ${p.rng.hex(6)}`,
               status: p.rng.pick(['planned', 'active', 'completed'] as const),
               owner_id: p.rng.chance(0.5) ? null : (p.rng.maybePick(p.members) ?? userId),
+              ...(p.rng.chance(0.4) && { parent_id: p.rng.chance(0.3) ? null : (p.initiative()?.id ?? null) }),
             },
           }
         : null;
+    },
+  ],
+  [
+    2,
+    (p) => {
+      const target = p.initiative();
+      return target ? { name: 'initiative.subscribe', args: { initiative_id: target.id } } : null;
+    },
+  ],
+  [
+    2,
+    (p) => {
+      const target = p.initiative();
+      return target ? { name: 'initiative.unsubscribe', args: { initiative_id: target.id } } : null;
     },
   ],
   [
@@ -1205,7 +1242,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    3,
+    4,
     (p, userId) => {
       const target = p.inProjectFor(userId, p.world.rows.project_update_comment);
       return target
@@ -1290,6 +1327,46 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     (p) => {
       const target = p.rng.maybePick(p.world.rows.issue_template);
       return target ? { name: 'issue_template.delete', args: { template_id: target.id } } : null;
+    },
+  ],
+  // Following a document and document templates (#810).
+  [
+    6,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.documents(userId));
+      if (!target) return null;
+      const name = p.rng.chance(0.6) ? 'document.subscribe' : 'document.unsubscribe';
+      return { name, args: { document_id: target.id } };
+    },
+  ],
+  [
+    4,
+    (p) => {
+      const team = p.rng.chance(0.5) ? p.rng.maybePick(p.teams())?.id : undefined;
+      return {
+        name: 'document_template.create',
+        args: { id: p.rng.uuid7(), team_id: team ?? null, ...documentTemplateFields(p) },
+      };
+    },
+  ],
+  [
+    6,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.world.rows.document_template);
+      if (!target) return null;
+      return {
+        // A workspace template is the admins' to change.
+        userId: target.team_id === null ? (p.rng.maybePick(p.admins) ?? userId) : userId,
+        name: 'document_template.update',
+        args: { template_id: target.id, ...documentTemplateFields(p) },
+      };
+    },
+  ],
+  [
+    2,
+    (p) => {
+      const target = p.rng.maybePick(p.world.rows.document_template);
+      return target ? { name: 'document_template.delete', args: { template_id: target.id } } : null;
     },
   ],
   // Documents (#710): their scope follows their place, and a move takes the tree and its comments along.
@@ -1397,9 +1474,12 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
         (row) => row.document_id === target.id && row.parent_id === null && !p.world.goneDocumentRowIds.has(row.id),
       );
       const parent = p.rng.chance(0.3) ? p.rng.maybePick(roots)?.id : undefined;
+      // Sometimes with a mention, of anyone: one who can't see the document hears nothing (#810).
+      const someone = p.rng.chance(0.4) ? p.rng.maybePick(p.world.rows.workspace_member)?.user_id : undefined;
+      const body = `C ${p.rng.hex(5)}${someone ? ` ${formatMention('them', someone)}` : ''}`;
       return {
         name: 'document_comment.create',
-        args: { id: p.rng.uuid7(), document_id: target.id, body: `C ${p.rng.hex(5)}`, parent_id: parent ?? null },
+        args: { id: p.rng.uuid7(), document_id: target.id, body, parent_id: parent ?? null },
       };
     },
   ],

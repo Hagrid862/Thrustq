@@ -195,6 +195,8 @@ export const syncRowSchemas = {
     owner_id: uuidSchema.nullable(),
     creator_id: uuidSchema,
     target_date: dateSchema.nullable(),
+    /** The initiative this one is part of (#810); a row without the key, from a server before it, has none. */
+    parent_id: uuidSchema.nullable().default(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
@@ -381,7 +383,11 @@ export const syncRowSchemas = {
     id,
     workspace_id: uuidSchema,
     user_id: uuidSchema,
-    issue_id: uuidSchema,
+    /** `null` only in a client's copy, for a row that came as a `page_notification` (#810). */
+    issue_id: uuidSchema.nullable(),
+    /** The subject of a `page_notification`; the server leaves both out of a `notification`. */
+    initiative_id: uuidSchema.nullish(),
+    document_id: uuidSchema.nullish(),
     type: notificationTypeSchema,
     actor_id: uuidSchema,
     comment_id: uuidSchema.nullable(),
@@ -389,6 +395,38 @@ export const syncRowSchemas = {
     read_at: timestampSchema.nullable(),
     /** While it is in the future the Inbox leaves the row out. Once it passed, the row is ordered by it (#704). */
     snoozed_until: timestampSchema.nullable(),
+    created_at: timestampSchema,
+  }),
+  /**
+   * A notification about an initiative or a document (#810), in the person's user scope; a document's also in the scope
+   * of its place. A client keeps it as a `notification` with `issue_id: null` (`asNotificationChanges`).
+   */
+  page_notification: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    initiative_id: uuidSchema.nullable(),
+    document_id: uuidSchema.nullable(),
+    type: notificationTypeSchema,
+    actor_id: uuidSchema,
+    /** A comment of the document, or the initiative's update. */
+    comment_id: uuidSchema.nullable(),
+    data: z.record(z.string(), z.unknown()),
+    read_at: timestampSchema.nullable(),
+    snoozed_until: timestampSchema.nullable(),
+    created_at: timestampSchema,
+  }),
+  /**
+   * A manual subscribe or unsubscribe of one person to one initiative or document (#810), as `issue_subscription` is for
+   * an issue.
+   */
+  page_subscription: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    initiative_id: uuidSchema.nullable(),
+    document_id: uuidSchema.nullable(),
+    subscribed: z.boolean(),
     created_at: timestampSchema,
   }),
   /**
@@ -545,6 +583,21 @@ export const syncRowSchemas = {
     resolved_at: timestampSchema.nullable(),
     resolved_by: uuidSchema.nullable(),
     created_at: timestampSchema,
+  }),
+  /** A starting point for a new document (#810): of the workspace (`team_id` null) or of one team. */
+  document_template: z.object({
+    id,
+    workspace_id: uuidSchema,
+    team_id: uuidSchema.nullable(),
+    name: z.string(),
+    title: z.string(),
+    content: z.string(),
+    /** As a document's: a name of `projectIconSchema`. */
+    icon: z.string().nullable(),
+    color: labelColorSchema.nullable(),
+    created_by: uuidSchema,
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
   }),
 } as const;
 

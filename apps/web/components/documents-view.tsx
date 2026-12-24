@@ -18,6 +18,11 @@ const DocumentTrashDialog = dynamic(() => import('./document-dialogs').then((mod
   ssr: false,
 });
 
+const DocumentTemplatesDialog = dynamic(
+  () => import('./document-templates').then((module) => module.DocumentTemplatesDialog),
+  { ssr: false },
+);
+
 /**
  * The documents the person can see (#710), by place, each place's as a tree, read from the local copy. `?team=` shows
  * one team's and its projects'. The deleted ones are behind "Deleted".
@@ -40,7 +45,7 @@ export function DocumentsView({ workspace }: { workspace: string }) {
   const teamName = useQuery(`document-team:${teamId}`, (query) =>
     teamId ? query.row('team', teamId)?.name : undefined,
   );
-  const [trash, setTrash] = useState(false);
+  const [dialog, setDialog] = useState<'trash' | 'templates' | null>(null);
 
   return (
     <>
@@ -48,7 +53,10 @@ export function DocumentsView({ workspace }: { workspace: string }) {
         title={teamName ? `${teamName} documents` : 'Documents'}
         actions={
           <>
-            <Button variant="text" size="small" aria-haspopup="dialog" onClick={() => setTrash(true)}>
+            <Button variant="text" size="small" aria-haspopup="dialog" onClick={() => setDialog('templates')}>
+              Templates
+            </Button>
+            <Button variant="text" size="small" aria-haspopup="dialog" onClick={() => setDialog('trash')}>
               Deleted
             </Button>
             <NewDocumentButton workspace={workspace} places={places} />
@@ -74,7 +82,8 @@ export function DocumentsView({ workspace }: { workspace: string }) {
           </div>
         )}
       </ShellContent>
-      {trash && <DocumentTrashDialog onClose={() => setTrash(false)} />}
+      {dialog === 'trash' && <DocumentTrashDialog onClose={() => setDialog(null)} />}
+      {dialog === 'templates' && <DocumentTemplatesDialog onClose={() => setDialog(null)} />}
     </>
   );
 }

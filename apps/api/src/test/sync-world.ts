@@ -11,7 +11,7 @@ import {
 import { eq, isNotNull, or } from 'drizzle-orm';
 import type { Db } from '../database/database.js';
 import { document, documentComment, issue, project, workspaceCounter } from '../database/schema.js';
-import { syncTableOf } from '../sync/sync-rows.js';
+import { CLIENT_KEYS, syncTableOf } from '../sync/sync-rows.js';
 
 // What the property-based sync tests (`sync-properties.spec.ts`) compare the server against: the whole database read
 // into memory, an oracle of what each person may see written from the permission rule of data-model.md (not from the
@@ -39,11 +39,13 @@ const toCamel = (key: string) => key.replace(/_([a-z])/g, (_, letter: string) =>
 /** A table row as the wire has it: the keys of the entity's shared row schema, timestamps as RFC 3339 strings. */
 function toWireRow(entity: SyncEntity, row: Row): Row {
   return Object.fromEntries(
-    Object.keys(syncRowSchemas[entity].shape).map((key) => {
-      const value = row[toCamel(key)];
-      if (value === undefined) throw new Error(`${entity} has no column for ${key}`);
-      return [key, value instanceof Date ? value.toISOString() : value];
-    }),
+    Object.keys(syncRowSchemas[entity].shape)
+      .filter((key) => !CLIENT_KEYS[entity]?.includes(key))
+      .map((key) => {
+        const value = row[toCamel(key)];
+        if (value === undefined) throw new Error(`${entity} has no column for ${key}`);
+        return [key, value instanceof Date ? value.toISOString() : value];
+      }),
   );
 }
 
@@ -306,7 +308,7 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
   // Notifications (P7, P8): the person's own, and only while they can see the issue.
   add(
     'notification',
-    rows.notification.filter((row) => row.user_id === userId && issues.has(row.issue_id)),
+    rows.notification.filter((row) => row.user_id === userId && issues.has(row.issue_id as string)),
   );
   add(
     'issue_subscription',
@@ -341,9 +343,23 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
   );
   add('document', documents);
   const documentIds = new Set(documents.map((row) => row.id));
+  // Initiative and document notifications and subscriptions: the person's own. An initiative's are never a guest's.
+  const ownPage = (row: { workspace_id: string; user_id: string; document_id: string | null }) =>
+    row.workspace_id === workspaceId &&
+    row.user_id === userId &&
+    (row.document_id === null ? known === null : documentIds.has(row.document_id));
+  add('page_notification', rows.page_notification.filter(ownPage));
+  add('page_subscription', rows.page_subscription.filter(ownPage));
   add(
     'document_comment',
     rows.document_comment.filter((row) => documentIds.has(row.document_id) && !world.goneDocumentRowIds.has(row.id)),
+  );
+  // Document templates (#810): who sees its team, else every member who is not a guest.
+  add(
+    'document_template',
+    rows.document_template.filter(
+      (row) => row.workspace_id === workspaceId && (row.team_id === null ? known === null : teams.has(row.team_id)),
+    ),
   );
   // Issue templates (#703): who sees the project it names, else its team, else every member who is not a guest.
   add(
@@ -451,6 +467,7 @@ export class LocalCopy {
       'issue_template',
       (row) => projects.has(row.project_id as string) || teams.has(row.team_id as string),
     );
+    this.removeWhere('document_template', (row) => teams.has(row.team_id as string));
     // A document goes with its place, and its comments with it.
     const documents = new Set(
       [...this.table('document').values()]
@@ -459,6 +476,8 @@ export class LocalCopy {
     );
     this.removeWhere('document', (row) => documents.has(row.id as string));
     this.removeWhere('document_comment', (row) => documents.has(row.document_id as string));
+    this.removeWhere('page_notification', (row) => documents.has(row.document_id as string));
+    this.removeWhere('page_subscription', (row) => documents.has(row.document_id as string));
   }
 
   private removeWhere(entity: SyncEntity, test: (row: Row) => boolean): void {
@@ -621,6 +640,11 @@ function outOfScope(
       return row.user_id === userId && issueSeen(row.issue_id)
         ? null
         : "someone else's notification or subscription, or one about an issue the person cannot see";
+    case 'page_notification':
+    case 'page_subscription':
+      if (row.user_id !== userId || row.workspace_id !== workspaceId) return "someone else's notification";
+      if (row.document_id !== null) return documentOutOfScope(world, workspaceId, seen, row.document_id as string);
+      return seen.people === null ? null : 'an initiative notification, sent to a guest';
     case 'notification_preference':
       return row.user_id === userId && row.workspace_id === workspaceId ? null : "someone else's preference";
     case 'group_collapse':
@@ -632,6 +656,10 @@ function outOfScope(
       if (row.project_id !== null) {
         return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
       }
+      if (row.team_id === null) return seen.people === null ? null : 'a workspace template, sent to a guest';
+      return seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
+    case 'document_template':
+      if (row.workspace_id !== workspaceId) return 'another workspace';
       if (row.team_id === null) return seen.people === null ? null : 'a workspace template, sent to a guest';
       return seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
     case 'document':

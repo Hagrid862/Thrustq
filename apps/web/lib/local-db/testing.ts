@@ -341,6 +341,24 @@ export const rows = {
     updated_at: at,
     ...overrides,
   }),
+  /** A document template of the workspace unless a team is given. */
+  documentTemplate: (
+    templateId: string,
+    overrides: Partial<SyncRow<'document_template'>> = {},
+  ): SyncRow<'document_template'> => ({
+    id: templateId,
+    workspace_id: WORKSPACE,
+    team_id: null,
+    name: 'A template',
+    title: 'Untitled',
+    content: '',
+    icon: null,
+    color: null,
+    created_by: ANA,
+    created_at: at,
+    updated_at: at,
+    ...overrides,
+  }),
   /** A dashboard of Ana's: personal unless `shared_with_team_id` is given. */
   dashboard: (dashboardId: string, overrides: Partial<SyncRow<'dashboard'>> = {}): SyncRow<'dashboard'> => ({
     id: dashboardId,

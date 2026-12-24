@@ -42,6 +42,7 @@ const initiative = (initiativeId: string, name: string, extra = {}) => ({
   status: 'active' as const,
   owner_id: null,
   creator_id: ANA,
+  parent_id: null as string | null,
   target_date: null,
   created_at: at,
   updated_at: at,
@@ -339,5 +340,52 @@ describe('TimelinePage', () => {
     setup(page, CAL);
     expect(screen.getByRole('status').textContent).toBe('No projects to show.');
     expect(screen.queryByText('Website')).toBeNull();
+  });
+});
+
+describe('sub-initiatives and following (#810)', () => {
+  const nested: TableRows = {
+    ...initiativeRows,
+    initiative: [
+      initiative(LATER, 'Later', { status: 'planned', parent_id: GROW }),
+      initiative(GROW, 'Grow', { owner_id: BEN }),
+    ],
+  };
+  const open = (initiativeId: string, userId = ANA) =>
+    setup(<InitiativePage workspace="acme" initiativeId={initiativeId} />, userId, undefined, sidebarStore(nested));
+
+  it('lists a sub-initiative under its parent', () => {
+    open(GROW);
+    const section = within(screen.getByRole('region', { name: 'Sub-initiatives' }));
+    expect(section.getByRole('link', { name: 'Later' }).getAttribute('href')).toBe(`/acme/initiative/${LATER}`);
+  });
+
+  it('takes a parent, and offers none under itself', async () => {
+    const { user, mutate } = open(LATER);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Part of' }), '');
+    expect(mutate).toHaveBeenLastCalledWith('initiative.update', { initiative_id: LATER, parent_id: null });
+    cleanup();
+    open(GROW);
+    const select = screen.getByRole('combobox', { name: 'Part of' });
+    expect(within(select).queryByRole('option', { name: 'Later' })).toBeNull();
+  });
+
+  it('creates a sub-initiative', async () => {
+    const { user, mutate } = open(GROW);
+    await user.click(screen.getByRole('button', { name: 'New sub-initiative' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New sub-initiative' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Expand');
+    await user.click(within(dialog).getByRole('button', { name: 'Create initiative' }));
+    expect(mutate).toHaveBeenCalledWith('initiative.create', expect.objectContaining({ parent_id: GROW }));
+  });
+
+  it('lets its owner unsubscribe, and someone else subscribe', async () => {
+    const owner = open(GROW, BEN);
+    await owner.user.click(screen.getByRole('button', { name: 'Unsubscribe' }));
+    expect(owner.mutate).toHaveBeenCalledWith('initiative.unsubscribe', { initiative_id: GROW });
+    cleanup();
+    const other = open(GROW, CAL);
+    await other.user.click(screen.getByRole('button', { name: 'Subscribe' }));
+    expect(other.mutate).toHaveBeenCalledWith('initiative.subscribe', { initiative_id: GROW });
   });
 });

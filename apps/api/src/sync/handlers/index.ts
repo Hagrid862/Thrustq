@@ -27,6 +27,8 @@ import {
   documentSetAppearance,
   documentSetContent,
   documentSetTitle,
+  documentSubscribe,
+  documentUnsubscribe,
 } from './document.js';
 import {
   documentCommentCreate,
@@ -35,6 +37,7 @@ import {
   documentCommentReact,
   documentCommentSetResolved,
 } from './document-comment.js';
+import { documentTemplateCreate, documentTemplateDelete, documentTemplateUpdate } from './document-template.js';
 import { favoriteAdd, favoriteMove, favoriteRemove } from './favorite.js';
 import { preferenceSetGroupCollapsed } from './group-collapse.js';
 import {
@@ -43,6 +46,8 @@ import {
   initiativeDelete,
   initiativeEdit,
   initiativeRemoveProject,
+  initiativeSubscribe,
+  initiativeUnsubscribe,
   initiativeUpdateCreate,
   initiativeUpdateDelete,
   initiativeUpdateEdit,
@@ -189,6 +194,11 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'favorite.remove': favoriteRemove,
   'favorite.move': favoriteMove,
   'document.create': documentCreate,
+  'document.subscribe': documentSubscribe,
+  'document.unsubscribe': documentUnsubscribe,
+  'document_template.create': documentTemplateCreate,
+  'document_template.update': documentTemplateUpdate,
+  'document_template.delete': documentTemplateDelete,
   'document.set_title': documentSetTitle,
   'document.set_content': documentSetContent,
   'document.set_appearance': documentSetAppearance,
@@ -247,6 +257,8 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'initiative.create': initiativeCreate,
   'initiative.update': initiativeEdit,
   'initiative.delete': initiativeDelete,
+  'initiative.subscribe': initiativeSubscribe,
+  'initiative.unsubscribe': initiativeUnsubscribe,
   'initiative.add_project': initiativeAddProject,
   'initiative.remove_project': initiativeRemoveProject,
   'initiative_update.create': initiativeUpdateCreate,

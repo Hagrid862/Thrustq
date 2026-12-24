@@ -23,6 +23,8 @@ export type CreateInitiativeDialogProps = {
   onOpenChange: (open: boolean) => void;
   /** The server took it. The row arrives with the next pull. */
   onCreated: (initiativeId: string) => void;
+  /** Creates a sub-initiative (#810) of this one. */
+  parentId?: string;
 };
 
 /**
@@ -30,7 +32,7 @@ export type CreateInitiativeDialogProps = {
  * form: `Esc` and Cancel wait while the mutation runs; if the connection drops meanwhile the person may close the dialog,
  * the queued mutation still runs, and nothing opens by itself then.
  */
-export function CreateInitiativeDialog({ open, onOpenChange, onCreated }: CreateInitiativeDialogProps) {
+export function CreateInitiativeDialog({ open, onOpenChange, onCreated, parentId }: CreateInitiativeDialogProps) {
   // Set by the form while a running mutation holds the dialog open.
   const locked = useRef(false);
   return (
@@ -52,7 +54,7 @@ export function CreateInitiativeDialog({ open, onOpenChange, onCreated }: Create
             'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
           )}
         >
-          <Form locked={locked} onClose={() => onOpenChange(false)} onCreated={onCreated} />
+          <Form locked={locked} onClose={() => onOpenChange(false)} onCreated={onCreated} parentId={parentId} />
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
@@ -63,10 +65,12 @@ function Form({
   locked,
   onClose,
   onCreated,
+  parentId,
 }: {
   locked: RefObject<boolean>;
   onClose: () => void;
   onCreated: (initiativeId: string) => void;
+  parentId: string | undefined;
 }) {
   const engine = useSyncEngine();
   const me = useSyncIdentity()?.userId ?? null;
@@ -122,6 +126,7 @@ function Form({
       status,
       owner_id: ownerId,
       target_date: targetDate || null,
+      ...(parentId && { parent_id: parentId }),
     });
     sending.current = false;
     setPending(false);
@@ -138,7 +143,9 @@ function Form({
 
   return (
     <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col">
-      <Dialog.Title className="text-section text-text-primary">New initiative</Dialog.Title>
+      <Dialog.Title className="text-section text-text-primary">
+        {parentId ? 'New sub-initiative' : 'New initiative'}
+      </Dialog.Title>
       <Dialog.Description className="mt-8 text-reading text-text-secondary">
         A goal that groups projects. Every member of the workspace sees it.
       </Dialog.Description>

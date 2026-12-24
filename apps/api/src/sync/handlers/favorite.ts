@@ -1,7 +1,7 @@
 import { FAVORITE_LIMIT, type FavoriteTarget, reorderFavorites } from '@thrustq/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import { isAnyUuid, type Transaction } from '../../database/database.js';
-import { cycle, favorite } from '../../database/schema.js';
+import { cycle, favorite, initiative } from '../../database/schema.js';
 import { findVisibleDocument } from '../../document/document-rows.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
@@ -30,6 +30,20 @@ async function assertTargetVisible(context: MutationContext, { kind, target_id }
     if (!(await findVisibleDocument(tx, permissions, actor, target_id))) {
       throw new MutationRejection('not_found', 'Not found');
     }
+    return;
+  }
+  if (kind === 'initiative') {
+    // A guest sees none, so for them there is none.
+    const guest = (await permissions.assertMember(tx, actor)).role === 'guest';
+    const [found] = guest
+      ? []
+      : await tx
+          .select({ id: initiative.id })
+          .from(initiative)
+          .where(and(eq(initiative.id, target_id), eq(initiative.workspaceId, actor.workspaceId)))
+          // Held until the commit, so a delete waits and then takes this favorite along.
+          .for('share');
+    if (!found) throw new MutationRejection('not_found', 'Not found');
     return;
   }
   const [row] = await tx

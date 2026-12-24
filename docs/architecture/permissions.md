@@ -45,7 +45,7 @@ So that an admin can't shut themself out: a team they create has them as a membe
 | Create and edit labels | yes | yes | yes | no |
 | See, create and edit [initiatives](../product/initiatives.md), post updates on them | yes | yes | yes | no, they see none |
 | Delete another person's initiative or initiative update | yes | yes | no | no |
-| Delete and merge labels; workspace issue templates | yes | yes | no | no |
+| Delete and merge labels; workspace issue and document templates | yes | yes | no | no |
 | Rename the workspace, set its logo | yes | yes | no | no |
 | Create teams; rename them, their members, access, parent, cycles, statuses, estimates, automations, triage and SLA rules | yes | yes, teams they see | no | no |
 | Create projects; rename, access, members, archive | yes | yes, projects they see | no | no |
@@ -91,13 +91,13 @@ A member, admin or owner knows everyone in the workspace. A **guest** knows only
 - `GET /api/workspaces/{workspaceId}/members`;
 - avatars.
 
-Someone outside that set who once wrote something the guest can see (they left the team) is not in the guest's copy, so the web app shows no name for them. The issue API and emails still name the author on the content itself, as they do for everyone. Workspace issue templates, initiatives and the documents of the workspace don't reach guests either.
+Someone outside that set who once wrote something the guest can see (they left the team) is not in the guest's copy, so the web app shows no name for them. The issue API and emails still name the author on the content itself, as they do for everyone. Workspace issue and document templates, initiatives (with the notifications and subscriptions about them, #810) and the documents of the workspace don't reach guests either.
 
 ## Every read and write path
 
 | Path | Admin | Guest | Public team | Sub-team |
 | --- | --- | --- | --- | --- |
-| Sync pull: workspace rows | as a member | people filtered, no workspace templates or documents, no initiatives | - | - |
+| Sync pull: workspace rows | as a member | people filtered, no workspace issue or document templates, no workspace documents, no initiatives | - | - |
 | Sync pull: team and project rows, bootstrap and purge | as a member, through the views | member teams only | every non-guest | its own members and access |
 | Sync pull: after a membership or access change | - | the guest's copy is rebuilt (`reset`) | bootstrap or purge | bootstrap or purge |
 | Sync push: content mutations | as a member | as a member; no label or initiative mutations | allowed to every non-guest | as any team |

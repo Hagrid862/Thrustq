@@ -339,16 +339,17 @@ export class PullService {
     });
 
     const inScope = sql`scope.workspace_id = ${actor.workspaceId} and not scope.gone and ${passes} and ${inBootstrap}`;
-    // A guest gets only some of the workspace-wide rows. Those entities are never in the user scope; some are batched.
-    const ofGuest = (entity: SyncEntity): SQL =>
+    // A guest gets only some of the workspace-wide rows: some are batched, and some are the person's own (#810).
+    const ofGuestRow = (entity: SQL): SQL =>
       guest
         ? sql`${inScope} and ${workspaceRowVisibleToGuest(actor.userId, actor.workspaceId, {
-            entity: sql.raw(`'${entity}'::text`),
+            entity,
             id: sql`scope.id`,
             teamId: sql`scope.team_id`,
             projectId: sql`scope.project_id`,
           })}`
         : inScope;
+    const ofGuest = (entity: SyncEntity): SQL => ofGuestRow(sql.raw(`'${entity}'::text`));
 
     // The user scope in one statement: its ids pass the same filter, once for all of them.
     const grouped = userScopeEntities.filter((entity) => syncTables[entity]);
@@ -357,7 +358,8 @@ export class PullService {
       grouped,
       (entity) => sql`select id from passing where entity = ${sql.raw(`'${entity}'`)}`,
       sql`with passing as materialized (
-        select scope.entity, scope.id from (${scopeQueryOfAll(grouped)}) as scope where ${inScope}
+        select scope.entity, scope.id from (${scopeQueryOfAll(grouped)}) as scope
+        where ${ofGuestRow(sql`scope.entity`)}
       )`,
     );
 

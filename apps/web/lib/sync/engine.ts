@@ -14,6 +14,7 @@
  * Framework-free: the UI reads the store through its selectors and calls `mutate`.
  */
 import {
+  asNotificationChanges,
   type MutationArgs,
   type MutationDefinition,
   type MutationName,
@@ -1309,6 +1310,8 @@ export class SyncEngine {
           this.status.update({ waiting: false }),
         );
         response = body instanceof ParsedPull ? body.response : parsePullResponse(body);
+        // Initiative and document notifications (#810) are kept with the others.
+        if (response.type === 'changes') response = { ...response, changes: asNotificationChanges(response.changes) };
       } catch (error) {
         if (this.closed) return { status: 'closed' };
         // "Wait" from the server is for the queue too.

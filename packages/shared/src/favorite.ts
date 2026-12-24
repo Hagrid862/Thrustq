@@ -1,9 +1,9 @@
-// The favorites of a person (#699): issues, projects, saved views, cycles and documents (#710) they keep at hand, listed
+// The favorites of a person (#699): issues, projects, saved views, cycles, documents (#710) and initiatives (#810) they keep at hand, listed
 // in the sidebar in their order. The web applies the mutations optimistically, the API validates with these schemas.
 import { z } from 'zod';
 import { uuidSchema } from './sync/types.js';
 
-export const favoriteKindSchema = z.enum(['issue', 'project', 'view', 'cycle', 'document']);
+export const favoriteKindSchema = z.enum(['issue', 'project', 'view', 'cycle', 'document', 'initiative']);
 
 export type FavoriteKind = z.infer<typeof favoriteKindSchema>;
 

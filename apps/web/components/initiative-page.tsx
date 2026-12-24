@@ -14,10 +14,15 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { sendInitiativeMutation } from '../lib/initiative/initiative-mutations';
 import {
+  type InitiativeListRow,
+  selectAtDeepest,
   selectInitiativeHealth,
-  selectInitiativeProjects,
+  selectInitiativeProgress,
+  selectInitiativeSubscribed,
   selectInitiativeTimeline,
   selectInitiativeUpdates,
+  selectParentChoices,
+  selectSubInitiatives,
 } from '../lib/initiative/select';
 import { INITIATIVE_STATUSES, initiativeStatusNames } from '../lib/initiative/status';
 import { uuid7 } from '../lib/local-db/uuid7';
@@ -28,11 +33,13 @@ import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } fro
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { FavoriteButton } from './favorite-button';
 import { Field } from './field';
 import { HealthBadge } from './health-badge';
 import { InitiativeProjects } from './initiative-projects';
+import { LazyCreateInitiativeDialog } from './lazy-create-initiative-dialog';
 import { OwnerSelect } from './owner-select';
-import { projectIcons } from './project-icon';
+import { ProjectGlyph, projectIcons } from './project-icon';
 import { DateField, DescriptionSection, useSent } from './property-fields';
 import { Select } from './select';
 import { ShellContent } from './shell-content';
@@ -78,16 +85,14 @@ function Initiative({
   const { id } = initiative;
   const health = useQuery(`initiative-health:${id}`, (query) => selectInitiativeHealth(query, id));
   const updates = useQuery(`initiative-updates:${id}`, (query) => selectInitiativeUpdates(query, id));
-  const projects = useQuery(`initiative-projects:${id}:${userId}`, (query) =>
-    selectInitiativeProjects(query, id, userId),
+  const progress = useQuery(`initiative-progress:${id}:${userId}`, (query) =>
+    selectInitiativeProgress(query, id, userId),
   );
+  const children = useQuery(`sub-initiatives:${id}:${userId}`, (query) => selectSubInitiatives(query, id, userId));
+  const parent = useRow('initiative', initiative.parent_id);
   const timeline = useQuery(`initiative-timeline:${id}:${userId}`, (query) =>
     selectInitiativeTimeline(query, id, userId),
   );
-  const progress = {
-    done: projects.reduce((sum, row) => sum + row.done, 0),
-    total: projects.reduce((sum, row) => sum + row.total, 0),
-  };
 
   /** Sends one change of a property, and says when the server didn't take it. Answers whether it did. */
   const set = async (change: Change): Promise<boolean> => {
@@ -110,13 +115,30 @@ function Initiative({
             <span aria-hidden className="shrink-0 px-6 text-text-tertiary">
               /
             </span>
+            {parent && (
+              <>
+                <Link
+                  href={routes.initiative(workspace, parent.id)}
+                  className="min-w-0 max-w-200 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:hidden"
+                >
+                  {parent.name}
+                </Link>
+                <span aria-hidden className="shrink-0 px-6 text-text-tertiary max-md:hidden">
+                  /
+                </span>
+              </>
+            )}
             <span className="min-w-0 truncate">{initiative.name}</span>
           </span>
         }
         actions={
-          (manages || initiative.creator_id === userId) && (
-            <DeleteInitiative workspace={workspace} initiative={initiative} />
-          )
+          <>
+            <FavoriteButton kind="initiative" targetId={id} />
+            <FollowInitiative initiativeId={id} userId={userId} />
+            {(manages || initiative.creator_id === userId) && (
+              <DeleteInitiative workspace={workspace} initiative={initiative} nested={children.length > 0} />
+            )}
+          </>
         }
       />
       <ShellContent>
@@ -138,6 +160,7 @@ function Initiative({
             headingId="initiative-description-heading"
             placeholder="What is this initiative for?"
           />
+          <SubInitiatives workspace={workspace} initiativeId={id} rows={children} />
           <InitiativeProjects workspace={workspace} initiativeId={id} userId={userId} />
           {timeline.length > 0 && (
             <div className="flex flex-col gap-8">
@@ -179,7 +202,109 @@ function Initiative({
   );
 }
 
-function DeleteInitiative({ workspace, initiative }: { workspace: string; initiative: SyncRow<'initiative'> }) {
+/** "Subscribe" or "Unsubscribe": whether the person is told of the initiative's updates (#810). */
+function FollowInitiative({ initiativeId, userId }: { initiativeId: string; userId: string }) {
+  const engine = useSyncEngine();
+  const { unavailable } = useConnectionGuard();
+  const subscribed = useQuery(`initiative-subscribed:${userId}:${initiativeId}`, (query) =>
+    selectInitiativeSubscribed(query, userId, initiativeId),
+  );
+  const toggle = async () => {
+    if (unavailable) return;
+    const name = subscribed ? 'initiative.unsubscribe' : 'initiative.subscribe';
+    const failure = await sendInitiativeMutation(engine, name, { initiative_id: initiativeId });
+    if (failure) toast(failure);
+  };
+  return (
+    <Button
+      size="small"
+      aria-disabled={unavailable ? true : undefined}
+      title={unavailable ?? undefined}
+      onClick={toggle}
+    >
+      {subscribed ? 'Unsubscribe' : 'Subscribe'}
+    </Button>
+  );
+}
+
+/** The initiatives that are part of this one (#810), and the way to add one. */
+function SubInitiatives({
+  workspace,
+  initiativeId,
+  rows,
+}: {
+  workspace: string;
+  initiativeId: string;
+  rows: InitiativeListRow[];
+}) {
+  const router = useRouter();
+  const { unavailable } = useConnectionGuard();
+  const [creating, setCreating] = useState(false);
+  const deepest = useQuery(`initiative-depth:${initiativeId}`, (query) => selectAtDeepest(query, initiativeId));
+  return (
+    <section aria-labelledby="sub-initiatives-heading" className="flex flex-col gap-8">
+      <div className="flex items-center justify-between gap-8">
+        <h2 id="sub-initiatives-heading" className="text-section text-text-primary">
+          Sub-initiatives
+        </h2>
+        {!deepest && (
+          <Button
+            size="small"
+            aria-haspopup="dialog"
+            aria-disabled={unavailable ? true : undefined}
+            onClick={() => {
+              if (!unavailable) setCreating(true);
+            }}
+          >
+            New sub-initiative
+          </Button>
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-small text-text-tertiary">None yet.</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col p-0">
+          {rows.map((row) => (
+            <li
+              key={row.initiative.id}
+              className="flex items-center gap-12 border-border-default border-b py-6 text-body"
+            >
+              <ProjectGlyph project={row.initiative} />
+              <Link
+                href={routes.initiative(workspace, row.initiative.id)}
+                className="min-w-0 flex-1 truncate rounded-4 text-text-primary outline-offset-2 hover:underline"
+              >
+                {row.initiative.name}
+              </Link>
+              <span className="text-small text-text-secondary max-md:hidden">
+                {initiativeStatusNames[row.initiative.status]}
+              </span>
+              {row.health && <HealthBadge health={row.health} />}
+              <span className="text-small text-text-tertiary tabular-nums">{progressSentence(row)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <LazyCreateInitiativeDialog
+        open={creating}
+        onOpenChange={setCreating}
+        onCreated={(id) => router.push(routes.initiative(workspace, id))}
+        parentId={initiativeId}
+      />
+    </section>
+  );
+}
+
+function DeleteInitiative({
+  workspace,
+  initiative,
+  nested,
+}: {
+  workspace: string;
+  initiative: SyncRow<'initiative'>;
+  /** It has sub-initiatives, which stay. */
+  nested: boolean;
+}) {
   const engine = useSyncEngine();
   const router = useRouter();
   const { unavailable } = useConnectionGuard();
@@ -204,7 +329,8 @@ function DeleteInitiative({ workspace, initiative }: { workspace: string; initia
         </Button>
       }
     >
-      Its updates are deleted with it. Its projects stay as they are. It can’t be brought back.
+      Its updates are deleted with it. Its projects stay as they are.
+      {nested && ' Its sub-initiatives move up a level.'} It can’t be brought back.
     </ConfirmDialog>
   );
 }
@@ -222,6 +348,8 @@ function Properties({
   const [ownerId, setOwner] = useSent(initiative.owner_id, (value) => set({ owner_id: value }));
   const [icon, setIcon] = useSent(initiative.icon, (value) => set({ icon: value as ProjectIcon | null }));
   const [color, setColor] = useSent(initiative.color, (value) => set({ color: value }));
+  const [parentId, setParent] = useSent(initiative.parent_id, (value) => set({ parent_id: value }));
+  const parents = useQuery(`initiative-parents:${initiative.id}`, (query) => selectParentChoices(query, initiative.id));
 
   return (
     <section aria-labelledby="initiative-properties-heading" className="flex flex-col gap-8">
@@ -253,6 +381,20 @@ function Properties({
           disabled={disabled}
           save={(value) => set({ target_date: value })}
         />
+        <Field label="Part of">
+          <Select
+            value={parentId ?? ''}
+            disabled={disabled}
+            onChange={(event) => setParent(event.target.value || null)}
+          >
+            <option value="">No parent initiative</option>
+            {parents.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
         <Field label="Icon">
           <Select value={icon ?? ''} disabled={disabled} onChange={(event) => setIcon(event.target.value || null)}>
             <option value="">Default</option>

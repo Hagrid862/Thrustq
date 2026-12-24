@@ -1,11 +1,13 @@
 import type { INestApplication } from '@nestjs/common';
 import { apiErrorSchema } from '@thrustq/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq, gt } from 'drizzle-orm';
 import type request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   assignmentMarker,
+  change,
   notification,
+  pageNotification,
   webhook,
   webhookDelivery,
   workspace,
@@ -580,6 +582,8 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       },
       { name: 'document.delete', args: (w) => ({ document_id: w.ids.documentS }) },
       { name: 'document.restore', args: (w) => ({ document_id: w.ids.documentS }) },
+      { name: 'document.subscribe', args: (w) => ({ document_id: w.ids.documentS }) },
+      { name: 'document.unsubscribe', args: (w) => ({ document_id: w.ids.documentS }) },
       {
         name: 'document_comment.create',
         args: (w) => ({ id: uuid7(), document_id: w.ids.documentS, body: 'zq-planted' }),
@@ -778,7 +782,12 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         ]);
         expect(results.map((result) => result.status)).toEqual(['applied', 'applied']);
       }
-      expect(await lastSeq()).toEqual(before);
+      // The outsider's own, about the initiative, is all that goes (#810).
+      const written = await database.db
+        .select({ entity: change.entity, op: change.op, userId: change.userId })
+        .from(change)
+        .where(and(eq(change.workspaceId, world.workspaceId), gt(change.seq, before ?? 0)));
+      expect(written).toEqual([{ entity: 'page_notification', op: 'delete', userId: world.people.nonMember }]);
       expect(await database.db.select().from(notification).where(eq(notification.id, theirs))).toHaveLength(1);
     });
 
@@ -791,8 +800,19 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       ]);
       expect(read, JSON.stringify(read)).toMatchObject({ status: 'rejected', code: 'not_found' });
       expect(all, JSON.stringify(all)).toMatchObject({ status: 'applied' });
-      // Their own notification about the open issue was marked; the hidden one was not, and no change names it.
-      expect(await lastSeq()).toEqual((before ?? 0) + 1);
+      // Their own notifications about the open issue and the open project's document were marked; the hidden ones were
+      // not, and no change names them.
+      expect(await lastSeq()).toEqual((before ?? 0) + 2);
+      const pages = await database.db
+        .select()
+        .from(pageNotification)
+        .where(eq(pageNotification.userId, world.people.teamMember));
+      expect(pages.map((row) => [row.data, row.readAt === null])).toEqual(
+        expect.arrayContaining([
+          [{ note: 'zq-page-notification-teamMember-in-secret' }, true],
+          [{ note: 'zq-page-notification-teamMember-in-open' }, false],
+        ]),
+      );
       const rows = await database.db
         .select()
         .from(notification)

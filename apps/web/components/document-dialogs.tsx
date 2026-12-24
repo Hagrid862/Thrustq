@@ -37,7 +37,7 @@ import { MentionMarkdown } from './mention-markdown';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Select } from './select';
 
-function Frame({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Frame({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
     <Dialog.Root open onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>

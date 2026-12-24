@@ -8,9 +8,9 @@ import { type CycleGroups, cycleRange, groupCycles, todayOf } from '../lib/cycle
 import { capacityUsed, type Velocity } from '../lib/cycle/history';
 import { useNow } from '../lib/issue/use-now';
 import { teamViewState } from '../lib/list/view-state';
-import { projectProgressLabel, projectProgressText } from '../lib/project/progress';
+import { pointsLabel, projectProgressLabel, projectProgressText } from '../lib/project/progress';
 import { routes } from '../lib/routes';
-import { useCyclesOf, useStoreStatus, useTeamOfPerson, useTeamVelocity } from '../lib/store';
+import { useCyclePoints, useCyclesOf, useStoreStatus, useTeamOfPerson, useTeamVelocity } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useViewerCycleProgress } from './cycle-header';
 import { EmptyState } from './empty-state';
@@ -51,10 +51,18 @@ function CycleRow({
   const number = cycle.name === null ? null : `Cycle ${cycle.number}`;
   const range = cycleRange(cycle, today);
   const progress = useViewerCycleProgress(cycle.id);
+  const points = useCyclePoints(cycle.id, useSyncIdentity()?.userId);
   const counted = progress.total > 0;
   const used = counted ? capacityUsed(progress.total, velocity ?? null) : null;
   const capacity = used === null ? null : `${used}% of capacity`;
-  const name = [label, number, range, counted ? projectProgressLabel(progress) : null, capacity]
+  const name = [
+    label,
+    number,
+    range,
+    counted ? projectProgressLabel(progress) : null,
+    points && pointsLabel(points),
+    capacity,
+  ]
     .filter((part) => part !== null)
     .join(', ');
   return (
@@ -85,6 +93,11 @@ function CycleRow({
       {counted && (
         <span aria-hidden className="w-40 shrink-0 text-right text-small text-text-tertiary tabular-nums">
           {projectProgressText(progress)}
+        </span>
+      )}
+      {points && (
+        <span aria-hidden className="w-64 shrink-0 text-right text-small text-text-tertiary tabular-nums max-md:hidden">
+          {projectProgressText(points)} pts
         </span>
       )}
     </Link>

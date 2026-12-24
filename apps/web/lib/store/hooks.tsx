@@ -28,6 +28,7 @@ import {
   selectCommentAuthor,
   selectCycleByNumber,
   selectCycleDays,
+  selectCyclePoints,
   selectCycleProgress,
   selectCyclesOf,
   selectHasNewAssignment,
@@ -51,6 +52,7 @@ import {
   selectProjectIssueCount,
   selectProjectList,
   selectProjectMembers,
+  selectProjectPoints,
   selectProjectProgress,
   selectProjectsOf,
   selectProjectUpdates,
@@ -237,6 +239,16 @@ export function useCycleProgress(
   return useQuery(`cycle-progress:${cycleId}:${viewerId}`, (query) =>
     cycleId ? selectCycleProgress(query, cycleId, viewerId) : { done: 0, total: 0 },
   );
+}
+
+/** A project's points (`selectProjectPoints`). */
+export function useProjectPoints(projectId: string): { done: number; total: number } | null {
+  return useQuery(`project-points:${projectId}`, (query) => selectProjectPoints(query, projectId));
+}
+
+/** A cycle's points (`selectCyclePoints`). */
+export function useCyclePoints(cycleId: string, viewerId?: string): { done: number; total: number } | null {
+  return useQuery(`cycle-points:${cycleId}:${viewerId}`, (query) => selectCyclePoints(query, cycleId, viewerId));
 }
 
 /** A cycle's burn-up: its days up to `today`, over the issues `viewerId` can see (#705). */

@@ -2,7 +2,7 @@
 
 > Issue: [#406](https://github.com/Hagrid862/Thrustq/issues/406), part of the epic [#403](https://github.com/Hagrid862/Thrustq/issues/403) (plan Thrustq in Thrustq). It is a thin layer over the [issue API](api.md) (#405), which you reach with an [API token](api-tokens.md) (#404). The code is `packages/mcp` (`@thrustq/mcp`).
 
-An [MCP](https://modelcontextprotocol.io) server lets Claude Code, Claude Desktop and other agents read and change Thrustq as tools: issues and, since [#713](https://github.com/Hagrid862/Thrustq/issues/713), projects, initiatives, documents, cycles, templates, saved views, files and team workflow settings. It has **no rules of its own**: who may see or change what is decided by the API, exactly as for the web app.
+An [MCP](https://modelcontextprotocol.io) server lets Claude Code, Claude Desktop and other agents read and change Thrustq as tools: issues and, since [#713](https://github.com/Hagrid862/Thrustq/issues/713), projects, initiatives, documents, cycles, templates, saved views, dashboards, files and team workflow settings. It has **no rules of its own**: who may see or change what is decided by the API, exactly as for the web app.
 
 There are two ways to run it, with the same tools:
 
@@ -139,7 +139,7 @@ The tools for what [#713](https://github.com/Hagrid862/Thrustq/issues/713) opene
 | `list_initiatives`, `get_initiative` | Initiatives; one with its projects and updates. |
 | `list_documents`, `get_document`, `list_document_versions`, `list_document_comments` | Documents, their text (`version_id` for an older one), history and comments. |
 | `get_team`, `get_cycle` | A team's workflow settings; a cycle with its description. |
-| `list_templates`, `list_views` | Issue templates and recurring issues; saved views with their filters. |
+| `list_templates`, `list_views`, `list_dashboards` | Issue templates and recurring issues; saved views with their filters; dashboards with their charts. |
 | `list_attachments`, `get_attachment` | The files of an issue or a document. An image comes back as an image, a text file as text, another file only with its type and size. |
 | `list_git_links` | An issue's pull requests and commits. |
 | `list_trash` | Deleted issues or documents that can be restored. |
@@ -151,7 +151,7 @@ The tools for what [#713](https://github.com/Hagrid862/Thrustq/issues/713) opene
 | `create_document`, `update_document`, `move_document`, `restore_document`, `save_document_comment`, `resolve_document_comment` | Documents. |
 | `set_reaction` | Reactions on project updates and documents (issues have `add_reaction`). |
 | `update_team_settings`, `save_team_status`, `reorder_team_statuses`, `delete_team_status`, `update_cycle`, `end_cycle`, `update_label` | Workflow settings, for who may change them in the app. |
-| `save_template`, `save_view` | Templates, recurring issues and saved views. |
+| `save_template`, `save_view`, `save_dashboard` | Templates, recurring issues, saved views and dashboards. |
 | `delete_issue`, `restore_issue`, `set_issue_archived`, `duplicate_issue`, `mark_duplicate`, `edit_comment` | The issue actions. |
 | `set_reminder`, `set_subscription`, `snooze_notification` | Your own reminders, subscriptions and Inbox. |
 | `upload_attachment` | A file from text or base64, with the Markdown link to put in a text. |

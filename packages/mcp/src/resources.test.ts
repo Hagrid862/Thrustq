@@ -117,6 +117,7 @@ describe('writes', () => {
       ['document_comment', 'document-comments'],
       ['template', 'templates'],
       ['view', 'views'],
+      ['dashboard', 'dashboards'],
       ['notification', 'notifications'],
     ]) {
       expect((await call('delete_item', { kind, id: ids.other })).isError, kind).toBeFalsy();
@@ -126,6 +127,33 @@ describe('writes', () => {
     expect(path(fake.seen.at(-1) as Seen)).toBe(`/api/issues/WEB-42/comments/${ids.comment}`);
     expect(query(fake.seen.at(-1) as Seen)).toEqual({ workspace_id: ids.workspace });
     expect((await call('delete_item', { kind: 'issue_comment', id: ids.comment })).isError).toBe(true);
+  });
+
+  it('makes a dashboard and shares it with a second request, and refuses a chart change on a new one', async () => {
+    const board = {
+      id: ids.other,
+      workspace_id: ids.workspace,
+      user_id: ids.other,
+      name: 'Bugs',
+      shared_with_team_id: null,
+      charts: ['measure=count'],
+      created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: '2026-01-01T00:00:00.000Z',
+    };
+    const { call, fake } = await start(() => ({ body: board }));
+    const saved = await call('save_dashboard', {
+      name: 'Bugs',
+      charts: ['measure=count'],
+      shared_with_team_id: ids.other,
+    });
+    expect(saved.isError).toBeFalsy();
+    expect(fake.seen.slice(-2).map((seen) => [seen.method, path(seen)])).toEqual([
+      ['POST', `/api/workspaces/${ids.workspace}/dashboards`],
+      ['PATCH', `/api/dashboards/${ids.other}`],
+    ]);
+    const sent = fake.seen.length;
+    expect((await call('save_dashboard', { name: 'Bugs', add_chart: 'measure=count' })).isError).toBe(true);
+    expect(fake.seen.length).toBe(sent);
   });
 
   it('reacts on one target', async () => {

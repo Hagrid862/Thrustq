@@ -20,7 +20,7 @@ import { Query, selectCyclesOf, selectWorkspaceRole, useStore } from '../lib/sto
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useOpenCommandStep, useOpenIssueSearch, useRegisterCommands } from './command-menu-provider';
-import { ShortcutSheet } from './shortcut-sheet';
+import { LazyShortcutSheet } from './lazy-shortcut-sheet';
 
 /**
  * The shortcuts every page of a workspace has (#699): `?` opens the sheet, `G` then a letter goes to a page and `O`
@@ -132,5 +132,5 @@ export function ShellShortcuts({ workspace }: { workspace: string }) {
   useShortcut('open.team', pick(teamStep, 'There is no team to open.'), { enabled });
   useShortcut('open.view', pick(viewStep, 'There is no saved view to open.'), { enabled });
 
-  return <ShortcutSheet open={sheet} onOpenChange={setSheet} />;
+  return <LazyShortcutSheet open={sheet} onOpenChange={setSheet} />;
 }

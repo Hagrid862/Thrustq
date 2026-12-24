@@ -1,7 +1,7 @@
 import type { IssueStatus, WebhookDeliveryEvent, WebhookFormat } from '@thrustq/shared';
 
 // What a Slack, Discord or Microsoft Teams incoming webhook is sent (#707): one short message about one event, with a
-// link to the issue. The text is people's (titles, comments, names), so it is escaped for each service and can't ping a
+// link to the issue, or to the document, project, initiative or cycle it is about (#713). The text is people's (titles, comments, names), so it is escaped for each service and can't ping a
 // channel or hide a link.
 
 export type ChatFormat = Exclude<WebhookFormat, 'json'>;
@@ -38,11 +38,13 @@ export interface ChatEvent {
   readonly type: WebhookDeliveryEvent;
   /** Who made the change. Null for a test event. */
   readonly actor: string | null;
-  /** Null for a test event. */
+  /** Null for a test event and for an event that is not of an issue. The title of a deleted issue is empty. */
   readonly issue: { readonly key: string; readonly title: string; readonly url: string } | null;
+  /** What an event that is not of an issue is about. Null once it is deleted: there is nothing to name or link. */
+  readonly resource?: { readonly title: string; readonly url: string } | null;
   /** The `changes` of an `issue.updated`. */
   readonly changes?: readonly { field: string; to?: unknown }[];
-  /** The Markdown of a comment that was written or edited. */
+  /** The Markdown of a comment or an update that was written or edited. */
   readonly comment?: string;
   /** A `comment.updated` that only resolved or reopened the thread: the text did not change. */
   readonly thread?: 'resolved' | 'reopened';
@@ -61,6 +63,8 @@ function phrase(event: ChatEvent): [before: string, after: string] {
       return [event.thread ? `${event.thread} a thread on` : 'updated a comment on', ''];
     case 'comment.deleted':
       return ['deleted a comment on', ''];
+    case 'issue.deleted':
+      return ['deleted', ''];
     default: {
       const change = event.changes?.[0];
       if (!change) return ['updated', ''];
@@ -73,6 +77,38 @@ function phrase(event: ChatEvent): [before: string, after: string] {
     }
   }
 }
+
+/**
+ * How a resource event is put: what the thing is called, with and without something after it, and, where the event says
+ * who made it, what they did.
+ */
+const RESOURCE_WORDS: Record<string, { noun: string; deleted: string; created?: string }> = {
+  project: { noun: 'Project', deleted: 'A project' },
+  milestone: { noun: 'Milestone', deleted: 'A milestone' },
+  project_update: {
+    noun: 'Update of project',
+    deleted: 'A project update',
+    created: 'posted an update on project',
+  },
+  project_update_comment: {
+    noun: 'Comment on an update of project',
+    deleted: 'A comment on a project update',
+    created: 'commented on an update of project',
+  },
+  initiative: { noun: 'Initiative', deleted: 'An initiative', created: 'created initiative' },
+  initiative_update: {
+    noun: 'Update of initiative',
+    deleted: 'An initiative update',
+    created: 'posted an update on initiative',
+  },
+  document: { noun: 'Document', deleted: 'A document', created: 'created document' },
+  document_comment: {
+    noun: 'Comment on document',
+    deleted: 'A comment on a document',
+    created: 'commented on document',
+  },
+  cycle: { noun: 'Cycle', deleted: 'A cycle' },
+};
 
 const cut = (text: string, max: number) => {
   const characters = [...text];
@@ -131,17 +167,33 @@ const escapeMarkdown = (text: string) =>
 
 /** The request body for a chat service. */
 export function chatBody(format: ChatFormat, event: ChatEvent): string {
-  const title = cut(event.issue?.title.replace(/\s+/g, ' ') ?? '', TITLE_MAX);
+  const oneLine = (text: string) => cut(text.replace(/\s+/g, ' '), TITLE_MAX);
   // Resolving a thread does not post its comment again.
   const excerpt = event.comment && !event.thread ? plainExcerpt(event.comment) : '';
-  const [before, after] = phrase(event);
   const actor = (event.actor ?? 'Someone').replace(/\s+/g, ' ');
-  const sentence = (plain: (text: string) => string, link: string) =>
-    `${plain(actor)} ${before} ${link}${plain(after)}: ${plain(title)}`;
-  const { issue } = event;
+  const { issue, resource } = event;
+  const [entity = '', action = ''] = event.type.split('.');
+  const words = RESOURCE_WORDS[entity];
+  /** The whole message, with `plain` text escaped and `link` made as the service takes it. */
+  const message = (plain: (text: string) => string, link: (url: string, label: string) => string) => {
+    if (words) {
+      if (!resource) return plain(`${words.deleted} was deleted.`);
+      const named = link(resource.url, oneLine(resource.title));
+      return event.actor && words.created && action === 'created'
+        ? `${plain(actor)} ${words.created} ${named}`
+        : `${words.noun} ${named} was ${action}`;
+    }
+    if (!issue) return TEST_MESSAGE;
+    const [before, after] = phrase(event);
+    const title = oneLine(issue.title);
+    return `${plain(actor)} ${before} ${link(issue.url, issue.key)}${plain(after)}${title && `: ${plain(title)}`}`;
+  };
+  const opens = issue
+    ? { title: `Open ${issue.key}`, url: issue.url }
+    : resource && { title: 'Open', url: resource.url };
 
   if (format === 'slack') {
-    const text = issue ? sentence(escapeSlack, `<${issue.url}|${issue.key}>`) : TEST_MESSAGE;
+    const text = message(escapeSlack, (url, label) => `<${url}|${escapeSlack(label)}>`);
     return JSON.stringify({
       text: excerpt ? `${text}\n> ${escapeSlack(excerpt)}` : text,
       // No previews of addresses or pictures a title or a comment names.
@@ -150,7 +202,7 @@ export function chatBody(format: ChatFormat, event: ChatEvent): string {
     });
   }
   if (format === 'discord') {
-    const text = issue ? sentence(escapeMarkdown, `[${issue.key}](<${issue.url}>)`) : TEST_MESSAGE;
+    const text = message(escapeMarkdown, (url, label) => `[${escapeMarkdownText(label)}](<${url}>)`);
     return JSON.stringify({
       content: cut(excerpt ? `${text}\n> ${escapeMarkdown(excerpt)}` : text, 2000),
       // Nobody is pinged, whatever a title says.
@@ -160,7 +212,7 @@ export function chatBody(format: ChatFormat, event: ChatEvent): string {
     });
   }
   // Teams: the Adaptive Card message a "Workflows" webhook takes.
-  const text = issue ? sentence(escapeMarkdown, `[${issue.key}](${issue.url})`) : TEST_MESSAGE;
+  const text = message(escapeMarkdown, (url, label) => `[${escapeMarkdownText(label)}](${url})`);
   return JSON.stringify({
     type: 'message',
     attachments: [
@@ -174,7 +226,7 @@ export function chatBody(format: ChatFormat, event: ChatEvent): string {
             { type: 'TextBlock', text, wrap: true },
             ...(excerpt ? [{ type: 'TextBlock', text: escapeMarkdown(excerpt), wrap: true, isSubtle: true }] : []),
           ],
-          ...(issue && { actions: [{ type: 'Action.OpenUrl', title: `Open ${issue.key}`, url: issue.url }] }),
+          ...(opens && { actions: [{ type: 'Action.OpenUrl', title: opens.title, url: opens.url }] }),
         },
       },
     ],

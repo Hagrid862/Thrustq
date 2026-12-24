@@ -40,12 +40,15 @@ export interface RouteEntry {
     | 'token-reach.spec.ts'
     | 'issue-api-paths.spec.ts'
     | 'resource-api-paths.spec.ts'
+    | 'mcp-paths.spec.ts'
     | 'workspaces.spec.ts'
     | null;
 }
 
 export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'GET /api/health': { reach: 'public', kind: 'public', testedIn: null },
+  // The hosted MCP endpoint (#713): every tool call is a request to the issue API with the caller's token.
+  'POST /api/mcp': { reach: 'read', kind: 'read', testedIn: 'mcp-paths.spec.ts' },
   'POST /api/auth/sign-in': { reach: 'public', kind: 'public', testedIn: null },
   'POST /api/auth/sign-in/confirm': { reach: 'public', kind: 'public', testedIn: null },
   'POST /api/auth/sign-out': { reach: 'public', kind: 'public', testedIn: null },

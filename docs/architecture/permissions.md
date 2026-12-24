@@ -103,7 +103,7 @@ Someone outside that set who once wrote something the guest can see (they left t
 | Sync push: content mutations | as a member | as a member; no label or initiative mutations | allowed to every non-guest | as any team |
 | Sync push: management mutations | `assertAdmin`, on what they see | `forbidden` or `not_found` | `team.join` | hierarchy rules |
 | Issue API and search, and the routes of everything around issues (session or API token; a write is its mutation) | the token is the person | the token is the person; members list filtered | listed for every non-guest | `parent_id` on teams |
-| MCP | the issue API with a token | same | same | same |
+| MCP, local or hosted (`/api/mcp`) | the API above with a token | same | same | same |
 | Document history and trash (session or API token) | as a member | team and project documents only; a workspace document is `not_found` and not listed in the trash | every non-guest | its own members and access |
 | Impact previews (team, project, workspace member) | counts only projects they see | `forbidden` | - | counts sub-teams too |
 | Invitations (list, send, link, revoke) | never `owner`; only scopes they see | `forbidden` | - | the sender sees the parent |

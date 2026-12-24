@@ -5,8 +5,9 @@ import {
   type WebhookEvent,
 } from '@thrustq/shared';
 
-// How an Activity entry (the row the change log points at) becomes a webhook event (#443, P12, P13). The webhook events
-// come from the Activity because it says what happened: the change log alone says only that a row was written.
+// How an Activity entry (the row the change log points at) becomes a webhook event (#443, P12, P13). The events of
+// issues and their comments come from the Activity because it says what happened: the change log alone says only that a
+// row was written. The events of what has no Activity are in `webhook-resources.ts`.
 
 /**
  * The event of an Activity kind, or null for the kinds that are no event: relations (the other end of one may be an
@@ -26,10 +27,11 @@ export function eventOfKind(kind: ActivityEventKind): WebhookEvent | null {
       return 'comment.updated';
     case 'comment_deleted':
       return 'comment.deleted';
+    // Only that it went to the trash, with its key: nothing else of an issue there is sent.
+    case 'deleted':
+      return 'issue.deleted';
     case 'relation_added':
     case 'relation_removed':
-    // Nothing of an issue in the trash is sent.
-    case 'deleted':
       return null;
     default:
       return 'issue.updated';
@@ -113,7 +115,7 @@ export function changedFieldOf(kind: ActivityEventKind, data: Record<string, unk
       return { field: 'archived', from: false, to: true };
     case 'unarchived':
       return { field: 'archived', from: true, to: false };
-    // A deletion is no event, so this is the only one about the trash: the issue is back.
+    // A deletion is `issue.deleted`, so this is the only change about the trash: the issue is back.
     case 'restored':
       return { field: 'deleted', from: true, to: false };
     case 'label_added':

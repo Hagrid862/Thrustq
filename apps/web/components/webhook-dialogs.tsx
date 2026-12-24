@@ -12,6 +12,7 @@ import {
   CHAT_URL_HINTS,
   createWebhook,
   EVENT_CHOICES,
+  EVENT_GROUPS,
   FORMAT_CHOICES,
   hostOf,
   rotateWebhookSecret,
@@ -319,14 +320,19 @@ function WebhookForm({
         </Field>
         <fieldset className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
           <legend className="mb-6 p-0 text-small-medium text-text-secondary">Events</legend>
-          {EVENT_CHOICES.map((choice) => (
-            <Checkbox
-              key={choice.value}
-              label={choice.label}
-              description={choice.hint}
-              checked={events.includes(choice.value)}
-              onChange={(event) => toggle(choice.value, event.target.checked)}
-            />
+          {EVENT_GROUPS.map((group) => (
+            <fieldset key={group} className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
+              <legend className="mb-6 p-0 text-small text-text-tertiary">{group}</legend>
+              {EVENT_CHOICES.filter((choice) => choice.group === group).map((choice) => (
+                <Checkbox
+                  key={choice.value}
+                  label={choice.label}
+                  description={choice.hint}
+                  checked={events.includes(choice.value)}
+                  onChange={(event) => toggle(choice.value, event.target.checked)}
+                />
+              ))}
+            </fieldset>
           ))}
           {eventsError && (
             <p role="alert" className="m-0 text-small text-danger-text">
@@ -352,7 +358,7 @@ function WebhookForm({
         {chat && (
           <Checkbox
             label="Include private projects"
-            description="Titles and comments of issues in private projects are posted to the channel too."
+            description="Titles and text from private projects, and documents and cycles of private teams, are posted to the channel too."
             checked={includePrivate}
             onChange={(event) => setIncludePrivate(event.target.checked)}
           />

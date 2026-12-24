@@ -442,6 +442,13 @@
       "when": 1798125678386,
       "tag": "0062_api-token-workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798127219696,
+      "tag": "0063_webhook-resource-events",
+      "breakpoints": true
     }
   ]
 }

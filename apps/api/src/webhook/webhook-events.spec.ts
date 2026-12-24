@@ -23,7 +23,7 @@ describe('webhook events from Activity kinds', () => {
     ['archived', 'issue.updated'],
     ['unarchived', 'issue.updated'],
     ['restored', 'issue.updated'],
-    ['deleted', null],
+    ['deleted', 'issue.deleted'],
     ['relation_added', null],
     ['relation_removed', null],
   ] as const)('%s is %s', (kind, event) => {

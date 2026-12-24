@@ -7,16 +7,33 @@ import { apiLog, appUrl } from '../support/stack';
 // production images, with tokens made by the person who signed in.
 
 const READ_TOOLS = [
+  'get_attachment',
+  'get_cycle',
+  'get_document',
+  'get_initiative',
   'get_issue',
+  'get_project',
+  'get_team',
+  'list_attachments',
   'list_comments',
   'list_cycles',
+  'list_document_comments',
+  'list_document_versions',
+  'list_documents',
+  'list_git_links',
+  'list_initiatives',
   'list_issues',
   'list_labels',
   'list_members',
   'list_notifications',
+  'list_project_update_comments',
+  'list_project_updates',
   'list_projects',
   'list_statuses',
   'list_teams',
+  'list_templates',
+  'list_trash',
+  'list_views',
   'search_issues',
 ];
 const WRITE_TOOLS = [
@@ -24,14 +41,48 @@ const WRITE_TOOLS = [
   'add_reaction',
   'add_relation',
   'assign_issue',
+  'create_document',
   'create_issue',
   'create_label',
+  'delete_issue',
+  'delete_item',
+  'delete_team_status',
+  'duplicate_issue',
+  'edit_comment',
+  'end_cycle',
+  'mark_duplicate',
   'mark_notifications_read',
+  'move_document',
   'remove_reaction',
   'remove_relation',
+  'reorder_team_statuses',
   'resolve_comment',
+  'resolve_document_comment',
+  'restore_document',
+  'restore_issue',
+  'save_document_comment',
+  'save_initiative',
+  'save_initiative_update',
+  'save_milestone',
+  'save_project_update',
+  'save_project_update_comment',
+  'save_team_status',
+  'save_template',
+  'save_view',
+  'set_initiative_project',
+  'set_issue_archived',
   'set_issue_status',
+  'set_reaction',
+  'set_reminder',
+  'set_subscription',
+  'snooze_notification',
+  'update_cycle',
+  'update_document',
   'update_issue',
+  'update_label',
+  'update_project',
+  'update_team_settings',
+  'upload_attachment',
 ];
 
 test('an agent creates, comments, moves and reads back an issue through the MCP server', async ({ page }) => {
@@ -167,6 +218,28 @@ test('a read token lists only the read tools and a write attempt is refused', as
   } finally {
     await mcp.close();
   }
+});
+
+test('the hosted endpoint answers a token through the web app, and nobody else', async ({ page, request }) => {
+  await firstRun(page, newAddress('ada'), 'Acme Rockets');
+  const token = await makeToken(page, 'read_write');
+  const send = (method: string, params: object, authorization = `Bearer ${token}`) =>
+    request.post(`${appUrl}/api/mcp`, {
+      headers: { Authorization: authorization, Accept: 'application/json, text/event-stream' },
+      data: { jsonrpc: '2.0', id: 1, method, params },
+    });
+
+  const listed = await send('tools/list', {});
+  expect(listed.status()).toBe(200);
+  const names = (await listed.json()).result.tools.map((tool: { name: string }) => tool.name).sort();
+  expect(names).toEqual([...READ_TOOLS, ...WRITE_TOOLS].sort());
+  // A tool call goes from the API to itself inside its container.
+  const teams = await (await send('tools/call', { name: 'list_teams', arguments: {} })).json();
+  expect(teams.result.isError).toBeFalsy();
+
+  expect((await send('tools/list', {}, 'Bearer tq_pat_unknown')).status()).toBe(401);
+  expect((await request.get(`${appUrl}/api/mcp`)).status()).toBe(405);
+  expect(await apiLog()).not.toContain(token);
 });
 
 test('a token Thrustq rejects stops the server with a plain sentence and no stack', async ({ page }) => {

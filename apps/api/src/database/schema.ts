@@ -2326,7 +2326,7 @@ export const webhook = pgTable(
     events: text().array().$type<WebhookEvent[]>().notNull(),
     /** What is sent (#707): Thrustq's JSON, or a message for a chat service. Never changes. */
     format: text().$type<WebhookFormat>().notNull().default('json'),
-    /** A chat webhook sends issues of private projects only when an owner chose it (#707). */
+    /** A chat webhook sends issues of private projects and teams only when an owner chose it (#707). */
     includePrivate: boolean().notNull().default(false),
     /** Null: the whole workspace. */
     teamId: uuid(),

@@ -358,7 +358,7 @@ function WebhookForm({
         {chat && (
           <Checkbox
             label="Include private projects"
-            description="Titles and text from private projects, and documents and cycles of private teams, are posted to the channel too."
+            description="Titles and text from private projects and private teams are posted to the channel too."
             checked={includePrivate}
             onChange={(event) => setIncludePrivate(event.target.checked)}
           />

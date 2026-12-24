@@ -84,7 +84,8 @@ const webhookEventsSchema = z
 
 /**
  * `POST /api/webhooks`. `teamId` null (or left out) is the whole workspace, `format` left out is `json`. A chat webhook
- * leaves out private projects unless `includePrivate` is true; a `json` one sends what its maker sees, as ever.
+ * leaves out private projects and private teams' projects unless `includePrivate` is true; a `json` one sends what
+ * its maker sees, as ever.
  */
 export const createWebhookSchema = z.strictObject({
   url: webhookUrlSchema,
@@ -131,7 +132,7 @@ export const webhookSchema = z.object({
   /** The address of a chat webhook holds its secret: only its host, last 4 characters and a fingerprint are here. */
   url: z.string(),
   format: webhookFormatSchema,
-  /** Whether a chat webhook sends issues of private projects. False for `json`, which this does not narrow. */
+  /** Whether a chat webhook sends issues of private projects and teams. False for `json`, which this does not narrow. */
   includePrivate: z.boolean(),
   events: z.array(webhookEventSchema),
   /** Null: the whole workspace. */

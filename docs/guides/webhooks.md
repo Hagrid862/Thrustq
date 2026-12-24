@@ -17,7 +17,7 @@ A webhook can post a short message to a chat channel instead of the signed JSON 
 A message says who did what, names the issue (or the document, project, initiative or cycle) with a link to it, and quotes a new or edited comment or update (up to 280 characters). A deletion names nothing: a deleted issue is its key, anything else only its kind. Nobody is pinged by it. Delivery, retries, the log and the address rules are those of every webhook. A chat service checks no signature, so there is no secret to copy.
 
 - **The URL is a secret** (whoever has it can post to your channel). It is shown this once; afterwards only the server, the last 4 characters and a fingerprint (which changes whenever the URL does) are. To replace it, edit the webhook and enter the new one.
-- **Private projects are left out** unless you tick **Include private projects**: everyone in the channel reads the message, not only those who can see the project. It is checked when the message is sent, so an issue moved into a private project stops being named. For the events [beyond issues](#beyond-issues-and-comments), what is in a private **team** (its cycles, its documents and its projects) is left out the same way.
+- **Private projects are left out** unless you tick **Include private projects**: everyone in the channel reads the message, not only those who can see the project. It is checked when the message is sent, so an issue moved into a private project stops being named. What is in a private **team** (its issues and their comments, its cycles, its documents and its projects) is left out the same way.
 - A webhook of one team posts only that team's events. The move that takes an issue out of the team posts nothing.
 
 The rest of this page is about the JSON format.

@@ -1,8 +1,8 @@
 import type { Root, RootContent } from 'mdast';
-import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { groupSections, remarkCollapsible } from './collapsible';
+import { remarkGfmParse } from './gfm';
 import { taskBoxAt } from './tasks';
 
 // Stored Markdown as a tree, for the renderer (`components/markdown.tsx`). No DOM: it runs on the page for a short text
@@ -22,7 +22,7 @@ const MAX_PADDED_CELLS = 2_000;
 const MAX_LIST_ITEMS = 10_000;
 
 /** CommonMark, GFM and collapsible sections: what the page shows. */
-export const parser = unified().use(remarkParse).use(remarkGfm).use(remarkCollapsible).freeze();
+export const parser = unified().use(remarkParse).use(remarkGfmParse).use(remarkCollapsible).freeze();
 
 /**
  * The tree of the text, or null for one that is shown as it was typed: nested too deep, or too large for the page to

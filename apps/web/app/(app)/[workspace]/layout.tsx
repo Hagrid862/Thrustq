@@ -1,4 +1,6 @@
 import { cookies } from 'next/headers';
+// The parts most pages draw, so their chunks are the layout's and not copied into each page's (#774).
+import '../../../components/shell-kit';
 import { notFound } from 'next/navigation';
 import { AppShell } from '../../../components/app-shell';
 import { AvatarPictures } from '../../../components/avatar-pictures';

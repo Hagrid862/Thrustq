@@ -864,6 +864,53 @@ export function selectProjectProgress(query: Query, projectId: string): { done: 
   return { done: count('done'), total };
 }
 
+/**
+ * The estimates of some issues added up (#775): of the Done ones, and of all but the Canceled ones. `null` where the
+ * team estimates nothing or none of the issues has an estimate, so there is no total to show.
+ */
+function sumEstimates(
+  query: Query,
+  teamId: string | undefined,
+  idsOf: (status: IssueStatus) => readonly string[],
+): { done: number; total: number } | null {
+  const scale = teamId ? query.row('team', teamId)?.estimate_scale : undefined;
+  if (!scale || scale === 'none') return null;
+  let done = 0;
+  let total = 0;
+  for (const status of LIST_STATUS_ORDER) {
+    if (status === 'canceled') continue;
+    for (const id of idsOf(status)) {
+      const estimate = query.row('issue', id)?.estimate ?? 0;
+      total += estimate;
+      if (status === 'done') done += estimate;
+    }
+  }
+  return total > 0 ? { done, total } : null;
+}
+
+/** A project's points, over the issues its progress counts. */
+export function selectProjectPoints(query: Query, projectId: string): { done: number; total: number } | null {
+  return sumEstimates(query, query.row('project', projectId)?.team_id, (status) => [
+    ...query.ids('issuesByProjectStatus', `${projectId}:${status}`),
+    ...query.ids('archivedByProjectStatus', `${projectId}:${status}`),
+  ]);
+}
+
+/** A cycle's points, over the issues its progress counts (those `viewerId` can see, P2). */
+export function selectCyclePoints(
+  query: Query,
+  cycleId: string,
+  viewerId?: string,
+): { done: number; total: number } | null {
+  const visible = cycleVisibility(query, viewerId);
+  return sumEstimates(query, query.row('cycle', cycleId)?.team_id, (status) =>
+    visible([
+      ...query.ids('issuesByCycleStatus', `${cycleId}:${status}`),
+      ...query.ids('archivedByCycleStatus', `${cycleId}:${status}`),
+    ]),
+  );
+}
+
 /** How many issues a project holds, in every status: the list is empty or not (F9). */
 export function selectProjectIssueCount(query: Query, projectId: string): number {
   return TEAM_STATUS_ORDER.reduce(

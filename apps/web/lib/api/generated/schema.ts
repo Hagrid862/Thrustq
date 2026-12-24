@@ -2595,9 +2595,9 @@ export interface components {
                         /** @enum {number} */
                         version: 1;
                         /** @enum {string} */
-                        group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "none";
+                        group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "estimate" | "none";
                         /** @enum {string} */
-                        order_by: "priority" | "created" | "updated" | "due_date" | "sla" | "title";
+                        order_by: "priority" | "created" | "updated" | "due_date" | "sla" | "title" | "estimate";
                         reverse: boolean;
                         show_completed: boolean;
                         show_empty_groups: boolean | null;
@@ -6320,9 +6320,9 @@ export interface components {
                 /** @enum {number} */
                 version: 1;
                 /** @enum {string} */
-                group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "none";
+                group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "estimate" | "none";
                 /** @enum {string} */
-                order_by: "priority" | "created" | "updated" | "due_date" | "sla" | "title";
+                order_by: "priority" | "created" | "updated" | "due_date" | "sla" | "title" | "estimate";
                 reverse: boolean;
                 show_completed: boolean;
                 show_empty_groups: boolean | null;

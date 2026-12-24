@@ -11,10 +11,12 @@ import {
 } from '@thrustq/shared';
 import { progressSentence } from '../lib/project/format';
 import { PROJECT_STATUSES, projectStatusNames, sendOverviewMutation } from '../lib/project/overview';
+import { pointsLabel } from '../lib/project/progress';
 import {
   personLabel,
   useProjectByPrefix,
   useProjectHealth,
+  useProjectPoints,
   useProjectProgress,
   useProjectViewers,
   useRow,
@@ -84,6 +86,7 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
   const manages = isWorkspaceAdmin(useWorkspaceRole(userId));
   const health = useProjectHealth(project.id);
   const progress = useProjectProgress(project.id);
+  const points = useProjectPoints(project.id);
   const archived = project.archived_at !== null;
 
   return (
@@ -103,6 +106,7 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
               <span className="text-small text-text-tertiary">No updates</span>
             )}
             <span className="text-small text-text-tertiary">{progressSentence(progress)}</span>
+            {points && <span className="text-small text-text-tertiary">{pointsLabel(points)}</span>}
           </div>
           <Properties project={project} readOnly={archived} />
           <Description project={project} readOnly={archived} />

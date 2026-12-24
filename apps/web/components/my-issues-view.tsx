@@ -155,6 +155,7 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
           onClearFilters={filterState.clear}
           filterBar={
             <FilterBar
+              scope={scope}
               state={filterState}
               onOpenPanel={panel.show}
               // A saved view of "My issues" is of the assigned ones.

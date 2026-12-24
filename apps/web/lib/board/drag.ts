@@ -1,21 +1,34 @@
 /**
  * The rules of dragging a board card (#192), apart from React and the drag library. A drag changes only what the board's
- * columns stand for: the status, or under another grouping (#694) the priority, the assignee or the cycle. Inside a
+ * columns stand for: the status, or under another grouping (#694) the priority, the assignee, the cycle or the
+ * estimate. Inside a
  * column the order is the board's ordering, so nothing about where a card was dropped there is kept.
  *
  * Boards grouped by project or by label don't drag: moving an issue to another project renumbers it, which asks first,
  * and a card under several labels has no one label to trade.
  */
-import { type DisplayGrouping, issuePrioritySchema, issueStatusSchema, type SyncRow } from '@thrustq/shared';
+import {
+  type DisplayGrouping,
+  isEstimateOnScale,
+  issuePrioritySchema,
+  issueStatusSchema,
+  type SyncRow,
+} from '@thrustq/shared';
 import { type GroupRef, groupKey } from '../display/groups';
 import type { IssueMutation } from '../issue/use-issue-mutation';
 import { type Query, selectProjectViewers } from '../store';
 import { compareIssues } from '../store/indexes';
 
-export type MovableGrouping = 'status' | 'priority' | 'assignee' | 'cycle';
+export type MovableGrouping = 'status' | 'priority' | 'assignee' | 'cycle' | 'estimate';
 
 export function canDragIn(grouping: DisplayGrouping): grouping is MovableGrouping {
-  return grouping === 'status' || grouping === 'priority' || grouping === 'assignee' || grouping === 'cycle';
+  return (
+    grouping === 'status' ||
+    grouping === 'priority' ||
+    grouping === 'assignee' ||
+    grouping === 'cycle' ||
+    grouping === 'estimate'
+  );
 }
 
 /** What a column carries as a drop target: what it stands for and what it is called. */
@@ -29,6 +42,7 @@ function isColumn({ grouping, value, status }: Partial<GroupRef>): boolean {
   // A category, or the id of a team's status (#714).
   if (grouping === 'status') return issueStatusSchema.safeParse(value).success || (!!status && value === status.id);
   if (grouping === 'priority') return issuePrioritySchema.safeParse(value).success;
+  if (grouping === 'estimate') return value === null || (typeof value === 'string' && /^\d+$/.test(value));
   return (grouping === 'assignee' || grouping === 'cycle') && (value === null || typeof value === 'string');
 }
 
@@ -68,6 +82,8 @@ export function dropChange(end: {
   return { issueId: data.issueId, to: { grouping, value, ...(status && { status }) } };
 }
 
+const toEstimate = (value: string | null) => (value === null ? null : Number(value));
+
 /** The field of an issue that a column of `grouping` stands for, with `value` in it. */
 export function movePatch({ grouping, value, status }: GroupRef): Partial<SyncRow<'issue'>> {
   switch (grouping) {
@@ -79,6 +95,8 @@ export function movePatch({ grouping, value, status }: GroupRef): Partial<SyncRo
       return { assignee_id: value };
     case 'cycle':
       return { cycle_id: value };
+    case 'estimate':
+      return { estimate: toEstimate(value) };
     default:
       return {};
   }
@@ -86,8 +104,15 @@ export function movePatch({ grouping, value, status }: GroupRef): Partial<SyncRo
 
 /** The key of the column the issue is in, on a board that drags. */
 export function columnKeyOf(issue: SyncRow<'issue'>, grouping: MovableGrouping): string {
-  const field = { status: 'status', priority: 'priority', assignee: 'assignee_id', cycle: 'cycle_id' } as const;
-  return groupKey(grouping, issue[field[grouping]]);
+  const field = {
+    status: 'status',
+    priority: 'priority',
+    assignee: 'assignee_id',
+    cycle: 'cycle_id',
+    estimate: 'estimate',
+  } as const;
+  const value = issue[field[grouping]];
+  return groupKey(grouping, value === null ? null : String(value));
 }
 
 /**
@@ -120,6 +145,11 @@ export function moveRefusal(query: Query, issueId: string, { grouping, value, st
     const teamId = query.row('project', issue.project_id)?.team_id;
     return query.row('cycle', value)?.team_id === teamId ? null : 'That cycle belongs to another team.';
   }
+  if (grouping === 'estimate') {
+    const teamId = query.row('project', issue.project_id)?.team_id;
+    const scale = (teamId && query.row('team', teamId)?.estimate_scale) || 'none';
+    return isEstimateOnScale(scale, Number(value)) ? null : "That estimate isn't on the team's scale.";
+  }
   if (grouping === 'assignee') {
     const viewers = selectProjectViewers(query, issue.project_id);
     return viewers.some((user) => user.id === value) ? null : "That person can't see the issue's project.";
@@ -150,6 +180,9 @@ export function sendMove(
       return;
     case 'cycle':
       void mutate('issue.set_cycle', { issue_id: issueId, cycle_id: value });
+      return;
+    case 'estimate':
+      void mutate('issue.set_estimate', { issue_id: issueId, estimate: toEstimate(value) });
   }
 }
 

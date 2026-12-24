@@ -1,6 +1,6 @@
 'use client';
 
-import { cycleLabel } from '@thrustq/shared';
+import { cycleLabel, type EstimateScale } from '@thrustq/shared';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { cx } from '../lib/cx';
 import {
@@ -12,13 +12,16 @@ import {
   NO_ASSIGNEE_NAME,
   RELATION_NAMES,
   rangeName,
+  SUBSCRIBER_ME_NAME,
 } from '../lib/filters/chips';
 import { type FilterField, filtersKey, NO_ASSIGNEE } from '../lib/filters/model';
+import { type FilterScope, selectScopeEstimateScales } from '../lib/filters/options';
 import { useChipOverflow } from '../lib/filters/use-chip-overflow';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
 import { sharedEstimateName } from '../lib/issue/estimate';
 import { issueKey } from '../lib/issue/issue-key';
 import { personLabel, type Query, useQuery } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
 import { contentId } from './app-shell';
 import { Button } from './button';
 import { FilterChip } from './filter-chip';
@@ -29,7 +32,13 @@ import { statusNames } from './status-icon';
  * What a person reads for a filter value: "Todo", "Urgent", a label's name, a person's name, "Unassigned", a project's
  * name, "Overdue", "Last 7 days", a cycle's name or "Current". `undefined` for a value the local copy doesn't know (a label deleted since the link was made).
  */
-export function filterValueName(query: Query, field: FilterField, value: string): string | undefined {
+export function filterValueName(
+  query: Query,
+  field: FilterField,
+  value: string,
+  /** The estimate scales of the page's teams. */
+  scales: readonly EstimateScale[] = [],
+): string | undefined {
   switch (field) {
     case 'status':
       return statusNames[value as keyof typeof statusNames];
@@ -62,12 +71,9 @@ export function filterValueName(query: Query, field: FilterField, value: string)
     case 'team_status':
       return query.row('team_status', value)?.name;
     case 'estimate':
-      return sharedEstimateName(
-        query.rows('team').map((team) => team.estimate_scale ?? 'none'),
-        Number(value),
-      );
+      return sharedEstimateName(scales, Number(value));
     case 'subscriber':
-      return 'Me';
+      return SUBSCRIBER_ME_NAME;
     case 'content':
       return value;
     case 'team':
@@ -89,14 +95,24 @@ export function filterValueName(query: Query, field: FilterField, value: string)
  * local copy, so a label or person that arrives with a pull gets its name then. Equal chips keep their identity, so the
  * bar doesn't redraw for an unrelated change.
  */
-export function useFilterChips({ filters, fields }: Pick<IssueFiltersState, 'filters' | 'fields'>): FilterChipModel[] {
-  return useQuery(`filter-chips:${filtersKey(filters)}:${fields.join(',')}`, (query) =>
-    filterChips(filters, (field, value) => filterValueName(query, field, value), fields),
-  );
+export function useFilterChips(
+  { filters, fields }: Pick<IssueFiltersState, 'filters' | 'fields'>,
+  scope: FilterScope = EVERYTHING,
+): FilterChipModel[] {
+  const userId = useSyncIdentity()?.userId;
+  const key = `filter-chips:${filtersKey(filters)}:${fields.join(',')}:${JSON.stringify(scope)}:${userId}`;
+  return useQuery(key, (query) => {
+    const scales = selectScopeEstimateScales(query, scope, userId);
+    return filterChips(filters, (field, value) => filterValueName(query, field, value, scales), fields);
+  });
 }
+
+const EVERYTHING = { everything: true } as const;
 
 type Props = {
   state: IssueFiltersState;
+  /** Whose issues the page lists, for names that depend on their teams; every issue the person sees without it. */
+  scope?: FilterScope;
   /**
    * Opens the filters panel (#199): a chip's text and "+ Filter" call it. Without it the chips can still be removed,
    * and their text and the add chip are left out.
@@ -127,8 +143,8 @@ type Props = {
  * Removing a chip moves focus to the next chip's ×, or the one before; with none left but "+n" to it; with none left
  * (the bar goes) to the page.
  */
-export function FilterBar({ state, onOpenPanel, actions, keepWithoutChips = false }: Props) {
-  const chips = useFilterChips(state);
+export function FilterBar({ state, scope, onOpenPanel, actions, keepWithoutChips = false }: Props) {
+  const chips = useFilterChips(state, scope);
   const bar = useRef<HTMLUListElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const measured = useChipOverflow(bar, [chips, onOpenPanel === undefined]);

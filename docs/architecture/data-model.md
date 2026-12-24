@@ -697,8 +697,8 @@ How a view's list or board is drawn ([#694](https://github.com/Hagrid862/Thrustq
 | Key | Values |
 | --- | --- |
 | `version` | `1` |
-| `group_by` | `status`, `assignee`, `priority`, `project`, `label`, `cycle`, `none` |
-| `order_by` | `priority`, `created`, `updated`, `due_date`, `title` |
+| `group_by` | `status`, `assignee`, `priority`, `project`, `label`, `cycle`, `estimate` ([#775](https://github.com/Hagrid862/Thrustq/issues/775)), `none` |
+| `order_by` | `priority`, `created`, `updated`, `due_date`, `title`, `estimate` (#775) |
 | `reverse` | `false` is the ordering's own direction: most urgent, newest, latest change, earliest due date (no date stays last), A to Z |
 | `show_completed` | Whether Done and Canceled issues show |
 | `show_empty_groups` | `true`, `false`, or `null`: only statuses and priorities show their empty ones |

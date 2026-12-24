@@ -1,6 +1,6 @@
 'use client';
 
-import type { IssuePriority, IssueStatus } from '@thrustq/shared';
+import { type IssuePriority, type IssueStatus, isEstimateOnScale } from '@thrustq/shared';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -38,6 +38,8 @@ export type CreateIssueOptions = {
   labelIds?: readonly string[];
   /** A cycle to start in (a cycle page's own buttons, #427). It must be a cycle of the team that owns the project. */
   cycleId?: string;
+  /** The estimate of a group's "+" (#775), kept where the project's team has it on its scale. */
+  estimate?: number;
 };
 
 type CreateIssue = { open: (options?: CreateIssueOptions) => void };
@@ -147,6 +149,8 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
         sayOnce(storeStatus === 'loading' || !hasCopy ? STILL_LOADING_NOTICE : NO_TEAM_NOTICE);
         return;
       }
+      const scale = query.row('team', project.team_id)?.estimate_scale ?? 'none';
+      const estimate = options.estimate && isEstimateOnScale(scale, options.estimate) ? options.estimate : null;
       // P2: only a cycle of the project's team. A cycle the person can't see, or another team's, is left off.
       const cycleId = cycle && cycle.team_id === project.team_id ? cycle.id : null;
       setSession({
@@ -156,6 +160,7 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
           ...emptyDraft(project.id, options.status, cycleId),
           ...(options.statusId ? { statusId: options.statusId } : {}),
           priority: options.priority ?? 'none',
+          estimate,
           // Only someone who can see the project can be given it (F6).
           assigneeId: assigneeAfterMove(query, project.id, options.assigneeId ?? null),
           labelIds: options.labelIds ?? [],

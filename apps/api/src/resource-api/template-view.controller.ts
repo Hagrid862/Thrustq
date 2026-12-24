@@ -308,15 +308,19 @@ export class TemplateViewController {
     const target = { dashboard_id: dashboardId };
     const { name, add_chart, remove_chart, shared_with_team_id } = body;
     const steps: Step[] = [];
+    const share: Step | undefined =
+      shared_with_team_id === undefined
+        ? undefined
+        : { name: 'dashboard.set_sharing', args: { ...target, team_id: shared_with_team_id } };
+    // Making it personal comes first and sharing it last, so the team is never shown a change meant for after or before.
+    if (share && shared_with_team_id === null) steps.push(share);
     if (name !== undefined) steps.push({ name: 'dashboard.rename', args: { ...target, name } });
     // Removed first, so that a full dashboard can swap a chart in one request.
     if (remove_chart !== undefined) {
       steps.push({ name: 'dashboard.remove_chart', args: { ...target, chart: remove_chart } });
     }
     if (add_chart !== undefined) steps.push({ name: 'dashboard.add_chart', args: { ...target, chart: add_chart } });
-    if (shared_with_team_id !== undefined) {
-      steps.push({ name: 'dashboard.set_sharing', args: { ...target, team_id: shared_with_team_id } });
-    }
+    if (share && shared_with_team_id !== null) steps.push(share);
     const write = { user, workspaceId, key: keyOf(header), response };
     await this.writes.run(write, fingerprint(['dashboard.update', dashboardId], body), () => steps);
     return this.rows.one(user, workspaceId, 'dashboard', dashboardId);

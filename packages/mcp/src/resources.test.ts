@@ -238,6 +238,33 @@ describe('writes', () => {
     expect(writes[1]?.body).toEqual({ shared_with_team_id: ids.team });
   });
 
+  it('names what was made when the request after it is refused, so it is not made again', async () => {
+    const view = {
+      id: ids.other,
+      workspace_id: ids.workspace,
+      user_id: ids.user,
+      name: 'Mine',
+      scope: 'my_issues',
+      project_id: null,
+      team_id: null,
+      shared_with_team_id: null,
+      filters: { version: 2, match: 'all', conditions: [] },
+      layout: 'list',
+      display: null,
+      created_at: at,
+      updated_at: at,
+    };
+    const { call } = await start((request) => (request.method === 'POST' ? { body: view } : undefined));
+    const saved = await call('save_view', {
+      name: 'Mine',
+      scope: 'my_issues',
+      filters: view.filters,
+      shared_with_team_id: ids.team,
+    });
+    expect(saved.isError).toBe(true);
+    expect(textOf(saved)).toContain(`was made, with id ${ids.other}`);
+  });
+
   it('has no write tool for a read token', async () => {
     const { call } = await start(() => undefined, 'read');
     for (const name of ['delete_item', 'upload_attachment', 'update_document']) {

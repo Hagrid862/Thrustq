@@ -99,6 +99,19 @@ function required<T>(value: T | undefined, name: string): T {
   return value;
 }
 
+/** The second request of a creation. When it fails, the row is there already, and the error has to say so. */
+async function afterwards<T>(what: string, id: string, change: () => Promise<T>): Promise<T> {
+  try {
+    return await change();
+  } catch (error) {
+    if (!(error instanceof ThrustqError)) throw error;
+    throw new ThrustqError(
+      `The ${what} was made, with id ${id}, but the rest was not applied. Change it with that id rather than making another. ${error.message}`,
+      error.status,
+    );
+  }
+}
+
 export function registerResourceWriteTools(server: McpServer, ctx: Context, setup: ToolSetup): void {
   const workspace = async (suffix: string) => `/api/workspaces/${(await ctx.me()).workspaceId}${suffix}`;
   const tool = <Shape extends z.ZodRawShape>(
@@ -565,7 +578,8 @@ export function registerResourceWriteTools(server: McpServer, ctx: Context, setu
         body: made,
         schema: createViewBodySchema,
       });
-      return changes ? send('PATCH', `/api/views/${view.id}`, viewSchema, { body: changes }) : view;
+      if (!changes) return view;
+      return afterwards('view', view.id, () => send('PATCH', `/api/views/${view.id}`, viewSchema, { body: changes }));
     },
   );
 
@@ -602,7 +616,9 @@ export function registerResourceWriteTools(server: McpServer, ctx: Context, setu
         schema: createDashboardBodySchema,
       });
       if (shared_with_team_id === undefined) return board;
-      return send('PATCH', `/api/dashboards/${board.id}`, dashboardSchema, { body: { shared_with_team_id } });
+      return afterwards('dashboard', board.id, () =>
+        send('PATCH', `/api/dashboards/${board.id}`, dashboardSchema, { body: { shared_with_team_id } }),
+      );
     },
   );
 

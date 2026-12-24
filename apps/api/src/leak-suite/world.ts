@@ -37,6 +37,9 @@ import {
   createFavorite,
   createGitSettings,
   createGroupCollapse,
+  createInitiative,
+  createInitiativeProject,
+  createInitiativeUpdate,
   createIssue,
   createIssueGitLink,
   createIssueLabel,
@@ -181,6 +184,8 @@ export interface World {
     readonly milestoneS: string;
     readonly updateS: string;
     readonly templateS: string;
+    /** The initiative that holds P, S, A and B. */
+    readonly initiativeId: string;
   };
 }
 
@@ -716,6 +721,26 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
   );
   const relationOfPToS = await relate(open.issue, pToS.issue, 'blocks', inP, ['P'], 'relation of the issue P to S');
 
+  // An initiative (#709) with a project of every kind. It and its update are everyone's; each link is its project's,
+  // so a link's id is what would tell that a hidden project is part of it.
+  const goal = await createInitiative(db, { workspaceId, name: 'Initiative zq-initiative', creatorId: owner.userId });
+  track('initiative', goal.id, 'initiative of W', currentMembers, { needles: [goal.name] });
+  for (const [project, label, to] of [
+    [projectP, 'P', inP],
+    [projectS, 'S', inS],
+    [projectA, 'A', inS],
+    [projectB, 'B', inB],
+  ] as const) {
+    const link = await createInitiativeProject(db, { initiativeId: goal.id, projectId: project.id });
+    track('initiative_project', link.id, `initiative's project ${label}`, to, { projects: [label] });
+  }
+  const report = await createInitiativeUpdate(db, {
+    initiativeId: goal.id,
+    authorId: owner.userId,
+    body: 'Update zq-initiative-update',
+  });
+  track('initiative_update', report.id, 'update of the initiative', currentMembers, { needles: [report.body] });
+
   // The rows were written without changes: log them, as their mutations would have. The moves come after, as they are.
   const entities = new Map<SyncEntity, string[]>();
   for (const row of rows) entities.set(row.entity, [...(entities.get(row.entity) ?? []), row.id]);
@@ -860,7 +885,17 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     workspace: 'X',
     needles: [foreignFormat.branchFormat],
   });
+  const foreignGoal = await createInitiative(db, {
+    workspaceId: otherWorkspaceId,
+    name: 'Foreign zq-foreign-initiative',
+    creatorId: outsider.userId,
+  });
+  track('initiative', foreignGoal.id, 'initiative of workspace X', ['outsider'], {
+    workspace: 'X',
+    needles: [foreignGoal.name],
+  });
   await db.transaction(async (tx) => {
+    await changes.upsert(tx, 'initiative', [foreignGoal.id]);
     await changes.upsert(tx, 'git_settings', [foreignFormat.id]);
     await changes.upsert(tx, 'project', [foreignProject.id]);
     await changes.upsert(tx, 'issue', [foreign.id]);
@@ -892,6 +927,7 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
       milestoneS: milestones.S as string,
       updateS: updates.S as string,
       templateS: templates['in-secret'] as string,
+      initiativeId: goal.id,
       labelId: workspaceLabel.id,
     },
   };

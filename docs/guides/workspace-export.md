@@ -46,12 +46,14 @@ The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/e
   "cycles": [ /* … */ ],
   "milestones": [ /* … */ ],
   "projectUpdates": [ /* … */ ],
+  "initiatives": [ /* … */ ],
+  "initiativeUpdates": [ /* … */ ],
   "issues": [ /* … */ ],
   "relations": [ /* … */ ]
 }
 ```
 
-The file starts with the small lists (`members`, `teams`, `projects`, `labels`, `cycles`, `milestones`, `projectUpdates`) and ends with `issues`, the large one, and `relations`, which can be long too. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
+The file starts with the small lists (`members`, `teams`, `projects`, `labels`, `cycles`, `milestones`, `projectUpdates`, `initiatives`, `initiativeUpdates`) and ends with `issues`, the large one, and `relations`, which can be long too. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
 
 All ids are UUIDs. All timestamps are UTC, ISO 8601 with milliseconds. A reference to a person or a row is its `id`.
 
@@ -114,6 +116,14 @@ Every milestone of every project: `id`, `projectId`, `name`, `targetDate` (`YYYY
 ### `projectUpdates`
 
 Every status report, oldest first: `id`, `projectId`, `authorId`, `health` (`on_track`, `at_risk`, `off_track`), `body` (Markdown), `createdAt`, `editedAt`.
+
+### `initiatives`
+
+Every [initiative](../product/initiatives.md), oldest first: `id`, `name`, `description` (Markdown), `icon`, `color`, `status` (`planned`, `active`, `completed`), `ownerId` (a `userId` or null), `creatorId`, `targetDate` (`YYYY-MM-DD` or null), `projectIds` (the `id`s of the entries of `projects` in it), `createdAt`.
+
+### `initiativeUpdates`
+
+Every status report on an initiative, oldest first: `id`, `initiativeId`, `authorId`, `health`, `body` (Markdown), `createdAt`, `editedAt`.
 
 ### `labels`
 

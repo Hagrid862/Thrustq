@@ -106,6 +106,14 @@ export const mutationActivityKinds = {
   'project_update.create': [],
   'project_update.edit': [],
   'project_update.delete': [],
+  'initiative.create': [],
+  'initiative.update': [],
+  'initiative.delete': [],
+  'initiative.add_project': [],
+  'initiative.remove_project': [],
+  'initiative_update.create': [],
+  'initiative_update.edit': [],
+  'initiative_update.delete': [],
 } as const satisfies Record<MutationName, readonly ActivityEventKind[]>;
 
 /**

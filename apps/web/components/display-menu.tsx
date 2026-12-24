@@ -16,6 +16,7 @@ import {
   visibleProperties,
 } from '../lib/display/options';
 import type { DisplayState } from '../lib/display/use-display-options';
+import { useEstimatesInUse } from '../lib/issue/use-estimate-scale';
 import { useNoBoard } from '../lib/use-phone';
 import { Button } from './button';
 import { Icon } from './icon';
@@ -78,6 +79,9 @@ function Choice<Value extends string>({
 function Properties({ display, kind, layout }: Props) {
   const page = { kind, layout, grouping: effectiveGrouping(display.options.group_by, kind, layout) };
   const visible = visibleProperties(display.options, page);
+  // "Estimate" is offered only where a team uses estimates: there is nothing to show otherwise, and an API from before
+  // them refuses the key in a saved view.
+  const estimates = useEstimatesInUse();
   const toggle = (property: DisplayProperty) => {
     const next = !visible[property];
     const properties = { ...display.options.properties };
@@ -95,7 +99,7 @@ function Properties({ display, kind, layout }: Props) {
     <fieldset className="m-0 flex flex-col gap-8 border-0 p-0">
       <legend className="mb-8 p-0 text-small text-text-secondary">Properties</legend>
       <div className="flex flex-wrap gap-6">
-        {DISPLAY_PROPERTIES.map((property) => (
+        {DISPLAY_PROPERTIES.filter((property) => property !== 'estimate' || estimates).map((property) => (
           <button
             key={property}
             type="button"

@@ -163,6 +163,13 @@ export const ownerCases: readonly OwnerCase[] = [
     namesRow: true,
   },
   {
+    name: 'team.set_estimate_scale',
+    denied: (world) => ({ team_id: world.ids.teamT, scale: 'fibonacci' }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, scale: 'fibonacci' }),
+    namesRow: true,
+  },
+  {
     name: 'team.set_lifecycle_settings',
     denied: (world) => ({ team_id: world.ids.teamT, auto_close_months: 1 }),
     sees: () => inTeamT,

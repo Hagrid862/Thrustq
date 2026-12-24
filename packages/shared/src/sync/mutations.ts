@@ -9,6 +9,7 @@ import {
   daysBetween,
 } from '../cycle.js';
 import { displayOptionsSchema } from '../display-options.js';
+import { estimateScaleSchema, estimateSchema } from '../estimate.js';
 import { favoriteTargetSchema, moveFavoriteSchema } from '../favorite.js';
 import { setGroupCollapsedSchema } from '../group-collapse.js';
 import { labelColorSchema } from '../issue.js';
@@ -38,6 +39,8 @@ import {
 
 const empty = z.object({});
 const issueNumber = z.object({ number: z.int().positive() });
+/** `estimate_dropped`: the create's estimate was no longer on the team's scale, so the issue was made without it. */
+const createdIssue = issueNumber.extend({ estimate_dropped: z.literal(true).optional() });
 const memberIds = uniqueList(uuidSchema, 500);
 
 const issueField = <Shape extends z.ZodRawShape>(shape: Shape) => z.strictObject({ issue_id: uuidSchema, ...shape });
@@ -58,8 +61,9 @@ export const issueCreate = defineMutation({
     due_date: dateSchema.nullable().optional(),
     parent_id: uuidSchema.nullable().optional(),
     cycle_id: uuidSchema.nullable().optional(),
+    estimate: estimateSchema.nullable().optional(),
   }),
-  result: issueNumber,
+  result: createdIssue,
   online: false,
 });
 
@@ -115,6 +119,14 @@ export const issueRemoveLabel = defineMutation({
 export const issueSetDueDate = defineMutation({
   name: 'issue.set_due_date',
   args: issueField({ due_date: dateSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
+/** A value of the team's estimate scale, or `null` to take the estimate away. */
+export const issueSetEstimate = defineMutation({
+  name: 'issue.set_estimate',
+  args: issueField({ estimate: estimateSchema.nullable() }),
   result: empty,
   online: false,
 });
@@ -599,6 +611,14 @@ export const teamRename = defineMutation({
   online: true,
 });
 
+/** Which estimates the team's issues take; `none` turns them off. Estimates already set stay. */
+export const teamSetEstimateScale = defineMutation({
+  name: 'team.set_estimate_scale',
+  args: z.strictObject({ team_id: uuidSchema, scale: estimateScaleSchema }),
+  result: empty,
+  online: true,
+});
+
 export const teamMemberAdd = defineMutation({
   name: 'team_member.add',
   args: z.strictObject({ team_id: uuidSchema, user_id: uuidSchema }),
@@ -882,6 +902,7 @@ export const mutationRegistry = createMutationRegistry([
   issueSetParent,
   issueSetCycle,
   issueSetMilestone,
+  issueSetEstimate,
   issueMove,
   issueDelete,
   issueRestore,
@@ -932,6 +953,7 @@ export const mutationRegistry = createMutationRegistry([
   teamMemberAdd,
   teamMemberRemove,
   teamSetCycleSettings,
+  teamSetEstimateScale,
   teamSetLifecycleSettings,
   cycleRename,
   teamSetCycleOptions,

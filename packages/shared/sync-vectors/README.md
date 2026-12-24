@@ -41,7 +41,8 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `33-issue-lifecycle.json`            | Archive and unarchive, delete and restore: what leaves the local copy and what comes back, the sub-issue on its own, the team's auto settings (#697) |
 | `34-label-management.json`           | Label groups, edits, merge and delete: one label of a group per issue, and what reaches the local copy (#697)                                        |
 | `35-cycle-parity.json`               | A cooldown, a description, dates set by hand, auto-add of a started issue and ending a cycle early; a member may not (#705)                          |
-| `36-inbox-actions.json`              | Snooze a notification, delete one and the read ones, set and remove a reminder, all offline (#704)                                                   |
+| `36-estimates.json`                  | A team turns estimates on and off; setting, creating with and clearing an estimate; turned off, estimates are kept (#702)                            |
+| `37-inbox-actions.json`              | Snooze a notification, delete one and the read ones, set and remove a reminder, all offline (#704)                                                   |
 
 ## Format
 

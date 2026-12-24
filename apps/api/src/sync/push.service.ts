@@ -63,11 +63,13 @@ export class PushService {
    *
    * `guard` (the issue API's claim of an `Idempotency-Key`) runs first in the transaction of each mutation, so what it
    * writes is kept only if the mutation's result is. Its `IdempotencyKeyReusedException` refuses the push.
+   * `direct`: `MutationContext.direct`, set by the issue API.
    */
   async push(
     userId: string,
     request: PushRequest,
     guard?: (tx: Transaction) => Promise<void>,
+    direct = false,
   ): Promise<MutationResultEntry[]> {
     const actor: Actor = { userId, workspaceId: request.workspace_id };
     await this.permissions.assertMember(this.database.db, actor);
@@ -94,7 +96,7 @@ export class PushService {
         results.push(
           await this.database.transaction(async (tx) => {
             await guard?.(tx);
-            return this.once(tx, actor, request.client_id, mutation, now);
+            return this.once(tx, actor, request.client_id, mutation, now, direct);
           }),
         );
       } catch (error) {
@@ -125,6 +127,7 @@ export class PushService {
     clientId: string,
     mutation: MutationEnvelope,
     now: Date,
+    direct: boolean,
   ): Promise<MutationResultEntry> {
     const { mutation_id: mutationId } = mutation;
     // Two pushes of the same mutation (a retry racing the original) run one after the other: the second waits here,
@@ -141,7 +144,7 @@ export class PushService {
       return mutationResultSchema.parse({ ...stored.result, mutation_id: mutationId, status: stored.outcome });
     }
 
-    const entry = await this.run(tx, actor, mutation, now);
+    const entry = await this.run(tx, actor, mutation, now, direct);
     if (entry.status === 'error') throw new Error('A run never answers error');
     const { mutation_id: _, status, ...result } = entry;
     await tx.insert(clientMutationResult).values({
@@ -161,6 +164,7 @@ export class PushService {
     actor: Actor,
     mutation: MutationEnvelope,
     now: Date,
+    direct: boolean,
   ): Promise<MutationResultEntry> {
     const { mutation_id: mutationId, name } = mutation;
     const definition = mutationRegistry.get(name);
@@ -186,6 +190,7 @@ export class PushService {
           actor,
           permissions: this.permissions,
           now,
+          direct,
         });
         // A result that doesn't match the registry is a bug: thrown, so nothing is stored.
         return definition.result.parse(output) as Record<string, unknown>;

@@ -100,7 +100,12 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.team', 'access exclusive'],
     ['public.cycle', 'access exclusive'],
   ],
-  '0047_inbox-snooze-reminders': [
+  '0047_add-estimates': [
+    ['public.issue', 'access exclusive'],
+    ['public.team', 'access exclusive'],
+    ['public.activity_event', 'access exclusive'],
+  ],
+  '0048_inbox-snooze-reminders': [
     ['public.issue', 'share row exclusive'],
     ['public.notification', 'access exclusive'],
     ['public.notification_preference', 'access exclusive'],

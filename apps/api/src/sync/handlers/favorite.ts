@@ -40,7 +40,9 @@ async function assertTargetVisible(context: MutationContext, { kind, target_id }
       : await tx
           .select({ id: initiative.id })
           .from(initiative)
-          .where(and(eq(initiative.id, target_id), eq(initiative.workspaceId, actor.workspaceId)));
+          .where(and(eq(initiative.id, target_id), eq(initiative.workspaceId, actor.workspaceId)))
+          // Held until the commit, so a delete waits and then takes this favorite along.
+          .for('share');
     if (!found) throw new MutationRejection('not_found', 'Not found');
     return;
   }

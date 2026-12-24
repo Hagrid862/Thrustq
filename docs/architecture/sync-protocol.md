@@ -498,7 +498,7 @@ Issues, comments, labels, markers:
 
 | Mutation | `args` | `result` |
 | --- | --- | --- |
-| `issue.create` | `id: uuid7`, `project_id: uuid`, `title: title`, `description?: text`, `status?: status`, `priority?: priority`, `assignee_id?: uuid \| null`, `label_ids?: uuid[]`, `due_date?: date \| null`, `parent_id?: uuid \| null`, `cycle_id?: uuid \| null`, `estimate?: estimate \| null` (an integer from 1 to 100 on the team's scale), `milestone_id?: uuid \| null` (of the issue's project), `created_at?: datetime` (when an imported issue was written; a later time is read as now), `attachment_copies?: {id: uuid7, source_id: uuid}[]` (up to 50; a duplicate's [files](data-model.md#attachment-attachment_blob-attachment_trash): the description links to each `id`, and the server rewrites the link of a source the actor can't read back to `source_id`) | `{ "number": integer, "estimate_dropped"?: true, "milestone_dropped"?: true }` |
+| `issue.create` | `id: uuid7`, `project_id: uuid`, `title: title`, `description?: text`, `status?: status`, `priority?: priority`, `assignee_id?: uuid \| null`, `label_ids?: uuid[]`, `due_date?: date \| null`, `parent_id?: uuid \| null`, `cycle_id?: uuid \| null`, `estimate?: estimate \| null` (an integer from 1 to 100 on the team's scale), `milestone_id?: uuid \| null` (of the issue's project), `created_at?: datetime` (when an imported issue was written; a later time is read as now), `references?: boolean` (`false` when nobody is writing the text now: the IDs in it [relate nothing](data-model.md)), `attachment_copies?: {id: uuid7, source_id: uuid}[]` (up to 50; a duplicate's [files](data-model.md#attachment-attachment_blob-attachment_trash): the description links to each `id`, and the server rewrites the link of a source the actor can't read back to `source_id`) | `{ "number": integer, "estimate_dropped"?: true, "milestone_dropped"?: true }` |
 | `issue.set_title` | `issue_id: uuid`, `title: title` | `{}` |
 | `issue.set_description` | `issue_id: uuid`, `description: text`, `base_version: integer` | `{ "description_version": integer }` |
 | `issue.set_status` | `issue_id: uuid`, `status: status`, `status_id?: uuid` | `{}` |
@@ -520,7 +520,7 @@ Issues, comments, labels, markers:
 | `issue.restore` (online) | `issue_id: uuid` | `{}` |
 | `issue.archive` | `issue_id: uuid` | `{}` |
 | `issue.unarchive` | `issue_id: uuid` | `{}` |
-| `comment.create` | `id: uuid7`, `issue_id: uuid`, `body: body`, `parent_id?: uuid \| null` (a reply) | `{}` |
+| `comment.create` | `id: uuid7`, `issue_id: uuid`, `body: body`, `parent_id?: uuid \| null` (a reply), `references?: boolean` (as for `issue.create`) | `{}` |
 | `comment.edit` | `comment_id: uuid`, `body: body` | `{}` |
 | `comment.delete` | `comment_id: uuid` | `{}` |
 | `comment.set_resolved` | `comment_id: uuid`, `resolved: boolean` | `{}` |

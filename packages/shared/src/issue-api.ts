@@ -5,7 +5,7 @@ import { type IssueFilter, issueFilterSchema, timeZoneSchema } from './issue-fil
 import { issuePrioritySchema } from './issue-priority.js';
 import { issueRelationSideSchema } from './issue-relation.js';
 import { issueStatusSchema } from './issue-status.js';
-import { projectAccessSchema, workspaceRoleSchema } from './organization.js';
+import { projectAccessSchema, teamAccessSchema, workspaceRoleSchema } from './organization.js';
 import { emojiSchema } from './reaction.js';
 import {
   bodySchema,
@@ -264,6 +264,10 @@ export const teamItemSchema = z.object({
   name: z.string(),
   /** The team's Triage project: where an issue goes when only the team is named. */
   default_project_id: z.uuid(),
+  /** `public`: every member of the workspace except guests sees the team. */
+  access: teamAccessSchema,
+  /** The parent of a sub-team, else `null`. */
+  parent_id: z.uuid().nullable(),
   /** Which estimates the team's issues take; `none` is off. */
   estimate_scale: estimateScaleSchema,
   created_at: timestampSchema,

@@ -200,6 +200,6 @@ describe('the "Old issues" section of team settings', () => {
     const user = show(<TeamLifecycleSettings teamId={TEAM} />, { engine });
     await user.click(screen.getByRole('button', { name: 'Auto-archive: Off' }));
     await user.click(await screen.findByRole('option', { name: 'After 1 month' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('Only owners can change this.');
+    expect((await screen.findByRole('alert')).textContent).toBe('Only owners and admins can change this.');
   });
 });

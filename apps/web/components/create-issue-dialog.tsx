@@ -59,6 +59,7 @@ import {
   useRow,
   useStore,
   useUser,
+  useWorkspaceRole,
 } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useCannotEditText, useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
@@ -135,6 +136,8 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const store = useStore();
   const identity = useSyncIdentity();
   const myId = identity?.userId;
+  // A guest can't make labels (#715).
+  const guest = useWorkspaceRole(myId) === 'guest';
   const { canEdit, online, mutate } = useIssueMutation();
   const [draft, setDraft] = useState<Draft>(restored ?? initial);
   /** What the form holds that the person didn't put there: `initial`, and after "Create more" what stayed. */
@@ -629,11 +632,15 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                     items={labelRows}
                     value={draft.labelIds}
                     onValueChange={(labelIds) => set({ labelIds: pickedLabels(labels, draft.labelIds, labelIds) })}
-                    create={{
-                      label: (query) => `Create label “${query}”`,
-                      onCreate: (query) => void createLabel(query),
-                      unavailable: online ? undefined : needsConnection,
-                    }}
+                    create={
+                      guest
+                        ? undefined
+                        : {
+                            label: (query) => `Create label “${query}”`,
+                            onCreate: (query) => void createLabel(query),
+                            unavailable: online ? undefined : needsConnection,
+                          }
+                    }
                     trigger={
                       <Button
                         ref={chipRef('labels')}

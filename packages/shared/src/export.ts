@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { estimateScaleSchema } from './estimate.js';
+import { initiativeStatusSchema } from './initiative.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from './issue.js';
 import { issuePrioritySchema } from './issue-priority.js';
 import { issueRelationTypeSchema } from './issue-relation.js';
 import { issueStatusSchema } from './issue-status.js';
-import { projectAccessSchema, workspaceRoleSchema } from './organization.js';
+import { projectAccessSchema, teamAccessSchema, workspaceRoleSchema } from './organization.js';
 import { projectHealthSchema, projectStatusSchema } from './project.js';
 
 // The owner's export of a workspace (#133): `GET /api/workspaces/{workspaceId}/export`. One JSON file. The format is
@@ -43,6 +44,9 @@ export const exportedTeamSchema = z.object({
   name: z.string(),
   /** The team's Triage project. */
   defaultProjectId: z.uuid(),
+  /** Public teams and sub-teams (#715). A file from before them reads as private, top-level teams. */
+  access: teamAccessSchema.default('private'),
+  parentId: z.uuid().nullable().default(null),
   memberIds: z.array(z.uuid()),
   /** Cycles are on for this team (P1). Version 2; a version 1 file reads as off. */
   cyclesEnabled: z.boolean().default(false),
@@ -99,6 +103,34 @@ export const exportedMilestoneSchema = z.object({
 export const exportedProjectUpdateSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid(),
+  authorId: z.uuid(),
+  health: projectHealthSchema,
+  /** Markdown. */
+  body: z.string(),
+  createdAt: timestamp,
+  editedAt: timestamp.nullable(),
+});
+
+export const exportedInitiativeSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  /** Markdown. */
+  description: z.string(),
+  icon: z.string().nullable(),
+  color: labelColorSchema.nullable(),
+  status: initiativeStatusSchema,
+  ownerId: z.uuid().nullable(),
+  creatorId: z.uuid(),
+  /** `YYYY-MM-DD`. */
+  targetDate: z.string().nullable(),
+  /** The `id`s of entries of `projects` that belong to it. */
+  projectIds: z.array(z.uuid()),
+  createdAt: timestamp,
+});
+
+export const exportedInitiativeUpdateSchema = z.object({
+  id: z.uuid(),
+  initiativeId: z.uuid(),
   authorId: z.uuid(),
   health: projectHealthSchema,
   /** Markdown. */
@@ -241,6 +273,9 @@ export const workspaceExportSchema = z.object({
   /** Before `issues`, with the small lists. A file made before milestones has none. */
   milestones: z.array(exportedMilestoneSchema).default([]),
   projectUpdates: z.array(exportedProjectUpdateSchema).default([]),
+  /** A file made before initiatives has none. */
+  initiatives: z.array(exportedInitiativeSchema).default([]),
+  initiativeUpdates: z.array(exportedInitiativeUpdateSchema).default([]),
   issues: z.array(exportedIssueSchema),
   /** After `issues`, the one list that can be as long. */
   relations: z.array(exportedRelationSchema).default([]),

@@ -23,7 +23,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('../lib/api/client', () => ({ api: vi.fn() }));
 // The automations section asks the API itself; `team-git-automation.test.tsx` covers it.
-vi.mock('./team-git-automation', () => ({ TeamGitAutomation: () => null }));
+vi.mock('./team-git-automation', () => ({ TeamGitAutomation: () => <div data-testid="git-automations" /> }));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 vi.mock('../lib/report-error', () => ({ safeReportError: vi.fn() }));
 
@@ -154,7 +154,7 @@ describe('TeamSettings', () => {
       const { user } = setup({ answer: rejected('forbidden') });
       await user.type(nameField(), '!');
       await user.click(save());
-      expect((await screen.findByRole('alert')).textContent).toBe('Only owners can rename a team.');
+      expect((await screen.findByRole('alert')).textContent).toBe('Only owners and admins can rename a team.');
     });
 
     it('is disabled offline with "Needs a connection"', async () => {
@@ -366,5 +366,49 @@ describe('TeamSettings', () => {
     store.batch((tx) => tx.deleteConfirmed('team_member', id('b5')));
     setup({ store, teamId: OTHER_TEAM });
     expect(screen.getByText('No one is in this team yet.')).toBeDefined();
+  });
+});
+
+describe('TeamSettings for admins and access (#715)', () => {
+  beforeEach(() => {
+    setViewportWidth(1440);
+    vi.mocked(api).mockResolvedValue(IMPACT as never);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('opens for an admin, without the git automations', () => {
+    setup({
+      userId: BEN,
+      store: sidebarStore({
+        workspace_member: sidebarRows.workspace_member.map((row) =>
+          row.user_id === BEN ? { ...row, role: 'admin' as const } : row,
+        ),
+      }),
+    });
+    expect(nameField().value).toBe('Web');
+    expect(screen.queryByTestId('git-automations')).toBeNull();
+  });
+
+  it('asks, then makes the team public', async () => {
+    const { user, mutate } = setup();
+    expect(screen.getByTestId('git-automations')).toBeDefined();
+    await user.click(screen.getByRole('radio', { name: 'Public' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Make Web public?' });
+    expect(mutate).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Make public' }));
+    expect(mutate).toHaveBeenCalledWith('team.set_access', { team_id: TEAM, access: 'public' });
+  });
+
+  it('makes the team a sub-team, and says why the server refused', async () => {
+    const { user, mutate } = setup({
+      answer: { status: 'rejected', code: 'invalid_team', message: 'A sub-team can’t have sub-teams' } as never,
+    });
+    await user.click(screen.getByRole('button', { name: 'Parent team: No parent team' }));
+    await user.click(await screen.findByRole('option', { name: 'Apps' }));
+    expect(mutate).toHaveBeenCalledWith('team.set_parent', { team_id: TEAM, parent_id: OTHER_TEAM });
+    expect(await screen.findByText('A sub-team can’t have sub-teams.')).toBeDefined();
   });
 });

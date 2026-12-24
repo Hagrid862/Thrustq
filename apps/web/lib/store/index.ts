@@ -126,6 +126,7 @@ export {
   selectTeamsOf,
   selectTeamViews,
   selectUser,
+  selectVisibleTeams,
   selectWorkspace,
   selectWorkspaceMembers,
   selectWorkspaceRole,

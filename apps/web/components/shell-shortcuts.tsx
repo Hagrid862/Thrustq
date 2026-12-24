@@ -2,6 +2,7 @@
 
 import { IconKeyboard } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { usePathname, useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import type { CommandSource, CommandStep } from '../lib/command-menu/commands';
@@ -113,9 +114,9 @@ export function ShellShortcuts({ workspace }: { workspace: string }) {
     'go.settings',
     () => {
       if (!userId) return false;
-      const owner = selectWorkspaceRole(new Query(store), userId) === 'owner';
-      // Members have no workspace settings: their own page is the one they can change.
-      go(owner ? routes.settings(workspace) : routes.profile(workspace));
+      const manages = isWorkspaceAdmin(selectWorkspaceRole(new Query(store), userId));
+      // Members and guests have no workspace settings: their own page is the one they can change.
+      go(manages ? routes.settings(workspace) : routes.profile(workspace));
     },
     { enabled },
   );
@@ -124,7 +125,7 @@ export function ShellShortcuts({ workspace }: { workspace: string }) {
     if (!userId || !openStep) return false;
     const query = new Query(store);
     const targets = selectNavigationTargets(query, userId, workspace);
-    const next = step({ workspace, owner: selectWorkspaceRole(query, userId) === 'owner', targets, go });
+    const next = step({ workspace, manages: isWorkspaceAdmin(selectWorkspaceRole(query, userId)), targets, go });
     if (next.commands.length === 0) return toast(empty);
     openStep(next);
   };

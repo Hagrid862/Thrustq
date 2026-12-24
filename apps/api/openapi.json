@@ -515,7 +515,9 @@
                           "type": "string",
                           "enum": [
                             "owner",
-                            "member"
+                            "admin",
+                            "member",
+                            "guest"
                           ]
                         }
                       },
@@ -1587,7 +1589,9 @@
                     "type": "string",
                     "enum": [
                       "owner",
-                      "member"
+                      "admin",
+                      "member",
+                      "guest"
                     ]
                   },
                   "teamId": {
@@ -1659,7 +1663,9 @@
                                 "type": "string",
                                 "enum": [
                                   "owner",
-                                  "member"
+                                  "admin",
+                                  "member",
+                                  "guest"
                                 ]
                               },
                               "teamId": {
@@ -1746,7 +1752,7 @@
             }
           },
           "403": {
-            "description": "The person is a member, not an owner (D3)",
+            "description": "The person is a member or guest, or an admin acting on an owner invitation or role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1860,7 +1866,9 @@
                             "type": "string",
                             "enum": [
                               "owner",
-                              "member"
+                              "admin",
+                              "member",
+                              "guest"
                             ]
                           },
                           "teamId": {
@@ -1935,7 +1943,7 @@
             }
           },
           "403": {
-            "description": "The person is a member, not an owner (D3)",
+            "description": "The person is a member or guest, or an admin acting on an owner invitation or role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2051,7 +2059,9 @@
                           "type": "string",
                           "enum": [
                             "owner",
-                            "member"
+                            "admin",
+                            "member",
+                            "guest"
                           ]
                         },
                         "teamId": {
@@ -2130,7 +2140,7 @@
             }
           },
           "403": {
-            "description": "The person is a member, not an owner (D3)",
+            "description": "The person is a member or guest, or an admin acting on an owner invitation or role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2231,7 +2241,9 @@
                       "type": "string",
                       "enum": [
                         "owner",
-                        "member"
+                        "admin",
+                        "member",
+                        "guest"
                       ]
                     },
                     "teamId": {
@@ -2299,7 +2311,7 @@
             }
           },
           "403": {
-            "description": "The person is a member, not an owner (D3)",
+            "description": "The person is a member or guest, or an admin acting on an owner invitation or role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2426,7 +2438,9 @@
                           "type": "string",
                           "enum": [
                             "owner",
-                            "member"
+                            "admin",
+                            "member",
+                            "guest"
                           ]
                         }
                       },
@@ -2754,7 +2768,7 @@
             }
           },
           "403": {
-            "description": "The person is a member of the workspace but not an owner (D3)",
+            "description": "The person is a member or guest, or an admin asking about an owner",
             "content": {
               "application/json": {
                 "schema": {
@@ -13111,6 +13125,19 @@
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
+                          "access": {
+                            "type": "string",
+                            "enum": [
+                              "public",
+                              "private"
+                            ]
+                          },
+                          "parent_id": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
                           "estimate_scale": {
                             "type": "string",
                             "enum": [
@@ -13131,6 +13158,8 @@
                           "id",
                           "name",
                           "default_project_id",
+                          "access",
+                          "parent_id",
                           "estimate_scale",
                           "created_at"
                         ],
@@ -13608,7 +13637,9 @@
                             "type": "string",
                             "enum": [
                               "owner",
-                              "member"
+                              "admin",
+                              "member",
+                              "guest"
                             ]
                           }
                         },
@@ -14819,7 +14850,9 @@
                               "type": "string",
                               "enum": [
                                 "owner",
-                                "member"
+                                "admin",
+                                "member",
+                                "guest"
                               ]
                             },
                             "team": {
@@ -14956,7 +14989,9 @@
                               "type": "string",
                               "enum": [
                                 "owner",
-                                "member"
+                                "admin",
+                                "member",
+                                "guest"
                               ]
                             },
                             "team": {
@@ -15093,7 +15128,9 @@
                               "type": "string",
                               "enum": [
                                 "owner",
-                                "member"
+                                "admin",
+                                "member",
+                                "guest"
                               ]
                             },
                             "team": {
@@ -15639,7 +15676,7 @@
             }
           },
           "403": {
-            "description": "The person sees the project but is not an owner (D3)",
+            "description": "The person sees the project but is not an owner or admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -15775,7 +15812,7 @@
             }
           },
           "403": {
-            "description": "The person sees the project but is not an owner (D3)",
+            "description": "The person sees the project but is not an owner or admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -16262,7 +16299,7 @@
             }
           },
           "403": {
-            "description": "The person sees the team but is not an owner (D3)",
+            "description": "The person sees the team but is not an owner or admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -20868,7 +20905,7 @@
             }
           },
           "403": {
-            "description": "The person is a member but not an owner, or the `Origin` check failed",
+            "description": "The person is a member or guest, or the `Origin` check failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -20981,7 +21018,7 @@
             }
           },
           "403": {
-            "description": "The person is a member but not an owner, or the `Origin` check failed",
+            "description": "The person is a member or guest, or the `Origin` check failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -21636,7 +21673,7 @@
             }
           },
           "403": {
-            "description": "The person neither added the file nor is an owner",
+            "description": "The person neither added the file nor is an owner or admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -22196,6 +22233,9 @@
                             "project_member",
                             "milestone",
                             "project_update",
+                            "initiative",
+                            "initiative_project",
+                            "initiative_update",
                             "issue",
                             "issue_alias",
                             "issue_label",
@@ -22402,7 +22442,9 @@
                                   "type": "string",
                                   "enum": [
                                     "owner",
-                                    "member"
+                                    "admin",
+                                    "member",
+                                    "guest"
                                   ]
                                 },
                                 "removed_at": {
@@ -22569,6 +22611,20 @@
                                   "type": "string",
                                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                 },
+                                "access": {
+                                  "default": "private",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "private"
+                                  ]
+                                },
+                                "parent_id": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
                                 "cycles_enabled": {
                                   "type": "boolean"
                                 },
@@ -22702,6 +22758,8 @@
                                 "workspace_id",
                                 "name",
                                 "default_project_id",
+                                "access",
+                                "parent_id",
                                 "cycles_enabled",
                                 "cycle_length_weeks",
                                 "cycle_start_weekday",
@@ -23320,6 +23378,260 @@
                                 "id",
                                 "workspace_id",
                                 "project_id",
+                                "author_id",
+                                "health",
+                                "body",
+                                "edited_at",
+                                "created_at"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "id",
+                            "op",
+                            "row"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entity": {
+                              "type": "string",
+                              "enum": [
+                                "initiative"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "upsert"
+                              ]
+                            },
+                            "row": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "workspace_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "icon": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "color": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "enum": [
+                                    "red",
+                                    "blue",
+                                    "purple",
+                                    "orange",
+                                    "green"
+                                  ]
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "planned",
+                                    "active",
+                                    "completed"
+                                  ]
+                                },
+                                "owner_id": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "creator_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "target_date": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                },
+                                "created_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "updated_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "workspace_id",
+                                "name",
+                                "description",
+                                "icon",
+                                "color",
+                                "status",
+                                "owner_id",
+                                "creator_id",
+                                "target_date",
+                                "created_at",
+                                "updated_at"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "id",
+                            "op",
+                            "row"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entity": {
+                              "type": "string",
+                              "enum": [
+                                "initiative_project"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "upsert"
+                              ]
+                            },
+                            "row": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "workspace_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "initiative_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "project_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "created_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "workspace_id",
+                                "initiative_id",
+                                "project_id",
+                                "created_at"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "id",
+                            "op",
+                            "row"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entity": {
+                              "type": "string",
+                              "enum": [
+                                "initiative_update"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "upsert"
+                              ]
+                            },
+                            "row": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "workspace_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "initiative_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "author_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "health": {
+                                  "type": "string",
+                                  "enum": [
+                                    "on_track",
+                                    "at_risk",
+                                    "off_track"
+                                  ]
+                                },
+                                "body": {
+                                  "type": "string"
+                                },
+                                "edited_at": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "created_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "workspace_id",
+                                "initiative_id",
                                 "author_id",
                                 "health",
                                 "body",
@@ -28662,7 +28974,8 @@
                             "prefix_taken",
                             "last_owner",
                             "triage_project",
-                            "membership_invalid"
+                            "membership_invalid",
+                            "invalid_team"
                           ]
                         },
                         "message": {
@@ -43735,7 +44048,9 @@
             "type": "string",
             "enum": [
               "owner",
-              "member"
+              "admin",
+              "member",
+              "guest"
             ]
           }
         },
@@ -43805,6 +44120,18 @@
               "type": "string",
               "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             }
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ]
+          },
+          "parent_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
         },
         "required": [
@@ -43816,6 +44143,92 @@
         "additionalProperties": false
       },
       "SyncMutationResult.team.create": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.set_access": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ]
+          }
+        },
+        "required": [
+          "team_id",
+          "access"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.set_access": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.set_parent": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "parent_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "team_id",
+          "parent_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.set_parent": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.join": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.join": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.leave": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.leave": {
         "type": "object",
         "properties": {},
         "additionalProperties": false
@@ -44820,6 +45233,318 @@
         "additionalProperties": false
       },
       "SyncMutationResult.project_update.delete": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative.create": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "description": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 100000
+          },
+          "icon": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "folder",
+              "rocket",
+              "target",
+              "flag",
+              "star",
+              "bolt",
+              "bulb",
+              "bug",
+              "code",
+              "database",
+              "globe",
+              "device-mobile",
+              "shield",
+              "tool",
+              "chart-bar",
+              "users"
+            ]
+          },
+          "color": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "red",
+              "blue",
+              "purple",
+              "orange",
+              "green"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "active",
+              "completed"
+            ]
+          },
+          "owner_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "target_date": {
+            "nullable": true,
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative.create": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative.update": {
+        "type": "object",
+        "properties": {
+          "initiative_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "description": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 100000
+          },
+          "icon": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "folder",
+              "rocket",
+              "target",
+              "flag",
+              "star",
+              "bolt",
+              "bulb",
+              "bug",
+              "code",
+              "database",
+              "globe",
+              "device-mobile",
+              "shield",
+              "tool",
+              "chart-bar",
+              "users"
+            ]
+          },
+          "color": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "red",
+              "blue",
+              "purple",
+              "orange",
+              "green"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "active",
+              "completed"
+            ]
+          },
+          "owner_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "target_date": {
+            "nullable": true,
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          }
+        },
+        "required": [
+          "initiative_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative.update": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative.delete": {
+        "type": "object",
+        "properties": {
+          "initiative_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "initiative_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative.delete": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative.add_project": {
+        "type": "object",
+        "properties": {
+          "initiative_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "project_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "initiative_id",
+          "project_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative.add_project": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative.remove_project": {
+        "type": "object",
+        "properties": {
+          "initiative_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "project_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "initiative_id",
+          "project_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative.remove_project": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative_update.create": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "initiative_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "on_track",
+              "at_risk",
+              "off_track"
+            ]
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          }
+        },
+        "required": [
+          "id",
+          "initiative_id",
+          "health",
+          "body"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative_update.create": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative_update.edit": {
+        "type": "object",
+        "properties": {
+          "initiative_update_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "on_track",
+              "at_risk",
+              "off_track"
+            ]
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          }
+        },
+        "required": [
+          "initiative_update_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative_update.edit": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative_update.delete": {
+        "type": "object",
+        "properties": {
+          "initiative_update_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "initiative_update_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative_update.delete": {
         "type": "object",
         "properties": {},
         "additionalProperties": false

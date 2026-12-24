@@ -6,6 +6,7 @@ import { displayOptionsSchema } from '../display-options.js';
 import { estimateScaleSchema } from '../estimate.js';
 import { favoriteKindSchema } from '../favorite.js';
 import { gitLinkKindSchema, gitLinkRelationSchema, gitLinkStateSchema } from '../git.js';
+import { initiativeStatusSchema } from '../initiative.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
 import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter.js';
 import { issuePrioritySchema } from '../issue-priority.js';
@@ -14,7 +15,7 @@ import { issueStatusSchema } from '../issue-status.js';
 import { repeatUnitSchema, templateSubIssueRowSchema } from '../issue-template.js';
 import { lifecycleMonthsSchema } from '../lifecycle.js';
 import { notificationTypeSchema } from '../notification.js';
-import { projectAccessSchema, workspaceRoleSchema } from '../organization.js';
+import { projectAccessSchema, teamAccessSchema, workspaceRoleSchema } from '../organization.js';
 import { projectHealthSchema, projectStatusSchema } from '../project.js';
 import { dateSchema, savedViewLayoutSchema, savedViewScopeSchema, timestampSchema, uuidSchema } from './types.js';
 
@@ -76,6 +77,10 @@ export const syncRowSchemas = {
     workspace_id: uuidSchema,
     name: z.string(),
     default_project_id: uuidSchema,
+    // Teams from before public teams and sub-teams (#715) are private and have no parent.
+    access: teamAccessSchema.default('private'),
+    /** The parent of a sub-team, `null` for a top-level team. */
+    parent_id: uuidSchema.nullable().default(null),
     /** Cycles (docs/product/cycles.md): off until an owner turns them on in team settings. */
     cycles_enabled: z.boolean(),
     cycle_length_weeks: cycleLengthWeeksSchema,
@@ -160,6 +165,43 @@ export const syncRowSchemas = {
     id,
     workspace_id: uuidSchema,
     project_id: uuidSchema,
+    author_id: uuidSchema,
+    health: projectHealthSchema,
+    body: z.string(),
+    edited_at: timestampSchema.nullable(),
+    created_at: timestampSchema,
+  }),
+  // Initiatives (#709). The initiative and its updates are in the workspace scope; `initiative_project` is in the
+  // scope of its project, so the projects of an initiative, and everything counted from them, are only what the
+  // person can see.
+  initiative: z.object({
+    id,
+    workspace_id: uuidSchema,
+    name: z.string(),
+    /** Markdown. */
+    description: z.string(),
+    /** A name of `projectIconSchema`; a name this build doesn't know draws the default icon. */
+    icon: z.string().nullable(),
+    color: labelColorSchema.nullable(),
+    status: initiativeStatusSchema,
+    owner_id: uuidSchema.nullable(),
+    creator_id: uuidSchema,
+    target_date: dateSchema.nullable(),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  initiative_project: z.object({
+    id,
+    workspace_id: uuidSchema,
+    initiative_id: uuidSchema,
+    project_id: uuidSchema,
+    created_at: timestampSchema,
+  }),
+  /** A status report on an initiative, like a project's. The newest one is the initiative's health. */
+  initiative_update: z.object({
+    id,
+    workspace_id: uuidSchema,
+    initiative_id: uuidSchema,
     author_id: uuidSchema,
     health: projectHealthSchema,
     body: z.string(),

@@ -1165,7 +1165,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "initiative" | "initiative_project" | "initiative_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -1210,7 +1210,7 @@ export interface components {
                     workspace_id: string;
                     user_id: string;
                     /** @enum {string} */
-                    role: "owner" | "member";
+                    role: "owner" | "admin" | "member" | "guest";
                     /** Format: date-time */
                     removed_at: string | null;
                     /** Format: date-time */
@@ -1252,6 +1252,13 @@ export interface components {
                     workspace_id: string;
                     name: string;
                     default_project_id: string;
+                    /**
+                     * @default private
+                     * @enum {string}
+                     */
+                    access: "public" | "private";
+                    /** @default null */
+                    parent_id: string | null;
                     cycles_enabled: boolean;
                     cycle_length_weeks: number;
                     cycle_start_weekday: number;
@@ -1424,6 +1431,64 @@ export interface components {
                     id: string;
                     workspace_id: string;
                     project_id: string;
+                    author_id: string;
+                    /** @enum {string} */
+                    health: "on_track" | "at_risk" | "off_track";
+                    body: string;
+                    /** Format: date-time */
+                    edited_at: string | null;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "initiative";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    name: string;
+                    description: string;
+                    icon: string | null;
+                    /** @enum {string|null} */
+                    color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                    /** @enum {string} */
+                    status: "planned" | "active" | "completed";
+                    owner_id: string | null;
+                    creator_id: string;
+                    /** Format: date */
+                    target_date: string | null;
+                    /** Format: date-time */
+                    created_at: string;
+                    /** Format: date-time */
+                    updated_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "initiative_project";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    initiative_id: string;
+                    project_id: string;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "initiative_update";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    initiative_id: string;
                     author_id: string;
                     /** @enum {string} */
                     health: "on_track" | "at_risk" | "off_track";
@@ -2471,7 +2536,7 @@ export interface components {
                 /** @enum {string} */
                 status: "rejected";
                 /** @enum {string} */
-                code: "unknown_mutation" | "validation_failed" | "not_found" | "forbidden" | "archived" | "description_conflict" | "comment_deleted" | "assignee_no_access" | "id_conflict" | "invalid_parent" | "invalid_cycle" | "invalid_label" | "label_name_taken" | "status_name_taken" | "last_status" | "prefix_taken" | "last_owner" | "triage_project" | "membership_invalid";
+                code: "unknown_mutation" | "validation_failed" | "not_found" | "forbidden" | "archived" | "description_conflict" | "comment_deleted" | "assignee_no_access" | "id_conflict" | "invalid_parent" | "invalid_cycle" | "invalid_label" | "label_name_taken" | "status_name_taken" | "last_status" | "prefix_taken" | "last_owner" | "triage_project" | "membership_invalid" | "invalid_team";
                 message: string;
                 details?: {
                     issues?: {
@@ -5243,7 +5308,7 @@ export interface components {
         "SyncMutationArgs.workspace_member.set_role": {
             user_id: string;
             /** @enum {string} */
-            role: "owner" | "member";
+            role: "owner" | "admin" | "member" | "guest";
         };
         "SyncMutationResult.workspace_member.set_role": Record<string, never>;
         "SyncMutationArgs.workspace_member.remove": {
@@ -5258,8 +5323,30 @@ export interface components {
                 prefix: string;
             };
             member_ids: string[];
+            /** @enum {string} */
+            access?: "public" | "private";
+            parent_id?: string | null;
         };
         "SyncMutationResult.team.create": Record<string, never>;
+        "SyncMutationArgs.team.set_access": {
+            team_id: string;
+            /** @enum {string} */
+            access: "public" | "private";
+        };
+        "SyncMutationResult.team.set_access": Record<string, never>;
+        "SyncMutationArgs.team.set_parent": {
+            team_id: string;
+            parent_id: string | null;
+        };
+        "SyncMutationResult.team.set_parent": Record<string, never>;
+        "SyncMutationArgs.team.join": {
+            team_id: string;
+        };
+        "SyncMutationResult.team.join": Record<string, never>;
+        "SyncMutationArgs.team.leave": {
+            team_id: string;
+        };
+        "SyncMutationResult.team.leave": Record<string, never>;
         "SyncMutationArgs.team.rename": {
             team_id: string;
             name: string;
@@ -5458,6 +5545,69 @@ export interface components {
             project_update_id: string;
         };
         "SyncMutationResult.project_update.delete": Record<string, never>;
+        "SyncMutationArgs.initiative.create": {
+            id: string;
+            name: string;
+            description?: string;
+            /** @enum {string|null} */
+            icon?: "folder" | "rocket" | "target" | "flag" | "star" | "bolt" | "bulb" | "bug" | "code" | "database" | "globe" | "device-mobile" | "shield" | "tool" | "chart-bar" | "users" | null;
+            /** @enum {string|null} */
+            color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+            /** @enum {string} */
+            status?: "planned" | "active" | "completed";
+            owner_id?: string | null;
+            /** Format: date */
+            target_date?: string | null;
+        };
+        "SyncMutationResult.initiative.create": Record<string, never>;
+        "SyncMutationArgs.initiative.update": {
+            initiative_id: string;
+            name?: string;
+            description?: string;
+            /** @enum {string|null} */
+            icon?: "folder" | "rocket" | "target" | "flag" | "star" | "bolt" | "bulb" | "bug" | "code" | "database" | "globe" | "device-mobile" | "shield" | "tool" | "chart-bar" | "users" | null;
+            /** @enum {string|null} */
+            color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+            /** @enum {string} */
+            status?: "planned" | "active" | "completed";
+            owner_id?: string | null;
+            /** Format: date */
+            target_date?: string | null;
+        };
+        "SyncMutationResult.initiative.update": Record<string, never>;
+        "SyncMutationArgs.initiative.delete": {
+            initiative_id: string;
+        };
+        "SyncMutationResult.initiative.delete": Record<string, never>;
+        "SyncMutationArgs.initiative.add_project": {
+            initiative_id: string;
+            project_id: string;
+        };
+        "SyncMutationResult.initiative.add_project": Record<string, never>;
+        "SyncMutationArgs.initiative.remove_project": {
+            initiative_id: string;
+            project_id: string;
+        };
+        "SyncMutationResult.initiative.remove_project": Record<string, never>;
+        "SyncMutationArgs.initiative_update.create": {
+            id: string;
+            initiative_id: string;
+            /** @enum {string} */
+            health: "on_track" | "at_risk" | "off_track";
+            body: string;
+        };
+        "SyncMutationResult.initiative_update.create": Record<string, never>;
+        "SyncMutationArgs.initiative_update.edit": {
+            initiative_update_id: string;
+            /** @enum {string} */
+            health?: "on_track" | "at_risk" | "off_track";
+            body?: string;
+        };
+        "SyncMutationResult.initiative_update.edit": Record<string, never>;
+        "SyncMutationArgs.initiative_update.delete": {
+            initiative_update_id: string;
+        };
+        "SyncMutationResult.initiative_update.delete": Record<string, never>;
         "SyncMutationArgs.issue_template.create": {
             id: string;
             team_id: string | null;
@@ -5820,7 +5970,7 @@ export interface operations {
                             name: string;
                             slug: string;
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                         } | null;
                         canCreateWorkspace: boolean;
                     };
@@ -6472,7 +6622,7 @@ export interface operations {
                             kind: "email" | "link";
                             email: string | null;
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                             /** Format: uuid */
                             teamId: string | null;
                             /** Format: uuid */
@@ -6505,7 +6655,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is a member, not an owner (D3) */
+            /** @description The person is a member or guest, or an admin acting on an owner invitation or role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6557,7 +6707,7 @@ export interface operations {
                 "application/json": {
                     emails: string[];
                     /** @enum {string} */
-                    role?: "owner" | "member";
+                    role?: "owner" | "admin" | "member" | "guest";
                     /** Format: uuid */
                     teamId?: string;
                     /** Format: uuid */
@@ -6583,7 +6733,7 @@ export interface operations {
                                 kind: "email" | "link";
                                 email: string | null;
                                 /** @enum {string} */
-                                role: "owner" | "member";
+                                role: "owner" | "admin" | "member" | "guest";
                                 /** Format: uuid */
                                 teamId: string | null;
                                 /** Format: uuid */
@@ -6618,7 +6768,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is a member, not an owner (D3) */
+            /** @description The person is a member or guest, or an admin acting on an owner invitation or role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6689,7 +6839,7 @@ export interface operations {
                             kind: "email" | "link";
                             email: string | null;
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                             /** Format: uuid */
                             teamId: string | null;
                             /** Format: uuid */
@@ -6724,7 +6874,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is a member, not an owner (D3) */
+            /** @description The person is a member or guest, or an admin acting on an owner invitation or role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6787,7 +6937,7 @@ export interface operations {
                         kind: "email" | "link";
                         email: string | null;
                         /** @enum {string} */
-                        role: "owner" | "member";
+                        role: "owner" | "admin" | "member" | "guest";
                         /** Format: uuid */
                         teamId: string | null;
                         /** Format: uuid */
@@ -6819,7 +6969,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is a member, not an owner (D3) */
+            /** @description The person is a member or guest, or an admin acting on an owner invitation or role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6897,7 +7047,7 @@ export interface operations {
                             name: string;
                             slug: string;
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                         };
                         team: {
                             /** Format: uuid */
@@ -7093,7 +7243,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is a member of the workspace but not an owner (D3) */
+            /** @description The person is a member or guest, or an admin asking about an owner */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10854,6 +11004,10 @@ export interface operations {
                             /** Format: uuid */
                             default_project_id: string;
                             /** @enum {string} */
+                            access: "public" | "private";
+                            /** Format: uuid */
+                            parent_id: string | null;
+                            /** @enum {string} */
                             estimate_scale: "none" | "exponential" | "fibonacci" | "linear" | "tshirt";
                             /** Format: date-time */
                             created_at: string;
@@ -11104,7 +11258,7 @@ export interface operations {
                             name: string | null;
                             email: string;
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                         }[];
                     };
                 };
@@ -11628,7 +11782,7 @@ export interface operations {
                                 slug: string;
                             };
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                             team: {
                                 /** Format: uuid */
                                 id: string;
@@ -11661,7 +11815,7 @@ export interface operations {
                                 slug: string;
                             };
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                             team: {
                                 /** Format: uuid */
                                 id: string;
@@ -11694,7 +11848,7 @@ export interface operations {
                                 slug: string;
                             };
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                             team: {
                                 /** Format: uuid */
                                 id: string;
@@ -11917,7 +12071,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person sees the project but is not an owner (D3) */
+            /** @description The person sees the project but is not an owner or admin */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12006,7 +12160,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person sees the project but is not an owner (D3) */
+            /** @description The person sees the project but is not an owner or admin */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12319,7 +12473,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person sees the team but is not an owner (D3) */
+            /** @description The person sees the team but is not an owner or admin */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14585,7 +14739,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is a member but not an owner, or the `Origin` check failed */
+            /** @description The person is a member or guest, or the `Origin` check failed */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14665,7 +14819,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is a member but not an owner, or the `Origin` check failed */
+            /** @description The person is a member or guest, or the `Origin` check failed */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15087,7 +15241,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person neither added the file nor is an owner */
+            /** @description The person neither added the file nor is an owner or admin */
             403: {
                 headers: {
                     [name: string]: unknown;

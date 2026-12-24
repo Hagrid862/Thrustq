@@ -199,6 +199,8 @@ export type ImportContext = {
   labels: readonly SyncRow<'label'>[];
   /** The estimate scale of the project's team. */
   scale: EstimateScale;
+  /** `false` for a guest, who can't make labels (#715): only the ones that are there are put on. */
+  makesLabels?: boolean;
 };
 
 export type PlannedIssue = {
@@ -331,7 +333,8 @@ export function planImport(
       const key = label.name.toLowerCase();
       if (labels.includes(key)) continue;
       const there = known.get(key);
-      const room = there ? !there.is_group : newLabels.has(key) || newLabels.size < IMPORT_MAX_NEW_LABELS;
+      const most = context.makesLabels === false ? 0 : IMPORT_MAX_NEW_LABELS;
+      const room = there ? !there.is_group : newLabels.has(key) || newLabels.size < most;
       if (!room || labels.length >= MAX_LABELS_PER_ISSUE) {
         left.labels++;
         continue;

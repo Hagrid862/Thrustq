@@ -386,6 +386,20 @@
       "when": 1798089498230,
       "tag": "0054_team-statuses",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798102739599,
+      "tag": "0055_add-initiatives",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798107675152,
+      "tag": "0056_team-access-and-roles",
+      "breakpoints": true
     }
   ]
 }

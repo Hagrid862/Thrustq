@@ -22,6 +22,8 @@ const ANCHORS = [
   ['parent_id', 'issue'],
   ['milestone_id', 'milestone'],
   ['project_update_id', 'project_update'],
+  ['initiative_id', 'initiative'],
+  ['initiative_update_id', 'initiative_update'],
 ] as const satisfies readonly (readonly [string, SyncEntity])[];
 
 /** Mutations whose `id` is a row they create. */
@@ -34,6 +36,8 @@ const CREATES_ID = new Set([
   'project.create',
   'milestone.create',
   'project_update.create',
+  'initiative.create',
+  'initiative_update.create',
 ]);
 
 export type Anchor = { entity: SyncEntity; id: string };
@@ -70,12 +74,20 @@ export function anchorsOf(entry: Entry): Anchor[] {
   for (const [key, table] of ANCHORS) {
     // `parent_id` of a label names its group, and label IDs are not anchors (#697).
     if (key === 'parent_id' && (entry.name === 'label.create' || entry.name === 'label.update')) continue;
-    // `parent_id` of a comment names the first comment of its thread (#695), not a parent issue.
-    const entity = entry.name === 'comment.create' && key === 'parent_id' ? 'comment' : table;
+    const entity = key === 'parent_id' ? parentEntity(entry.name) : table;
     const value = entry.args[key];
     if (isId(value) && !own.has(value)) anchors.push({ entity, id: value });
   }
   return anchors;
+}
+
+/**
+ * The row `parent_id` names: an issue's parent issue, but for a comment the first comment of its thread (#695), and for a
+ * team its parent team (#715).
+ */
+function parentEntity(name: string): SyncEntity {
+  if (name === 'comment.create') return 'comment';
+  return name === 'team.create' || name === 'team.set_parent' ? 'team' : 'issue';
 }
 
 /**

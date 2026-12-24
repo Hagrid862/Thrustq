@@ -25,6 +25,8 @@ const allowed: Record<string, string> = {
   'sync/handlers/project.spec.ts': 'checks the members `project.create` writes, and lists the project mutations',
   'sync/handlers/project-overview.spec.ts':
     'removes members through the real mutations to test that a lead who loses the project is cleared',
+  'sync/handlers/initiative.spec.ts':
+    'removes a member through the real mutation to test that an initiative they owned loses its owner',
   'sync/handlers/team.ts':
     '`team.create` and `team_member.add` write team memberships, `team_member.remove` deletes them',
   'sync/handlers/team.spec.ts': 'checks the membership rows the team mutations write and delete',
@@ -111,6 +113,8 @@ const allowed: Record<string, string> = {
   'leak-suite/token-reach.spec.ts':
     "names the leak suite's people as the owners of the API tokens that call the routes",
   'leak-suite/owner-actions.spec.ts': "names the leak suite's people as who sends the owner actions",
+  'database/migrate.ts': 'names the tables a migration locks, one of them `workspace_member` (no access decision)',
+  'leak-suite/roles.spec.ts': "names the roles suite's people and reads memberships to check what a change did",
   'leak-suite/access-loss.spec.ts':
     "names the leak suite's people, and removes members through the real mutations to test losing access",
   'sync/handlers/workspace.spec.ts': "names the leak fixture's people (`teamMember`, …) for the role check",

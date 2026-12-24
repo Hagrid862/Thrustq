@@ -10,6 +10,7 @@ import { issueKey } from '../lib/issue/issue-key';
 import { safeReportError } from '../lib/report-error';
 import { routes } from '../lib/routes';
 import { Query, useQuery, useStore } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { levelThree, modalMotion, scrimClass } from './overlay';
@@ -31,6 +32,7 @@ export type IssuesDialogProps = {
 /** The issues behind a bar, a column or a figure of a chart (#777), read from the local copy like the chart itself. */
 export function InsightIssuesDialog({ workspace, heading, unit, issues, onClose }: IssuesDialogProps) {
   const store = useStore();
+  const userId = useSyncIdentity()?.userId ?? '';
   const count = issues.length === 1 ? '1 issue' : `${issues.length} issues`;
 
   const exportCsv = () => {
@@ -40,6 +42,7 @@ export function InsightIssuesDialog({ workspace, heading, unit, issues, onClose 
         issuesCsv(
           new Query(store),
           issues.map((issue) => issue.id),
+          userId,
         ),
       );
     } catch (error) {

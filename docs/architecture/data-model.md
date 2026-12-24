@@ -494,7 +494,7 @@ Indexes: the primary keys, `comment_search (issue_id)`, and GIN indexes on `titl
 
 #### `activity_event`
 
-The issue's Activity: one row per change, never edited (glossary N4). Recorded from day one and shown on the issue page.
+The issue's Activity: one row per change, never edited (glossary N4), except that a move to another team takes the old team's status names out of `data`. Recorded from day one and shown on the issue page.
 
 | Column | Type | Notes |
 | --- | --- | --- |

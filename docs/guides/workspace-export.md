@@ -127,7 +127,7 @@ Every milestone of every project: `id`, `projectId`, `name`, `targetDate` (`YYYY
 
 ### `projectUpdates`
 
-Every status report, oldest first: `id`, `projectId`, `authorId`, `health` (`on_track`, `at_risk`, `off_track`), `body` (Markdown), `createdAt`, `editedAt`.
+Every status report, oldest first: `id`, `projectId`, `authorId`, `health` (`on_track`, `at_risk`, `off_track`), `body` (Markdown), `createdAt`, `editedAt`, `comments` (oldest first, each `id`, `authorId`, `body`, `createdAt`, `editedAt`, `reactions`) and `reactions` (each `userId`, `emoji`, `createdAt`). A file made before comments and reactions has neither.
 
 ### `templates`
 

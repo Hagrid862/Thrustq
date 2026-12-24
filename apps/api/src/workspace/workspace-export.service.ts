@@ -365,6 +365,17 @@ export class WorkspaceExportService {
             body: row.body,
             createdAt: iso(row.createdAt),
             editedAt: row.editedAt ? iso(row.editedAt) : null,
+            comments: updateComments
+              .filter((comment) => comment.projectUpdateId === row.id)
+              .map((comment) => ({
+                id: comment.id,
+                authorId: comment.authorId,
+                body: comment.body,
+                createdAt: iso(comment.createdAt),
+                editedAt: comment.editedAt ? iso(comment.editedAt) : null,
+                reactions: reactionsOf(row.id, comment.id),
+              })),
+            reactions: reactionsOf(row.id, null),
           })),
         )}\n  ],`,
         `\n  "templates": [${lines(
@@ -436,17 +447,6 @@ export class WorkspaceExportService {
             body: row.body,
             createdAt: iso(row.createdAt),
             editedAt: row.editedAt ? iso(row.editedAt) : null,
-            comments: updateComments
-              .filter((comment) => comment.projectUpdateId === row.id)
-              .map((comment) => ({
-                id: comment.id,
-                authorId: comment.authorId,
-                body: comment.body,
-                createdAt: iso(comment.createdAt),
-                editedAt: comment.editedAt ? iso(comment.editedAt) : null,
-                reactions: reactionsOf(row.id, comment.id),
-              })),
-            reactions: reactionsOf(row.id, null),
           })),
         )}\n  ],`,
         '\n  "issues": [',

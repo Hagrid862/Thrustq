@@ -41,6 +41,9 @@ import {
   createIssueTemplate,
   createLabel,
   createProject,
+  createProjectUpdate,
+  createProjectUpdateComment,
+  createProjectUpdateReaction,
   createTeam,
   createTeamMember,
   createWorkspace,
@@ -292,6 +295,31 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
       expect.objectContaining({ id: report.id, initiativeId: goal.id, body: report.body, editedAt: null }),
     ]);
     expect(answer.text).not.toContain(other.id);
+  });
+
+  it('carries the comments and reactions of project updates (#775)', async () => {
+    const { workspaceId, userId } = await createWorkspaceMember(database.db, { role: 'owner' });
+    const team = await createTeam(database.db, { workspaceId });
+    const home = await createProject(database.db, { teamId: team.id, workspaceId });
+    const update = await createProjectUpdate(database.db, { projectId: home.id, authorId: userId });
+    const note = await createProjectUpdateComment(database.db, { projectUpdateId: update.id });
+    const onNote = await createProjectUpdateReaction(database.db, {
+      projectUpdateId: update.id,
+      commentId: note.id,
+      emoji: '🚀',
+    });
+    const onUpdate = await createProjectUpdateReaction(database.db, { projectUpdateId: update.id });
+
+    const answer = await download(workspaceId, userId);
+    const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    const reactionOf = (row: typeof onNote) => ({ userId, emoji: row.emoji, createdAt: row.createdAt.toISOString() });
+    expect(file.projectUpdates).toEqual([
+      expect.objectContaining({
+        id: update.id,
+        comments: [expect.objectContaining({ id: note.id, body: note.body, reactions: [reactionOf(onNote)] })],
+        reactions: [reactionOf(onUpdate)],
+      }),
+    ]);
   });
 
   it('carries comment threads and reactions (#695)', async () => {

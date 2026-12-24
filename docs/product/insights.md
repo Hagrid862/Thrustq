@@ -35,7 +35,7 @@ All of it is in the address, so a chart can be reloaded and shared as a link.
 
 ## Dashboard
 
-"Add to dashboard" keeps the chart's address. A new dashboard holds four charts: count by status, throughput, cycle time by project and burn-up. It takes at most 12.
+The dashboard is a view of the Insights page (`/{workspace}/insights?view=dashboard`). "Add to dashboard" keeps the chart's address. A new dashboard holds four charts: count by status, throughput, cycle time by project and burn-up. It takes at most 12.
 
 The dashboard is **personal and kept in the browser**, per account and workspace: it does not follow the person to another device and it is not shared with a team. It holds names of settings and the IDs of filters, never numbers or titles.
 

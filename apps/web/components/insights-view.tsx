@@ -10,6 +10,7 @@ import { addChart } from '../lib/insights/dashboard';
 import {
   DIMENSION_NAMES,
   DIMENSIONS,
+  dashboardHref,
   defaultRange,
   hasSegment,
   hasSlice,
@@ -25,7 +26,6 @@ import {
   writeInsight,
 } from '../lib/insights/model';
 import { useInsight } from '../lib/insights/use-insight';
-import { routes } from '../lib/routes';
 import { useStoreStatus } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
@@ -125,7 +125,7 @@ export function InsightsView({ workspace }: { workspace: string }) {
         title="Insights"
         actions={
           <>
-            <Link href={routes.dashboard(workspace)} className={headerLink}>
+            <Link href={dashboardHref(workspace)} className={headerLink}>
               Dashboard
             </Link>
             <FilterToggle

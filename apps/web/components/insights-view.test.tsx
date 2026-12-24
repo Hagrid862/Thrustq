@@ -7,8 +7,7 @@ import { dashboardCharts } from '../lib/insights/dashboard';
 import { listRows, listStore } from '../lib/store/list-fixture';
 import { BEN, sidebarRows } from '../lib/store/sidebar-fixture';
 import { setViewportWidth } from '../lib/testing/viewport';
-import { DashboardView } from './dashboard-view';
-import { InsightsView } from './insights-view';
+import { InsightsPageView } from './insights-page-view';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 
 vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => ({ open: vi.fn() }) }));
@@ -17,10 +16,10 @@ vi.mock('next/navigation', async () => (await import('../lib/testing/search-para
 const owner = { userId: BEN, workspaceId: sidebarRows.workspace[0]?.id as string };
 
 function open(page: 'insights' | 'dashboard' = 'insights', search = '', store = listStore()) {
-  window.history.replaceState(null, '', `/acme/${page}${search}`);
+  window.history.replaceState(null, '', `/acme/insights${page === 'dashboard' ? '?view=dashboard' : search}`);
   render(
     <ListProviders store={store} userId={BEN} engine={fakeEngine(pulled)}>
-      {page === 'insights' ? <InsightsView workspace="acme" /> : <DashboardView workspace="acme" />}
+      <InsightsPageView workspace="acme" />
     </ListProviders>,
   );
   return userEvent.setup();

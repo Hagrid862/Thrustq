@@ -619,7 +619,7 @@ export function Sidebar({ workspace, className }: Props) {
           icon={IconChartBar}
           label="Insights"
           href={routes.insights(workspace)}
-          selected={isAt(pathname, routes.insights(workspace)) || isAt(pathname, routes.dashboard(workspace))}
+          selected={isAt(pathname, routes.insights(workspace))}
         />
       </div>
 

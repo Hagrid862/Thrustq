@@ -23,6 +23,7 @@ import {
 } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { type FavoriteEntry, selectFavorites } from '../favorite/select';
+import { dashboardHref } from '../insights/model';
 import { routes } from '../routes';
 import { type Query, selectSavedViews, selectSidebarProjects, selectSidebarTeams, selectTeamViews } from '../store';
 import type { Command, CommandRunContext, CommandStep } from './commands';
@@ -197,7 +198,7 @@ export function navigationCommands(options: NavigationOptions): Command[] {
       group: 'navigation',
       icon: IconLayoutDashboard,
       keywords: ['charts', 'insights'],
-      run: open(routes.dashboard(workspace)),
+      run: open(dashboardHref(workspace)),
     },
     {
       id: 'go:archive',

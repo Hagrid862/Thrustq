@@ -3,6 +3,8 @@
  * the one it is segmented by and the time it covers. It lives in the address next to the filters, so a chart can be
  * reloaded, shared as a link and kept on the dashboard. Pure data and functions.
  */
+import { routes } from '../routes';
+
 export const MEASURES = ['count', 'points', 'cycle_time', 'lead_time', 'throughput', 'burnup'] as const;
 export type Measure = (typeof MEASURES)[number];
 
@@ -104,6 +106,9 @@ export function writeInsight(base: URLSearchParams | string, config: InsightConf
   if (config.range !== defaultRange(config.measure)) params.set('range', config.range);
   return params;
 }
+
+/** The dashboard is a view of the Insights page, not a route of its own: one page's code serves both. */
+export const dashboardHref = (workspace: string) => `${routes.insights(workspace)}?view=dashboard`;
 
 /** "Cycle time by assignee and priority, last 12 weeks": the heading of a chart. */
 export function insightTitle({ measure, slice, segment, range }: InsightConfig): string {

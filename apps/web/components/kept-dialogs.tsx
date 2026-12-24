@@ -6,8 +6,9 @@ import { forgetKeptForm, readKeptForm } from '../lib/kept-forms';
 import { routes } from '../lib/routes';
 import { useStoreStatus, useTeams } from '../lib/store';
 import { useCanEdit, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
-import { CreateProjectDialog, type KeptProjectForm } from './create-project-dialog';
-import { CreateTeamDialog, type KeptTeamForm } from './create-team-dialog';
+import type { KeptProjectForm } from './create-project-dialog';
+import type { KeptTeamForm } from './create-team-dialog';
+import { LazyCreateProjectDialog, LazyCreateTeamDialog } from './lazy-create-dialogs';
 
 type Kept = { kind: 'project'; form: KeptProjectForm } | { kind: 'team'; form: KeptTeamForm };
 
@@ -52,7 +53,7 @@ export function KeptDialogs({ workspace }: { workspace: string }) {
   const created = (prefix: string) => router.push(routes.project(workspace, prefix));
   if (kept?.kind === 'project') {
     return (
-      <CreateProjectDialog
+      <LazyCreateProjectDialog
         open={open}
         onOpenChange={setOpen}
         teamId={kept.form.teamId}
@@ -62,7 +63,7 @@ export function KeptDialogs({ workspace }: { workspace: string }) {
     );
   }
   if (kept?.kind === 'team') {
-    return <CreateTeamDialog open={open} onOpenChange={setOpen} restored={kept.form} onCreated={created} />;
+    return <LazyCreateTeamDialog open={open} onOpenChange={setOpen} restored={kept.form} onCreated={created} />;
   }
   return null;
 }

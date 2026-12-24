@@ -24,7 +24,7 @@ import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { openWorkspacePage, useWorkspaces } from '../lib/workspace/use-workspaces';
 import { useOpenCommandStep, useOpenIssueSearch, useRegisterCommands } from './command-menu-provider';
-import { ShortcutSheet } from './shortcut-sheet';
+import { LazyShortcutSheet } from './lazy-shortcut-sheet';
 
 /**
  * The shortcuts every page of a workspace has (#699): `?` opens the sheet, `G` then a letter goes to a page and `O`
@@ -148,5 +148,5 @@ export function ShellShortcuts({ workspace }: { workspace: string }) {
     { enabled },
   );
 
-  return <ShortcutSheet open={sheet} onOpenChange={setSheet} />;
+  return <LazyShortcutSheet open={sheet} onOpenChange={setSheet} />;
 }

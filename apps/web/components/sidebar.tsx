@@ -71,15 +71,14 @@ import { Avatar } from './avatar';
 import { useOpenIssueSearch } from './command-menu-provider';
 import { CountBadge } from './count-badge';
 import { useCreateIssue } from './create-issue-provider';
-import { CreateProjectDialog } from './create-project-dialog';
-import { CreateTeamDialog } from './create-team-dialog';
 import { FavoritesSection } from './favorites-section';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
+import { LazyCreateProjectDialog, LazyCreateTeamDialog } from './lazy-create-dialogs';
 import { LazyInviteDialog } from './lazy-invite-dialog';
+import { LazyShortcutSheet } from './lazy-shortcut-sheet';
 import { DropdownMenu, type MenuItems } from './menu';
 import { projectIconColors, projectIconOf } from './project-icon';
-import { ShortcutSheet } from './shortcut-sheet';
 import { SidebarItem, sidebarRow } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
 import { SyncIndicator } from './sync-indicator';
@@ -252,7 +251,7 @@ function WorkspaceMenu({
       />
       {dialog}
       {leave.dialog}
-      <ShortcutSheet open={keyboardOpen} onOpenChange={setKeyboardOpen} returnFocus={trigger} />
+      <LazyShortcutSheet open={keyboardOpen} onOpenChange={setKeyboardOpen} returnFocus={trigger} />
       <AppearanceDialog open={themeOpen} onOpenChange={setThemeOpen} returnFocus={trigger} />
     </>
   );
@@ -283,7 +282,7 @@ function CreateTeamButton({ workspace }: { workspace: string }) {
         className="max-md:size-44"
         onClick={() => setOpen(true)}
       />
-      <CreateTeamDialog
+      <LazyCreateTeamDialog
         open={open}
         onOpenChange={setOpen}
         returnFocus={button}
@@ -349,7 +348,7 @@ function CreateProjectButton({ workspace, team }: { workspace: string; team: Syn
         className="absolute top-1/2 right-28 -translate-y-1/2 max-md:right-44 max-md:size-44"
         onClick={() => setOpen(true)}
       />
-      <CreateProjectDialog
+      <LazyCreateProjectDialog
         open={open}
         onOpenChange={setOpen}
         teamId={team.id}

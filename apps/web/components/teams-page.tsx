@@ -14,8 +14,8 @@ import { nestTeams } from '../lib/team/tree';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
-import { CreateTeamDialog } from './create-team-dialog';
 import { Icon } from './icon';
+import { LazyCreateTeamDialog } from './lazy-create-dialogs';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellPlaceholder } from './shell-placeholder';
@@ -201,7 +201,7 @@ function NewTeam({ workspace }: { workspace: string }) {
       >
         New team
       </Button>
-      <CreateTeamDialog
+      <LazyCreateTeamDialog
         open={open}
         onOpenChange={setOpen}
         returnFocus={button}

@@ -27,6 +27,7 @@ import { useNoBoard } from '../lib/use-phone';
 import { Button } from './button';
 import { DisplayButton } from './display-menu';
 import { EmptyState } from './empty-state';
+import { FavoriteButton } from './favorite-button';
 import { FilterBar } from './filter-bar';
 import { FiltersLayout, FiltersPanel, focusFiltersToggle } from './filters-panel';
 import { IssueList } from './issue-list';
@@ -207,6 +208,7 @@ function SavedViewBody({
         panelOpen={panel.open}
         display={displayButton}
       >
+        <FavoriteButton kind="view" targetId={view.id} />
         {menu}
       </ProjectActions>
     ) : (
@@ -217,6 +219,7 @@ function SavedViewBody({
         panelOpen={panel.open}
         display={displayButton}
       >
+        <FavoriteButton kind="view" targetId={view.id} />
         {menu}
       </ListActions>
     );

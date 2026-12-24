@@ -77,6 +77,7 @@ erDiagram
   issue ||--o{ issue_subscription : "followed by"
   user ||--o{ notification_preference : "sets"
   user ||--o{ group_collapse : "closes groups"
+  user ||--o{ favorite : "keeps"
   user ||--o{ session : has
   user ||--o{ api_token : makes
   workspace ||--o{ webhook : has
@@ -636,6 +637,21 @@ Whether one person closed (`true`) or opened (`false`) the group of one issue st
 
 U `(user_id, workspace_id, status)`. User scope only, like `notification_preference`: a setting names no issue, project or team. No Activity: a view preference is not issue data.
 
+#### `favorite`
+
+An issue, project, saved view or cycle one person keeps at hand (#699), listed in the sidebar in their order. User scope; [sync-protocol.md decision 67](sync-protocol.md#decisions-made-here).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | |
+| `workspace_id` | `uuid` | |
+| `user_id` | `uuid` | |
+| `kind` | `text` | `issue`, `project`, `view` or `cycle` |
+| `target_id` | `uuid` | A row of the table `kind` names. No foreign key: a favorite may lose sight of its target, and the client then leaves it out. Deleting a saved view or a cycle deletes its favorites |
+| `position` | `integer` | The place in the person's list, from 1 |
+
+Unique on (`user_id`, `workspace_id`, `kind`, `target_id`).
+
 ### GitHub integration
 
 The [GitHub integration](../guides/github.md) (#693). `issue_git_link` and `git_settings` sync; the other three don't.
@@ -889,6 +905,7 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | Issue subscription | Flipped in place by `issue.subscribe` and `issue.unsubscribe`, never deleted |
 | Notification preference | Updated in place by `notification_preference.set`, never deleted |
 | Group collapse | Updated in place by `preference.set_group_collapsed`, never deleted |
+| Favorite | Renumbered in place by `favorite.move`, deleted by `favorite.remove` |
 | Sign-in request, client mutation result | Deleted by the cleanup job when expired |
 | Rate limit counter | Deleted by the rate limiter a day after its window started |
 | Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry or 90 days after it was created |
@@ -1010,7 +1027,7 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | **Team** | `team_id` | `team`, `team_member`, `cycle` | Members of the team, and owners |
 | **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
-| **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
+| **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `favorite`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 | **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
 
 Not synced: `sign_in_request`, `session`, `api_token`, `webhook`, `webhook_delivery` (owners manage webhooks through plain endpoints, online), `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`, `issue_search`, `comment_search`.
@@ -1079,6 +1096,9 @@ All offline, and all about the person's own rows only: another person's notifica
 | `issue.unsubscribe` | `issue_id` | yes | The row says `subscribed: false`, made if there was none: a manual unsubscribe wins over the automatic rules (P7) |
 | `notification_preference.set` | `type`, `in_app` and/or `email` (at least one) | yes | A switch left out keeps its value, which with no row is the default of P11 |
 | `preference.set_group_collapsed` | `status`, `collapsed` | yes | One group of the person's lists, for every list. The same value again is a no-op. The person is never an argument (strict) |
+| `favorite.add` | `kind`, `target_id` | yes | Adds something the person sees to the end of their favorites (at most 100) |
+| `favorite.remove` | `kind`, `target_id` | yes | Takes it out. Needs no access to the target |
+| `favorite.move` | `kind`, `target_id`, `before_target_id` | yes | Puts it before another one, or last |
 
 ### Your own account: any member, online
 

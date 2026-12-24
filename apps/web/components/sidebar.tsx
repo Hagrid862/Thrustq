@@ -24,6 +24,7 @@ import {
   IconStack2,
   IconSunMoon,
   IconTag,
+  IconTarget,
   IconTemplate,
   IconUserCircle,
   IconUserEdit,
@@ -614,6 +615,16 @@ export function Sidebar({ workspace, className }: Props) {
           label="Projects"
           href={routes.projects(workspace)}
           selected={isAt(pathname, routes.projects(workspace))}
+        />
+        <SidebarItem
+          icon={IconTarget}
+          label="Initiatives"
+          href={routes.initiatives(workspace)}
+          selected={
+            isAt(pathname, routes.initiatives(workspace)) ||
+            isAt(pathname, routes.timeline(workspace)) ||
+            pathname.startsWith(routes.initiative(workspace, ''))
+          }
         />
         <SidebarItem
           icon={IconChartBar}

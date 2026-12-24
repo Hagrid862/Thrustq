@@ -4,6 +4,7 @@ import { IconArrowDown, IconArrowUp } from '@tabler/icons-react';
 import { issuePrioritySchema, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { useState } from 'react';
+import { dayLabel, progressSentence } from '../lib/project/format';
 import { healthNames } from '../lib/project/health';
 import {
   filterProjects,
@@ -13,14 +14,7 @@ import {
   type ProjectSortKey,
   sortProjects,
 } from '../lib/project/list';
-import {
-  dayLabel,
-  PROJECT_HEALTHS,
-  PROJECT_STATUSES,
-  progressSentence,
-  projectStatusNames,
-  sendOverviewMutation,
-} from '../lib/project/overview';
+import { PROJECT_HEALTHS, PROJECT_STATUSES, projectStatusNames, sendOverviewMutation } from '../lib/project/overview';
 import { routes } from '../lib/routes';
 import { type ProjectListRow, useProjectList, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';

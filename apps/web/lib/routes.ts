@@ -36,6 +36,11 @@ export function isCycleNumber(value: string): boolean {
   return /^[1-9][0-9]{0,8}$/.test(value);
 }
 
+/** An initiative's address names it by its UUID: initiatives have no slug. */
+export function isInitiativeId(value: string): boolean {
+  return uuidPattern.test(value);
+}
+
 /** A saved view's address names it by its UUID too (F19). */
 export function isSavedViewId(value: string): boolean {
   return uuidPattern.test(value);
@@ -77,6 +82,12 @@ export const routes = {
   projectOverview: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}/overview`,
   /** Every project the person can see, with sorting and filtering (#696). */
   projects: (workspace: string) => `/${segment(workspace)}/projects`,
+  /** The workspace's initiatives (#709): every member has the page. */
+  initiatives: (workspace: string) => `/${segment(workspace)}/initiatives`,
+  /** An initiative: its properties, projects, timeline and updates (#709). */
+  initiative: (workspace: string, initiativeId: string) => `/${segment(workspace)}/initiative/${segment(initiativeId)}`,
+  /** The projects and milestones on a time axis, grouped by initiative (#709). */
+  timeline: (workspace: string) => `/${segment(workspace)}/timeline`,
   /** Search issues and projects, with filters and recent searches (#706). `?q=` carries the words. */
   search: (workspace: string) => `/${segment(workspace)}/search`,
   issue: (workspace: string, issue: string) => `/${segment(workspace)}/issue/${segment(issue)}`,
@@ -130,6 +141,9 @@ export const routePatterns: Record<RouteName, string> = {
   projectSettings: '/[workspace]/project/[prefix]/settings',
   projectOverview: '/[workspace]/project/[prefix]/overview',
   projects: '/[workspace]/projects',
+  initiatives: '/[workspace]/initiatives',
+  initiative: '/[workspace]/initiative/[initiativeId]',
+  timeline: '/[workspace]/timeline',
   search: '/[workspace]/search',
   issue: '/[workspace]/issue/[issue]',
   view: '/[workspace]/views/[viewId]',

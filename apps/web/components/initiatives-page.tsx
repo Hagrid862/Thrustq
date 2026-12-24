@@ -1,0 +1,125 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { type InitiativeListRow, selectInitiativeList } from '../lib/initiative/select';
+import { initiativeStatusNames } from '../lib/initiative/status';
+import { dayLabel, progressSentence } from '../lib/project/format';
+import { routes } from '../lib/routes';
+import { useQuery, useStoreStatus } from '../lib/store';
+import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { Button } from './button';
+import { HealthBadge } from './health-badge';
+import { InitiativeTabs } from './initiative-tabs';
+import { LazyCreateInitiativeDialog } from './lazy-create-initiative-dialog';
+import { ProjectGlyph } from './project-icon';
+import { ShellContent } from './shell-content';
+import { ShellHeader } from './shell-header';
+import { ShellPlaceholder } from './shell-placeholder';
+
+const TITLE = 'Initiatives';
+
+const columns = ['Name', 'Status', 'Owner', 'Health', 'Projects', 'Progress', 'Target date'];
+
+/**
+ * The workspace's initiatives (#709), `/{workspace}/initiatives`: active first, then planned and completed. The number
+ * of projects and the progress count only the projects the person sees. It reads the local copy, so it works offline;
+ * creating one needs a connection.
+ */
+export function InitiativesPage({ workspace }: { workspace: string }) {
+  const identity = useSyncIdentity();
+  const status = useStoreStatus();
+  const sync = useSyncStatus();
+  const router = useRouter();
+  const userId = identity?.userId;
+  const rows = useQuery(`initiative-list:${userId}`, (query) => (userId ? selectInitiativeList(query, userId) : []));
+  const [creating, setCreating] = useState(false);
+
+  if (!identity || status !== 'ready' || (rows.length === 0 && !sync.hasCopy)) {
+    return <ShellPlaceholder title={TITLE} />;
+  }
+
+  return (
+    <>
+      <ShellHeader
+        title={TITLE}
+        views={<InitiativeTabs workspace={workspace} current="initiatives" />}
+        actions={
+          <Button size="small" aria-haspopup="dialog" onClick={() => setCreating(true)}>
+            New initiative
+          </Button>
+        }
+      />
+      <ShellContent>
+        <div className="px-24 py-16 max-md:px-16">
+          {rows.length === 0 ? (
+            <p role="status" className="py-48 text-center text-reading text-text-secondary">
+              No initiatives yet. An initiative groups projects toward a goal.
+            </p>
+          ) : (
+            <div className="relative overflow-x-auto">
+              <table className="w-full border-collapse text-body">
+                <caption className="sr-only">Initiatives</caption>
+                <thead>
+                  <tr className="border-border-default border-b">
+                    {columns.map((column) => (
+                      <th
+                        key={column}
+                        scope="col"
+                        className="whitespace-nowrap px-8 py-6 text-left text-small-medium text-text-tertiary"
+                      >
+                        {column}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <Row key={row.initiative.id} workspace={workspace} row={row} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </ShellContent>
+      <LazyCreateInitiativeDialog
+        open={creating}
+        onOpenChange={setCreating}
+        onCreated={(id) => router.push(routes.initiative(workspace, id))}
+      />
+    </>
+  );
+}
+
+const cell = 'whitespace-nowrap px-8 py-6 text-text-secondary';
+
+function Row({ workspace, row }: { workspace: string; row: InitiativeListRow }) {
+  const { initiative, health } = row;
+  return (
+    <tr className="border-border-default border-b hover:bg-surface-hover">
+      <th scope="row" className="px-8 py-6 text-left font-normal">
+        <span className="flex items-center gap-8">
+          <ProjectGlyph project={initiative} />
+          <Link
+            href={routes.initiative(workspace, initiative.id)}
+            className="max-w-240 truncate rounded-4 text-text-primary outline-offset-2 hover:underline"
+          >
+            {initiative.name}
+          </Link>
+        </span>
+      </th>
+      <td className={cell}>{initiativeStatusNames[initiative.status]}</td>
+      <td className={cell}>{row.ownerName ?? <span className="text-text-tertiary">No owner</span>}</td>
+      <td className={cell}>
+        {health ? <HealthBadge health={health} /> : <span className="text-text-tertiary">No updates</span>}
+      </td>
+      <td className={`${cell} tabular-nums`}>{row.projects}</td>
+      <td className={`${cell} tabular-nums`}>{progressSentence(row)}</td>
+      <td className={cell}>
+        {dayLabel(initiative.target_date) ?? <span className="text-text-tertiary">No date</span>}
+      </td>
+    </tr>
+  );
+}

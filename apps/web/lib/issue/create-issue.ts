@@ -65,6 +65,7 @@ export type TemplateFields = Pick<
   | 'assigneeId'
   | 'labelIds'
   | 'cycleId'
+  | 'milestoneId'
   | 'dueDate'
   | 'parentId'
 >;

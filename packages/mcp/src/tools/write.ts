@@ -25,6 +25,7 @@ import {
   reactionListSchema,
   syncNameSchema,
   textSchema,
+  timestampSchema,
   titleSchema,
   type UpdateIssueBody,
   updateIssueBodySchema,
@@ -90,6 +91,7 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         priority: issuePrioritySchema.optional(),
         assignee_id: person.nullable().optional(),
         label_ids: z.array(uuidSchema).max(100).optional().describe('Label ids from list_labels'),
+        milestone_id: uuidSchema.nullable().optional().describe('A milestone of the project (get_project)'),
         due_date: dateSchema.nullable().optional().describe('YYYY-MM-DD'),
         cycle_id: uuidSchema
           .nullable()
@@ -116,6 +118,7 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         priority: args.priority,
         assignee_id: await resolvePerson(ctx, args.assignee_id),
         label_ids: args.label_ids,
+        milestone_id: args.milestone_id,
         due_date: args.due_date,
         cycle_id: args.cycle_id,
         estimate: args.estimate,
@@ -136,7 +139,7 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
     {
       title: 'Update an issue',
       description:
-        'Change the title, description, priority, due date, estimate, parent, cycle or labels of an issue. Send only what changes. ' +
+        'Change the title, description, priority, due date, estimate, parent, cycle, milestone, triage snooze or labels of an issue. Send only what changes. ' +
         'To change the description send the whole new text and the description_version you read with get_issue: if someone changed it since, the call fails and nothing is overwritten, so read the issue again and merge. ' +
         'Use set_issue_status for the status and assign_issue for the assignee. due_date, parent and cycle_id set to null clear them. cycle_id is a cycle of the issue’s team from list_cycles; the issue is in at most one cycle. estimate is a value of the team’s estimate_scale from list_teams (exponential 1, 2, 4, 8, 16; fibonacci and tshirt 1, 2, 3, 5, 8; linear 1 to 5); null clears it.',
       inputSchema: {
@@ -162,6 +165,14 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
           .nullable()
           .optional()
           .describe('A value of the team’s estimate scale, or null to clear'),
+        milestone_id: uuidSchema
+          .nullable()
+          .optional()
+          .describe('Put the issue in this milestone of its project (get_project), or null'),
+        snoozed_until: timestampSchema
+          .nullable()
+          .optional()
+          .describe('Hide an issue in triage until then (ISO 8601 with offset), or null'),
         add_label_ids: z.array(uuidSchema).max(20).optional().describe('Label ids to add (list_labels)'),
         remove_label_ids: z.array(uuidSchema).max(20).optional().describe('Label ids to remove'),
       },
@@ -181,6 +192,8 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
           args.parent === undefined ? undefined : args.parent === null ? null : await resolveIssueId(ctx, args.parent),
         cycle_id: args.cycle_id,
         estimate: args.estimate,
+        milestone_id: args.milestone_id,
+        snoozed_until: args.snoozed_until,
       };
       const hasFields = Object.values(fields).some((value) => value !== undefined);
       const labels = [

@@ -41,6 +41,13 @@ export function summarizeIssue(issue: IssueSummary, links: Links) {
     cycle: issue.cycle ? describeCycle(issue.cycle) : null,
     due_date: issue.due_date,
     estimate: issue.estimate,
+    ...(issue.milestone_id && { milestone_id: issue.milestone_id }),
+    ...(issue.snoozed_until && { snoozed_until: issue.snoozed_until }),
+    // The SLA clock runs only for a team with a rule for the issue's priority.
+    ...(issue.sla_breaches_at && {
+      sla: { breaches_at: issue.sla_breaches_at, completed_at: issue.sla_completed_at },
+    }),
+    ...(issue.archived_at && { archived_at: issue.archived_at }),
     updated_at: issue.updated_at,
     url: links.issueUrl(issue.key),
   };
@@ -54,6 +61,26 @@ export function textPart(text: string, offset: number) {
   let end = Math.min(text.length, offset + TEXT_MAX);
   if (end < text.length && /[\ud800-\udbff]/.test(text.charAt(end - 1))) end -= 1;
   return { text: text.slice(offset, end), next_offset: end < text.length ? end : null };
+}
+
+/** The most characters of a long text in a list, or in the answer of a write. */
+export const LIST_TEXT_MAX = 4_000;
+
+/** What `clipped` leaves where it cut: a text that holds it was read only in part. */
+export const CUT_MARK = /… \[cut: \d+ characters in all\]/;
+
+/** `value` with every long string in it cut, saying so: a list of long texts must not fill the agent’s context. */
+export function clipped<T>(value: T): T {
+  if (typeof value === 'string') {
+    if (value.length <= LIST_TEXT_MAX) return value;
+    const end = /[\ud800-\udbff]/.test(value.charAt(LIST_TEXT_MAX - 1)) ? LIST_TEXT_MAX - 1 : LIST_TEXT_MAX;
+    return `${value.slice(0, end)}… [cut: ${value.length} characters in all]` as T;
+  }
+  if (Array.isArray(value)) return value.map(clipped) as T;
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, clipped(entry)])) as T;
+  }
+  return value;
 }
 
 /**

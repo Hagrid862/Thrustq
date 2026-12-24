@@ -35,7 +35,7 @@ So that an admin can't shut themself out: a team they create has them as a membe
 
 | Action | Owner | Admin | Member | Guest |
 | --- | --- | --- | --- | --- |
-| Work with issues, comments, reactions, attachments, saved views, team templates, project overview, milestones and updates (with the comments and reactions on an update), where they can see them; accept, decline, snooze and mark as duplicate in [triage](../product/triage.md) | yes | yes | yes | yes |
+| Work with issues, comments, reactions, attachments, saved views, dashboards, team templates, project overview, milestones and updates (with the comments and reactions on an update), where they can see them; accept, decline, snooze and mark as duplicate in [triage](../product/triage.md) | yes | yes | yes | yes |
 | Read and write the [documents](../product/documents.md) of a team or project, and comment on them, where they can see them | yes | yes | yes | yes |
 | Read and write the documents of the workspace itself | yes | yes | yes | no, they see none |
 | Create and edit labels | yes | yes | yes | no |
@@ -47,7 +47,7 @@ So that an admin can't shut themself out: a team they create has them as a membe
 | Create projects; rename, access, members, archive | yes | yes, projects they see | no | no |
 | Join a public team | yes | yes | yes | no (they can't see it) |
 | Leave a team | yes | yes | yes | yes |
-| Delete another person's shared view (its creator lost access), project update, comment on an update or attachment, where they see it | yes | yes | no | no |
+| Delete another person's shared view or dashboard (its creator lost access), project update, comment on an update or attachment, where they see it | yes | yes | no | no |
 | Invite people | yes, any role | yes, not `owner` | no | no |
 | Change a role, remove a person | yes | yes, never an owner and never to `owner` | no | no |
 | Remove deleted issues for good before their 30 days are over (empty the trash) | yes | no | no | no |

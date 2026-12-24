@@ -27,6 +27,7 @@ export const PURGED_TABLES = [
   'issue_alias',
   'invitation',
   'saved_view',
+  'dashboard',
   'notification_preference',
   'group_collapse',
   'favorite',
@@ -75,6 +76,7 @@ async function removeRows(tx: Transaction, workspaceId: string, logoId: string |
   await run(sql`delete from issue_alias where project_id in ${projects} or issue_id in ${issues}`);
   await run(sql`delete from invitation where workspace_id = ${workspaceId}`);
   await run(sql`delete from saved_view where workspace_id = ${workspaceId}`);
+  await run(sql`delete from dashboard where workspace_id = ${workspaceId}`);
   await run(sql`delete from notification_preference where workspace_id = ${workspaceId}`);
   await run(sql`delete from group_collapse where workspace_id = ${workspaceId}`);
   await run(sql`delete from favorite where workspace_id = ${workspaceId}`);

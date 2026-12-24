@@ -35,6 +35,7 @@ import { changes } from '../sync/change-writer.js';
 import {
   createComment,
   createCycle,
+  createDashboard,
   createDocument,
   createDocumentComment,
   createFavorite,
@@ -695,6 +696,21 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     needles: [sharedOfSecret.name],
     projects: ['S'],
   });
+
+  // Dashboards (#777): a personal one of a person in T, and one shared with T, which only the people of T receive.
+  const boardOfMine = await createDashboard(db, {
+    userId: teamMemberRow.userId,
+    workspaceId,
+    name: 'Dashboard zq-board-mine',
+  });
+  const boardOfOpen = await createDashboard(db, {
+    userId: teamMemberRow.userId,
+    workspaceId,
+    name: 'Dashboard zq-board-shared',
+    sharedWithTeamId: teamT.id,
+  });
+  track('dashboard', boardOfMine.id, 'dashboard of a person in T', ['teamMember'], { needles: [boardOfMine.name] });
+  track('dashboard', boardOfOpen.id, 'dashboard shared with T', inP, { needles: [boardOfOpen.name] });
 
   // Notifications, subscriptions and preferences (#431, P7, P8): the person's own, in the user scope, and the first two
   // only while the person sees the issue. A person who lost the issue still has the row, and it is never delivered.

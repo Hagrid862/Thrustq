@@ -3,6 +3,7 @@ export * from './api-token.js';
 export * from './attachment.js';
 export * from './auth.js';
 export * from './cycle.js';
+export * from './dashboard.js';
 export * from './display-options.js';
 export * from './document.js';
 export * from './estimate.js';

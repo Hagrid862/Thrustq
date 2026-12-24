@@ -107,6 +107,7 @@ describe('the project contract', () => {
     expect(takers('prefix')).toEqual(['project.create', 'team.create']);
     // A document's team is its place (#710), no project's.
     expect(takers('team_id')).toEqual([
+      'dashboard.set_sharing',
       'document.create',
       'document.move',
       'issue_template.create',

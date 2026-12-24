@@ -359,6 +359,18 @@ export const syncRowSchemas = {
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
+  // A dashboard of Insights (#777): personal (user scope) until it is shared with a team (team scope), as a saved view.
+  dashboard: z.object({
+    id,
+    workspace_id: uuidSchema,
+    /** Who made it: the only one who changes it. */
+    user_id: uuidSchema,
+    name: z.string(),
+    shared_with_team_id: uuidSchema.nullable(),
+    charts: z.array(z.string()),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
   // Notifications (P7 to P11): all three are in the user scope, so only their owner receives them. Not on the wire:
   // `notification.emailed_at`, the server's own record of the email digest.
   /**

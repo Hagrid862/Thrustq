@@ -467,7 +467,8 @@ export class PullService {
           limit 1
         ) as at_cursor
         where in_window.newest = 1
-          and (in_window.op = 'delete' or in_window.entity in ('saved_view', 'issue_template', 'document', 'document_comment'))
+          and (in_window.op = 'delete'
+            or in_window.entity in ('saved_view', 'dashboard', 'issue_template', 'document', 'document_comment'))
       )
       select entity, entity_id, seq, op, project_id, ref_project_id, team_id, user_id, visible
       from (

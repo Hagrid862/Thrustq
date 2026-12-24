@@ -9,6 +9,7 @@ import {
   cycleStartWeekdaySchema,
   daysBetween,
 } from '../cycle.js';
+import { dashboardChartSchema, dashboardChartsSchema } from '../dashboard.js';
 import { displayOptionsSchema } from '../display-options.js';
 import { estimateScaleSchema, estimateSchema } from '../estimate.js';
 import { favoriteTargetSchema, moveFavoriteSchema } from '../favorite.js';
@@ -583,6 +584,52 @@ export const savedViewSetDisplay = defineMutation({
 export const savedViewSetSharing = defineMutation({
   name: 'saved_view.set_sharing',
   args: z.strictObject({ saved_view_id: uuidSchema, team_id: uuidSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
+// Dashboards of Insights (#777): the person who made one changes it. Offline, as saved views.
+
+export const dashboardCreate = defineMutation({
+  name: 'dashboard.create',
+  args: z.strictObject({ id: uuid7Schema, name: syncNameSchema, charts: dashboardChartsSchema }),
+  result: empty,
+  online: false,
+});
+
+export const dashboardRename = defineMutation({
+  name: 'dashboard.rename',
+  args: z.strictObject({ dashboard_id: uuidSchema, name: syncNameSchema }),
+  result: empty,
+  online: false,
+});
+
+/** One chart at a time, so two devices adding charts both keep theirs. */
+export const dashboardAddChart = defineMutation({
+  name: 'dashboard.add_chart',
+  args: z.strictObject({ dashboard_id: uuidSchema, chart: dashboardChartSchema }),
+  result: empty,
+  online: false,
+});
+
+export const dashboardRemoveChart = defineMutation({
+  name: 'dashboard.remove_chart',
+  args: z.strictObject({ dashboard_id: uuidSchema, chart: dashboardChartSchema }),
+  result: empty,
+  online: false,
+});
+
+/** Shares a dashboard with a team the person sees, or makes it personal again (`team_id: null`). */
+export const dashboardSetSharing = defineMutation({
+  name: 'dashboard.set_sharing',
+  args: z.strictObject({ dashboard_id: uuidSchema, team_id: uuidSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
+export const dashboardDelete = defineMutation({
+  name: 'dashboard.delete',
+  args: z.strictObject({ dashboard_id: uuidSchema }),
   result: empty,
   online: false,
 });
@@ -1396,6 +1443,12 @@ export const mutationRegistry = createMutationRegistry([
   savedViewDelete,
   savedViewSetSharing,
   savedViewSetDisplay,
+  dashboardCreate,
+  dashboardRename,
+  dashboardAddChart,
+  dashboardRemoveChart,
+  dashboardSetSharing,
+  dashboardDelete,
   notificationMarkRead,
   notificationMarkUnread,
   notificationMarkAllRead,

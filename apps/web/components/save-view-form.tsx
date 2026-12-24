@@ -13,6 +13,11 @@ type Props = {
   onCancel: () => void;
   /** The primary button, "Save view" by default. */
   submitLabel?: string;
+  /** The name the field starts with, for a rename. */
+  initialName?: string;
+  placeholder?: string;
+  /** Why a name is refused: the saved view's rules and words by default. */
+  validate?: (name: string) => string | undefined;
   /** The form is not available now (sync stopped): the button is `aria-disabled` and nothing is sent. */
   disabled?: boolean;
 };
@@ -23,8 +28,16 @@ type Props = {
  * empty or too long name is refused when it is sent, in the field, and focus stays there. Works offline: the view is
  * made in the local copy and syncs later.
  */
-export function SaveViewForm({ onSubmit, onCancel, submitLabel = 'Save view', disabled = false }: Props) {
-  const [name, setName] = useState('');
+export function SaveViewForm({
+  onSubmit,
+  onCancel,
+  submitLabel = 'Save view',
+  disabled = false,
+  initialName = '',
+  placeholder = 'Urgent bugs',
+  validate = viewNameMessage,
+}: Props) {
+  const [name, setName] = useState(initialName);
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -34,7 +47,7 @@ export function SaveViewForm({ onSubmit, onCancel, submitLabel = 'Save view', di
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (disabled || sending.current) return;
-    const message = viewNameMessage(name);
+    const message = validate(name);
     if (message) {
       setError(message);
       input.current?.focus();
@@ -57,7 +70,7 @@ export function SaveViewForm({ onSubmit, onCancel, submitLabel = 'Save view', di
           ref={input}
           name="name"
           autoComplete="off"
-          placeholder="Urgent bugs"
+          placeholder={placeholder}
           value={name}
           onChange={(event) => {
             setName(event.target.value);

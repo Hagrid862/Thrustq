@@ -11,6 +11,14 @@ import {
   teamSetCycleSettings,
 } from './cycle.js';
 import {
+  dashboardAddChart,
+  dashboardCreate,
+  dashboardDelete,
+  dashboardRemoveChart,
+  dashboardRename,
+  dashboardSetSharing,
+} from './dashboard.js';
+import {
   documentCreate,
   documentDelete,
   documentMove,
@@ -160,6 +168,12 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'saved_view.delete': savedViewDelete,
   'saved_view.set_sharing': savedViewSetSharing,
   'saved_view.set_display': savedViewSetDisplay,
+  'dashboard.create': dashboardCreate,
+  'dashboard.rename': dashboardRename,
+  'dashboard.add_chart': dashboardAddChart,
+  'dashboard.remove_chart': dashboardRemoveChart,
+  'dashboard.set_sharing': dashboardSetSharing,
+  'dashboard.delete': dashboardDelete,
   'notification.mark_read': notificationMarkRead,
   'notification.mark_unread': notificationMarkUnread,
   'notification.mark_all_read': notificationMarkAllRead,

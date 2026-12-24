@@ -341,6 +341,18 @@ export const rows = {
     updated_at: at,
     ...overrides,
   }),
+  /** A dashboard of Ana's: personal unless `shared_with_team_id` is given. */
+  dashboard: (dashboardId: string, overrides: Partial<SyncRow<'dashboard'>> = {}): SyncRow<'dashboard'> => ({
+    id: dashboardId,
+    user_id: ANA,
+    workspace_id: WORKSPACE,
+    name: 'A dashboard',
+    shared_with_team_id: null,
+    charts: [],
+    created_at: at,
+    updated_at: at,
+    ...overrides,
+  }),
   documentComment: (commentId: string, documentId: string): SyncRow<'document_comment'> => ({
     id: commentId,
     workspace_id: WORKSPACE,

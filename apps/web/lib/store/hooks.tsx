@@ -45,6 +45,7 @@ import {
   selectMoveTargets,
   selectNewAssignmentCount,
   selectNewAssignmentIssueIds,
+  selectOwnDashboards,
   selectPrefixHolder,
   selectProjectByPrefix,
   selectProjectHealth,
@@ -63,6 +64,7 @@ import {
   selectSidebarProjects,
   selectSidebarTeams,
   selectSubIssueProgress,
+  selectTeamDashboards,
   selectTeamMembers,
   selectTeamOfPerson,
   selectTeams,
@@ -74,6 +76,7 @@ import {
   selectWorkspace,
   selectWorkspaceMembers,
   selectWorkspaceRole,
+  type TeamDashboard,
   type TeamView,
 } from './query';
 import type { Store, StoreStatus } from './store';
@@ -385,6 +388,16 @@ export function usePrefixHolder(): (prefix: string) => string | undefined {
 /** The teams the sidebar lists for a person. */
 export function useSidebarTeams(userId: string | null | undefined): SyncRow<'team'>[] {
   return useQuery(`sidebar-teams:${userId}`, (query) => (userId ? selectSidebarTeams(query, userId) : []));
+}
+
+/** The dashboards the person made (#777). */
+export function useOwnDashboards(userId: string | null | undefined): SyncRow<'dashboard'>[] {
+  return useQuery(`own-dashboards:${userId}`, (query) => (userId ? selectOwnDashboards(query, userId) : []));
+}
+
+/** Others' dashboards shared with the person's teams (#777). */
+export function useTeamDashboards(userId: string | null | undefined): TeamDashboard[] {
+  return useQuery(`team-dashboards:${userId}`, (query) => (userId ? selectTeamDashboards(query, userId) : []));
 }
 
 /** The person's saved views by name: the sidebar's "Saved views" (F19). */

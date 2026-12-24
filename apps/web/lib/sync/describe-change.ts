@@ -42,6 +42,10 @@ function savedView(query: Query, id: unknown): string {
   return `saved view${named(typeof id === 'string' ? query.row('saved_view', id)?.name : null)}`;
 }
 
+function dashboard(query: Query, id: unknown): string {
+  return `dashboard${named(typeof id === 'string' ? query.row('dashboard', id)?.name : null)}`;
+}
+
 function documentName(query: Query, id: unknown): string {
   const title = typeof id === 'string' ? query.row('document', id)?.title : undefined;
   return title ? `the document “${title}”` : 'a document';
@@ -119,6 +123,12 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'saved_view.delete': (query, args) => `Deletion of the ${savedView(query, args.saved_view_id)}`,
   'saved_view.set_sharing': (query, args) => `Sharing of the ${savedView(query, args.saved_view_id)}`,
   'saved_view.set_display': (query, args) => `Display options of the ${savedView(query, args.saved_view_id)}`,
+  'dashboard.create': (_, args) => `New dashboard${named(text(args.name))}`,
+  'dashboard.rename': (query, args) => `New name of the ${dashboard(query, args.dashboard_id)}`,
+  'dashboard.add_chart': (query, args) => `New chart on the ${dashboard(query, args.dashboard_id)}`,
+  'dashboard.remove_chart': (query, args) => `Removal of a chart from the ${dashboard(query, args.dashboard_id)}`,
+  'dashboard.set_sharing': (query, args) => `Sharing of the ${dashboard(query, args.dashboard_id)}`,
+  'dashboard.delete': (query, args) => `Deletion of the ${dashboard(query, args.dashboard_id)}`,
   'notification.mark_read': () => 'A notification marked as read',
   'notification.mark_unread': () => 'A notification marked as unread',
   'notification.mark_all_read': () => 'All notifications marked as read',

@@ -3,10 +3,10 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCollapsedForTests } from '../lib/filters/panel-sections';
-import { dashboardCharts } from '../lib/insights/dashboard';
+import { DEFAULT_CHARTS, legacyKey } from '../lib/insights/dashboard';
 import { id, rows } from '../lib/local-db/testing';
 import { LOGIN, listRows, listStore } from '../lib/store/list-fixture';
-import { BEN, sidebarRows } from '../lib/store/sidebar-fixture';
+import { ANA, BEN, OTHER_TEAM, sidebarRows, TEAM } from '../lib/store/sidebar-fixture';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { InsightsPageView } from './insights-page-view';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
@@ -26,10 +26,15 @@ const labelRows = {
 
 const owner = { userId: BEN, workspaceId: sidebarRows.workspace[0]?.id as string };
 
+let engine = fakeEngine(pulled);
+/** The mutations sent, without their new ids. */
+const sent = () =>
+  (engine.mutate.mock.calls as unknown as [string, Record<string, unknown>][]).map(([name, args]) => [name, args]);
+
 function open(page: 'insights' | 'dashboard' = 'insights', search = '', store = listStore()) {
-  window.history.replaceState(null, '', `/acme/insights${page === 'dashboard' ? '?view=dashboard' : search}`);
+  window.history.replaceState(null, '', `/acme/insights${page === 'dashboard' ? `?view=dashboard${search}` : search}`);
   render(
-    <ListProviders store={store} userId={BEN} engine={fakeEngine(pulled)}>
+    <ListProviders store={store} userId={BEN} engine={engine}>
       <InsightsPageView workspace="acme" />
     </ListProviders>,
   );
@@ -45,6 +50,7 @@ const bars = () =>
 
 beforeEach(() => {
   window.localStorage.clear();
+  engine = fakeEngine(pulled);
   resetCollapsedForTests();
   setViewportWidth(1440);
 });
@@ -133,42 +139,145 @@ describe('the Insights page', () => {
     expect(screen.getByRole('heading', { name: 'Issue count by project' })).toBeTruthy();
     expect(bars()).toHaveLength(3);
     await user.click(screen.getByRole('button', { name: 'Add to dashboard' }));
-    expect(dashboardCharts(owner).at(-1)).toBe('slice=project&status=todo');
+    // With no dashboard yet, "My dashboard" is made: the usual charts and this one.
+    expect(sent()).toEqual([
+      [
+        'dashboard.create',
+        expect.objectContaining({ name: 'My dashboard', charts: [...DEFAULT_CHARTS, 'slice=project&status=todo'] }),
+      ],
+    ]);
   });
 });
 
+const boards = (...list: ReturnType<typeof rows.dashboard>[]) =>
+  listStore({ dashboard: list.map((row) => ({ ...row, workspace_id: owner.workspaceId })) });
+const mine = () => rows.dashboard(id('d1'), { user_id: BEN, name: 'Sprint health', charts: ['status=todo'] });
+const theirs = () =>
+  rows.dashboard(id('d2'), {
+    user_id: ANA,
+    name: 'Flow',
+    charts: ['measure=throughput'],
+    shared_with_team_id: TEAM,
+    created_at: '2026-12-02T00:00:00.000Z',
+  });
+const names = () => screen.queryAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+const drawn = () => screen.findByRole('button', { name: 'Dashboard menu' });
+const item = async (user: ReturnType<typeof userEvent.setup>, label: string) => {
+  await user.click(await drawn());
+  await user.click(await screen.findByRole('menuitem', { name: label }));
+};
+
 describe('the dashboard', () => {
-  it('shows the four usual charts, and takes one off', async () => {
+  it('shows the four usual charts to a person with none, and makes it when one is taken off', async () => {
     const user = open('dashboard');
-    const names = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+    await drawn();
     expect(names()).toEqual([
       'Issue count by status',
       'Throughput by time, last 12 weeks',
       'Cycle time by project, last 12 weeks',
       'Burn-up, last 12 weeks',
     ]);
+    expect(sent()).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Remove Issue count by status from the dashboard' }));
-    expect(names()).toHaveLength(3);
-    expect(dashboardCharts(owner)).toHaveLength(3);
-  });
-
-  it('tells apart two charts that differ in their filters', () => {
-    window.localStorage.setItem(
-      `thrustq:dashboard:${BEN}:${owner.workspaceId}`,
-      JSON.stringify(['status=todo', 'status=backlog']),
-    );
-    open('dashboard');
-    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
-      'Issue count by status, filtered',
-      'Issue count by status, filtered (2)',
+    expect(sent()).toEqual([
+      ['dashboard.create', expect.objectContaining({ name: 'My dashboard', charts: DEFAULT_CHARTS.slice(1) })],
     ]);
   });
 
-  it('can be emptied and started again', async () => {
-    window.localStorage.setItem(`thrustq:dashboard:${BEN}:${owner.workspaceId}`, '[]');
-    const user = open('dashboard');
-    await user.click(screen.getByRole('button', { name: 'Restore the default charts' }));
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(4);
+  it('shows the charts of a synced dashboard, and takes one off', async () => {
+    const user = open('dashboard', '', boards(mine()));
+    await drawn();
+    expect(names()).toEqual(['Issue count by status, filtered']);
+    await user.click(screen.getByRole('button', { name: /^Remove Issue count by status/ }));
+    expect(sent()).toEqual([['dashboard.remove_chart', { dashboard_id: id('d1'), chart: 'status=todo' }]]);
+  });
+
+  it('tells apart two charts that differ in their filters', async () => {
+    open('dashboard', '', boards({ ...mine(), charts: ['status=todo', 'status=backlog'] }));
+    await drawn();
+    expect(names()).toEqual(['Issue count by status, filtered', 'Issue count by status, filtered (2)']);
+  });
+
+  it('can be emptied and filled again', async () => {
+    const user = open('dashboard', '', boards({ ...mine(), charts: [] }));
+    await user.click(await screen.findByRole('button', { name: 'Add the usual charts' }));
+    await waitFor(() => expect(sent()).toHaveLength(4));
+    expect(sent()[0]).toEqual(['dashboard.add_chart', { dashboard_id: id('d1'), chart: '' }]);
+  });
+
+  it('switches to a dashboard a teammate shared, which can only be read', async () => {
+    const user = open('dashboard', '', boards(mine(), theirs()));
+    await drawn();
+    await choose(user, 'Dashboard', id('d2'));
+    expect(window.location.search).toBe(`?view=dashboard&d=${id('d2')}`);
+    expect(names()).toEqual(['Throughput by time, last 12 weeks']);
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+    expect(screen.getByText('Shared with Web by Ana. Only its creator can change it.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Dashboard menu' }));
+    expect((await screen.findAllByRole('menuitem')).map((entry) => entry.textContent)).toEqual(['New dashboard']);
+  });
+
+  it('is shared with a team after a confirmation', async () => {
+    const user = open('dashboard', '', boards(mine()));
+    await item(user, 'Share with Web');
+    await user.click(await screen.findByRole('button', { name: 'Share with team' }));
+    expect(sent()).toEqual([['dashboard.set_sharing', { dashboard_id: id('d1'), team_id: TEAM }]]);
+  });
+
+  it('stops being shared, and is deleted, after a confirmation each', async () => {
+    const user = open('dashboard', '', boards({ ...mine(), shared_with_team_id: TEAM }));
+    await item(user, 'Stop sharing');
+    await user.click(await screen.findByRole('button', { name: 'Stop sharing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await item(user, 'Delete dashboard');
+    await user.click(await screen.findByRole('button', { name: 'Delete dashboard' }));
+    expect(sent()).toEqual([
+      ['dashboard.set_sharing', { dashboard_id: id('d1'), team_id: null }],
+      ['dashboard.delete', { dashboard_id: id('d1') }],
+    ]);
+  });
+
+  it('can still be unshared by a creator who is no longer in the team', async () => {
+    // Ben is not in Apps, and still sees it, as with a public team.
+    const user = open('dashboard', '', boards({ ...mine(), shared_with_team_id: OTHER_TEAM }));
+    await drawn();
+    expect(screen.getByText(/^Shared with Apps\./)).toBeTruthy();
+    await item(user, 'Stop sharing');
+    await user.click(await screen.findByRole('button', { name: 'Stop sharing' }));
+    expect(sent()).toEqual([['dashboard.set_sharing', { dashboard_id: id('d1'), team_id: null }]]);
+  });
+
+  it('is named when made, and renamed', async () => {
+    const user = open('dashboard', '', boards(mine()));
+    await item(user, 'New dashboard');
+    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'Bugs{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await item(user, 'Rename');
+    const field = await screen.findByRole('textbox', { name: 'Name' });
+    await user.clear(field);
+    await user.type(field, 'Team health{Enter}');
+    expect(sent()).toEqual([
+      ['dashboard.create', expect.objectContaining({ name: 'Bugs', charts: [] })],
+      ['dashboard.rename', { dashboard_id: id('d1'), name: 'Team health' }],
+    ]);
+  });
+
+  it('turns the list this browser kept into a dashboard, once', async () => {
+    window.localStorage.setItem(legacyKey(owner), '["slice=project"]');
+    open('dashboard', '', boards(mine()));
+    await drawn();
+    await waitFor(() => expect(window.localStorage.getItem(legacyKey(owner))).toBeNull());
+    expect(sent()).toEqual([
+      ['dashboard.create', expect.objectContaining({ name: 'Dashboard from this browser', charts: ['slice=project'] })],
+    ]);
+  });
+
+  it('asks which dashboard a chart goes to when there are several', async () => {
+    const second = rows.dashboard(id('d3'), { user_id: BEN, name: 'Bugs', created_at: '2026-12-03T00:00:00.000Z' });
+    const user = open('insights', '?slice=project', boards(mine(), second));
+    await user.click(screen.getByRole('button', { name: 'Add to dashboard' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Bugs' }));
+    expect(sent()).toEqual([['dashboard.add_chart', { dashboard_id: id('d3'), chart: 'slice=project' }]]);
   });
 });
 

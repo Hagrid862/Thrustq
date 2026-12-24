@@ -1314,6 +1314,37 @@ export const savedView = pgTable(
   ],
 );
 
+/**
+ * A dashboard of Insights (#777, data-model.md "dashboard"). Personal (the user scope) until its creator, `user_id`,
+ * shares it with a team (`shared_with_team_id`, the team scope), and only the creator changes it, as a saved view.
+ * `charts` are the queries of chart addresses: names and IDs, checked by the shared `dashboardChartsSchema`.
+ */
+export const dashboard = pgTable(
+  'dashboard',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    sharedWithTeamId: uuid().references(() => team.id, { onDelete: 'restrict' }),
+    charts: jsonb().$type<string[]>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('dashboard_user_id_idx').on(t.userId),
+    index('dashboard_workspace_id_idx').on(t.workspaceId),
+    // The team scope's snapshot and purge read the dashboards of a team.
+    index('dashboard_shared_with_team_id_idx').on(t.sharedWithTeamId).where(sql`${t.sharedWithTeamId} is not null`),
+    check('dashboard_name_check', isName(t.name)),
+    check('dashboard_charts_check', sql`jsonb_typeof(${t.charts}) = 'array'`),
+  ],
+);
+
 // Notifications (P7 to P11, data-model.md "notification"). All three tables are in the user scope: only their owner
 // receives a row. Nothing here writes a notification yet (#434): the tables, the subscription and preference
 // mutations and the sync rows are the foundation.
@@ -2457,6 +2488,8 @@ export type AssignmentMarker = typeof assignmentMarker.$inferSelect;
 export type NewAssignmentMarker = typeof assignmentMarker.$inferInsert;
 export type SavedView = typeof savedView.$inferSelect;
 export type NewSavedView = typeof savedView.$inferInsert;
+export type Dashboard = typeof dashboard.$inferSelect;
+export type NewDashboard = typeof dashboard.$inferInsert;
 export type Notification = typeof notification.$inferSelect;
 export type NewNotification = typeof notification.$inferInsert;
 export type IssueReminder = typeof issueReminder.$inferSelect;

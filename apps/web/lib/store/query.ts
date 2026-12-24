@@ -464,6 +464,27 @@ export function selectSavedViews(query: Query, userId: string): SyncRow<'saved_v
 /** A view shared with a team, and the team (#444, P5). */
 export type TeamView = { view: SyncRow<'saved_view'>; team: SyncRow<'team'> };
 
+/** The dashboards the person made, personal or shared, the first made first (#777). */
+export function selectOwnDashboards(query: Query, userId: string): SyncRow<'dashboard'>[] {
+  return query
+    .rows('dashboard')
+    .filter((row) => row.user_id === userId)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+}
+
+/** Somebody else's dashboard shared with a team the person sees, and the team (#777). */
+export type TeamDashboard = { dashboard: SyncRow<'dashboard'>; team: SyncRow<'team'> };
+
+export function selectTeamDashboards(query: Query, userId: string): TeamDashboard[] {
+  const found: TeamDashboard[] = [];
+  for (const dashboard of query.rows('dashboard')) {
+    if (dashboard.user_id === userId || dashboard.shared_with_team_id === null) continue;
+    const team = selectTeamOfPerson(query, dashboard.shared_with_team_id, userId);
+    if (team) found.push({ dashboard, team });
+  }
+  return found.sort((a, b) => byName(a.dashboard, b.dashboard));
+}
+
 /**
  * The views shared with a team the person sees, by name: the sidebar's "Team views". The person's own shared views are
  * here too, not under "Saved views". A person sees the teams they are in, and an owner every team; the server sends

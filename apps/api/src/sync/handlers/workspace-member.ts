@@ -3,6 +3,8 @@ import { canManageRole, isWorkspaceAdmin } from '@thrustq/shared';
 import { and, count, eq, isNull, ne, type SQL, sql } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import {
+  document,
+  documentComment,
   initiative,
   initiativeProject,
   initiativeUpdate,
@@ -177,8 +179,8 @@ async function resendInitiatives(tx: Transaction, workspaceId: string): Promise<
 }
 
 /**
- * Writes the rows a guest doesn't get, again: the people, the workspace templates and the initiatives. For someone who
- * stops being a guest, whose next pull then brings what they were never sent.
+ * Writes the rows a guest doesn't get, again: the people, the workspace templates and documents, and the initiatives.
+ * For someone who stops being a guest, whose next pull then brings what they were never sent.
  */
 export async function resendHiddenFromGuests(tx: Transaction, workspaceId: string): Promise<void> {
   const members = await tx
@@ -207,6 +209,40 @@ export async function resendHiddenFromGuests(tx: Transaction, workspaceId: strin
     );
   }
   await resendInitiatives(tx, workspaceId);
+  await resendDocuments(tx, workspaceId);
+}
+
+/**
+ * The documents of the workspace and their comments, without those in the trash and the deleted ones. No row locks: the
+ * changes above hold the workspace's counter, so no other writer commits before this one does.
+ */
+async function resendDocuments(tx: Transaction, workspaceId: string): Promise<void> {
+  const ofWorkspace = and(
+    eq(document.workspaceId, workspaceId),
+    isNull(document.teamId),
+    isNull(document.projectId),
+    isNull(document.deletedAt),
+  );
+  const documents = await tx.select({ id: document.id }).from(document).where(ofWorkspace).orderBy(document.id);
+  if (documents.length === 0) return;
+  const comments = await tx
+    .select({ id: documentComment.id })
+    .from(documentComment)
+    .innerJoin(document, eq(document.id, documentComment.documentId))
+    .where(and(ofWorkspace, isNull(documentComment.deletedAt)))
+    .orderBy(documentComment.id);
+  await changes.upsert(
+    tx,
+    'document',
+    documents.map((row) => row.id),
+  );
+  if (comments.length > 0) {
+    await changes.upsert(
+      tx,
+      'document_comment',
+      comments.map((row) => row.id),
+    );
+  }
 }
 
 /** D10: refuses when no other current owner would remain after `member` stops being one. */

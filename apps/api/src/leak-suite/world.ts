@@ -21,6 +21,7 @@ import {
   activityEventRef,
   assignmentMarker,
   comment,
+  document,
   issueAlias,
   issueGitLink,
   issueRelation,
@@ -34,6 +35,8 @@ import { changes } from '../sync/change-writer.js';
 import {
   createComment,
   createCycle,
+  createDocument,
+  createDocumentComment,
   createFavorite,
   createGitSettings,
   createGroupCollapse,
@@ -186,6 +189,10 @@ export interface World {
     readonly templateS: string;
     /** The initiative that holds P, S, A and B. */
     readonly initiativeId: string;
+    /** The document of S and its comment, and the document of P. */
+    readonly documentS: string;
+    readonly documentCommentS: string;
+    readonly documentP: string;
   };
 }
 
@@ -501,6 +508,48 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     });
     templates[tag] = made.id;
   }
+
+  // Documents (#710) are where their place is: the workspace's reach every current member, a team's its members, a
+  // project's who sees it. Their titles, texts and comments are what a leak would show.
+  const documents: Record<string, { id: string; commentId: string }> = {};
+  for (const [tag, teamId, projectId, label, to] of [
+    ['workspace', null, null, null, currentMembers],
+    ['team-t', teamT.id, null, null, inP],
+    ['team-b', teamB.id, null, null, inB],
+    ['in-open', null, projectP.id, 'P', inP],
+    ['in-secret', null, projectS.id, 'S', inS],
+    ['in-archived', null, projectA.id, 'A', inS],
+  ] as const) {
+    const projects = label === null ? [] : [label];
+    const made = await createDocument(db, {
+      workspaceId,
+      creatorId: owner.userId,
+      teamId,
+      projectId,
+      title: `Document zq-document-${tag}`,
+      content: `Text zq-content-${tag}`,
+    });
+    track('document', made.id, `document ${tag}`, to, { needles: [made.title, made.content], projects });
+    const note = await createDocumentComment(db, { documentId: made.id, body: `Remark zq-remark-${tag}` });
+    track('document_comment', note.id, `comment on the document ${tag}`, to, { needles: [note.body], projects });
+    documents[tag] = { id: made.id, commentId: note.id };
+  }
+  // One in the trash: who saw it is told it is gone, and nobody gets the row.
+  const trashed = await createDocument(db, {
+    workspaceId,
+    creatorId: owner.userId,
+    projectId: projectP.id,
+    title: 'Document zq-document-trashed',
+    content: 'Text zq-content-trashed',
+    deletedAt: new Date(),
+    deletedBy: owner.userId,
+  });
+  await db.update(document).set({ deletedRootId: trashed.id }).where(eq(document.id, trashed.id));
+  track('document', trashed.id, 'document in the trash', [], {
+    needles: [trashed.title, trashed.content],
+    once: inP,
+    projects: ['P'],
+  });
 
   /** An issue with a comment, a label, and everything `createIssue` and `createComment` write under it. */
   async function family(
@@ -928,6 +977,9 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
       updateS: updates.S as string,
       templateS: templates['in-secret'] as string,
       initiativeId: goal.id,
+      documentS: documents['in-secret']?.id as string,
+      documentCommentS: documents['in-secret']?.commentId as string,
+      documentP: documents['in-open']?.id as string,
       labelId: workspaceLabel.id,
     },
   };

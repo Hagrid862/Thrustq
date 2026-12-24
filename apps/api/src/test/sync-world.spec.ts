@@ -76,6 +76,7 @@ function world(): World {
     ]),
     lastSeq: 7,
     deletedIssueIds: new Set(),
+    goneDocumentRowIds: new Set(),
   };
 }
 

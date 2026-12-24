@@ -100,7 +100,10 @@ describe('the project contract', () => {
 
   it('takes a prefix only to create, and a team only where no project changes team', () => {
     expect(takers('prefix')).toEqual(['project.create', 'team.create']);
+    // A document's team is its place (#710), no project's.
     expect(takers('team_id')).toEqual([
+      'document.create',
+      'document.move',
       'issue_template.create',
       'project.create',
       'saved_view.create',

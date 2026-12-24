@@ -271,6 +271,42 @@ export const exportedRelationSchema = z.object({
   createdAt: timestamp,
 });
 
+/** A comment on a document (#710). Deleted ones are not listed. */
+export const exportedDocumentCommentSchema = z.object({
+  id: z.uuid(),
+  authorId: z.uuid(),
+  /** Markdown. */
+  body: z.string(),
+  /** The first comment of the thread this one replies in. It may have been deleted since, and is then not listed. */
+  parentId: z.uuid().nullable(),
+  createdAt: timestamp,
+  editedAt: timestamp.nullable(),
+  resolvedAt: timestamp.nullable(),
+  resolvedById: z.uuid().nullable(),
+  reactions: z.array(z.object({ userId: z.uuid(), emoji: z.string() })),
+});
+
+/** A document (#710). `teamId` and `projectId` both null: it is the workspace's. Those in the trash are not exported. */
+export const exportedDocumentSchema = z.object({
+  id: z.uuid(),
+  teamId: z.uuid().nullable(),
+  projectId: z.uuid().nullable(),
+  /** The document it is under, in the same place. */
+  parentId: z.uuid().nullable(),
+  title: z.string(),
+  /** Markdown. */
+  content: z.string(),
+  /** The icon chosen for it, and its colour; null draws the default. */
+  icon: z.string().nullable(),
+  color: labelColorSchema.nullable(),
+  creatorId: z.uuid(),
+  updatedById: z.uuid(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  reactions: z.array(z.object({ userId: z.uuid(), emoji: z.string() })),
+  comments: z.array(exportedDocumentCommentSchema),
+});
+
 /** The whole file. */
 export const workspaceExportSchema = z.object({
   format: z.literal(WORKSPACE_EXPORT_FORMAT),
@@ -293,6 +329,8 @@ export const workspaceExportSchema = z.object({
   issues: z.array(exportedIssueSchema),
   /** After `issues`, the one list that can be as long. */
   relations: z.array(exportedRelationSchema).default([]),
+  /** Last. A file made before documents has none. */
+  documents: z.array(exportedDocumentSchema).default([]),
 });
 
 export type WorkspaceExport = z.infer<typeof workspaceExportSchema>;

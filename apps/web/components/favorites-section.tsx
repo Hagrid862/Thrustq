@@ -4,6 +4,7 @@ import {
   IconChevronDown,
   IconChevronUp,
   IconDots,
+  IconFileText,
   IconFilter2,
   IconInbox,
   IconRefresh,
@@ -20,7 +21,7 @@ import { projectIconColors, projectIconOf } from './project-icon';
 import { SidebarItem } from './sidebar-item';
 import { StatusIcon } from './status-icon';
 
-const icons = { view: IconFilter2, cycle: IconRefresh };
+const icons = { view: IconFilter2, cycle: IconRefresh, document: IconFileText };
 
 /** A row's icon: a project's own, as in "Your teams"; an issue has its status instead. */
 function iconOf({ kind, triage, look }: FavoriteEntry) {

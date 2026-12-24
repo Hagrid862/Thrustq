@@ -23,13 +23,14 @@ import {
   team,
   writeTime,
 } from '../database/schema.js';
+import { purgeDocuments } from '../document/document-purge.js';
 import { changes } from '../sync/change-writer.js';
 import { dropFavoritesOf } from '../sync/handlers/favorite.js';
 import { defineJob } from './job.js';
 import { Jobs } from './jobs.js';
 
 // The scheduled part of the issue lifecycle (docs/product/issue-lifecycle.md): auto-close and auto-archive for the
-// teams that turned them on, and the purge of the trash.
+// teams that turned them on, and the purge of the trash, documents (#710) included.
 
 /** Issues one transaction closes, archives or purges. The rest waits for the next transaction of the same run. */
 export const LIFECYCLE_BATCH_SIZE = 200;
@@ -311,6 +312,11 @@ export async function runIssueLifecycle(
     for (const { issueId, error } of purge.failed) failed(`purge of issue ${issueId}`, error);
   } catch (error) {
     failed('purge', error);
+  }
+  try {
+    await purgeDocuments(db, now, batchSize, signal);
+  } catch (error) {
+    failed('purge of documents', error);
   }
   if (failures > 0) throw new Error(`Issue lifecycle failed ${failures} times`);
   return result;

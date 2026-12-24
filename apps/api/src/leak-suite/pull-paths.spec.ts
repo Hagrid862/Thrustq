@@ -76,6 +76,7 @@ const READ_PATHS: readonly ReadPath[] = [
   },
   { name: 'collapsed list groups: the person’s own setting', reads: entities('group_collapse') },
   { name: 'favorites: the person’s own list', reads: entities('favorite') },
+  { name: 'documents and their comments: where their place is', reads: entities('document', 'document_comment') },
   { name: 'pull request panel: the links under the issue’s current project', reads: entities('issue_git_link') },
   {
     name: 'archived projects: still there for who sees them, nothing for anyone else',

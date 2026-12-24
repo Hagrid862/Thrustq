@@ -12,6 +12,10 @@ import {
   type Cycle,
   comment,
   cycle,
+  type DocumentCommentRow,
+  type DocumentRow,
+  document,
+  documentComment,
   type Favorite,
   favorite,
   type GroupCollapse,
@@ -256,6 +260,44 @@ export async function createMilestone(db: Client, overrides: Partial<NewMileston
     await db
       .insert(milestone)
       .values({ name: `Milestone ${nextSequence()}`, ...overrides, projectId, workspaceId })
+      .returning(),
+  );
+}
+
+/**
+ * A document (#710), of the workspace unless a team or a project is given; without `workspaceId`, of a new one, and
+ * without `creatorId`, by a new owner of it.
+ */
+export async function createDocument(
+  db: Client,
+  overrides: Partial<typeof document.$inferInsert> = {},
+): Promise<DocumentRow> {
+  const workspaceId = overrides.workspaceId ?? (await createWorkspace(db)).id;
+  const creatorId = overrides.creatorId ?? (await createWorkspaceMember(db, { workspaceId, role: 'owner' })).userId;
+  return one(
+    await db
+      .insert(document)
+      .values({ title: `Document ${nextSequence()}`, updatedBy: creatorId, ...overrides, workspaceId, creatorId })
+      .returning(),
+  );
+}
+
+/** A comment on a document; `documentId` is needed, and without `authorId` it is the document's creator. */
+export async function createDocumentComment(
+  db: Client,
+  { documentId, ...overrides }: Partial<typeof documentComment.$inferInsert> & { documentId: string },
+): Promise<DocumentCommentRow> {
+  const target = one(await db.select().from(document).where(eq(document.id, documentId)));
+  return one(
+    await db
+      .insert(documentComment)
+      .values({
+        body: `Comment ${nextSequence()}`,
+        authorId: target.creatorId,
+        ...overrides,
+        documentId,
+        workspaceId: target.workspaceId,
+      })
       .returning(),
   );
 }

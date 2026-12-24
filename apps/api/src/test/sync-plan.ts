@@ -37,7 +37,7 @@ import {
   createWorkspaceMember,
 } from './factories.js';
 import type { Random } from './random.js';
-import { currentMembership, visibleProjectIds, type World } from './sync-world.js';
+import { currentMembership, knownPeople, visibleProjectIds, visibleTeamIds, type World } from './sync-world.js';
 
 // The "what could a person do next" half of the property-based sync tests: a random starting workspace, and a
 // planner that turns the database as it is now (a `World`) and a seed into the next mutation. The planner mostly
@@ -314,6 +314,50 @@ class Planner {
 
   teamMembers(teamId: string): string[] {
     return this.world.rows.team_member.filter((row) => row.team_id === teamId).map((row) => row.user_id);
+  }
+
+  /** The documents of the workspace whose place the person sees, in the trash (`trashed`) or not. */
+  documents(userId: string, trashed = false) {
+    const projects = this.sees(userId);
+    const teams = visibleTeamIds(this.world, this.workspaceId, userId);
+    const guest = knownPeople(this.world, this.workspaceId, userId) !== null;
+    return this.world.rows.document.filter(
+      (row) =>
+        row.workspace_id === this.workspaceId &&
+        this.world.goneDocumentRowIds.has(row.id) === trashed &&
+        (row.project_id !== null
+          ? projects.has(row.project_id)
+          : row.team_id === null
+            ? !guest
+            : teams.has(row.team_id)),
+    );
+  }
+
+  /** A comment that is there, on a document the person sees; mostly their own when `own` asks for it. */
+  documentComment(userId: string, own = false) {
+    const seen = new Set(this.documents(userId).map((row) => row.id));
+    const there = this.world.rows.document_comment.filter(
+      (row) => seen.has(row.document_id) && !this.world.goneDocumentRowIds.has(row.id),
+    );
+    const mine = there.filter((row) => row.author_id === userId);
+    return this.rng.maybePick(own && mine.length > 0 && this.rng.chance(0.8) ? mine : there);
+  }
+
+  /** Where a new or moved document goes: the workspace, a team or a project the person mostly sees. */
+  documentPlace(userId: string): { team_id: string | null; project_id: string | null } {
+    const roll = this.rng.int(3);
+    if (roll === 0) return { team_id: null, project_id: null };
+    if (roll === 1) return { team_id: this.rng.maybePick(this.teams())?.id ?? null, project_id: null };
+    return { team_id: null, project_id: this.projectFor(userId)?.id ?? null };
+  }
+
+  /** A document of the place to put one under, or none. */
+  documentParent(userId: string, place: { team_id: string | null; project_id: string | null }): string | null {
+    if (!this.rng.chance(0.4)) return null;
+    const there = this.documents(userId).filter(
+      (row) => row.team_id === place.team_id && row.project_id === place.project_id,
+    );
+    return this.rng.maybePick(there)?.id ?? null;
   }
 
   /** The issues that are not in the trash: what a client holds. */
@@ -1122,10 +1166,161 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    1,
+    2,
     (p) => {
       const target = p.rng.maybePick(p.world.rows.issue_template);
       return target ? { name: 'issue_template.delete', args: { template_id: target.id } } : null;
+    },
+  ],
+  // Documents (#710): their scope follows their place, and a move takes the tree and its comments along.
+  [
+    9,
+    (p, userId) => {
+      const place = p.documentPlace(userId);
+      return {
+        name: 'document.create',
+        args: {
+          id: p.rng.uuid7(),
+          title: `Doc ${p.rng.hex(4)}`,
+          content: `Text ${p.rng.hex(6)}`,
+          ...place,
+          parent_id: p.documentParent(userId, place),
+        },
+      };
+    },
+  ],
+  [
+    4,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.documents(userId));
+      if (!target) return null;
+      const base = p.rng.chance(0.85) ? target.title : 'another title';
+      return {
+        name: 'document.set_title',
+        args: { document_id: target.id, title: `Doc ${p.rng.hex(4)}`, base_title: base },
+      };
+    },
+  ],
+  [
+    6,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.documents(userId));
+      if (!target) return null;
+      const base = target.content_version + (p.rng.chance(0.85) ? 0 : 1);
+      return {
+        name: 'document.set_content',
+        args: { document_id: target.id, content: `Text ${p.rng.hex(6)}`, base_version: base },
+      };
+    },
+  ],
+  [
+    12,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.documents(userId));
+      if (!target) return null;
+      const place = p.rng.chance(0.5)
+        ? { team_id: target.team_id, project_id: target.project_id }
+        : p.documentPlace(userId);
+      return {
+        name: 'document.move',
+        args: { document_id: target.id, ...place, parent_id: p.documentParent(userId, place) },
+      };
+    },
+  ],
+  [
+    5,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.documents(userId));
+      return target ? { name: 'document.delete', args: { document_id: target.id } } : null;
+    },
+  ],
+  [
+    6,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.documents(userId));
+      if (!target) return null;
+      return {
+        name: 'document.set_appearance',
+        args: {
+          document_id: target.id,
+          icon: p.rng.pick([null, 'rocket', 'bug']),
+          color: p.rng.pick([null, 'red', 'blue']),
+        },
+      };
+    },
+  ],
+  [
+    7,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.documents(userId));
+      return target
+        ? {
+            name: 'document.react',
+            args: { document_id: target.id, emoji: p.rng.pick(['👍', '🎉']), reacted: p.rng.chance(0.7) },
+          }
+        : null;
+    },
+  ],
+  [
+    8,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.documents(userId, true));
+      return target ? { name: 'document.restore', args: { document_id: target.id } } : null;
+    },
+  ],
+  [
+    10,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.documents(userId));
+      if (!target) return null;
+      const roots = p.world.rows.document_comment.filter(
+        (row) => row.document_id === target.id && row.parent_id === null && !p.world.goneDocumentRowIds.has(row.id),
+      );
+      const parent = p.rng.chance(0.3) ? p.rng.maybePick(roots)?.id : undefined;
+      return {
+        name: 'document_comment.create',
+        args: { id: p.rng.uuid7(), document_id: target.id, body: `C ${p.rng.hex(5)}`, parent_id: parent ?? null },
+      };
+    },
+  ],
+  [
+    14,
+    (p, userId) => {
+      const target = p.documentComment(userId, true);
+      return target
+        ? { name: 'document_comment.edit', args: { document_comment_id: target.id, body: `E ${p.rng.hex(5)}` } }
+        : null;
+    },
+  ],
+  [
+    9,
+    (p, userId) => {
+      const target = p.documentComment(userId, true);
+      return target ? { name: 'document_comment.delete', args: { document_comment_id: target.id } } : null;
+    },
+  ],
+  [
+    6,
+    (p, userId) => {
+      const target = p.documentComment(userId);
+      return target
+        ? {
+            name: 'document_comment.set_resolved',
+            args: { document_comment_id: target.id, resolved: p.rng.chance(0.7) },
+          }
+        : null;
+    },
+  ],
+  [
+    7,
+    (p, userId) => {
+      const target = p.documentComment(userId);
+      return target
+        ? {
+            name: 'document_comment.react',
+            args: { document_comment_id: target.id, emoji: p.rng.pick(['👍', '🎉']), reacted: p.rng.chance(0.7) },
+          }
+        : null;
     },
   ],
 ];
@@ -1351,7 +1546,7 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
     }),
   ],
   [
-    2,
+    3,
     (p) => {
       const target = p.rng.maybePick(p.cycles());
       return target

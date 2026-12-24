@@ -31,6 +31,8 @@ Each project's overview, the milestones, the project updates and each issue's `m
 
 Relations between issues are in the file ([#430](https://github.com/Hagrid862/Thrustq/issues/430), roadmap rule P15): the `relations` list at the end. It is a new member, so `version` stays `1`: a reader that knows version 1 ignores it, as the format promises.
 
+[Documents](../product/documents.md) are in the file ([#710](https://github.com/Hagrid862/Thrustq/issues/710)) with their comments: the `documents` list at the end. A new member, so `version` stays `2`.
+
 The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/export.ts`](../../packages/shared/src/export.ts); a file validates against it.
 
 ```jsonc
@@ -49,11 +51,12 @@ The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/e
   "initiatives": [ /* … */ ],
   "initiativeUpdates": [ /* … */ ],
   "issues": [ /* … */ ],
-  "relations": [ /* … */ ]
+  "relations": [ /* … */ ],
+  "documents": [ /* … */ ]
 }
 ```
 
-The file starts with the small lists (`members`, `teams`, `projects`, `labels`, `cycles`, `milestones`, `projectUpdates`, `initiatives`, `initiativeUpdates`) and ends with `issues`, the large one, and `relations`, which can be long too. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
+The file starts with the small lists (`members`, `teams`, `projects`, `labels`, `cycles`, `milestones`, `projectUpdates`, `initiatives`, `initiativeUpdates`) and ends with `issues`, the large one, and `relations` and `documents`, which can be long too. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
 
 All ids are UUIDs. All timestamps are UTC, ISO 8601 with milliseconds. A reference to a person or a row is its `id`.
 
@@ -205,9 +208,25 @@ One element for each relation, once for both of its issues, after `issues`, in t
 | `createdBy` | uuid | A `userId` |
 | `createdAt` | timestamp | |
 
+### `documents`
+
+One entry for each [document](../product/documents.md) ([#710](https://github.com/Hagrid862/Thrustq/issues/710)) that is not in the trash, in `id` order. A new member, so `version` does not change; a file made before documents has none.
+
+| Member                   | What it is                                                                        |
+| ------------------------ | --------------------------------------------------------------------------------- |
+| `id`                     | The document's id                                                                  |
+| `teamId`, `projectId`    | Where it is. Both `null`: it is the workspace's                                    |
+| `parentId`               | The document it is under, in the same place, or `null`                             |
+| `title`, `content`       | The title and the Markdown text. Earlier versions of them are not exported         |
+| `icon`, `color`          | The icon chosen for it and its color, or `null`                                    |
+| `reactions`              | Reactions to the document itself (`userId`, `emoji`)                               |
+| `creatorId`, `updatedById` | `userId`s of `members`                                                           |
+| `createdAt`, `updatedAt` | When it was made and last changed                                                  |
+| `comments`               | Its comments, oldest first: `id`, `authorId`, `body`, `parentId`, `createdAt`, `editedAt`, `resolvedAt`, `resolvedById`, `reactions` (`userId`, `emoji`). Deleted ones are not listed |
+
 ## How it is built, and its limits
 
-- The API streams the file. It writes the small lists, then reads the issues a project at a time in batches of 200 with their labels, comments and Activity, then the relations in batches of 200 by id, and sends each batch before reading the next. Memory is one batch, not the workspace, and the browser saves the stream to disk as it arrives. A 1,000-issue workspace is tested ([`workspace-export.spec.ts`](../../apps/api/src/workspace/workspace-export.spec.ts)).
+- The API streams the file. It writes the small lists, then reads the issues a project at a time in batches of 200 with their labels, comments and Activity, then the relations and the documents (with their comments) in batches of 200 by id, and sends each batch before reading the next. Memory is one batch, not the workspace, and the browser saves the stream to disk as it arrives. A 1,000-issue workspace is tested ([`workspace-export.spec.ts`](../../apps/api/src/workspace/workspace-export.spec.ts)).
 - The status line is sent before the end of the file. If the server fails halfway, it closes the connection without finishing, so the download fails in the browser instead of ending as a complete-looking file. A file that ends with `\n  ]\n}\n` is complete.
 - One long read holds one database connection and a transaction for as long as the download takes, so exports are capped: one per workspace and two at a time on a server (`MAX_CONCURRENT_EXPORTS`), the rest get 429. The cap is per API process.
 - A client that disconnects stops its export. A client that stays connected but stops reading is cut off after 30 seconds without room in the connection (`EXPORT_DRAIN_TIMEOUT_MS`), and PostgreSQL ends the transaction after 60 seconds idle as a backstop. Either way the connection goes back to the pool and the download fails.

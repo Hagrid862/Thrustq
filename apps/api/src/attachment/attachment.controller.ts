@@ -17,6 +17,8 @@ import {
   type AttachmentParams,
   attachmentParamsSchema,
   attachmentSchema,
+  type DocumentAttachmentParams,
+  documentAttachmentParamsSchema,
   type IssueAttachmentParams,
   isAttachmentImage,
   issueAttachmentParamsSchema,
@@ -62,6 +64,25 @@ export class AttachmentController {
   addToIssue(
     @SignedIn() signedIn: RequestUser,
     @Param({ schema: issueAttachmentParamsSchema }) params: IssueAttachmentParams,
+    @Headers(ATTACHMENT_NAME_HEADER) name: string | undefined,
+    @Req() request: Request,
+  ): Promise<Attachment> {
+    return this.attachments.upload(signedIn.userId, params, name, request);
+  }
+
+  /** Adds a file to a document, for its content or a comment. */
+  @Post('documents/:documentId/attachments')
+  @Header('Cache-Control', 'no-store')
+  @ApiConsumes('application/octet-stream')
+  @ApiBody({ description: FILE_BODY, ...binary })
+  @ApiHeader(NAME)
+  @ApiCreatedResponse({ standardSchema: attachmentSchema })
+  @ApiNotFoundResponse({ description: 'No such document, or the person may not see it' })
+  @ApiConflictResponse({ description: 'The project is archived' })
+  @ApiServiceUnavailableResponse({ description: 'Too many uploads at once. `Retry-After` says when.' })
+  addToDocument(
+    @SignedIn() signedIn: RequestUser,
+    @Param({ schema: documentAttachmentParamsSchema }) params: DocumentAttachmentParams,
     @Headers(ATTACHMENT_NAME_HEADER) name: string | undefined,
     @Req() request: Request,
   ): Promise<Attachment> {

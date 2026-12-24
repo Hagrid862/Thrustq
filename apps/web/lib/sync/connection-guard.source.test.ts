@@ -27,6 +27,8 @@ const ONLINE_ONLY = [
   'cycle.rename',
   'cycle.set_dates',
   'cycle.set_description',
+  'document.move',
+  'document.restore',
   'initiative.add_project',
   'initiative.create',
   'initiative.delete',

@@ -71,10 +71,12 @@ function toQueueEntry(value: unknown): QueueEntry | null {
 /** A description draft written by another version, in this version's shape; `null` when it isn't one. */
 function toDraft(value: unknown): DescriptionDraft | null {
   if (!isRecord(value)) return null;
-  const { issue_id, text, parts, grew_from, base_version, server_version, source, updated_at } = value;
+  const { issue_id, kind, text, parts, grew_from, base_version, server_version, source, updated_at } = value;
   if (typeof issue_id !== 'string' || typeof text !== 'string' || typeof base_version !== 'number') return null;
   return {
     issue_id,
+    // Without it "Use mine" would save a document's text as an issue's, which the server doesn't know: the text is lost.
+    ...(kind === 'document' && { kind }),
     text,
     ...(Array.isArray(parts) && parts.every((part) => typeof part === 'string') && { parts }),
     ...(Array.isArray(grew_from) && grew_from.every((length) => typeof length === 'number') && { grew_from }),

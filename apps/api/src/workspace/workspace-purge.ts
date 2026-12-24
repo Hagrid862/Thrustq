@@ -31,6 +31,8 @@ export const PURGED_TABLES = [
   'group_collapse',
   'favorite',
   'issue_template',
+  'document_comment',
+  'document',
   'webhook',
   'issue',
   'label',
@@ -75,6 +77,9 @@ async function removeRows(tx: Transaction, workspaceId: string, logoId: string |
   await run(sql`delete from group_collapse where workspace_id = ${workspaceId}`);
   await run(sql`delete from favorite where workspace_id = ${workspaceId}`);
   await run(sql`delete from issue_template where workspace_id = ${workspaceId}`);
+  // Their history goes with the rows. Before the projects and teams they are in.
+  await run(sql`delete from document_comment where workspace_id = ${workspaceId}`);
+  await run(sql`delete from document where workspace_id = ${workspaceId}`);
   await run(sql`delete from webhook where workspace_id = ${workspaceId}`);
   // A sub-issue points at its parent, and `RESTRICT` checks row by row.
   await run(sql`update issue set parent_id = null where parent_id is not null and project_id in ${projects}`);

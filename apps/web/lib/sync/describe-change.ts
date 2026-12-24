@@ -42,6 +42,14 @@ function savedView(query: Query, id: unknown): string {
   return `saved view${named(typeof id === 'string' ? query.row('saved_view', id)?.name : null)}`;
 }
 
+function documentName(query: Query, id: unknown): string {
+  const title = typeof id === 'string' ? query.row('document', id)?.title : undefined;
+  return title ? `the document “${title}”` : 'a document';
+}
+
+const commentDocument = (query: Query, id: unknown) =>
+  documentName(query, typeof id === 'string' ? query.row('document_comment', id)?.document_id : undefined);
+
 /** Every mutation has words of its own: a new one without them is a type error. */
 const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'issue.create': (query, args) => {
@@ -122,6 +130,23 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'issue.unsubscribe': (query, args) => `End of the subscription to ${issueName(query, args.issue_id)}`,
   'notification_preference.set': () => 'A notification setting',
   'preference.set_group_collapsed': () => 'A collapsed or open group of a list',
+  'document.create': (_, args) => `New document${named(text(args.title))}`,
+  'document.set_title': (query, args) => `New title of ${documentName(query, args.document_id)}`,
+  'document.set_content': (query, args) => `Text of ${documentName(query, args.document_id)}`,
+  'document.set_appearance': (query, args) => `Icon of ${documentName(query, args.document_id)}`,
+  'document.react': (query, args) => `Reaction ${text(args.emoji) ?? ''} on ${documentName(query, args.document_id)}`,
+  'document.move': (query, args) => `Move of ${documentName(query, args.document_id)}`,
+  'document.delete': (query, args) => `Deletion of ${documentName(query, args.document_id)}`,
+  'document.restore': (query, args) => `Restoring of ${documentName(query, args.document_id)}`,
+  'document_comment.create': (query, args) =>
+    `${args.parent_id ? 'New reply' : 'New comment'} on ${documentName(query, args.document_id)}`,
+  'document_comment.edit': (query, args) => `Edit of a comment on ${commentDocument(query, args.document_comment_id)}`,
+  'document_comment.delete': (query, args) =>
+    `Deletion of a comment on ${commentDocument(query, args.document_comment_id)}`,
+  'document_comment.set_resolved': (query, args) =>
+    `${args.resolved ? 'Resolving' : 'Reopening'} a thread on ${commentDocument(query, args.document_comment_id)}`,
+  'document_comment.react': (query, args) =>
+    `Reaction ${text(args.emoji) ?? ''} on a comment on ${commentDocument(query, args.document_comment_id)}`,
   'favorite.add': () => 'New favorite',
   'favorite.remove': () => 'Removal of a favorite',
   'favorite.move': () => 'New order of your favorites',

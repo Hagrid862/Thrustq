@@ -325,7 +325,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the pictures, the files of an issue, the GitHub and Sentry integrations, push subscriptions and the invitation of a sign-in request, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the pictures, the files of an issue or a document, the comments and history of a document, its parent, the GitHub and Sentry integrations, push subscriptions and the invitation of a sign-in request, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
@@ -338,6 +338,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('api_token_user_id_user_id_fk', 'c'),
         key('assignment_marker_issue_id_issue_id_fk', 'r'),
         key('assignment_marker_user_id_user_id_fk', 'r'),
+        key('attachment_document_id_document_id_fk', 'c'),
         key('attachment_issue_id_issue_id_fk', 'c'),
         key('attachment_uploader_id_user_id_fk', 'r'),
         key('attachment_workspace_id_workspace_id_fk', 'r'),
@@ -349,6 +350,19 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('comment_search_comment_id_comment_id_fk', 'c'),
         key('cycle_team_fk', 'r'),
         key('cycle_workspace_id_workspace_id_fk', 'r'),
+        key('document_comment_author_id_user_id_fk', 'r'),
+        key('document_comment_document_id_document_id_fk', 'c'),
+        key('document_comment_resolved_by_user_id_fk', 'r'),
+        key('document_comment_workspace_id_workspace_id_fk', 'r'),
+        key('document_creator_id_user_id_fk', 'r'),
+        key('document_deleted_by_user_id_fk', 'r'),
+        key('document_parent_id_document_id_fk', 'n'),
+        key('document_project_id_project_id_fk', 'r'),
+        key('document_team_id_team_id_fk', 'r'),
+        key('document_updated_by_user_id_fk', 'r'),
+        key('document_version_author_id_user_id_fk', 'r'),
+        key('document_version_document_id_document_id_fk', 'c'),
+        key('document_workspace_id_workspace_id_fk', 'r'),
         key('due_notice_issue_id_issue_id_fk', 'r'),
         key('due_notice_user_id_user_id_fk', 'r'),
         key('favorite_user_id_user_id_fk', 'r'),
@@ -473,8 +487,9 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'api_token USING btree (expires_at)',
         'api_token USING btree (user_id)',
         'assignment_marker USING btree (user_id) WHERE (assignment_seen_at IS NULL)',
+        'attachment USING btree (document_id) WHERE (document_id IS NOT NULL)',
         'attachment USING btree (issue_id)',
-        'attachment USING btree (created_at) WHERE (issue_id IS NULL)',
+        'attachment USING btree (created_at) WHERE ((issue_id IS NULL) AND (document_id IS NULL))',
         'attachment USING btree (workspace_id)',
         'change USING btree (workspace_id, entity, entity_id, seq)',
         'client_mutation_result USING btree (client_id, user_id)',
@@ -483,6 +498,15 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'comment_search USING gin (thrustq_trigram_keys(workspace_id, body))',
         'comment_search USING btree (issue_id)',
         'cycle USING btree (team_id, starts_on)',
+        'document_comment USING btree (document_id)',
+        'document_comment USING btree (workspace_id)',
+        'document USING btree (deleted_at) WHERE (deleted_at IS NOT NULL)',
+        'document USING btree (deleted_root_id) WHERE (deleted_root_id IS NOT NULL)',
+        'document USING btree (parent_id) WHERE (parent_id IS NOT NULL)',
+        'document USING btree (project_id) WHERE (project_id IS NOT NULL)',
+        'document USING btree (team_id) WHERE (team_id IS NOT NULL)',
+        'document_version USING btree (document_id, created_at, id)',
+        'document USING btree (workspace_id)',
         'due_notice USING btree (created_at)',
         'initiative_project USING btree (project_id)',
         'initiative_update USING btree (initiative_id)',

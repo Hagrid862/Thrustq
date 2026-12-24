@@ -14,7 +14,7 @@ import type { Dexie, EntityTable, Table } from 'dexie';
  * The `queue`, `meta` and `drafts` tables must keep their primary keys across versions, so an upgrade can keep them in
  * place: the queue and the drafts hold what the person wrote, which a schema change must not take.
  */
-export const LOCAL_SCHEMA_VERSION = 26;
+export const LOCAL_SCHEMA_VERSION = 27;
 
 /** Every Thrustq database name starts with it, so a full delete finds all of them. */
 export const LOCAL_DATABASE_PREFIX = 'thrustq';
@@ -58,6 +58,8 @@ export const ENTITY_INDEXES = {
   issue_git_link: ['issue_id'],
   git_settings: [],
   issue_template: ['team_id', 'project_id'],
+  document: ['team_id', 'project_id'],
+  document_comment: ['document_id'],
 } as const satisfies { [E in SyncEntity]: readonly (keyof SyncRow<E> & string)[] };
 
 /** The synced tables, in snapshot order. */
@@ -98,12 +100,15 @@ export type QueueEntry = QueuedMutation & {
 
 /**
  * A description the person wrote that the server did not take, kept on this device until they choose what happens to
- * it (ADR 0002, Conflicts): one per issue. Not synced, never sent by itself: "Use mine" queues it as a new
- * `issue.set_description`. It lives in this database, so sign-out and removal from the workspace delete it with the
+ * it (ADR 0002, Conflicts): one per issue, and one per document for its text (#710). Not synced, never sent by itself:
+ * "Use mine" queues it as a new `issue.set_description` or `document.set_content`. It lives in this database, so sign-out and removal from the workspace delete it with the
  * rest.
  */
 export type DescriptionDraft = {
+  /** The issue's id; a document's when `kind` says so. The table's key, which stays across schema versions. */
   issue_id: string;
+  /** `document`: the text is a document's content. Absent: an issue's description. */
+  kind?: 'document';
   text: string;
   /**
    * The texts `text` is made of, when saves that did not see each other (two tabs) are kept one after the other: a

@@ -1136,7 +1136,163 @@ export const issueTemplateDelete = defineMutation({
 });
 
 /** Every mutation of protocol version 1. Server handlers and client mutators are keyed by these names. */
+// Documents and their comments (#710): anyone who sees the place of the document (the workspace, a team, a project).
+
+const documentField = <Shape extends z.ZodRawShape>(shape: Shape) =>
+  z.strictObject({ document_id: uuidSchema, ...shape });
+
+export const documentCreate = defineMutation({
+  name: 'document.create',
+  args: z
+    .strictObject({
+      id: uuid7Schema,
+      title: titleSchema,
+      content: textSchema.optional(),
+      /** At most one of the two; neither is a document of the workspace. */
+      team_id: uuidSchema.nullable().optional(),
+      project_id: uuidSchema.nullable().optional(),
+      /** A document of the same place to nest under. */
+      parent_id: uuidSchema.nullable().optional(),
+    })
+    .refine((args) => !args.team_id || !args.project_id, {
+      message: 'A document is a team’s or a project’s, not both',
+      path: ['project_id'],
+    }),
+  result: empty,
+  online: false,
+});
+
+/**
+ * `base_title` is the title the person renamed: another one meanwhile refuses the change (`description_conflict`), so
+ * two renames never replace each other unseen.
+ */
+export const documentSetTitle = defineMutation({
+  name: 'document.set_title',
+  args: documentField({ title: titleSchema, base_title: titleSchema }),
+  result: empty,
+  online: false,
+});
+
+/**
+ * Like `issue.set_description`: a `base_version` other than the document's is `description_conflict`. `new_version`
+ * keeps the text it replaces as a version of its own in the history ("Use mine", restoring a version).
+ */
+export const documentSetContent = defineMutation({
+  name: 'document.set_content',
+  args: documentField({
+    content: textSchema,
+    base_version: z.int().nonnegative(),
+    new_version: z.boolean().optional(),
+  }),
+  result: z.object({ content_version: z.int().nonnegative() }),
+  online: false,
+});
+
+/** Moves a document, with everything under it, to a place and a parent in that place. */
+export const documentMove = defineMutation({
+  name: 'document.move',
+  args: documentField({
+    team_id: uuidSchema.nullable(),
+    project_id: uuidSchema.nullable(),
+    parent_id: uuidSchema.nullable(),
+  }).refine((args) => !args.team_id || !args.project_id, {
+    message: 'A document is a team’s or a project’s, not both',
+    path: ['project_id'],
+  }),
+  result: empty,
+  online: true,
+});
+
+/** The icon of a document and its colour; a field left out stays as it is, and `null` takes it off. */
+export const documentSetAppearance = defineMutation({
+  name: 'document.set_appearance',
+  args: documentField({
+    icon: projectIconSchema.nullable().optional(),
+    color: labelColorSchema.nullable().optional(),
+  }).refine((args) => args.icon !== undefined || args.color !== undefined, { message: 'Needs an icon or a colour' }),
+  result: empty,
+  online: false,
+});
+
+/** Puts the person's emoji on a document, or takes it off. */
+export const documentReact = defineMutation({
+  name: 'document.react',
+  args: documentField({ emoji: emojiSchema, reacted: z.boolean() }),
+  result: empty,
+  online: false,
+});
+
+/** To the trash, with everything under it. */
+export const documentDelete = defineMutation({
+  name: 'document.delete',
+  args: documentField({}),
+  result: empty,
+  online: false,
+});
+
+export const documentRestore = defineMutation({
+  name: 'document.restore',
+  args: documentField({}),
+  result: empty,
+  online: true,
+});
+
+export const documentCommentCreate = defineMutation({
+  name: 'document_comment.create',
+  args: z.strictObject({
+    id: uuid7Schema,
+    document_id: uuidSchema,
+    body: bodySchema,
+    /** The first comment of the thread this one replies in: threads are one level deep. */
+    parent_id: uuidSchema.nullable().optional(),
+  }),
+  result: empty,
+  online: false,
+});
+
+export const documentCommentEdit = defineMutation({
+  name: 'document_comment.edit',
+  args: z.strictObject({ document_comment_id: uuidSchema, body: bodySchema }),
+  result: empty,
+  online: false,
+});
+
+export const documentCommentDelete = defineMutation({
+  name: 'document_comment.delete',
+  args: z.strictObject({ document_comment_id: uuidSchema }),
+  result: empty,
+  online: false,
+});
+
+export const documentCommentSetResolved = defineMutation({
+  name: 'document_comment.set_resolved',
+  args: z.strictObject({ document_comment_id: uuidSchema, resolved: z.boolean() }),
+  result: empty,
+  online: false,
+});
+
+/** Puts the person's emoji on a comment, or takes it off. */
+export const documentCommentReact = defineMutation({
+  name: 'document_comment.react',
+  args: z.strictObject({ document_comment_id: uuidSchema, emoji: emojiSchema, reacted: z.boolean() }),
+  result: empty,
+  online: false,
+});
+
 export const mutationRegistry = createMutationRegistry([
+  documentCreate,
+  documentSetTitle,
+  documentSetContent,
+  documentSetAppearance,
+  documentReact,
+  documentMove,
+  documentDelete,
+  documentRestore,
+  documentCommentCreate,
+  documentCommentEdit,
+  documentCommentDelete,
+  documentCommentSetResolved,
+  documentCommentReact,
   issueCreate,
   issueSetTitle,
   issueSetDescription,

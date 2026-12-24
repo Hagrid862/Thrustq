@@ -80,6 +80,8 @@ erDiagram
   user ||--o{ notification_preference : "sets"
 user ||--o{ issue_reminder : "sets (from #704)"
 issue ||--o{ issue_reminder : "reminds of"
+  user ||--o{ push_subscription : "turns push on (#704)"
+  session ||--o{ push_subscription : "lasts as long as"
   user ||--o{ group_collapse : "closes groups"
   user ||--o{ favorite : "keeps"
   user ||--o{ session : has
@@ -629,6 +631,7 @@ One line of a person's Inbox (post-MVP, decisions P7 to P11 of the [roadmap](../
 | `read_at` | `timestamptz` | Null. Null means unread (P10) |
 | `snoozed_until` | `timestamptz` | Null. Until then the notification is not shown (#704) |
 | `emailed_at` | `timestamptz` | Null. When the email digest took it in (P11, #445): set in the transaction that decides to send, put back to null when the send fails, never set again for a row that has a value. **Not on the wire**: the server's own record |
+| `pushed_at` | `timestamptz` | Null. When the web push job took it in (#704), so it is tried once. **Not on the wire**, like `emailed_at` |
 | `created_at` | `timestamptz` | |
 
 Indexes `(user_id, workspace_id, (read_at is null), created_at, id)` (the Inbox's page order: unread first, newest first, #608), `(user_id, created_at)` (the order before it, kept until a later release drops it), `(issue_id)` (a move, #434's lookups), `(created_at)` (the cleanup, the digest's age window) and `(user_id, emailed_at)` where `emailed_at` is not null (the digest's 15-minute pause, #500). Check: `data` is a JSON object.
@@ -690,6 +693,21 @@ The in-app and the email switch of one person for one type (P11). **No row means
 | `email` | `boolean` | |
 
 U `(user_id, workspace_id, type)`. User scope only, like a saved view: a setting names no issue.
+
+#### `push_subscription`
+
+One browser a person turned web push on in (#704). Server only, not synced, and tied to no workspace: the push job sends what that person's notifications of any workspace say.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `user_id` | `uuid` | FK `user`, `ON DELETE CASCADE` |
+| `session_id` | `uuid` | FK `session`, `ON DELETE CASCADE`. The session it was made in: it gets nothing once that session ends |
+| `endpoint` | `text` | U. The address of the push service, as the browser gave it. A capability: never logged or sent back. At most 2,048 characters |
+| `p256dh`, `auth` | `text` | The browser's keys, which each message is encrypted to |
+| `created_at` | `timestamptz` | |
+
+U `(endpoint)`: a browser that subscribes again, or another person in the same browser, replaces the row. Indexes `(user_id)` and `(session_id)`. A person keeps the newest 10. The endpoint is not trusted: every send goes through the [webhook](../guides/setup.md#webhooks) guard.
 
 #### `group_collapse`
 
@@ -973,6 +991,7 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | Notification | Deleted by its person (`notification.delete`, `.delete_all`, #704), or by the cleanup job 90 days after it was made or snoozed to (P10), each with a `delete` change. Never deleted when the person loses access to its issue |
 | Issue reminder | Row deleted by `issue.set_reminder` with `null`, or by the reminder job once due |
 | Due notice | Deleted by the cleanup job 90 days after it was made |
+| Push subscription | Deleted when push is turned off, when the push service says it is gone (`404`, `410`), when the person has more than 10, or with its session or account |
 | Issue subscription | Flipped in place by `issue.subscribe` and `issue.unsubscribe`, never deleted |
 | Notification preference | Updated in place by `notification_preference.set`, never deleted |
 | Group collapse | Updated in place by `preference.set_group_collapsed`, never deleted |

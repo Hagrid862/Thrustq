@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { displayOptionsSchema } from '../display-options.js';
+import { favoriteKindSchema } from '../favorite.js';
 import { gitLinkKindSchema, gitLinkRelationSchema, gitLinkStateSchema } from '../git.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
 import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter.js';
@@ -287,6 +288,17 @@ export const syncRowSchemas = {
     user_id: uuidSchema,
     status: issueStatusSchema,
     collapsed: z.boolean(),
+  }),
+  // The favorites of a person (#699), in the user scope: only the kind and the id of what they chose. A client shows one
+  // while its target is in the local copy.
+  favorite: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    kind: favoriteKindSchema,
+    target_id: uuidSchema,
+    /** The place in the person's list, from 1 (`compareFavorites`). */
+    position: z.number().int(),
   }),
   // The GitHub integration (#693). Both are written by the server alone.
   /**

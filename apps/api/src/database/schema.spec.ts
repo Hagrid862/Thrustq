@@ -344,6 +344,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('comment_search_comment_id_comment_id_fk', 'c'),
         key('cycle_team_fk', 'r'),
         key('cycle_workspace_id_workspace_id_fk', 'r'),
+        key('favorite_user_id_user_id_fk', 'r'),
+        key('favorite_workspace_id_workspace_id_fk', 'r'),
         key('git_settings_workspace_id_workspace_id_fk', 'c'),
         key('github_integration_created_by_user_id_fk', 'r'),
         key('github_integration_workspace_id_workspace_id_fk', 'c'),

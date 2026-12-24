@@ -11,6 +11,8 @@ import { Tooltip } from './tooltip';
 type Common = {
   /** The 16 px leading icon. A team row has none: its chevron comes after the name. */
   icon?: TablerIcon;
+  /** In the icon's place, for one that isn't a Tabler icon: a favorite issue's status. */
+  leading?: ReactNode;
   /** The icon's color while the item isn't selected: a project's own. */
   iconClassName?: string;
   label: string;
@@ -72,6 +74,7 @@ export const sidebarOnOverlay = '[&_[aria-current=page]]:bg-surface-overlay-hove
 export function SidebarItem({
   icon,
   iconClassName,
+  leading,
   label,
   trailing,
   shortcut,
@@ -93,6 +96,7 @@ export function SidebarItem({
   const content = (
     <>
       {icon && <Icon as={icon} className={selected ? 'text-accent-text' : iconClassName} />}
+      {leading}
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
       {trailing}
       {shortcut && <ShortcutKeys shortcut={shortcut} aria-hidden />}

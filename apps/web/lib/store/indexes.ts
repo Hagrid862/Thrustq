@@ -216,6 +216,19 @@ export const INDEX_DEFINITIONS = {
     compare: compareCreated,
     watch: ['created_at'],
   }),
+  // Comments on documents (#710), as those of issues.
+  commentsByDocument: group({
+    entity: 'document_comment',
+    key: (row) => row.document_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  repliesByDocumentComment: group({
+    entity: 'document_comment',
+    key: (row) => row.parent_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
   /** Reactions by what they are on: the comment, or for the description the issue. Oldest first. */
   reactionsByTarget: group({
     entity: 'reaction',

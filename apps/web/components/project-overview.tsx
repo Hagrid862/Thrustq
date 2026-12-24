@@ -36,6 +36,7 @@ import { Field } from './field';
 import { HealthBadge } from './health-badge';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
+import { ProjectDocuments } from './place-documents';
 import { priorityNames } from './priority-icon';
 import { ProjectActions, ProjectBreadcrumb, ProjectTabs } from './project-header';
 import { projectIcons } from './project-icon';
@@ -134,6 +135,7 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
           <Description project={project} readOnly={archived} />
           <ProjectMilestones projectId={project.id} readOnly={archived} />
           <ProjectUpdates projectId={project.id} readOnly={archived} owner={owner} />
+          <ProjectDocuments workspace={workspace} projectId={project.id} />
         </div>
       </ShellContent>
     </>

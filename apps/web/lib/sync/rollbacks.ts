@@ -94,9 +94,20 @@ function isScaleChange({ name, args, reason }: Rollback): boolean {
   );
 }
 
+/** A document's text and title refuse with the code of an issue's description (#710), which says the wrong thing. */
+function documentClause({ name, args, reason }: Rollback): string | null {
+  if (reason.kind !== 'rejected' || reason.code !== 'description_conflict') return null;
+  if (name === 'document.set_title') {
+    return `someone else renamed this document. Your title “${String(args.title)}” wasn’t saved`;
+  }
+  return name === 'document.set_content' ? 'the document changed meanwhile. Your text is kept as a draft' : null;
+}
+
 /** What follows "Couldn’t save WEB-42", per reason: say what happened, no blame, no exclamation mark (glossary). */
 function because(rollback: Rollback): string {
-  const clause = isScaleChange(rollback) ? 'the team’s estimate scale changed' : reasonClause(rollback.reason);
+  const clause = isScaleChange(rollback)
+    ? 'the team’s estimate scale changed'
+    : (documentClause(rollback) ?? reasonClause(rollback.reason));
   return clause === null ? '.' : `: ${clause}.`;
 }
 

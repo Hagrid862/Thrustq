@@ -11,6 +11,7 @@ import {
   IconDevices,
   IconDoorExit,
   IconEdit,
+  IconFileText,
   IconFilter2,
   IconInbox,
   IconKey,
@@ -614,6 +615,12 @@ export function Sidebar({ workspace, className }: Props) {
           label="Projects"
           href={routes.projects(workspace)}
           selected={isAt(pathname, routes.projects(workspace))}
+        />
+        <SidebarItem
+          icon={IconFileText}
+          label="Documents"
+          href={routes.documents(workspace)}
+          selected={pathname.startsWith(routes.documents(workspace))}
         />
         <SidebarItem
           icon={IconChartBar}

@@ -1,38 +1,55 @@
 'use client';
 
 import { IconMoodPlus } from '@tabler/icons-react';
-import { COMMON_REACTIONS, isEmoji } from '@thrustq/shared';
+import { COMMON_REACTIONS, isEmoji, type SyncRow } from '@thrustq/shared';
 import { useState } from 'react';
 import { cx } from '../lib/cx';
 import { useIssueArchived } from '../lib/issue/use-archived';
 import { useIssueMutate } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
-import { useReactionGroups } from '../lib/store';
+import { selectCommentAuthor, useQuery, useReactionGroups } from '../lib/store';
 import { useCanEdit, useSyncIdentity } from '../lib/sync/provider';
 import { OnFirstPress } from './on-first-press';
 import { Popover } from './popover';
 import { TextInput } from './text-input';
 import { Tooltip } from './tooltip';
 
-/** What reactions are on: a comment, or without one the issue's description. */
+/** What reactions of an issue are on: a comment, or without one the issue's description. */
 type Target = { issueId: string; commentId: string | null };
 
-/** Adds or takes off the person's own emoji. Both work offline: `reaction.add` and `reaction.remove`. */
-function useReact({ issueId, commentId }: Target) {
+/** Adds or takes off the person's own emoji. */
+type React = { add: (emoji: string) => void; remove: (emoji: string) => void };
+
+/** Both work offline: `reaction.add` and `reaction.remove`. */
+function useReact({ issueId, commentId }: Target): React {
   const mutate = useIssueMutate();
   const on = { issue_id: issueId, ...(commentId !== null && { comment_id: commentId }) };
   return {
-    add: (emoji: string) => void mutate('reaction.add', { id: uuid7(), ...on, emoji }),
-    remove: (emoji: string) => void mutate('reaction.remove', { ...on, emoji }),
+    add: (emoji) => void mutate('reaction.add', { id: uuid7(), ...on, emoji }),
+    remove: (emoji) => void mutate('reaction.remove', { ...on, emoji }),
   };
 }
 
+/** The same on a comment of a document (#710), which holds its reactions itself. */
+function useDocumentReact(commentId: string): React {
+  const mutate = useIssueMutate();
+  const set = (emoji: string, reacted: boolean) =>
+    void mutate('document_comment.react', { document_comment_id: commentId, emoji, reacted });
+  return { add: (emoji) => set(emoji, true), remove: (emoji) => set(emoji, false) };
+}
 /** The button that opens the emoji to react with: a few common ones, and a field that takes any other. */
 export function ReactionPicker({ issueId, commentId }: Target) {
+  return <Picker react={useReact({ issueId, commentId })} />;
+}
+
+export function DocumentReactionPicker({ commentId }: { commentId: string }) {
+  return <Picker react={useDocumentReact(commentId)} />;
+}
+
+function Picker({ react }: { react: React }) {
   const [open, setOpen] = useState(false);
   const [other, setOther] = useState('');
   const [refused, setRefused] = useState(false);
-  const react = useReact({ issueId, commentId });
 
   const show = (next: boolean) => {
     setOpen(next);
@@ -94,7 +111,7 @@ export function ReactionPicker({ issueId, commentId }: Target) {
   );
 }
 
-type Props = Target & {
+type RowProps = {
   /** The person may react: the project isn't archived. */
   open: boolean;
   /** The add button is there also when nobody reacted yet (the description; a comment has it in its header). */
@@ -106,13 +123,43 @@ type Props = Target & {
  * The reactions under a comment or a description: one button per emoji with its count, pressed when it includes the
  * person's own, which a press takes off again. Who reacted is in the button's name and tooltip.
  */
-export function Reactions({ issueId, commentId, open, offer = false, className }: Props) {
+export function Reactions({ issueId, commentId, ...props }: Target & RowProps) {
   const myId = useSyncIdentity()?.userId ?? null;
   const groups = useReactionGroups(commentId ?? issueId, myId);
-  const writable = useCanEdit() && open;
   const react = useReact({ issueId, commentId });
-  if (groups.length === 0 && !(offer && writable)) return null;
+  return <ReactionRow {...props} groups={groups} react={react} />;
+}
 
+export function DocumentReactions({ comment, open }: { comment: SyncRow<'document_comment'>; open: boolean }) {
+  const myId = useSyncIdentity()?.userId ?? null;
+  const react = useDocumentReact(comment.id);
+  const given = comment.reactions.map(({ emoji, user_id }) => `${emoji}${user_id}`).join();
+  const groups = useQuery(`document-reactions:${comment.id}:${myId}:${given}`, (query) => {
+    const byEmoji = new Map<string, { emoji: string; count: number; mine: boolean; names: string[] }>();
+    for (const { emoji, user_id: userId } of comment.reactions) {
+      const group = byEmoji.get(emoji) ?? { emoji, count: 0, mine: false, names: [] };
+      group.count += 1;
+      group.mine ||= userId === myId;
+      group.names.push(selectCommentAuthor(query, userId)?.name ?? 'Unknown member');
+      byEmoji.set(emoji, group);
+    }
+    return [...byEmoji.values()];
+  });
+  return <ReactionRow open={open} groups={groups} react={react} />;
+}
+
+function ReactionRow({
+  groups,
+  react,
+  open,
+  offer = false,
+  className,
+}: RowProps & {
+  groups: readonly { emoji: string; count: number; mine: boolean; names: readonly string[] }[];
+  react: React;
+}) {
+  const writable = useCanEdit() && open;
+  if (groups.length === 0 && !(offer && writable)) return null;
   return (
     <div className={cx('flex flex-wrap items-center gap-4', className)}>
       {groups.map(({ emoji, count, mine, names }) => {
@@ -143,7 +190,7 @@ export function Reactions({ issueId, commentId, open, offer = false, className }
           </Tooltip>
         );
       })}
-      {writable && <ReactionPicker issueId={issueId} commentId={commentId} />}
+      {writable && <Picker react={react} />}
     </div>
   );
 }

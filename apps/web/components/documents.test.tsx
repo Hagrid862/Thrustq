@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { id, rows, WEB } from '../lib/local-db/testing';
+import { StoreProvider, useRow } from '../lib/store/hooks';
+import { ANA, BEN, CAL, OPS, sidebarRows, sidebarStore, TEAM, WORKSPACE } from '../lib/store/sidebar-fixture';
+import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { DocumentBody } from './document-body';
+import { DocumentsView } from './documents-view';
+import { fakeEngine } from './issue-picker-testing';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => '/acme/documents',
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+const GUIDE = id('d1');
+const CHAPTER = id('d2');
+const SECRET = id('d3');
+const COMMENT = id('e1');
+
+const documents = {
+  ...sidebarRows,
+  document: [
+    rows.document(GUIDE, { project_id: WEB, title: 'Guide', content: 'Read this first.', content_version: 2 }),
+    rows.document(CHAPTER, { project_id: WEB, parent_id: GUIDE, title: 'Chapter one' }),
+    // A private project Ben is not in: the copy holds it here, the page must not list it.
+    rows.document(SECRET, { project_id: OPS, title: 'Ops secrets' }),
+    rows.document(id('d4'), { team_id: TEAM, title: 'Team notes' }),
+    rows.document(id('d5'), { title: 'Handbook' }),
+  ],
+  document_comment: [{ ...rows.documentComment(COMMENT, GUIDE), body: 'Looks right to me.' }],
+};
+
+function Body() {
+  const document = useRow('document', GUIDE);
+  return document ? <DocumentBody workspace="acme" document={document} /> : null;
+}
+
+function show(ui: React.ReactElement, userId = BEN) {
+  const store = sidebarStore(documents);
+  const fake = fakeEngine();
+  const user = userEvent.setup();
+  render(
+    <StoreProvider store={store}>
+      <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>
+        <SyncEngineProvider value={fake.engine}>{ui}</SyncEngineProvider>
+      </SyncIdentityProvider>
+    </StoreProvider>,
+  );
+  return { ...fake, user };
+}
+
+const links = (section: string) =>
+  within(screen.getByRole('list', { name: section }))
+    .getAllByRole('link')
+    .map((link) => link.textContent);
+
+afterEach(cleanup);
+
+describe('the documents page (#710)', () => {
+  it('lists what the person sees, by place, each as a tree', () => {
+    show(<DocumentsView workspace="acme" />);
+    expect(links('Workspace documents')).toEqual(['Handbook']);
+    expect(links('Web documents')).toEqual(['Team notes']);
+    expect(links('Triage documents')).toEqual(['Guide', 'Chapter one, level 2']);
+    expect(screen.queryByText('Ops secrets')).toBeNull();
+  });
+
+  it('lists only the workspace’s for a member in no team', () => {
+    show(<DocumentsView workspace="acme" />, CAL);
+    expect(links('Workspace documents')).toEqual(['Handbook']);
+    expect(screen.queryByText('Team notes')).toBeNull();
+    expect(screen.queryByText('Guide')).toBeNull();
+  });
+});
+
+describe('a document (#710)', () => {
+  it('shows its title, text, sub-documents and comments', async () => {
+    show(<Body />);
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveProperty('value', 'Guide');
+    expect(await screen.findByText('Read this first.')).toBeDefined();
+    expect(links('Sub-documents')).toEqual(['Chapter one']);
+    expect(screen.getByRole('article', { name: 'Comment by Ana' }).textContent).toContain('Looks right to me.');
+  });
+
+  it('renames with the title the person replaced', async () => {
+    const { user, mutate } = show(<Body />);
+    const title = screen.getByRole('textbox', { name: 'Title' });
+    await user.clear(title);
+    await user.type(title, 'Handbook two{Enter}');
+    expect(mutate).toHaveBeenCalledWith('document.set_title', {
+      document_id: GUIDE,
+      title: 'Handbook two',
+      base_title: 'Guide',
+    });
+  });
+
+  it('saves the text against the version it was written on', async () => {
+    const { user, mutate } = show(<Body />);
+    await user.click(screen.getByRole('button', { name: 'Edit text' }));
+    await user.type(screen.getByRole('textbox', { name: 'Text' }), ' Twice.');
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith(
+        'document.set_content',
+        { document_id: GUIDE, content: 'Read this first. Twice.', base_version: 2 },
+        { over: 'Read this first.' },
+      ),
+    );
+  });
+
+  it('posts a comment on the document', async () => {
+    const { user, mutate } = show(<Body />);
+    await user.type(screen.getByRole('textbox', { name: 'Add a comment' }), 'Ship it');
+    await user.click(screen.getByRole('button', { name: 'Comment' }));
+    expect(mutate).toHaveBeenCalledWith(
+      'document_comment.create',
+      expect.objectContaining({ document_id: GUIDE, body: 'Ship it' }),
+    );
+  });
+
+  it('deletes after asking, and says what goes with it', async () => {
+    const { user, mutate } = show(<Body />, ANA);
+    await user.click(screen.getByRole('button', { name: 'Document actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain('the document under it');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete document' }));
+    expect(mutate).toHaveBeenCalledWith('document.delete', { document_id: GUIDE });
+  });
+});

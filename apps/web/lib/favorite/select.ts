@@ -12,6 +12,7 @@ import {
   type LabelColor,
   type SyncRow,
 } from '@thrustq/shared';
+import { selectDocument } from '../document/documents';
 import { issueKey } from '../issue/issue-key';
 import { routes } from '../routes';
 import { selectIssueStatusRow } from '../status/team-statuses';
@@ -87,6 +88,11 @@ export function selectFavorites(query: Query, userId: string, workspace: string)
       const view = views?.get(targetId);
       if (!view) return [];
       return [{ ...entry, label: view.name, detail: view.team, href: routes.view(workspace, targetId) }];
+    }
+    if (kind === 'document') {
+      const document = selectDocument(query, userId, targetId);
+      if (!document) return [];
+      return [{ ...entry, label: document.title, href: routes.document(workspace, targetId) }];
     }
     const cycle = query.row('cycle', targetId);
     const team = cycle && teams.find((candidate) => candidate.id === cycle.team_id);

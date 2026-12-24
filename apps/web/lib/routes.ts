@@ -41,6 +41,11 @@ export function isSavedViewId(value: string): boolean {
   return uuidPattern.test(value);
 }
 
+/** A document's address names it by its UUID (#710). */
+export function isDocumentId(value: string): boolean {
+  return uuidPattern.test(value);
+}
+
 /** A project prefix as it appears in addresses: the same capitals as in the issue ID. */
 export function isProjectPrefix(value: string): boolean {
   return PROJECT_PREFIX_PATTERN.test(value);
@@ -64,6 +69,9 @@ export const routes = {
   templates: (workspace: string) => `/${segment(workspace)}/templates`,
   /** Charts over the issues (#711), and with `?view=dashboard` the ones a person kept: every member has the page. */
   insights: (workspace: string) => `/${segment(workspace)}/insights`,
+  /** The documents of the workspace, its teams and projects (#710). `?team=` narrows it to one team. */
+  documents: (workspace: string) => `/${segment(workspace)}/documents`,
+  document: (workspace: string, documentId: string) => `/${segment(workspace)}/documents/${segment(documentId)}`,
   team: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}`,
   teamSettings: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/settings`,
   /** A team's cycle by its number (P1, #427): its issues, list or board, with dates and progress. */
@@ -122,6 +130,8 @@ export const routePatterns: Record<RouteName, string> = {
   labels: '/[workspace]/labels',
   templates: '/[workspace]/templates',
   insights: '/[workspace]/insights',
+  documents: '/[workspace]/documents',
+  document: '/[workspace]/documents/[documentId]',
   team: '/[workspace]/team/[teamId]',
   teamSettings: '/[workspace]/team/[teamId]/settings',
   cycle: '/[workspace]/team/[teamId]/cycle/[number]',

@@ -81,6 +81,7 @@ export const tokenSelf = (scope: ApiTokenScope) => ({
   id: ids.other,
   name: 'Claude',
   scope,
+  workspace: { id: ids.workspace, name: 'Acme', slug: 'acme' },
   expiresAt: '2027-01-14T09:00:00.000Z',
   lastUsedAt: null,
   createdAt: at,

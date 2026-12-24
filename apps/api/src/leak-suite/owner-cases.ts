@@ -1,4 +1,4 @@
-import type { MutationName } from '@thrustq/shared';
+import { addDays, type MutationName, utcDate } from '@thrustq/shared';
 import {
   createCycle,
   createProject,
@@ -163,18 +163,16 @@ export const ownerCases: readonly OwnerCase[] = [
     name: 'cycle.set_dates',
     denied: (world) => ({ cycle_id: world.ids.cycleT, starts_on: '2099-02-02', ends_on: '2099-02-15' }),
     sees: () => inTeamT,
-    // A cycle far ahead of any day the suite runs on: only one that has not started can get new dates.
-    allowed: async (world) => ({
-      cycle_id: (
-        await createCycle(world.db, {
-          teamId: (await cyclingTeam(world)).id,
-          startsOn: '2099-01-05',
-          endsOn: '2099-01-18',
-        })
-      ).id,
-      starts_on: '2099-02-02',
-      ends_on: '2099-02-15',
-    }),
+    // Days ahead of whenever the suite runs: only a cycle that has not started can get new dates, at most two years on.
+    allowed: async (world) => {
+      const ahead = (days: number) => addDays(utcDate(new Date()), days);
+      const { id } = await createCycle(world.db, {
+        teamId: (await cyclingTeam(world)).id,
+        startsOn: ahead(30),
+        endsOn: ahead(43),
+      });
+      return { cycle_id: id, starts_on: ahead(60), ends_on: ahead(73) };
+    },
     namesRow: true,
   },
   {

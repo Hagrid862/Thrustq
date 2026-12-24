@@ -7,7 +7,8 @@ export type Me = { userId: string; workspaceId: string; slug: string };
 
 export type Context = {
   api: ApiClient;
-  baseUrl: string;
+  /** Where the web app is. */
+  appUrl: string;
   /** Who and where, from `GET /api/auth/me`. It is asked again until the person has a workspace. */
   me: () => Promise<Me>;
   /**
@@ -19,7 +20,7 @@ export type Context = {
   links: () => Promise<Links>;
 };
 
-export function makeContext(api: ApiClient, baseUrl: string): Context {
+export function makeContext(api: ApiClient, appUrl: string): Context {
   let known: Me | undefined;
   async function me(): Promise<Me> {
     if (known) return known;
@@ -34,7 +35,7 @@ export function makeContext(api: ApiClient, baseUrl: string): Context {
   }
   return {
     api,
-    baseUrl,
+    appUrl,
     me,
     issueRoute: async (ref, suffix = '') => ({
       path: `/api/issues/${encodeURIComponent(ref)}${suffix}`,
@@ -42,7 +43,7 @@ export function makeContext(api: ApiClient, baseUrl: string): Context {
     }),
     links: async () => {
       const { slug } = await me();
-      return { issueUrl: (key) => `${baseUrl}/${slug}/issue/${encodeURIComponent(key)}` };
+      return { issueUrl: (key) => `${appUrl}/${slug}/issue/${encodeURIComponent(key)}` };
     },
   };
 }

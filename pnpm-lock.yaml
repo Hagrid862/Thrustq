@@ -53,6 +53,9 @@ importers:
       '@sentry/node':
         specifier: ^11.28.0
         version: 11.28.0
+      '@thrustq/mcp':
+        specifier: workspace:*
+        version: link:../../packages/mcp
       '@thrustq/shared':
         specifier: workspace:*
         version: link:../../packages/shared

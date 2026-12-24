@@ -152,6 +152,9 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
           .describe(
             'Only issues in this cycle: a cycle id from list_cycles, "current" for the cycles running today, or "none" for issues in no cycle',
           ),
+        view_id: uuidSchema
+          .optional()
+          .describe('A saved view (list_views): its filters and sorting apply, joined with the others by AND'),
         parent: issueRef.optional().describe('Only the sub-issues of this issue (key or id)'),
         only_top_level: z.boolean().optional().describe('Only issues that are not sub-issues'),
         q: z
@@ -186,6 +189,7 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
         time_zone: args.time_zone ?? (args.filter ? machineTimeZone() : undefined),
         parent_id: parentId,
         cycle: args.cycle,
+        view_id: args.view_id,
         q: args.q,
         sort: args.sort,
         order: args.order,

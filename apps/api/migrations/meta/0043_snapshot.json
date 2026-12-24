@@ -1,5 +1,5 @@
 {
-  "id": "5e374412-ab76-4965-9757-529d2c32e213",
+  "id": "e959804a-3a1b-49f1-b8d3-2c2ad5bed6b5",
   "prevId": "244d85df-0f4c-4e0c-a093-2d9e4b961f74",
   "version": "7",
   "dialect": "postgresql",
@@ -126,7 +126,7 @@
       "checkConstraints": {
         "activity_event_kind_check": {
           "name": "activity_event_kind_check",
-          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'comment_resolved', 'comment_unresolved', 'relation_added', 'relation_removed', 'milestone_changed', 'estimate_changed')"
+          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'comment_resolved', 'comment_unresolved', 'relation_added', 'relation_removed', 'milestone_changed')"
         }
       },
       "isRLSEnabled": false
@@ -601,7 +601,7 @@
         },
         "change_entity_check": {
           "name": "change_entity_check",
-          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse', 'issue_git_link', 'git_settings')"
+          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse', 'favorite', 'issue_git_link', 'git_settings')"
         },
         "change_op_check": {
           "name": "change_op_check",
@@ -1084,6 +1084,99 @@
         "cycle_dates_check": {
           "name": "cycle_dates_check",
           "value": "\"cycle\".\"ends_on\" >= \"cycle\".\"starts_on\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.favorite": {
+      "name": "favorite",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_id": {
+          "name": "target_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "favorite_workspace_id_workspace_id_fk": {
+          "name": "favorite_workspace_id_workspace_id_fk",
+          "tableFrom": "favorite",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "favorite_user_id_user_id_fk": {
+          "name": "favorite_user_id_user_id_fk",
+          "tableFrom": "favorite",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "favorite_user_id_workspace_id_kind_target_id_unique": {
+          "name": "favorite_user_id_workspace_id_kind_target_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "workspace_id",
+            "kind",
+            "target_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "favorite_kind_check": {
+          "name": "favorite_kind_check",
+          "value": "\"favorite\".\"kind\" in ('issue', 'project', 'view', 'cycle')"
         }
       },
       "isRLSEnabled": false
@@ -1785,12 +1878,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "estimate": {
-          "name": "estimate",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "cycle_id": {
           "name": "cycle_id",
           "type": "uuid",
@@ -2130,10 +2217,6 @@
         "issue_priority_check": {
           "name": "issue_priority_check",
           "value": "\"issue\".\"priority\" in ('urgent', 'high', 'medium', 'low', 'none')"
-        },
-        "issue_estimate_check": {
-          "name": "issue_estimate_check",
-          "value": "\"issue\".\"estimate\" between 1 and 100"
         }
       },
       "isRLSEnabled": false
@@ -4659,13 +4742,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "estimate_scale": {
-          "name": "estimate_scale",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'none'"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4772,10 +4848,6 @@
         "team_name_check": {
           "name": "team_name_check",
           "value": "char_length(btrim(\"team\".\"name\", E' \\t\\n\\r')) between 1 and 80"
-        },
-        "team_estimate_scale_check": {
-          "name": "team_estimate_scale_check",
-          "value": "\"team\".\"estimate_scale\" in ('none', 'exponential', 'fibonacci', 'linear', 'tshirt')"
         }
       },
       "isRLSEnabled": false

@@ -36,7 +36,8 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `28-threads-and-reactions.json`      | Threads and reactions: one level of replies, resolve and reopen, reactions from two people, a deleted first comment (#695)                          |
 | `29-leave-workspace.json`            | A member leaves and their next pull is refused; the only owner can't leave (#700)                                                                   |
 | `30-delete-workspace.json`           | An owner schedules the deletion with the name typed, everyone gets the date, and takes it back; a member may not (#700)                             |
-| `31-estimates.json`                  | A team turns estimates on and off; setting, creating with and clearing an estimate; turned off, estimates are kept (#702)                           |
+| `31-favorites.json`                  | Favorites: only the person's own rows, added at the end, reordered and removed offline; a target they cannot see is refused (#699)                  |
+| `32-estimates.json`                  | A team turns estimates on and off; setting, creating with and clearing an estimate; turned off, estimates are kept (#702)                           |
 
 ## Format
 

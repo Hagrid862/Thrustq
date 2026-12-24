@@ -243,6 +243,10 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     rows.group_collapse.filter((row) => row.user_id === userId && row.workspace_id === workspaceId),
   );
   add(
+    'favorite',
+    rows.favorite.filter((row) => row.user_id === userId && row.workspace_id === workspaceId),
+  );
+  add(
     'issue_git_link',
     rows.issue_git_link.filter((row) => issues.has(row.issue_id)),
   );
@@ -468,6 +472,8 @@ function outOfScope(
       return row.user_id === userId && row.workspace_id === workspaceId ? null : "someone else's preference";
     case 'group_collapse':
       return row.user_id === userId && row.workspace_id === workspaceId ? null : "someone else's group collapse";
+    case 'favorite':
+      return row.user_id === userId && row.workspace_id === workspaceId ? null : "someone else's favorite";
   }
 }
 

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { displayOptionsSchema } from '../display-options.js';
 import { estimateScaleSchema, estimateSchema } from '../estimate.js';
+import { favoriteTargetSchema, moveFavoriteSchema } from '../favorite.js';
 import { setGroupCollapsedSchema } from '../group-collapse.js';
 import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
@@ -304,6 +305,29 @@ export const notificationPreferenceSet = defineMutation({
 export const preferenceSetGroupCollapsed = defineMutation({
   name: 'preference.set_group_collapsed',
   args: setGroupCollapsedSchema,
+  result: empty,
+  online: false,
+});
+
+/** Adds an issue, project, saved view or cycle the person sees to the end of their favorites (#699). */
+export const favoriteAdd = defineMutation({
+  name: 'favorite.add',
+  args: favoriteTargetSchema,
+  result: empty,
+  online: false,
+});
+
+export const favoriteRemove = defineMutation({
+  name: 'favorite.remove',
+  args: favoriteTargetSchema,
+  result: empty,
+  online: false,
+});
+
+/** Moves one of the person's favorites before another one, or to the end. */
+export const favoriteMove = defineMutation({
+  name: 'favorite.move',
+  args: moveFavoriteSchema,
   result: empty,
   online: false,
 });
@@ -708,6 +732,9 @@ export const mutationRegistry = createMutationRegistry([
   issueUnsubscribe,
   notificationPreferenceSet,
   preferenceSetGroupCollapsed,
+  favoriteAdd,
+  favoriteRemove,
+  favoriteMove,
   userSetName,
   workspaceRename,
   workspaceLeave,

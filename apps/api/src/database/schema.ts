@@ -15,6 +15,8 @@ import {
   ESTIMATE_MAX,
   type EstimateScale,
   estimateScaleSchema,
+  type FavoriteKind,
+  favoriteKindSchema,
   GIT_BRANCH_FORMAT_MAX_LENGTH,
   type GitAutomation,
   type GitLinkKind,
@@ -1081,6 +1083,31 @@ export const groupCollapse = pgTable(
   ],
 );
 
+/**
+ * A favorite of a person (#699): an issue, project, saved view or cycle, in their order. `target_id` has no foreign key:
+ * it names a row of the table `kind` says. A favorite whose target is out of the person's sight stays, and the client
+ * doesn't show it; deleting a saved view or a cycle deletes its favorites.
+ */
+export const favorite = pgTable(
+  'favorite',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    kind: text().$type<FavoriteKind>().notNull(),
+    targetId: uuid().notNull(),
+    position: integer().notNull(),
+  },
+  (t) => [
+    unique('favorite_user_id_workspace_id_kind_target_id_unique').on(t.userId, t.workspaceId, t.kind, t.targetId),
+    check('favorite_kind_check', isOneOf(t.kind, favoriteKindSchema.options)),
+  ],
+);
+
 // Sync (ADR 0002, data-model.md "Sync"). Server-only: none of these syncs. Only `src/sync/change-writer.ts` writes
 // `workspace_counter` and `change`; `src/sync/change-writer.spec.ts` fails when other code does.
 
@@ -1686,3 +1713,5 @@ export type NewWebhookRow = typeof webhook.$inferInsert;
 export type WebhookDeliveryRow = typeof webhookDelivery.$inferSelect;
 export type IssueGitLink = typeof issueGitLink.$inferSelect;
 export type NewWebhookDeliveryRow = typeof webhookDelivery.$inferInsert;
+export type Favorite = typeof favorite.$inferSelect;
+export type NewFavorite = typeof favorite.$inferInsert;

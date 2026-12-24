@@ -2,6 +2,7 @@
 // the server confirms it. One per offline mutation, replayed on top of the confirmed copy after every pull (rebase).
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
 import { isEstimateOnScale } from '../estimate.js';
+import { FAVORITE_LIMIT, reorderFavorites } from '../favorite.js';
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
 import { notificationPreferenceOf, typesWithInAppOff } from '../notification.js';
 import type { MutationResult, OfflineMutationName, ParsedMutationArgs } from './mutations.js';
@@ -106,6 +107,16 @@ export function optimisticNotificationSettingId(mutationId: string): string {
 /** The local ID of a `group_collapse` row a mutation creates: the mutation's own id (a `uuid7`). The pull brings the server's row. */
 export function optimisticGroupCollapseId(mutationId: string): string {
   return mutationId;
+}
+
+/** The local ID of a `favorite` row a mutation creates: the mutation's own id. The pull brings the server's row. */
+export function optimisticFavoriteId(mutationId: string): string {
+  return mutationId;
+}
+
+/** The person's favorites in this workspace. */
+function favoritesOf(view: SyncView, userId: string, workspaceId: string): SyncRow<'favorite'>[] {
+  return [...view.rows('favorite')].filter((row) => row.user_id === userId && row.workspace_id === workspaceId);
 }
 
 type IssueRow = SyncRow<'issue'>;
@@ -531,6 +542,30 @@ export const optimisticMutators: OptimisticMutators = {
       user_id: userId,
       status: args.status,
       collapsed: args.collapsed,
+    });
+  },
+  // The favorites (#699). Adding one that is there, or past the limit, and removing one that isn't are no-ops.
+  'favorite.add': (view, { kind, target_id }, { userId, workspaceId, mutationId }) => {
+    const mine = favoritesOf(view, userId, workspaceId);
+    if (mine.length >= FAVORITE_LIMIT || mine.some((row) => row.kind === kind && row.target_id === target_id)) return;
+    view.put('favorite', {
+      id: optimisticFavoriteId(mutationId),
+      workspace_id: workspaceId,
+      user_id: userId,
+      kind,
+      target_id,
+      position: mine.reduce((last, row) => Math.max(last, row.position), 0) + 1,
+    });
+  },
+  'favorite.remove': (view, { kind, target_id }, { userId, workspaceId }) => {
+    for (const row of favoritesOf(view, userId, workspaceId)) {
+      if (row.kind === kind && row.target_id === target_id) view.delete('favorite', row.id);
+    }
+  },
+  'favorite.move': (view, args, { userId, workspaceId }) => {
+    const ordered = reorderFavorites(favoritesOf(view, userId, workspaceId), args);
+    ordered?.forEach((row, index) => {
+      if (row.position !== index + 1) view.put('favorite', { ...row, position: index + 1 });
     });
   },
 };

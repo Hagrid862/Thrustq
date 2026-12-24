@@ -323,6 +323,13 @@
       "when": 1798074851629,
       "tag": "0045_label-management",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798076697631,
+      "tag": "0046_inbox-snooze-reminders",
+      "breakpoints": true
     }
   ]
 }

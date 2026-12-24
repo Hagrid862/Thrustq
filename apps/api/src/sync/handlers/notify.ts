@@ -53,6 +53,11 @@ export interface NotifySpec {
    * the mention is aimed at them).
    */
   readonly to?: 'subscribers' | { readonly userId: string } | { readonly userIds: readonly string[] };
+  /**
+   * Made by a job, not by a person (`reminder`, `due_soon`, #704): the recipient stands as `actor_id`, so nobody is
+   * left out for having caused it.
+   */
+  readonly system?: true;
 }
 
 /** The people who may be notified: one set of user ids, as a derived table `c(user_id)`. */
@@ -98,10 +103,10 @@ export async function createNotifications(
   const defaults = defaultNotificationPreference(spec.type);
   const result = await tx.execute<{ id: string }>(sql`
     insert into ${notification} (workspace_id, user_id, issue_id, type, actor_id, comment_id, data, created_at)
-    select ${workspaceId}, c.user_id, ${issueId}, ${type}, ${actor.userId}::uuid,
+    select ${workspaceId}, c.user_id, ${issueId}, ${type}, ${spec.system ? sql`c.user_id` : sql`${actor.userId}::uuid`},
       ${spec.commentId ?? null}::uuid, ${JSON.stringify(spec.data ?? {})}::jsonb, ${writeTime}
     from (${candidates(spec)}) as c
-    where c.user_id <> ${actor.userId}::uuid
+    where ${spec.system ? sql`true` : sql`c.user_id <> ${actor.userId}::uuid`}
       and ${projectVisibleTo(sql`c.user_id`, sql`${spec.projectId}::uuid`)}
       ${unsubscribed}
       and coalesce((

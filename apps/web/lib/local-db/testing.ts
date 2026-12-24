@@ -192,6 +192,16 @@ export const rows = {
     comment_id: null,
     data: {},
     read_at: null,
+    snoozed_until: null,
+    created_at: at,
+  }),
+  /** Ana's reminder on `issueId`, far ahead. */
+  reminder: (rowId: string, issueId: string): SyncRow<'issue_reminder'> => ({
+    id: rowId,
+    workspace_id: WORKSPACE,
+    user_id: ANA,
+    issue_id: issueId,
+    remind_at: '2099-01-01T09:00:00.000Z',
     created_at: at,
   }),
   /** Ana's manual unsubscribe from `issueId`. */

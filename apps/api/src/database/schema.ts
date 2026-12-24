@@ -1022,6 +1022,8 @@ export const notification = pgTable(
     data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     /** Null while unread. */
     readAt: timestamp({ withTimezone: true }),
+    /** Hidden from the Inbox until then (#704). */
+    snoozedUntil: timestamp({ withTimezone: true }),
     /** When the email digest took it in. Server only. */
     emailedAt: timestamp({ withTimezone: true }),
     createdAt: writtenAt(),
@@ -1037,6 +1039,59 @@ export const notification = pgTable(
     index('notification_user_id_emailed_at_idx').on(t.userId, t.emailedAt).where(sql`${t.emailedAt} is not null`),
     check('notification_type_check', isOneOf(t.type, notificationTypeSchema.options)),
     check('notification_data_check', sql`jsonb_typeof(${t.data}) = 'object'`),
+  ],
+);
+
+/**
+ * A person's reminder on an issue (#704): `jobs/reminders.ts` turns a due one into a `reminder` notification and
+ * deletes the row. At most one per person and issue. In the user scope.
+ */
+export const issueReminder = pgTable(
+  'issue_reminder',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    remindAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('issue_reminder_user_id_issue_id_unique').on(t.userId, t.issueId),
+    index('issue_reminder_issue_id_idx').on(t.issueId),
+    // What the job reads every minute.
+    index('issue_reminder_remind_at_idx').on(t.remindAt),
+  ],
+);
+
+/**
+ * That a person was told about a due date (#704), so they are told once per issue, date and kind, whatever they do with
+ * the notification afterwards. Server only; the cleanup removes it after the notifications' own 90 days.
+ */
+export const dueNotice = pgTable(
+  'due_notice',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    dueDate: date({ mode: 'string' }).notNull(),
+    kind: text().$type<'soon' | 'overdue'>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('due_notice_issue_id_user_id_due_date_kind_unique').on(t.issueId, t.userId, t.dueDate, t.kind),
+    index('due_notice_created_at_idx').on(t.createdAt),
+    check('due_notice_kind_check', isOneOf(t.kind, ['soon', 'overdue'])),
   ],
 );
 
@@ -1720,6 +1775,8 @@ export type SavedView = typeof savedView.$inferSelect;
 export type NewSavedView = typeof savedView.$inferInsert;
 export type Notification = typeof notification.$inferSelect;
 export type NewNotification = typeof notification.$inferInsert;
+export type IssueReminder = typeof issueReminder.$inferSelect;
+export type NewIssueReminder = typeof issueReminder.$inferInsert;
 export type IssueSubscription = typeof issueSubscription.$inferSelect;
 export type NewIssueSubscription = typeof issueSubscription.$inferInsert;
 export type GroupCollapse = typeof groupCollapse.$inferSelect;

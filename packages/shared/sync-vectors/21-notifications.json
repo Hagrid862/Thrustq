@@ -247,6 +247,7 @@
         "comment_id": null,
         "data": {},
         "read_at": null,
+        "snoozed_until": null,
         "created_at": "2026-12-03T08:00:00.000Z"
       },
       {
@@ -259,6 +260,7 @@
         "comment_id": null,
         "data": {},
         "read_at": null,
+        "snoozed_until": null,
         "created_at": "2026-12-03T08:00:00.000Z"
       },
       {
@@ -274,6 +276,7 @@
           "to": "done"
         },
         "read_at": null,
+        "snoozed_until": null,
         "created_at": "2026-12-03T08:00:00.000Z"
       },
       {
@@ -289,6 +292,7 @@
           "to": "done"
         },
         "read_at": null,
+        "snoozed_until": null,
         "created_at": "2026-12-03T08:00:00.000Z"
       }
     ],
@@ -651,6 +655,7 @@
                 "comment_id": null,
                 "data": {},
                 "read_at": null,
+                "snoozed_until": null,
                 "created_at": "2026-12-03T08:00:00.000Z"
               }
             },
@@ -668,6 +673,7 @@
                 "comment_id": null,
                 "data": {},
                 "read_at": null,
+                "snoozed_until": null,
                 "created_at": "2026-12-03T08:00:00.000Z"
               }
             },
@@ -944,6 +950,7 @@
                   "from": "todo"
                 },
                 "read_at": null,
+                "snoozed_until": null,
                 "created_at": "2026-12-03T08:00:00.000Z"
               }
             },
@@ -1167,6 +1174,7 @@
                 "comment_id": null,
                 "data": {},
                 "read_at": "2026-12-09T10:00:00.000Z",
+                "snoozed_until": null,
                 "created_at": "2026-12-03T08:00:00.000Z"
               }
             },
@@ -1527,6 +1535,7 @@
                 "comment_id": null,
                 "data": {},
                 "read_at": "2026-12-09T10:00:00.000Z",
+                "snoozed_until": null,
                 "created_at": "2026-12-03T08:00:00.000Z"
               }
             },
@@ -1544,6 +1553,7 @@
                 "comment_id": null,
                 "data": {},
                 "read_at": "2026-12-09T10:00:00.000Z",
+                "snoozed_until": null,
                 "created_at": "2026-12-03T08:00:00.000Z"
               }
             },

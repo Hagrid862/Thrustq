@@ -1,0 +1,1113 @@
+{
+  "format": 1,
+  "protocol_version": 1,
+  "name": "35-inbox-actions",
+  "title": "Inbox actions: snooze a notification, delete one and the read ones, set and remove a reminder, all offline",
+  "source": "Linear parity (#704); data model, notification and issue_reminder",
+  "actors": {
+    "nora": {
+      "user_id": "01939000-0000-7000-8000-0000000000a0",
+      "client_id": "01939000-0000-7000-8000-00000000c1a0"
+    },
+    "ana": {
+      "user_id": "01939000-0000-7000-8000-0000000000a1",
+      "client_id": "01939000-0000-7000-8000-00000000c1a1"
+    }
+  },
+  "clients": ["ana"],
+  "seed": {
+    "workspace": [
+      {
+        "id": "01939000-0000-7000-8000-000000000001",
+        "name": "Acme",
+        "slug": "acme",
+        "logo_id": null,
+        "delete_after": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "user": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000a0",
+        "email": "nora@example.com",
+        "name": "Nora",
+        "avatar_id": null
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a1",
+        "email": "ana@example.com",
+        "name": "Ana",
+        "avatar_id": null
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a2",
+        "email": "ben@example.com",
+        "name": "Ben",
+        "avatar_id": null
+      }
+    ],
+    "workspace_member": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000a3",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a0",
+        "role": "owner",
+        "removed_at": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a4",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a1",
+        "role": "member",
+        "removed_at": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a5",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a2",
+        "role": "member",
+        "removed_at": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "team": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000b1",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "name": "Web",
+        "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+        "cycles_enabled": false,
+        "cycle_length_weeks": 2,
+        "cycle_start_weekday": 1,
+        "cycle_settings_by": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "team_member": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000b2",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "user_id": "01939000-0000-7000-8000-0000000000a0",
+        "created_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000b3",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "user_id": "01939000-0000-7000-8000-0000000000a2",
+        "created_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000b4",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "user_id": "01939000-0000-7000-8000-0000000000a1",
+        "created_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "project": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000c1",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "name": "Triage",
+        "prefix": "WEB",
+        "access": "public",
+        "archived_at": null,
+        "description": "",
+        "icon": null,
+        "color": null,
+        "status": "backlog",
+        "priority": "none",
+        "lead_id": null,
+        "start_date": null,
+        "target_date": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000c2",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "name": "Security",
+        "prefix": "SEC",
+        "access": "private",
+        "archived_at": null,
+        "description": "",
+        "icon": null,
+        "color": null,
+        "status": "backlog",
+        "priority": "none",
+        "lead_id": null,
+        "start_date": null,
+        "target_date": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "project_member": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000c6",
+        "project_id": "01939000-0000-7000-8000-0000000000c2",
+        "user_id": "01939000-0000-7000-8000-0000000000a1",
+        "created_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "issue": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000d1",
+        "project_id": "01939000-0000-7000-8000-0000000000c1",
+        "number": 1,
+        "title": "Login button does nothing",
+        "description": "",
+        "description_version": 0,
+        "status": "todo",
+        "priority": "high",
+        "assignee_id": null,
+        "creator_id": "01939000-0000-7000-8000-0000000000a0",
+        "parent_id": null,
+        "due_date": null,
+        "cycle_id": null,
+        "milestone_id": null,
+        "created_at": "2026-12-02T08:00:00.000Z",
+        "updated_at": "2026-12-02T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000d2",
+        "project_id": "01939000-0000-7000-8000-0000000000c2",
+        "number": 1,
+        "title": "Rotate the API keys",
+        "description": "",
+        "description_version": 0,
+        "status": "todo",
+        "priority": "medium",
+        "assignee_id": null,
+        "creator_id": "01939000-0000-7000-8000-0000000000a0",
+        "parent_id": null,
+        "due_date": null,
+        "cycle_id": null,
+        "milestone_id": null,
+        "created_at": "2026-12-02T08:00:00.000Z",
+        "updated_at": "2026-12-02T08:00:00.000Z"
+      }
+    ],
+    "issue_alias": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000d5",
+        "issue_id": "01939000-0000-7000-8000-0000000000d1",
+        "project_id": "01939000-0000-7000-8000-0000000000c1",
+        "number": 1,
+        "created_at": "2026-12-02T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000d6",
+        "issue_id": "01939000-0000-7000-8000-0000000000d2",
+        "project_id": "01939000-0000-7000-8000-0000000000c2",
+        "number": 1,
+        "created_at": "2026-12-02T08:00:00.000Z"
+      }
+    ],
+    "activity_event": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000d8",
+        "issue_id": "01939000-0000-7000-8000-0000000000d1",
+        "actor_id": "01939000-0000-7000-8000-0000000000a0",
+        "kind": "issue_created",
+        "data": {},
+        "comment_id": null,
+        "created_at": "2026-12-02T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000dc",
+        "issue_id": "01939000-0000-7000-8000-0000000000d2",
+        "actor_id": "01939000-0000-7000-8000-0000000000a0",
+        "kind": "issue_created",
+        "data": {},
+        "comment_id": null,
+        "created_at": "2026-12-02T08:00:00.000Z"
+      }
+    ],
+    "notification": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000e1",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a1",
+        "issue_id": "01939000-0000-7000-8000-0000000000d1",
+        "type": "assigned",
+        "actor_id": "01939000-0000-7000-8000-0000000000a0",
+        "comment_id": null,
+        "data": {},
+        "read_at": null,
+        "snoozed_until": null,
+        "created_at": "2026-12-03T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000e2",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a1",
+        "issue_id": "01939000-0000-7000-8000-0000000000d2",
+        "type": "commented",
+        "actor_id": "01939000-0000-7000-8000-0000000000a0",
+        "comment_id": null,
+        "data": {},
+        "read_at": "2026-12-04T08:00:00.000Z",
+        "snoozed_until": null,
+        "created_at": "2026-12-03T09:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000e3",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a1",
+        "issue_id": "01939000-0000-7000-8000-0000000000d1",
+        "type": "status_changed",
+        "actor_id": "01939000-0000-7000-8000-0000000000a0",
+        "comment_id": null,
+        "data": {},
+        "read_at": "2026-12-04T08:00:00.000Z",
+        "snoozed_until": null,
+        "created_at": "2026-12-03T10:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000e4",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a1",
+        "issue_id": "01939000-0000-7000-8000-0000000000d1",
+        "type": "mentioned",
+        "actor_id": "01939000-0000-7000-8000-0000000000a0",
+        "comment_id": null,
+        "data": {},
+        "read_at": null,
+        "snoozed_until": null,
+        "created_at": "2026-12-03T11:00:00.000Z"
+      }
+    ]
+  },
+  "server_values": ["0193b000-0000-7000-8000-000000000001"],
+  "steps": [
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": null,
+        "held": {
+          "teams": [],
+          "projects": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-1",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": true,
+            "teams": ["01939000-0000-7000-8000-0000000000b1"],
+            "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c2"]
+          },
+          "changes": [
+            {
+              "entity": "workspace",
+              "id": "01939000-0000-7000-8000-000000000001",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000001",
+                "name": "Acme",
+                "slug": "acme",
+                "logo_id": null,
+                "delete_after": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a0",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a0",
+                "email": "nora@example.com",
+                "name": "Nora",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a1",
+                "email": "ana@example.com",
+                "name": "Ana",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a2",
+                "email": "ben@example.com",
+                "name": "Ben",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a3",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a3",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a0",
+                "role": "owner",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a4",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a4",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "role": "member",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a5",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a5",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a2",
+                "role": "member",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team",
+              "id": "01939000-0000-7000-8000-0000000000b1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "name": "Web",
+                "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+                "cycles_enabled": false,
+                "cycle_length_weeks": 2,
+                "cycle_start_weekday": 1,
+                "cycle_settings_by": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_member",
+              "id": "01939000-0000-7000-8000-0000000000b2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b2",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "user_id": "01939000-0000-7000-8000-0000000000a0",
+                "created_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_member",
+              "id": "01939000-0000-7000-8000-0000000000b3",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b3",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "user_id": "01939000-0000-7000-8000-0000000000a2",
+                "created_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_member",
+              "id": "01939000-0000-7000-8000-0000000000b4",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b4",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "created_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "project",
+              "id": "01939000-0000-7000-8000-0000000000c1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000c1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "name": "Triage",
+                "prefix": "WEB",
+                "access": "public",
+                "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "project",
+              "id": "01939000-0000-7000-8000-0000000000c2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000c2",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "name": "Security",
+                "prefix": "SEC",
+                "access": "private",
+                "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "project_member",
+              "id": "01939000-0000-7000-8000-0000000000c6",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000c6",
+                "project_id": "01939000-0000-7000-8000-0000000000c2",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "created_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue",
+              "id": "01939000-0000-7000-8000-0000000000d1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d1",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 1,
+                "title": "Login button does nothing",
+                "description": "",
+                "description_version": 0,
+                "status": "todo",
+                "priority": "high",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a0",
+                "parent_id": null,
+                "due_date": null,
+                "cycle_id": null,
+                "milestone_id": null,
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "updated_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue",
+              "id": "01939000-0000-7000-8000-0000000000d2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d2",
+                "project_id": "01939000-0000-7000-8000-0000000000c2",
+                "number": 1,
+                "title": "Rotate the API keys",
+                "description": "",
+                "description_version": 0,
+                "status": "todo",
+                "priority": "medium",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a0",
+                "parent_id": null,
+                "due_date": null,
+                "cycle_id": null,
+                "milestone_id": null,
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "updated_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue_alias",
+              "id": "01939000-0000-7000-8000-0000000000d5",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d5",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 1,
+                "created_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue_alias",
+              "id": "01939000-0000-7000-8000-0000000000d6",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d6",
+                "issue_id": "01939000-0000-7000-8000-0000000000d2",
+                "project_id": "01939000-0000-7000-8000-0000000000c2",
+                "number": 1,
+                "created_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "01939000-0000-7000-8000-0000000000d8",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d8",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "kind": "issue_created",
+                "data": {},
+                "comment_id": null,
+                "created_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "01939000-0000-7000-8000-0000000000dc",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000dc",
+                "issue_id": "01939000-0000-7000-8000-0000000000d2",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "kind": "issue_created",
+                "data": {},
+                "comment_id": null,
+                "created_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "notification",
+              "id": "01939000-0000-7000-8000-0000000000e1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000e1",
+                "data": {},
+                "type": "assigned",
+                "read_at": null,
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "comment_id": null,
+                "created_at": "2026-12-03T08:00:00.000Z",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "snoozed_until": null
+              }
+            },
+            {
+              "entity": "notification",
+              "id": "01939000-0000-7000-8000-0000000000e2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000e2",
+                "data": {},
+                "type": "commented",
+                "read_at": "2026-12-04T08:00:00.000Z",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "issue_id": "01939000-0000-7000-8000-0000000000d2",
+                "comment_id": null,
+                "created_at": "2026-12-03T09:00:00.000Z",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "snoozed_until": null
+              }
+            },
+            {
+              "entity": "notification",
+              "id": "01939000-0000-7000-8000-0000000000e3",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000e3",
+                "data": {},
+                "type": "status_changed",
+                "read_at": "2026-12-04T08:00:00.000Z",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "comment_id": null,
+                "created_at": "2026-12-03T10:00:00.000Z",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "snoozed_until": null
+              }
+            },
+            {
+              "entity": "notification",
+              "id": "01939000-0000-7000-8000-0000000000e4",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000e4",
+                "data": {},
+                "type": "mentioned",
+                "read_at": null,
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "comment_id": null,
+                "created_at": "2026-12-03T11:00:00.000Z",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "snoozed_until": null
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000341",
+        "name": "notification.snooze",
+        "args": {
+          "notification_id": "01939000-0000-7000-8000-0000000000e1",
+          "until": "2099-01-04T09:00:00.000Z"
+        }
+      },
+      "note": "Ana, offline: snoozes the assignment. It will come back unread."
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000342",
+        "name": "notification.delete",
+        "args": {
+          "notification_id": "01939000-0000-7000-8000-0000000000e4"
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000343",
+        "name": "notification.delete_all",
+        "args": {
+          "read_only": true,
+          "before": "2026-12-03T09:30:00.000Z"
+        }
+      },
+      "note": "Delete read ones, up to the newest Ana saw: the later read one stays."
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000344",
+        "name": "issue.set_reminder",
+        "args": {
+          "issue_id": "01939000-0000-7000-8000-0000000000d1",
+          "remind_at": "2099-02-01T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "view": {
+        "notification": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000e1",
+            "snoozed_until": "2099-01-04T09:00:00.000Z",
+            "read_at": null
+          },
+          {
+            "id": "01939000-0000-7000-8000-0000000000e3",
+            "snoozed_until": null
+          }
+        ],
+        "issue_reminder": [
+          {
+            "id": "0193a000-0000-7000-8000-000000000344",
+            "issue_id": "01939000-0000-7000-8000-0000000000d1",
+            "remind_at": "2099-02-01T09:00:00.000Z"
+          }
+        ]
+      },
+      "absent": {
+        "notification": ["01939000-0000-7000-8000-0000000000e2", "01939000-0000-7000-8000-0000000000e4"]
+      },
+      "pending": 4
+    },
+    {
+      "do": "push",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a1",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000341",
+            "name": "notification.snooze",
+            "args": {
+              "notification_id": "01939000-0000-7000-8000-0000000000e1",
+              "until": "2099-01-04T09:00:00.000Z"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000342",
+            "name": "notification.delete",
+            "args": {
+              "notification_id": "01939000-0000-7000-8000-0000000000e4"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000343",
+            "name": "notification.delete_all",
+            "args": {
+              "read_only": true,
+              "before": "2026-12-03T09:30:00.000Z"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000344",
+            "name": "issue.set_reminder",
+            "args": {
+              "issue_id": "01939000-0000-7000-8000-0000000000d1",
+              "remind_at": "2099-02-01T09:00:00.000Z"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000341",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000342",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000343",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000344",
+              "status": "applied",
+              "result": {}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-1",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b1"],
+          "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c2"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-2",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "notification",
+              "id": "01939000-0000-7000-8000-0000000000e1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000e1",
+                "data": {},
+                "type": "assigned",
+                "read_at": null,
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "comment_id": null,
+                "created_at": "2026-12-03T08:00:00.000Z",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "snoozed_until": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "notification",
+              "id": "01939000-0000-7000-8000-0000000000e4",
+              "op": "delete"
+            },
+            {
+              "entity": "notification",
+              "id": "01939000-0000-7000-8000-0000000000e2",
+              "op": "delete"
+            },
+            {
+              "entity": "issue_reminder",
+              "id": "0193b000-0000-7000-8000-000000000001",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "remind_at": "2026-12-09T10:00:00.000Z",
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "workspace_id": "01939000-0000-7000-8000-000000000001"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "view": {
+        "notification": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000e1",
+            "snoozed_until": "2099-01-04T09:00:00.000Z"
+          },
+          {
+            "id": "01939000-0000-7000-8000-0000000000e3"
+          }
+        ]
+      },
+      "absent": {
+        "notification": ["01939000-0000-7000-8000-0000000000e2", "01939000-0000-7000-8000-0000000000e4"]
+      },
+      "pending": 0
+    },
+    {
+      "do": "expect_server",
+      "rows": {
+        "notification": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000e1",
+            "snoozed_until": "2099-01-04T09:00:00.000Z",
+            "read_at": null
+          }
+        ]
+      },
+      "absent": {
+        "notification": ["01939000-0000-7000-8000-0000000000e2", "01939000-0000-7000-8000-0000000000e4"]
+      },
+      "count": [
+        {
+          "entity": "issue_reminder",
+          "where": {
+            "user_id": "01939000-0000-7000-8000-0000000000a1",
+            "issue_id": "01939000-0000-7000-8000-0000000000d1"
+          },
+          "count": 1
+        }
+      ]
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000345",
+        "name": "notification.snooze",
+        "args": {
+          "notification_id": "01939000-0000-7000-8000-0000000000e1",
+          "until": null
+        }
+      },
+      "note": "Ana brings it back now, and drops the reminder."
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000346",
+        "name": "issue.set_reminder",
+        "args": {
+          "issue_id": "01939000-0000-7000-8000-0000000000d1",
+          "remind_at": null
+        }
+      }
+    },
+    {
+      "do": "push",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a1",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000345",
+            "name": "notification.snooze",
+            "args": {
+              "notification_id": "01939000-0000-7000-8000-0000000000e1",
+              "until": null
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000346",
+            "name": "issue.set_reminder",
+            "args": {
+              "issue_id": "01939000-0000-7000-8000-0000000000d1",
+              "remind_at": null
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000345",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000346",
+              "status": "applied",
+              "result": {}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-2",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b1"],
+          "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c2"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-3",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "notification",
+              "id": "01939000-0000-7000-8000-0000000000e1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000e1",
+                "data": {},
+                "type": "assigned",
+                "read_at": null,
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "comment_id": null,
+                "created_at": "2026-12-03T08:00:00.000Z",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "snoozed_until": null
+              }
+            },
+            {
+              "entity": "issue_reminder",
+              "id": "0193b000-0000-7000-8000-000000000001",
+              "op": "delete"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "view": {
+        "notification": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000e1",
+            "snoozed_until": null,
+            "read_at": null
+          }
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "do": "expect_server",
+      "rows": {
+        "notification": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000e1",
+            "snoozed_until": null
+          }
+        ]
+      },
+      "count": [
+        {
+          "entity": "issue_reminder",
+          "where": {
+            "user_id": "01939000-0000-7000-8000-0000000000a1"
+          },
+          "count": 0
+        }
+      ]
+    }
+  ]
+}

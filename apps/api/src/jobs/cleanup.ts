@@ -8,6 +8,7 @@ import { Database, type Db } from '../database/database.js';
 import {
   apiToken,
   clientMutationResult,
+  dueNotice,
   invitation,
   notification,
   session,
@@ -52,6 +53,7 @@ export const cleanupJob = defineJob({
  * - client mutation results older than 30 days,
  * - webhook delivery log entries older than 30 days (#527),
  * - notifications older than 90 days (P10), each with a `delete` change, so a client that holds one drops it,
+ * - records of sent due date notices older than 90 days (#704),
  * - workspaces whose deletion date has passed (#700), with everything in them (`workspace-purge.ts`).
  * Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP.
  */
@@ -76,6 +78,11 @@ export const CLEANUP_TARGETS = {
   webhookDeliveries: {
     table: webhookDelivery,
     expired: sql`${webhookDelivery.createdAt} <= now() - make_interval(days => ${WEBHOOK_DELIVERY_RETENTION_DAYS})`,
+  },
+  // Not before the notification it stands for is gone too (#704).
+  dueNotices: {
+    table: dueNotice,
+    expired: sql`${dueNotice.createdAt} <= now() - make_interval(days => ${NOTIFICATION_RETENTION_DAYS})`,
   },
 } satisfies Record<string, { table: PgTable; expired: SQL }>;
 
@@ -124,7 +131,12 @@ export async function deleteExpiredNotifications(
       const expired = await tx
         .select({ id: notification.id })
         .from(notification)
-        .where(sql`${notification.createdAt} <= now() - make_interval(days => ${NOTIFICATION_RETENTION_DAYS})`)
+        // A snoozed one counts its age from when it came back (#704).
+        .where(
+          sql`${notification.createdAt} <= now() - make_interval(days => ${NOTIFICATION_RETENTION_DAYS})
+            and (${notification.snoozedUntil} is null
+              or ${notification.snoozedUntil} <= now() - make_interval(days => ${NOTIFICATION_RETENTION_DAYS}))`,
+        )
         .orderBy(asc(notification.id))
         .limit(batchSize)
         .for('update', { skipLocked: true });

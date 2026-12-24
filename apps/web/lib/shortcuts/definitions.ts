@@ -132,6 +132,9 @@ export const shortcuts = defineShortcuts({
   'list.peek': { scope: 'list', label: 'Peek at issue', keys: [{ key: ' ' }] },
   /** The Inbox (#436): the selected notification, unread to read and read to unread. */
   'inbox.toggle-read': letter('list', 'u', 'Mark notification as read or unread'),
+  /** As in Linear (#704). */
+  'inbox.snooze': letter('list', 'h', 'Snooze notification'),
+  'inbox.delete': { scope: 'list', label: 'Delete notification', keys: [{ key: 'Backspace' }, { key: 'Delete' }] },
 
   'board.down': { scope: 'board', label: 'Move down', keys: [{ key: 'ArrowDown' }, { key: 'j' }], repeat: true },
   'board.up': { scope: 'board', label: 'Move up', keys: [{ key: 'ArrowUp' }, { key: 'k' }], repeat: true },
@@ -156,6 +159,7 @@ export const shortcuts = defineShortcuts({
   'issue.assign': letter('issue', 'a', 'Assign to…'),
   'issue.assign-to-me': letter('issue', 'i', 'Assign to me'),
   'issue.add-labels': letter('issue', 'l', 'Add labels'),
+  'issue.remind': { scope: 'issue', label: 'Remind me…', keys: [{ key: 'h', shift: true }] },
   /** #693, as in Linear. */
   'issue.copy-branch': {
     scope: 'issue',

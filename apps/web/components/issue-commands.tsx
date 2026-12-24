@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  IconAlarm,
+  IconAlarmOff,
   IconArchive,
   IconArchiveOff,
   IconArrowsExchange,
@@ -30,7 +32,7 @@ import {
   type MutationName,
   type SyncRow,
 } from '@thrustq/shared';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type {
   Command,
   CommandGroupId,
@@ -39,6 +41,7 @@ import type {
   CommandStep,
 } from '../lib/command-menu/commands';
 import { cycleChangeText, cycleOptionLabel, cycleRange, cycleStage } from '../lib/cycle/cycles';
+import { timeLabel } from '../lib/inbox/times';
 import {
   assigneeChangeText,
   labelsChangeText,
@@ -51,6 +54,7 @@ import { useIssueArchived } from '../lib/issue/use-archived';
 import { type IssueCopy, useIssueCopy } from '../lib/issue/use-issue-copy';
 import { type IssueLifecycle, useIssueLifecycle } from '../lib/issue/use-issue-lifecycle';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { useReminder } from '../lib/notification/use-reminder';
 import { subscriptionText, useIsSubscribed } from '../lib/notification/use-subscription';
 import { useShortcut } from '../lib/shortcuts/hooks';
 import {
@@ -72,6 +76,7 @@ import { Icon } from './icon';
 import { parentCommands, useParentSteps } from './issue-parent-commands';
 import { relationCommands, useRelationSteps } from './issue-relation-commands';
 import { labelItems } from './labels-picker';
+import { LazyTimeChoiceDialog } from './lazy-time-choice-dialog';
 import { useMoveIssue } from './move-issue-dialog';
 import type { PickerItem, PickerSection } from './picker';
 import { priorityItems } from './priority-picker';
@@ -98,6 +103,11 @@ type Options = {
    */
   subscribed?: boolean | null;
   /**
+   * The person's own reminder on the issue (#704): when it is set for, and what asks for a time. Without it the reminder
+   * commands aren't listed.
+   */
+  reminder?: { set: boolean; request: () => void };
+  /**
    * The cycles the issue can be put in and "today" in UTC (#426, `useCycleChoices`). Without cycles there is nothing
    * to add the issue to; "Remove from cycle" is listed whenever the issue is in one.
    */
@@ -121,6 +131,10 @@ const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): Picke
   items.flatMap((entry) => ('items' in entry ? [...entry.items] : [entry]));
 
 const SUBSCRIBE_COMMAND_ID = 'issue-actions:subscribe';
+const REMINDER_COMMAND_IDS = { set: 'issue-actions:remind', remove: 'issue-actions:remove-reminder' } as const;
+
+/** What is about the person and changes nothing in the issue's project, so an archived one keeps it. */
+const PERSONAL_COMMAND_IDS = new Set<string>([SUBSCRIBE_COMMAND_ID, ...Object.values(REMINDER_COMMAND_IDS)]);
 
 /**
  * The commands of one issue (F12, #194): set status, set priority, assign to… and add labels as nested steps, and
@@ -138,6 +152,7 @@ export function issueCommands({
   applied,
   send,
   subscribed = null,
+  reminder,
   cycleChoices,
   move,
 }: Options): Command[] {
@@ -441,6 +456,37 @@ export function issueCommands({
     });
   }
 
+  if (reminder) {
+    result.push({
+      id: REMINDER_COMMAND_IDS.set,
+      title: 'Remind me…',
+      group: 'issue',
+      icon: IconAlarm,
+      reference: displayId,
+      shortcut: 'issue.remind',
+      // Enter on it opens a dialog: only `remind…` finds it, never a word of an issue's title.
+      titleStartOnly: true,
+      run: (menu) => {
+        menu.close();
+        menu.afterClose(reminder.request);
+      },
+    });
+    if (reminder.set) {
+      result.push({
+        id: REMINDER_COMMAND_IDS.remove,
+        title: 'Remove reminder',
+        group: 'issue',
+        icon: IconAlarmOff,
+        reference: displayId,
+        titleStartOnly: true,
+        run: (menu) => {
+          menu.close();
+          send('issue.set_reminder', { issue_id: issue.id, remind_at: null }, `Reminder removed from ${displayId}`);
+        },
+      });
+    }
+  }
+
   return result;
 }
 
@@ -538,16 +584,17 @@ export function copyCommands({ copy, displayId }: { copy: IssueCopy; displayId: 
  * nothing. At most one is mounted at a time: a page has one issue in context.
  */
 export function IssueCommands({ issueId, workspace }: { issueId: string | null; workspace: string }) {
-  const { source, copy, dialog } = useIssueCommandSource(issueId, workspace);
+  const { source, copy, dialog, remind } = useIssueCommandSource(issueId, workspace);
   useRegisterCommands(source);
   // Bound here and not with the commands: a context menu reads those too, and the key is for the issue of the page.
   useShortcut('issue.copy-branch', () => copy?.copyBranch(), { enabled: copy?.id != null });
+  useShortcut('issue.remind', () => remind?.(), { enabled: remind !== undefined });
   return dialog;
 }
 
 /**
- * The commands of one issue and the dialog one of them opens (Move to project), for the command menu (`IssueCommands`)
- * and the context menu of a row or card (#694). Whoever calls it renders `dialog`.
+ * The commands of one issue and the dialogs they open (Move to project, Remind me), for the command menu
+ * (`IssueCommands`) and the context menu of a row or card (#694). Whoever calls it renders `dialog`.
  */
 export function useIssueCommandSource(issueId: string | null, workspace: string) {
   const needsConnection = useNeedsConnectionText();
@@ -569,6 +616,13 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
   const copy = useIssueCopy(issueId, workspace);
   const relationSteps = useRelationSteps(issueId);
   const parentSteps = useParentSteps(issueId);
+  const reminder = useReminder(myId, issue?.id);
+  // The issue a reminder's time is being picked for.
+  const [reminding, setReminding] = useState<string | null>(null);
+  const stopReminding = useCallback(() => setReminding(null), []);
+  const requested = issue && myId && canEdit ? issue.id : undefined;
+  const remind = useMemo(() => (requested === undefined ? undefined : () => setReminding(requested)), [requested]);
+  const reminderSet = reminder !== null;
 
   const source = useMemo<CommandSource | null>(() => {
     if (!issue || !project) return null;
@@ -588,6 +642,7 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
             applied,
             send,
             subscribed,
+            reminder: remind && { set: reminderSet, request: remind },
             cycleChoices: choices,
             move,
           }),
@@ -600,8 +655,8 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
           }),
         ]
       : [];
-    // An archived project is read-only; following an issue changes nothing in it, so that stays.
-    const edits = archived ? all.filter((command) => command.id === SUBSCRIBE_COMMAND_ID) : all;
+    // An archived project is read-only; following an issue or being reminded of it changes nothing in it.
+    const edits = archived ? all.filter((command) => PERSONAL_COMMAND_IDS.has(command.id)) : all;
     return { id: 'issue-actions', commands: [...edits, ...(copy ? copyCommands({ copy, displayId }) : [])] };
   }, [
     issue,
@@ -623,11 +678,35 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
     relationSteps,
     parentSteps,
     lifecycle,
+    remind,
+    reminderSet,
   ]);
 
   const dialog = (
     <>
       {moving.dialog}
+      <LazyTimeChoiceDialog
+        title="Remind me"
+        open={reminding !== null}
+        onClose={stopReminding}
+        onPick={(at) => {
+          if (!reminding || !issue || !project) return;
+          void mutate(
+            'issue.set_reminder',
+            { issue_id: reminding, remind_at: at.toISOString() },
+            `Reminder for ${issueKey(project.prefix, issue)} set: ${timeLabel(at)}`,
+          );
+        }}
+        current={
+          reminder
+            ? {
+                at: reminder.remind_at,
+                removeLabel: 'Remove reminder',
+                remove: () => void mutate('issue.set_reminder', { issue_id: reminder.issue_id, remind_at: null }),
+              }
+            : undefined
+        }
+      />
       <DeleteIssueDialog
         open={deleting !== null && deleting.id === issueId}
         onOpenChange={(open) => {
@@ -640,5 +719,6 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
       />
     </>
   );
-  return { source, copy, dialog };
+
+  return { source, copy, dialog, remind };
 }

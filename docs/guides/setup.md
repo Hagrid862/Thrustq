@@ -332,7 +332,7 @@ await this.database.transaction(async (tx) => {
 
 ### The cleanup
 
-`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, client mutation results older than 30 days, entries of the webhooks' delivery log older than 30 days (#527), and notifications older than 90 days (P10). It also removes a workspace whose deletion date has passed, whole, in one transaction (#700, [deletion](../architecture/data-model.md#deletion)). A notification is a synced row, so it goes in batches that each write a `delete` change in the same transaction and a client holding it drops it. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
+`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, client mutation results older than 30 days, entries of the webhooks' delivery log older than 30 days (#527), notifications older than 90 days (P10; a snoozed one counts from the end of its snooze), and records of due date notices older than 90 days. It also removes a workspace whose deletion date has passed, whole, in one transaction (#700, [deletion](../architecture/data-model.md#deletion)). A notification is a synced row, so it goes in batches that each write a `delete` change in the same transaction and a client holding it drops it. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
 
 ### The cycle job
 
@@ -362,6 +362,15 @@ It takes 200 issues in a transaction, skips the ones another transaction holds (
 - **Only recent rows.** A notification older than 24 hours is never emailed, so the first run after a deploy, or a person turning an email switch on, does not email a backlog. More than 50 ready rows go in the next digest.
 - **In development** the email, with its `List-Unsubscribe` headers, is written to the API's log (local transport); the unsubscribe links point at `PUBLIC_APP_URL`. Without `SIGN_IN_CODE_SECRET` the key of the links is random per process, so a link in an email from before a restart stops working.
 - **Unsubscribe.** Every link carries a signed token (`v1.<user>.<workspace or all>.<type or all>.<MAC>`). The MAC is HMAC-SHA-256, keyed with a key derived (HKDF-SHA-256) from `SIGN_IN_CODE_SECRET` with its own purpose label, so no new variable is needed and the key differs from the sign-in code key and from the webhook key (#440). The body's links open `/unsubscribe#token=…` (the token in the fragment), whose button POSTs it; the `List-Unsubscribe` header's URL is `POST /api/notifications/unsubscribe?token=…`, which a mail provider calls with `List-Unsubscribe=One-Click` (RFC 8058). The route is public (no session, no API token is read), POST only (a GET changes nothing, since mail scanners open links), limited to 300 requests per IP and 10 minutes, and answers 404 to any token the API did not sign. It turns the **email** switch off for the person and scope in the token and records a `notification_preference` change; it never touches the in-app switch.
+
+### Reminders and due date notices
+
+Two jobs of `apps/api/src/jobs/inbox-notices.ts` (#704), with fixed schedules in UTC:
+
+- `notification.reminders`, every minute, turns each due `issue_reminder` into a `reminder` notification and deletes the reminder.
+- `notification.due-dates`, every hour at minute 37, tells an issue's subscribers that it is due today or tomorrow ("due soon") or was due in the last 3 days ("overdue"), once per issue, person, date and kind. Only open issues (not Done or Canceled), not archived or in the trash, in projects that are not archived. Days are UTC dates.
+
+Both respect the person's switches for the type and whether they can still see the issue.
 
 ### In tests
 

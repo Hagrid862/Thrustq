@@ -23,6 +23,8 @@ const TYPE_TEXT: Record<NotificationType, { name: string; description: string }>
     name: 'Reactions',
     description: 'Someone reacts to your comment, or to the description of an issue you created.',
   },
+  reminder: { name: 'Reminders', description: 'A reminder you set on an issue is due.' },
+  due_soon: { name: 'Due dates', description: 'An issue you are subscribed to is due soon or overdue.' },
 };
 
 /**

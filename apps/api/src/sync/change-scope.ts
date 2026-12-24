@@ -16,6 +16,7 @@ import {
   issueGitLink,
   issueLabel,
   issueRelation,
+  issueReminder,
   issueSubscription,
   label,
   milestone,
@@ -110,6 +111,7 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   saved_view: 'shared',
   notification: 'user',
   issue_subscription: 'user',
+  issue_reminder: 'user',
   notification_preference: 'user',
   group_collapse: 'user',
   favorite: 'user',
@@ -201,6 +203,7 @@ export interface ScopeRows {
   /** The issue's project comes from `issueId`; the row is the person's own. */
   notification: { id: string; issueId: string; userId: string };
   issue_subscription: { id: string; issueId: string; userId: string };
+  issue_reminder: { id: string; issueId: string; userId: string };
   notification_preference: { id: string; workspaceId: string; userId: string };
   group_collapse: { id: string; workspaceId: string; userId: string };
   favorite: { id: string; workspaceId: string; userId: string };
@@ -614,6 +617,14 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         .where(isAnyUuid(notification.id, ids)),
     targets: (client, rows) => underIssueOfUser(client, rows),
   },
+  issue_reminder: {
+    load: (client, ids) =>
+      client
+        .select({ id: issueReminder.id, issueId: issueReminder.issueId, userId: issueReminder.userId })
+        .from(issueReminder)
+        .where(isAnyUuid(issueReminder.id, ids)),
+    targets: (client, rows) => underIssueOfUser(client, rows),
+  },
   issue_subscription: {
     load: (client, ids) =>
       client
@@ -802,6 +813,12 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
       userId: notification.userId,
       gone: inTrash,
     })} ${fromUnderIssue(notification, notification.issueId)}`,
+  issue_reminder: () =>
+    sql`${scopeColumns(issueReminder.id, project.workspaceId, {
+      projectId: issue.projectId,
+      userId: issueReminder.userId,
+      gone: inTrash,
+    })} ${fromUnderIssue(issueReminder, issueReminder.issueId)}`,
   issue_subscription: () =>
     sql`${scopeColumns(issueSubscription.id, project.workspaceId, {
       projectId: issue.projectId,

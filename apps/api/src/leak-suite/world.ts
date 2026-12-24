@@ -40,6 +40,7 @@ import {
   createIssueGitLink,
   createIssueLabel,
   createIssueRelation,
+  createIssueReminder,
   createIssueSubscription,
   createLabel,
   createMilestone,
@@ -594,6 +595,10 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     });
     const choice = await createIssueSubscription(db, { issueId, userId: people[person], subscribed: false });
     track('issue_subscription', choice.id, `subscription of ${person} to ${tag}`, receives ? [person] : [], {
+      projects: [projectLabel],
+    });
+    const reminder = await createIssueReminder(db, { issueId, userId: people[person] });
+    track('issue_reminder', reminder.id, `reminder of ${person} on ${tag}`, receives ? [person] : [], {
       projects: [projectLabel],
     });
   };

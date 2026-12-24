@@ -38,7 +38,7 @@ const SECTIONS = [
       'move',
     ],
   },
-  { id: 'follow', names: ['subscribe'] },
+  { id: 'follow', names: ['subscribe', 'remind', 'remove-reminder'] },
   { id: 'copy', names: ['copy-id', 'copy-link', 'copy-branch', 'copy-markdown', 'copy-prompt'] },
   { id: 'lifecycle', names: ['duplicate', 'duplicate-all', 'archive', 'unarchive', 'delete'] },
 ] as const;

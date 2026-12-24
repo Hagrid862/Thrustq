@@ -24,12 +24,16 @@ import { issueRelationAdd, issueRelationRemove } from './issue-relation.js';
 import { labelCreate, labelDelete, labelMerge, labelUpdate } from './label.js';
 import { milestoneCreate, milestoneDelete, milestoneUpdate } from './milestone.js';
 import {
+  issueSetReminder,
   issueSubscribe,
   issueUnsubscribe,
+  notificationDelete,
+  notificationDeleteAll,
   notificationMarkAllRead,
   notificationMarkRead,
   notificationMarkUnread,
   notificationPreferenceSet,
+  notificationSnooze,
 } from './notification.js';
 import { projectArchive, projectCreate, projectRename, projectSetAccess, projectUnarchive } from './project.js';
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
@@ -98,6 +102,10 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'notification.mark_read': notificationMarkRead,
   'notification.mark_unread': notificationMarkUnread,
   'notification.mark_all_read': notificationMarkAllRead,
+  'notification.snooze': notificationSnooze,
+  'notification.delete': notificationDelete,
+  'notification.delete_all': notificationDeleteAll,
+  'issue.set_reminder': issueSetReminder,
   'issue.subscribe': issueSubscribe,
   'issue.unsubscribe': issueUnsubscribe,
   'notification_preference.set': notificationPreferenceSet,

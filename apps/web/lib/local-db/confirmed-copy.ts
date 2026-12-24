@@ -63,7 +63,7 @@ async function readOwnMeta(db: LocalDatabase): Promise<SyncMeta> {
 
 /**
  * Deletes issues and every row under them: aliases, labels, comments, reactions, Activity with its refs, markers, the person's
- * notifications and subscriptions, and the relations that name them on either end (a relation is held only while
+ * notifications, reminders and subscriptions, and the relations that name them on either end (a relation is held only while
  * both of its issues are).
  */
 async function deleteIssues(db: LocalDatabase, issueIds: string[]): Promise<void> {
@@ -81,6 +81,7 @@ async function deleteIssues(db: LocalDatabase, issueIds: string[]): Promise<void
   await db.assignment_marker.where('issue_id').anyOf(issueIds).delete();
   await db.notification.where('issue_id').anyOf(issueIds).delete();
   await db.issue_subscription.where('issue_id').anyOf(issueIds).delete();
+  await db.issue_reminder.where('issue_id').anyOf(issueIds).delete();
   await db.issue.bulkDelete(issueIds);
 }
 

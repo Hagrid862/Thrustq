@@ -13,8 +13,10 @@ describe('mutationActivityKinds', () => {
     expect([...written].sort()).toEqual([...activityEventKindSchema.options].sort());
   });
 
-  it('keeps the kinds of jobs apart from those of mutations', () => {
+  // Ending a cycle early does by hand what the job does on time, so it writes the job's kind.
+  it('keeps the kinds of jobs apart from those of mutations, but for the rollover of `cycle.end`', () => {
     const byMutations = new Set<string>(Object.values(mutationActivityKinds).flat());
-    expect(jobActivityKinds.filter((kind) => byMutations.has(kind))).toEqual([]);
+    expect(jobActivityKinds.filter((kind) => byMutations.has(kind))).toEqual(['cycle_rollover']);
+    expect(mutationActivityKinds['cycle.end']).toEqual(['cycle_rollover']);
   });
 });

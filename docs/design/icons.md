@@ -157,6 +157,7 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/link` | Copy link | `link` (`IconLink`) | `link` | `15:7758`. Added 2026-12-07; checked on jsDelivr (3.55.0) |
 | `icon/sparkles` | Copy prompt (menu, `⌘K`, issue header button) | `sparkles` (`IconSparkles`) | `sparkles` | `15:7759`. Added 2026-12-07; checked on jsDelivr (3.55.0) |
 | `icon/calendar` | Due date (board card details, issue properties) | `calendar` (`IconCalendar`) | `calendar` | `15:7760`. Added 2026-12-07; checked on jsDelivr (3.55.0). Drawn at 14 px on cards |
+| `icon/calendar-overdue` | A due date that has passed while the issue is open, on list rows and board cards, so that it doesn't rest on the color (#702) | `calendar-exclamation` (`IconCalendarExclamation`) | `calendar.badge.exclamationmark` | No Figma component yet. Drawn at 14 px, in `danger/text` |
 | `icon/subtask` | Sub-issue count on board cards, "Add existing issue…" (#451) | `subtask` (`IconSubtask`) | `list.bullet.indent` | `15:7761`. Added 2026-12-07; checked on jsDelivr (3.55.0). Drawn at 14 px on cards |
 | `icon/blocked` | Blocked mark on list rows and board cards (P15, #429), "Mark as blocked by…", "Mark as blocking…" | `ban` (`IconBan`) | `nosign` | No Figma component yet (relations have no frame). Drawn at 14 px on rows and cards, 16 px in menus |
 | `icon/arrow-merge` | Mark as duplicate of… (#429) | `arrow-merge` (`IconArrowMerge`) | `arrow.triangle.merge` | No Figma component yet. "Relate to…" uses `icon/link` |

@@ -108,6 +108,8 @@ function shownByDefault(property: DisplayProperty, { kind, layout, grouping }: P
     case 'priority':
     case 'id':
     case 'labels':
+    // Rows and cards show a date only where there is one (#702).
+    case 'due_date':
       return true;
     case 'status':
       return layout === 'list' || grouping !== 'status';
@@ -117,7 +119,6 @@ function shownByDefault(property: DisplayProperty, { kind, layout, grouping }: P
       return layout === 'list' && kind === 'mine';
     case 'created':
       return layout === 'list';
-    case 'due_date':
     case 'sub_issues':
     case 'comments':
       return layout === 'board';

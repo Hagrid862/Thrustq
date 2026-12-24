@@ -2,7 +2,14 @@ import type { MutationHandlers, MutationName } from '@thrustq/shared';
 import type { MutationContext } from '../mutation.js';
 import { assignmentMarkAllSeen, assignmentMarkSeen } from './assignment.js';
 import { commentCreate, commentDelete, commentEdit, commentSetResolved } from './comment.js';
-import { cycleRename, teamSetCycleSettings } from './cycle.js';
+import {
+  cycleEnd,
+  cycleRename,
+  cycleSetDates,
+  cycleSetDescription,
+  teamSetCycleOptions,
+  teamSetCycleSettings,
+} from './cycle.js';
 import { favoriteAdd, favoriteMove, favoriteRemove } from './favorite.js';
 import { preferenceSetGroupCollapsed } from './group-collapse.js';
 import {
@@ -125,6 +132,10 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'team.set_cycle_settings': teamSetCycleSettings,
   'team.set_lifecycle_settings': teamSetLifecycleSettings,
   'cycle.rename': cycleRename,
+  'team.set_cycle_options': teamSetCycleOptions,
+  'cycle.set_description': cycleSetDescription,
+  'cycle.set_dates': cycleSetDates,
+  'cycle.end': cycleEnd,
   'project.set_overview': projectSetOverview,
   'project.unarchive': projectUnarchive,
   'milestone.create': milestoneCreate,

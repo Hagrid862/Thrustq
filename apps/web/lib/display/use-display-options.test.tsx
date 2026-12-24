@@ -47,7 +47,7 @@ describe('useDisplayOptions', () => {
 describe('visibleProperties', () => {
   it('keeps what rows and cards showed before there were options, until the person says otherwise', () => {
     const list = visibleProperties(DEFAULT_DISPLAY_OPTIONS, { kind: 'mine', layout: 'list', grouping: 'status' });
-    expect(list).toMatchObject({ project: true, assignee: false, status: true, created: true, due_date: false });
+    expect(list).toMatchObject({ project: true, assignee: false, status: true, created: true, due_date: true });
     const board = visibleProperties(DEFAULT_DISPLAY_OPTIONS, { kind: 'team', layout: 'board', grouping: 'status' });
     expect(board).toMatchObject({ project: false, assignee: true, status: false, due_date: true, created: false });
     const chosen = { ...DEFAULT_DISPLAY_OPTIONS, properties: { labels: false, cycle: true } };

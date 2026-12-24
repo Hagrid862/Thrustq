@@ -22,6 +22,7 @@ import { notificationTypeSchema } from '../notification.js';
 import { personNameSchema, projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
 import { projectHealthSchema, projectIconSchema, projectStatusSchema } from '../project.js';
 import { emojiSchema } from '../reaction.js';
+import { teamStatusNameSchema } from '../team-status.js';
 import { createMutationRegistry, defineMutation } from './registry.js';
 import { savedViewFiltersSchema } from './rows.js';
 import {
@@ -56,6 +57,8 @@ export const issueCreate = defineMutation({
     title: titleSchema,
     description: textSchema.optional(),
     status: issueStatusSchema.optional(),
+    /** A status of the project's team; its category wins over `status`. One that is gone falls back to `status`. */
+    status_id: uuidSchema.optional(),
     priority: issuePrioritySchema.optional(),
     assignee_id: uuidSchema.nullable().optional(),
     label_ids: uniqueList(uuidSchema).optional(),
@@ -84,7 +87,9 @@ export const issueSetDescription = defineMutation({
 
 export const issueSetStatus = defineMutation({
   name: 'issue.set_status',
-  args: issueField({ status: issueStatusSchema }),
+  // `status_id` (#714) names a status of the issue's team, and its category wins over `status`. One the team no
+  // longer has falls back to `status`, so a change made offline still applies.
+  args: issueField({ status: issueStatusSchema, status_id: uuidSchema.optional() }),
   result: empty,
   online: false,
 });
@@ -634,6 +639,53 @@ export const teamMemberRemove = defineMutation({
   online: true,
 });
 
+// Statuses (docs/product/statuses.md): owners only, online. An issue gets one with `issue.set_status`.
+
+export const teamStatusCreate = defineMutation({
+  name: 'team_status.create',
+  args: z.strictObject({
+    id: uuid7Schema,
+    team_id: uuidSchema,
+    category: issueStatusSchema,
+    name: teamStatusNameSchema,
+    color: labelColorSchema.nullable().optional(),
+  }),
+  result: empty,
+  online: true,
+});
+
+/** A key left out keeps its value. The category never changes. */
+export const teamStatusUpdate = defineMutation({
+  name: 'team_status.update',
+  args: z
+    .strictObject({
+      id: uuidSchema,
+      name: teamStatusNameSchema.optional(),
+      color: labelColorSchema.nullable().optional(),
+    })
+    .refine((args) => args.name !== undefined || args.color !== undefined, {
+      message: 'Needs at least one of name, color',
+    }),
+  result: empty,
+  online: true,
+});
+
+/** Its issues move to `move_to_id`, a status of the same category, or else to the category's first one left. */
+export const teamStatusDelete = defineMutation({
+  name: 'team_status.delete',
+  args: z.strictObject({ id: uuidSchema, move_to_id: uuidSchema.optional() }),
+  result: empty,
+  online: true,
+});
+
+/** The order of one category's statuses. One left out of `ids` (added meanwhile) goes after them. */
+export const teamStatusReorder = defineMutation({
+  name: 'team_status.reorder',
+  args: z.strictObject({ team_id: uuidSchema, category: issueStatusSchema, ids: uniqueList(uuidSchema) }),
+  result: empty,
+  online: true,
+});
+
 // Cycles (docs/product/cycles.md): owners only, online. Issues join cycles with `issue.set_cycle`, any member who can see the issue, offline.
 
 /**
@@ -978,6 +1030,10 @@ export const mutationRegistry = createMutationRegistry([
   teamMemberAdd,
   teamMemberRemove,
   teamSetCycleSettings,
+  teamStatusCreate,
+  teamStatusUpdate,
+  teamStatusDelete,
+  teamStatusReorder,
   teamSetEstimateScale,
   teamSetLifecycleSettings,
   cycleRename,

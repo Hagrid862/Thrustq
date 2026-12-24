@@ -55,6 +55,12 @@ export const exportedTeamSchema = z.object({
   cycleAutoAdd: z.boolean().default(false),
   /** The team's estimate scale; `none` is off. A file made before estimates reads as off. */
   estimateScale: estimateScaleSchema.default('none'),
+  /** The team's workflow statuses, in workflow order. A file made before them has none. */
+  statuses: z
+    .array(
+      z.object({ id: z.uuid(), category: issueStatusSchema, name: z.string(), color: labelColorSchema.nullable() }),
+    )
+    .default([]),
   createdAt: timestamp,
 });
 
@@ -180,6 +186,8 @@ export const exportedIssueSchema = z.object({
   /** Markdown. */
   description: z.string(),
   status: issueStatusSchema,
+  /** The team's status inside that category, one of its team's `statuses`. */
+  statusId: z.uuid().nullable().default(null),
   priority: issuePrioritySchema,
   assigneeId: z.uuid().nullable(),
   creatorId: z.uuid(),

@@ -5,7 +5,8 @@ export type ActivityKind = typeof activityEvent.$inferInsert.kind;
 
 /**
  * The Activity writer (data-model.md, "activity_event"): every issue and comment mutation records what it changed
- * through this, in its own transaction, as the person who made the change. One entry per change, never edited. Returns
+ * through this, in its own transaction, as the person who made the change. One entry per change, never edited (but for
+ * `forgetStatusNames` on a move to another team). Returns
  * the entry's id; the caller records its change after all its locks (`changes.upsert(tx, 'activity_event', id)`), as
  * the change writer takes the workspace counter last.
  *

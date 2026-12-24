@@ -1,6 +1,6 @@
 import { addDays, type MutationName, utcDate } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
-import { workspace } from '../database/schema.js';
+import { teamStatus, workspace } from '../database/schema.js';
 import {
   createCycle,
   createLabel,
@@ -44,6 +44,13 @@ let prefixes = 0;
 /** A prefix no other test of the file uses: ZA to ZZ, then more. */
 const prefix = () =>
   `ZQ${String.fromCharCode(65 + (Math.floor(prefixes / 26) % 26))}${String.fromCharCode(65 + (prefixes++ % 26))}`;
+
+/** The first status of a team, one of the six it was made with. */
+async function statusOf(world: World, teamId: string): Promise<string> {
+  const [row] = await world.db.select({ id: teamStatus.id }).from(teamStatus).where(eq(teamStatus.teamId, teamId));
+  if (!row) throw new Error('The team has no status');
+  return row.id;
+}
 
 async function spareTeam(world: World) {
   return createTeam(world.db, { workspaceId: world.workspaceId });
@@ -152,6 +159,49 @@ export const ownerCases: readonly OwnerCase[] = [
     allowed: async (world) => {
       const team = await spareTeam(world);
       return { team_id: team.id, user_id: (await createTeamMember(world.db, { teamId: team.id })).userId };
+    },
+    namesRow: true,
+  },
+  {
+    name: 'team_status.create',
+    denied: (world) => ({
+      id: uuid7(),
+      team_id: world.ids.teamT,
+      category: 'todo',
+      name: 'zq-hijacked status name',
+    }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ id: uuid7(), team_id: (await spareTeam(world)).id, category: 'todo', name: 'Ready' }),
+    namesRow: true,
+  },
+  {
+    name: 'team_status.update',
+    denied: (world) => ({ id: world.ids.statusT, name: 'zq-hijacked status name' }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ id: await statusOf(world, (await spareTeam(world)).id), name: 'Ready' }),
+    namesRow: true,
+  },
+  {
+    name: 'team_status.delete',
+    denied: (world) => ({ id: world.ids.statusT }),
+    sees: () => inTeamT,
+    allowed: async (world) => {
+      const { id: teamId } = await spareTeam(world);
+      const id = uuid7();
+      await world.db
+        .insert(teamStatus)
+        .values({ id, workspaceId: world.workspaceId, teamId, category: 'todo', name: 'Ready', position: 1 });
+      return { id };
+    },
+    namesRow: true,
+  },
+  {
+    name: 'team_status.reorder',
+    denied: (world) => ({ team_id: world.ids.teamT, category: 'todo', ids: [world.ids.statusT] }),
+    sees: () => inTeamT,
+    allowed: async (world) => {
+      const { id: teamId } = await spareTeam(world);
+      return { team_id: teamId, category: 'todo', ids: [await statusOf(world, teamId)] };
     },
     namesRow: true,
   },

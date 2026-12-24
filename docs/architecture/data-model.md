@@ -44,6 +44,7 @@ erDiagram
   user ||--o{ team_member : "is in"
   team ||--o{ project : owns
   team ||--o{ cycle : has
+  team ||--o{ team_status : has
   cycle ||--o{ issue : "holds (from #421)"
   team ||--|| project : "default project (Triage)"
   project ||--o{ project_member : "has (private only)"
@@ -222,6 +223,22 @@ Who is in a workspace, and their role (D3).
 
 U `(team_id, user_id)`. Index `(user_id)`. Removing someone deletes the row. Only current workspace members have rows.
 
+#### `team_status`
+
+A team's workflow statuses ([statuses](../product/statuses.md), [#714](https://github.com/Hagrid862/Thrustq/issues/714)). The team's rows are made by the `team_default_statuses` trigger when the team is, one per category, and changed by the `team_status.*` mutations.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `workspace_id`, `team_id` | `uuid` | FK `(team_id, workspace_id)` → `team`, `ON DELETE CASCADE` |
+| `category` | `text` | One of the values of `issue.status` (check). Never changes |
+| `name` | `text` | 1 to 40 characters (check). U `(team_id, lower(name))` |
+| `color` | `text` | Null draws the category's color. A label color (check) |
+| `position` | `integer` | The order inside the category; the first is its default |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+A team keeps at least one status in each category (a service rule).
+
 #### `cycle`
 
 A team's cycle ([cycles](../product/cycles.md), P1). Created and removed only by the cycle service: the `team.*cycle*` and `cycle.*` mutations and, from [#425](https://github.com/Hagrid862/Thrustq/issues/425), the scheduler.
@@ -325,6 +342,7 @@ Index `(project_id)`. A project's health is the health of its newest update.
 | `description` | `text` | Default `''`. Markdown |
 | `description_version` | `integer` | Default `0`. +1 on every description change. `issue.set_description` carries the version it was based on (ADR 0002 conflicts) |
 | `status` | `text` | Default `backlog`. `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled` |
+| `status_id` | `uuid` | FK `team_status`, `ON DELETE RESTRICT`. The team's status inside the category `status` ([#714](https://github.com/Hagrid862/Thrustq/issues/714)). The `issue_status_assign` trigger keeps it fitting for every writer: a write of the category alone, or a move to another team, gets the status of the same name, else the category's first. Index `(status_id) WHERE status_id IS NOT NULL` |
 | `priority` | `text` | Default `none`. `urgent`, `high`, `medium`, `low`, `none` |
 | `assignee_id` | `uuid` | Null. FK `user`. Must be able to see the project (D9) |
 | `creator_id` | `uuid` | FK `user` |
@@ -480,7 +498,7 @@ Indexes: the primary keys, `comment_search (issue_id)`, and GIN indexes on `titl
 
 #### `activity_event`
 
-The issue's Activity: one row per change, never edited (glossary N4). Recorded from day one and shown on the issue page.
+The issue's Activity: one row per change, never edited (glossary N4), except that a move to another team takes the old team's status names out of `data`. Recorded from day one and shown on the issue page.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -501,7 +519,7 @@ Index `(issue_id, created_at)`, and `(comment_id)` where it isn't null: a delete
 | `issue_created` | `{}` |
 | `title_changed` | `{ from, to }` |
 | `description_changed` | `{ version }` (the text itself is not copied) |
-| `status_changed`, `priority_changed` | `{ from, to }` (code names) |
+| `status_changed`, `priority_changed` | `{ from, to }` (code names). `status_changed` adds `from_name`, `to_name` where the team's status names say more than the categories. `issue.move` to another team removes both from the issue's entries and notifications |
 | `assignee_changed` | `{ from, to, reason }`: user IDs or null; `reason` is `lost_access` for D9, else null |
 | `label_added`, `label_removed` | `{ label_id }` |
 | `due_date_changed` | `{ from, to }` (`YYYY-MM-DD` or null) |
@@ -653,7 +671,7 @@ One line of a person's Inbox (post-MVP, decisions P7 to P11 of the [roadmap](../
 | `type` | `text` | `assigned`, `mentioned`, `commented`, `status_changed`, `reacted`, `reminder`, `due_soon`. Check |
 | `actor_id` | `uuid` | FK `user`. Who did it. For `reminder` and `due_soon`, which nobody does, the recipient; the app then names no person |
 | `comment_id` | `uuid` | Null. For `mentioned`, `commented` and a `reacted` on a comment. **No foreign key**, like `activity_event.comment_id`: a deleted comment leaves the notification, and what it then shows is left to the Inbox screen |
-| `data` | `jsonb` | An object, default `{}`. Small, per type: `{ from, to }` for `status_changed`, `{ parent_id }` for `commented` on a reply, `{ emoji }` for `reacted`, `{ due_date, overdue }` for `due_soon` |
+| `data` | `jsonb` | An object, default `{}`. Small, per type: `{ from, to }` (with `from_name`, `to_name` as in Activity) for `status_changed`, `{ parent_id }` for `commented` on a reply, `{ emoji }` for `reacted`, `{ due_date, overdue }` for `due_soon` |
 | `read_at` | `timestamptz` | Null. Null means unread (P10) |
 | `snoozed_until` | `timestamptz` | Null. Until then the notification is not shown (#704) |
 | `emailed_at` | `timestamptz` | Null. When the email digest took it in (P11, #445): set in the transaction that decides to send, put back to null when the send fails, never set again for a row that has a value. **Not on the wire**: the server's own record |
@@ -1141,7 +1159,7 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | Scope | Columns set | Rows it carries | Who gets them |
 | --- | --- | --- | --- |
 | **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings`, `issue_template` of the workspace | Every current member |
-| **Team** | `team_id` | `team`, `team_member`, `cycle`, `issue_template` of the team that names no project | Members of the team, and owners |
+| **Team** | `team_id` | `team`, `team_member`, `team_status`, `cycle`, `issue_template` of the team that names no project | Members of the team, and owners |
 | **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link`, `issue_template` that names the project | People who can see the project. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
 | **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `favorite`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
@@ -1165,10 +1183,10 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 
 | Mutation | Arguments | Offline | Notes |
 | --- | --- | --- | --- |
-| `issue.create` | `id`, `project_id`, `title`, and optional `description`, `status`, `priority`, `assignee_id`, `label_ids`, `due_date`, `parent_id`, `cycle_id`, `estimate` | yes | Server assigns `number`, writes the first `issue_alias` and `issue_created` |
+| `issue.create` | `id`, `project_id`, `title`, and optional `description`, `status`, `status_id`, `priority`, `assignee_id`, `label_ids`, `due_date`, `parent_id`, `cycle_id`, `estimate` | yes | Server assigns `number`, writes the first `issue_alias` and `issue_created` |
 | `issue.set_title` | `issue_id`, `title` | yes | Last write wins |
 | `issue.set_description` | `issue_id`, `description`, `base_version` | yes | Rejected if `base_version` ≠ `description_version`; the client keeps a draft |
-| `issue.set_status` | `issue_id`, `status` | yes | |
+| `issue.set_status` | `issue_id`, `status`, and optional `status_id` | yes | A `status_id` of the issue's team wins over `status`; one it doesn't have falls back to `status` |
 | `issue.set_priority` | `issue_id`, `priority` | yes | |
 | `issue.set_assignee` | `issue_id`, `assignee_id` or null | yes | Rejected if the assignee can't see the project. Updates `assignment_marker` |
 | `issue.add_label` | `issue_id`, `label_id` | yes | No-op if present. A second label of a group replaces the first; a group is refused |
@@ -1271,6 +1289,10 @@ All are `archived` in an archived project.
 | `team_member.remove` | `team_id`, `user_id` | Also removes their project memberships in the team. Revokes the pending invitations to their address for the team and its projects, and closes the pending links for them to the person. Applies D9 |
 | `team.set_cycle_settings` | `team_id`, and at least one of `cycles_enabled`, `cycle_length_weeks` (1 to 8), `cycle_start_weekday` (0 to 6) | A key left out keeps its value; no change, no write. Records the actor in `team.cycle_settings_by`. Turning on creates the current cycle and the next two; a new length or start day applies from the next cycle that has not started (except on a day between two cycles: the planned cycles keep their dates and only missing upcoming ones are added); turning off deletes the cycles that have not started and have no issue ([cycles](../product/cycles.md)). Takes the team row's lock |
 | `team.set_estimate_scale` | `team_id`, `scale` | Keeps the estimates already set. The same scale is a no-op. No Activity |
+| `team_status.create` | `id`, `team_id`, `category`, `name`, `color?` | Owners, online. A name the team has is `status_name_taken`; at most 30 per team. No Activity |
+| `team_status.update` | `id`, `name?`, `color?` | Owners, online |
+| `team_status.delete` | `id`, `move_to_id?` | Owners, online. Its issues move to another status of the category; the last one stays (`last_status`) |
+| `team_status.reorder` | `team_id`, `category`, `ids` | Owners, online. The order of one category |
 | `cycle.rename` | `cycle_id`, `name` (`null` removes it) | The same name is a no-op. A cycle of a team the person can't see is `not_found` |
 | `team.set_cycle_options` | `team_id`, and at least one of `cooldown_weeks` (0 to 4), `auto_add` | Like `team.set_cycle_settings`: a new cooldown applies from the next cycle that has not started |
 | `cycle.set_description` | `cycle_id`, `description` | The same text is a no-op |

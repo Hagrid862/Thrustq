@@ -13,6 +13,7 @@ import {
   reaction,
   savedView,
   teamMember,
+  teamStatus,
 } from '../database/schema.js';
 import { scopeVisibleTo } from '../permission/visibility.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -225,6 +226,10 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       },
       team_member: async () => {
         expect(await upserted('team_member', f.member.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+      },
+      team_status: async () => {
+        const [row] = await database.db.select().from(teamStatus).where(eq(teamStatus.teamId, f.team.id)).limit(1);
+        expect(await upserted('team_status', row?.id ?? '', f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
       },
       cycle: async () => {
         expect(await upserted('cycle', f.cycle.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
@@ -461,7 +466,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
     it('registers the data model scopes', () => {
       const byScope = (wanted: string) => syncEntities.filter((entity) => syncScopeOf[entity] === wanted);
       expect(byScope('workspace')).toEqual(['workspace', 'user', 'workspace_member', 'label', 'git_settings']);
-      expect(byScope('team')).toEqual(['team', 'team_member', 'cycle']);
+      expect(byScope('team')).toEqual(['team', 'team_member', 'team_status', 'cycle']);
       expect(byScope('shared')).toEqual(['saved_view']);
       expect(byScope('template')).toEqual(['issue_template']);
       expect(byScope('user')).toEqual([

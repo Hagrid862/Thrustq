@@ -10,7 +10,7 @@ import {
 import { eq, sql } from 'drizzle-orm';
 import { CONFIG, type Config } from '../config/config.js';
 import { type Client, Database, type Transaction } from '../database/database.js';
-import { project, team, teamMember, user, workspace, workspaceMember } from '../database/schema.js';
+import { project, team, teamMember, teamStatus, user, workspace, workspaceMember } from '../database/schema.js';
 import { PermissionService } from '../permission/permission.service.js';
 import { changes, createWorkspaceCounter } from '../sync/change-writer.js';
 
@@ -120,6 +120,12 @@ export class WorkspaceService {
       await changes.upsert(tx, 'workspace_member', owner.id);
       await changes.upsert(tx, 'team', teamId);
       await changes.upsert(tx, 'team_member', membership.id);
+      const statuses = await tx.select({ id: teamStatus.id }).from(teamStatus).where(eq(teamStatus.teamId, teamId));
+      await changes.upsert(
+        tx,
+        'team_status',
+        statuses.map((row) => row.id),
+      );
       await changes.upsert(tx, 'project', projectId);
 
       return {

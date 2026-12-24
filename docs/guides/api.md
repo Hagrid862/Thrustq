@@ -59,7 +59,7 @@ All need a token of either scope.
 | `GET /api/workspaces/{workspaceId}/cycles` | The [cycles](#cycles) of the teams you may see, newest first within a team. `?team_id=` (one or more ids) and `?current=true\|false` narrow it |
 | `GET /api/workspaces/{workspaceId}/members` | The current members, with `user_id`, name, address and role |
 | `GET /api/workspaces/{workspaceId}/labels` | The workspace's labels and [label groups](../product/labels.md): `id`, `name`, `color`, `description`, `parent_id` (its group, or `null`) and `is_group` |
-| `GET /api/workspaces/{workspaceId}/statuses` | The six statuses in workflow order and the five priorities, highest first |
+| `GET /api/workspaces/{workspaceId}/statuses` | The six status categories in workflow order, the five priorities, highest first, and `team_statuses`: the [statuses of each team](../product/statuses.md) the caller can see. An issue answers `status` (the category), `status_id` and `status_name`; `POST` and `PATCH` take `status_id` in place of `status` |
 | `GET /api/workspaces/{workspaceId}/search?q=` | The command menu's search (below) |
 | `GET /api/workspaces/{workspaceId}/notifications` | Your [Inbox](#notifications-the-inbox): unread first, paged |
 

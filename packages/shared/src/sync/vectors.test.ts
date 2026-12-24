@@ -44,6 +44,7 @@ describe('the sync test vectors', () => {
       '36-estimates.json',
       '37-issue-templates.json',
       '38-inbox-actions.json',
+      '39-team-statuses.json',
       '4-moved-into-private.json',
       '5-concurrent-status.json',
       '6-offline-create.json',

@@ -10,6 +10,7 @@ import {
   type TeamMember,
   team,
   teamMember,
+  teamStatus,
 } from '../../database/schema.js';
 import { lockForInvitationRevocation, withdrawInvitations } from '../../invitation/invitation-access.js';
 import { changes } from '../change-writer.js';
@@ -73,6 +74,13 @@ export const teamCreate: MutationHandler<'team.create'> = async (
 
   // Parents before the rows that name them, as workspace creation does.
   await changes.upsert(tx, 'team', id);
+  // The six the database gave the new team (`team_default_statuses`).
+  const statuses = await tx.select({ id: teamStatus.id }).from(teamStatus).where(eq(teamStatus.teamId, id));
+  await changes.upsert(
+    tx,
+    'team_status',
+    statuses.map((row) => row.id),
+  );
   if (members.length > 0) {
     await changes.upsert(
       tx,

@@ -76,6 +76,7 @@ describe.runIf(config)('applyMigrations', { timeout: 30_000 }, () => {
       'team',
       'team_git_automation',
       'team_member',
+      'team_status',
       'user',
       'visible_project',
       'visible_team',

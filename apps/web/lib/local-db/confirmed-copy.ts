@@ -109,6 +109,7 @@ export async function purgeScopes(db: LocalDatabase, purge: PullChanges['purge']
   }
   if (teams.length > 0) {
     await db.team_member.where('team_id').anyOf(teams).delete();
+    await db.team_status.where('team_id').anyOf(teams).delete();
     await db.cycle.where('team_id').anyOf(teams).delete();
     // The views shared with the team, the person's own included: they are delivered with the team (#444).
     await db.saved_view.where('shared_with_team_id').anyOf(teams).delete();

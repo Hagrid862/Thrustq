@@ -30,6 +30,7 @@ import {
   savedView,
   team,
   teamMember,
+  teamStatus,
   user,
   workspace,
   workspaceMember,
@@ -98,6 +99,7 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   label: 'workspace',
   team: 'team',
   team_member: 'team',
+  team_status: 'team',
   cycle: 'team',
   project: 'project',
   project_member: 'project',
@@ -177,6 +179,7 @@ export interface ScopeRows {
   label: { id: string; workspaceId: string };
   team: { id: string; workspaceId: string };
   team_member: { id: string; teamId: string };
+  team_status: { id: string; teamId: string };
   cycle: { id: string; teamId: string };
   project: { id: string; workspaceId: string };
   project_member: { id: string; projectId: string };
@@ -397,6 +400,21 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         .select({ id: teamMember.id, teamId: teamMember.teamId })
         .from(teamMember)
         .where(isAnyUuid(teamMember.id, ids)),
+    async targets(client, rows) {
+      const teams = await teamsById(
+        client,
+        rows.map((row) => row.teamId),
+      );
+      return rows.map((row) => target(row.id, found(teams, row.teamId, 'team'), { teamId: row.teamId }));
+    },
+  },
+
+  team_status: {
+    load: (client, ids) =>
+      client
+        .select({ id: teamStatus.id, teamId: teamStatus.teamId })
+        .from(teamStatus)
+        .where(isAnyUuid(teamStatus.id, ids)),
     async targets(client, rows) {
       const teams = await teamsById(
         client,
@@ -767,6 +785,8 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
   team: () => sql`${scopeColumns(team.id, team.workspaceId, { teamId: team.id })} from ${team}`,
   team_member: () =>
     sql`${scopeColumns(teamMember.id, team.workspaceId, { teamId: teamMember.teamId })} from ${teamMember} join ${team} on ${team.id} = ${teamMember.teamId}`,
+  team_status: () =>
+    sql`${scopeColumns(teamStatus.id, teamStatus.workspaceId, { teamId: teamStatus.teamId })} from ${teamStatus}`,
   cycle: () => sql`${scopeColumns(cycle.id, cycle.workspaceId, { teamId: cycle.teamId })} from ${cycle}`,
   project: () => sql`${scopeColumns(project.id, project.workspaceId, { projectId: project.id })} from ${project}`,
   project_member: () =>

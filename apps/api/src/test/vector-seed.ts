@@ -44,6 +44,8 @@ export function toWire(row: Record<string, unknown>): Record<string, unknown> {
 export async function seedVector(db: Db, vector: SyncVector): Promise<void> {
   const createdAt = vector.seed.workspace?.[0]?.created_at;
   await db.transaction(async (tx) => {
+    // A vector holds the rows it says: a team gets no default statuses unless its seed lists them.
+    await tx.execute(sql`alter table team disable trigger team_default_statuses`);
     for (const entity of syncEntities) {
       const rows = (vector.seed[entity] ?? []) as Record<string, unknown>[];
       if (rows.length === 0) continue;
@@ -65,6 +67,9 @@ export async function seedVector(db: Db, vector: SyncVector): Promise<void> {
         .set({ nextIssueNumber: (number ?? 0) + 1, updatedAt: sql`${project.updatedAt}` })
         .where(eq(project.id, projectId));
     }
+    // The deferred foreign key of a team's Triage project is checked now: a table with pending checks can't be altered.
+    await tx.execute(sql`set constraints all immediate`);
+    await tx.execute(sql`alter table team enable trigger team_default_statuses`);
   });
 }
 

@@ -81,6 +81,9 @@ const FIELDS: readonly {
     args: (b) => ({ description: b.description, base_version: b.description_version }),
   },
   { field: 'status', name: 'issue.set_status', args: (b) => ({ status: b.status }) },
+  // Never with `status` (the body's schema). The status's own category applies, so the one sent here is not read: an
+  // unknown `status_id` is refused.
+  { field: 'status_id', name: 'issue.set_status', args: (b) => ({ status: 'backlog', status_id: b.status_id }) },
   { field: 'priority', name: 'issue.set_priority', args: (b) => ({ priority: b.priority }) },
   { field: 'assignee_id', name: 'issue.set_assignee', args: (b) => ({ assignee_id: b.assignee_id }) },
   { field: 'due_date', name: 'issue.set_due_date', args: (b) => ({ due_date: b.due_date }) },
@@ -135,6 +138,7 @@ export class IssueWriter {
       title: body.title,
       description: body.description,
       status: body.status,
+      status_id: body.status_id,
       priority: body.priority,
       assignee_id: body.assignee_id,
       label_ids: body.label_ids,

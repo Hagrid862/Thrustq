@@ -41,7 +41,7 @@ const MAX_FACTOR = 3;
 
 /** The budget of each kind: ms on the reference machine, and the statements of one push, whatever the machine. */
 const BUDGETS = {
-  'issue.set_status': { p50: 35, p95: 50, statements: 29 },
+  'issue.set_status': { p50: 35, p95: 50, statements: 30 },
   'comment.create': { p50: 30, p95: 50, statements: 31 },
   'issue.create': { p50: 30, p95: 50, statements: 43 },
 } as const;

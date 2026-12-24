@@ -75,6 +75,10 @@ describe('the project contract', () => {
     'team.set_lifecycle_settings',
     'team_member.add',
     'team_member.remove',
+    'team_status.create',
+    'team_status.delete',
+    'team_status.reorder',
+    'team_status.update',
   ];
   const takers = (property: string) =>
     mutationRegistry.definitions
@@ -102,6 +106,8 @@ describe('the project contract', () => {
       'team.set_lifecycle_settings',
       'team_member.add',
       'team_member.remove',
+      'team_status.create',
+      'team_status.reorder',
     ]);
   });
 

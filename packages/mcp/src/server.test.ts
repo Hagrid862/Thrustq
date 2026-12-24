@@ -1461,6 +1461,7 @@ describe('labels and statuses (#448)', () => {
         { id: 'urgent', name: 'Urgent' },
         { id: 'none', name: 'No priority' },
       ],
+      team_statuses: [],
     };
     const { client } = await start(
       api('read', (request) => (path(request) === `${ws}/statuses` ? { body: catalog } : undefined)),

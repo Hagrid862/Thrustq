@@ -75,6 +75,8 @@ git diff origin/main...origin/dev -- 'apps/api/migrations/*.sql'
 
 Stop and ask the owner when it drops or renames anything, adds a `NOT NULL` column without a default, changes a column's type or narrows a `CHECK` constraint. `create index` blocks writes to its table while it builds. A release with a contract step (a drop) cannot be rolled back past the last version that used what was dropped.
 
+The two services deploy on their own. See that `api` is live before people load the new `web`: a new web app that syncs with the API from before migration `0054` gets no team statuses, and a device keeps only the six categories until its local copy is next rebuilt ([statuses](../product/statuses.md)).
+
 ### Measured upgrade under writes
 
 The upgrade from migration `0025` through `0033` in one step, with the API of `0025` writing through the sync push and the REST API during all of it. Measured on 2026-12-23 on PostgreSQL 18 in Docker on the development machine: 50,000 issues with 2 KB descriptions, 65,000 comments, 450,000 change rows, 200,000 stored mutation results and 100,000 notifications (about 400 MB), seven runs with 8 or 16 writers.

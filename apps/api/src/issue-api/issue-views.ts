@@ -8,7 +8,7 @@ import {
 } from '@thrustq/shared';
 import { and, asc, eq, inArray, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import { type Client, isAnyUuid } from '../database/database.js';
-import { cycle, issue, issueLabel, label, project, reaction } from '../database/schema.js';
+import { cycle, issue, issueLabel, label, project, reaction, teamStatus } from '../database/schema.js';
 import { PermissionService } from '../permission/permission.service.js';
 
 // The shapes the issue endpoints answer with, built from rows the caller may already see. Nothing here decides
@@ -101,6 +101,8 @@ export async function summaries(
       number: issue.number,
       title: issue.title,
       status: issue.status,
+      statusId: issue.statusId,
+      statusName: teamStatus.name,
       priority: issue.priority,
       assigneeId: issue.assigneeId,
       parentId: issue.parentId,
@@ -122,6 +124,8 @@ export async function summaries(
     })
     .from(issue)
     .innerJoin(project, eq(project.id, issue.projectId))
+    // Always one of the team that owns the project (`issue_status_assign`), and the join says so again.
+    .leftJoin(teamStatus, and(eq(teamStatus.id, issue.statusId), eq(teamStatus.teamId, project.teamId)))
     // The cycle of the issue, shown with it and with no check of its own: whoever sees an issue sees the team that owns
     // its project (only a team's members and the owners see its projects), and P2 keeps the cycle in that team, which
     // the join says again so that a cycle left over from another team is never shown.
@@ -172,6 +176,8 @@ export async function summaries(
       workspace_id: workspaceId,
       title: row.title,
       status: row.status,
+      status_id: row.statusId,
+      status_name: row.statusName,
       priority: row.priority,
       assignee: row.assigneeId ? (people.get(row.assigneeId) ?? null) : null,
       labels: labelsByIssue.get(row.id) ?? [],

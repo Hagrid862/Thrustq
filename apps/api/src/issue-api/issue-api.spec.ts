@@ -39,6 +39,7 @@ import {
   project,
   rateLimitCounter,
   team,
+  teamStatus,
 } from '../database/schema.js';
 import { as, startApp, uuid7 } from '../leak-suite/world.js';
 import { mutationHandlers } from '../sync/handlers/index.js';
@@ -970,6 +971,47 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       const response = await patch(`/api/issues/${issue.id}`, { priority: 'urgent', cycle_id: cycles.hidden }, 'owner');
       expect(response.status).toBe(409);
       expect((await get(`/api/issues/${issue.id}`)).body).toMatchObject({ priority: 'urgent', cycle: null });
+    });
+  });
+
+  describe('the team statuses (#714)', () => {
+    const addStatus = async (name: string, forTeam = teamId) => {
+      const [row] = await database.db
+        .insert(teamStatus)
+        .values({ workspaceId, teamId: forTeam, category: 'in_progress', name, color: 'purple', position: 1 })
+        .returning({ id: teamStatus.id });
+      if (!row) throw new Error('No status');
+      return row.id;
+    };
+
+    it('lists them, sets one by id and says which an issue has', async () => {
+      const qa = await addStatus('In QA');
+      const catalog = statusListSchema.parse((await get(`${base()}/statuses`)).body);
+      expect(catalog.team_statuses).toContainEqual({
+        id: qa,
+        team_id: teamId,
+        category: 'in_progress',
+        name: 'In QA',
+        color: 'purple',
+      });
+
+      const made = await create({ title: 'Checked', status_id: qa });
+      expect(made).toMatchObject({ status: 'in_progress', status_id: qa, status_name: 'In QA' });
+
+      const done = await patch(`/api/issues/${made.id}`, { status: 'done' });
+      expect(done.body).toMatchObject({ status: 'done', status_name: 'Done' });
+      const back = await patch(`/api/issues/${made.id}`, { status_id: qa });
+      expect(back.body).toMatchObject({ status: 'in_progress', status_id: qa });
+    });
+
+    it('is 400 for a status the team does not have, and for both a status and an id', async () => {
+      const made = await create({ title: 'Kept' });
+      const other = await createTeam(database.db, { workspaceId });
+      const elsewhere = await addStatus('Elsewhere', other.id);
+      expect((await patch(`/api/issues/${made.id}`, { status_id: elsewhere })).status).toBe(400);
+      expect((await post(`${base()}/issues`, { title: 'No', team_id: teamId, status_id: elsewhere })).status).toBe(400);
+      expect((await patch(`/api/issues/${made.id}`, { status: 'done', status_id: elsewhere })).status).toBe(400);
+      expect((await get(`/api/issues/${made.id}`)).body).toMatchObject({ status: 'backlog', status_name: 'Backlog' });
     });
   });
 

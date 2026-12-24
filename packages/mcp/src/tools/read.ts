@@ -467,7 +467,7 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
       title: 'List statuses',
       description:
         'List the statuses an issue can have, in workflow order, with their display names, and the priorities, highest first. ' +
-        'The ids are the values that list_issues (status, priority), create_issue and set_issue_status take. The workflow is the same for every team and project.',
+        'The ids are the values that list_issues (status, priority), create_issue and set_issue_status take. These six are the categories; team_statuses lists the statuses of each team you can see, with their ids (status_id) and names.',
       inputSchema: {},
       annotations: READ_ONLY,
     },

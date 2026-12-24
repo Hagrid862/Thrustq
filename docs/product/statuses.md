@@ -1,0 +1,36 @@
+# Workflow statuses per team
+
+> Issue: [#714](https://github.com/Hagrid862/Thrustq/issues/714), Linear parity. Tables: [data model](../architecture/data-model.md#team_status). Mutations: [sync protocol](../architecture/sync-protocol.md#mutations).
+
+Each team has its own statuses. Each status belongs to one of six **categories**, which are the fixed statuses Thrustq started with: Backlog, Todo, In Progress, In Review, Done and Canceled.
+
+## Rules
+
+- A new team starts with one status per category, named after it. Teams that existed before got the same six, and their issues the one of their category.
+- A status has a name (1 to 40 characters, unique in the team ignoring case), a color (red, blue, purple, orange, green, or the category's own) and a place in its category. The category never changes.
+- A team has at most 30 statuses and **at least one in each category**, so anything that names a category always has somewhere to go.
+- The first status of a category is its default: what an issue gets when only the category is named.
+- Only workspace owners add, rename, color, reorder and delete statuses, online. Any member who can see an issue sets its status, offline too.
+- Deleting a status moves its issues to another status of the same category (the first one, or the one named). Their category does not change, so this writes no Activity and does not touch `updated_at`.
+- Moving an issue to another team gives it that team's status of the same name in the category, else the default. The old team's status names leave the issue's Activity and notifications, which keep the categories: the people of the new team need not see the old one.
+
+## What reads the category
+
+Categories are what everything outside a team's own pages works with, so these behave as before:
+
+- filters, saved views, "open" and "closed", the lists and boards that mix teams;
+- cycles (auto-add, rollover), auto-close and auto-archive, project and milestone progress;
+- GitHub automation (a rule moves an issue to a category; an issue already in it keeps its status);
+- issue templates and recurring issues (they preset a category);
+- API tokens, the MCP server, the importers, webhooks, clients and queued changes from before statuses.
+
+## In the API
+
+`issue.status` stays the category. `issue.status_id` names the team's status inside it. The issue endpoints answer `status`, `status_id` and `status_name`, and take `status_id` in place of `status` when an issue is created or changed. `GET /api/workspaces/{id}/statuses` answers the categories (`statuses`) and the statuses of each team the caller can see (`team_statuses`).
+
+## Not done
+
+- Statuses in filters: a filter names categories.
+- Templates and recurring issues preset a category, not a team's status.
+- The importers map to categories and make no statuses.
+- Linear's separate Triage and Duplicate status types.

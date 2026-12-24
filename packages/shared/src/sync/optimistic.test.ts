@@ -67,6 +67,7 @@ const issue = (overrides: Partial<SyncRow<'issue'>> = {}): SyncRow<'issue'> => (
   due_date: null,
   cycle_id: null,
   milestone_id: null,
+  status_id: null,
   estimate: null,
   archived_at: null,
   created_at: EARLIER,
@@ -141,6 +142,38 @@ describe('optimistic mutators', () => {
         updated_at: AT,
       }),
     );
+  });
+
+  it('gives an issue the status of its team, as the server does (#714)', () => {
+    const TEAM = id('b1');
+    const status = (statusId: string, category: SyncRow<'issue'>['status'], position = 0): SyncRow<'team_status'> => ({
+      id: statusId,
+      workspace_id: id('01'),
+      team_id: TEAM,
+      category,
+      name: statusId,
+      color: null,
+      position,
+      created_at: EARLIER,
+      updated_at: EARLIER,
+    });
+    const view = mapView({
+      issue: [issue({ status: 'in_progress', status_id: id('e1') })],
+      project: [{ id: issue().project_id, team_id: TEAM } as SyncRow<'project'>],
+      team_status: [status(id('e1'), 'in_progress'), status(id('e2'), 'in_progress', 1), status(id('e3'), 'done')],
+    });
+    const shown = () => view.get('issue', ISSUE);
+
+    run(view, 'issue.set_status', { issue_id: ISSUE, status: 'in_progress', status_id: id('e2') });
+    expect(shown()).toMatchObject({ status: 'in_progress', status_id: id('e2') });
+    // The category alone keeps the status inside it, and gives another category its first.
+    run(view, 'issue.set_status', { issue_id: ISSUE, status: 'in_progress' });
+    expect(shown()?.status_id).toBe(id('e2'));
+    run(view, 'issue.set_status', { issue_id: ISSUE, status: 'done' });
+    expect(shown()?.status_id).toBe(id('e3'));
+    // One the team does not have falls back to the category.
+    run(view, 'issue.set_status', { issue_id: ISSUE, status: 'in_progress', status_id: id('e9') });
+    expect(shown()).toMatchObject({ status: 'in_progress', status_id: id('e1') });
   });
 
   describe('issue.set_parent', () => {

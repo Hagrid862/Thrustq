@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   type CycleList,
   type CycleListQuery,
+  compareTeamStatuses,
   issuePrioritySchema,
   issueStatusSchema,
   type LabelList,
@@ -13,7 +14,7 @@ import {
 } from '@thrustq/shared';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { Database, isAnyUuid } from '../database/database.js';
-import { cycle, label, project, team } from '../database/schema.js';
+import { cycle, label, project, team, teamStatus } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
 
@@ -27,6 +28,8 @@ const STATUS_NAMES = {
 } as const;
 
 const PRIORITY_NAMES = { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low', none: 'No priority' } as const;
+
+const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The cycles that are running today (`yes`), or the ones that are not. `today` is a UTC date. */
 const running = (yes: boolean, today: string) => {
@@ -187,11 +190,33 @@ export class WorkspaceCatalog {
     });
   }
 
-  async statuses(userId: string, workspaceId: string): Promise<StatusList> {
-    await this.permissions.assertMember(this.database.db, { userId, workspaceId });
-    return {
-      statuses: issueStatusSchema.options.map((id) => ({ id, name: STATUS_NAMES[id] })),
-      priorities: issuePrioritySchema.options.map((id) => ({ id, name: PRIORITY_NAMES[id] })),
-    };
+  statuses(userId: string, workspaceId: string): Promise<StatusList> {
+    return this.database.snapshot(async (tx) => {
+      await this.permissions.assertMember(tx, { userId, workspaceId });
+      // A status's name says as much as its team's: only the teams the caller can see, as for `teams`.
+      const rows = await tx
+        .select({
+          id: teamStatus.id,
+          teamId: teamStatus.teamId,
+          category: teamStatus.category,
+          name: teamStatus.name,
+          color: teamStatus.color,
+          position: teamStatus.position,
+        })
+        .from(teamStatus)
+        .where(and(eq(teamStatus.workspaceId, workspaceId), teamVisibleTo(userId, teamStatus.teamId)));
+      rows.sort((a, b) => compareText(a.teamId, b.teamId) || compareTeamStatuses(a, b));
+      return {
+        statuses: issueStatusSchema.options.map((id) => ({ id, name: STATUS_NAMES[id] })),
+        priorities: issuePrioritySchema.options.map((id) => ({ id, name: PRIORITY_NAMES[id] })),
+        team_statuses: rows.map((row) => ({
+          id: row.id,
+          team_id: row.teamId,
+          category: row.category,
+          name: row.name,
+          color: row.color,
+        })),
+      };
+    });
   }
 }

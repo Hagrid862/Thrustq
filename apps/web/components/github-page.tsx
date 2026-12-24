@@ -75,7 +75,7 @@ function Connection() {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   // The only place the secret is kept: leaving the page drops it. It belongs to the integration it was made for.
-  const [shown, setShown] = useState<{ integrationId: string; secret: string } | null>(null);
+  const [shown, setShown] = useState<{ integrationId: string; secret: string; gitlabToken: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -97,7 +97,7 @@ function Connection() {
   const show = (integration: GithubIntegration | null) => setState({ status: 'ready', integration });
   const reveal = (made: GithubIntegrationWithSecret) => {
     show(made.integration);
-    setShown({ integrationId: made.integration.id, secret: made.secret });
+    setShown({ integrationId: made.integration.id, secret: made.secret, gitlabToken: made.gitlabToken });
   };
   const readAgain = () => setAttempt((count) => count + 1);
 
@@ -157,7 +157,7 @@ function Connection() {
   }
 
   const { integration } = state;
-  const secret = shown && shown.integrationId === integration?.id ? shown.secret : null;
+  const made = shown && shown.integrationId === integration?.id ? shown : null;
   const intro = (
     <p className="m-0 max-w-560 text-reading text-text-secondary">
       Pull requests and commits that name an issue ID link to the issue and move its status. It uses a repository
@@ -182,14 +182,14 @@ function Connection() {
       {intro}
       {integration.paused && (
         <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
-          Deliveries from GitHub are refused: the owner who made this secret is no longer an owner. Rotate the secret
-          and give GitHub the new one.
+          Deliveries are refused: the owner who made this secret is no longer an owner. Rotate the secret and give
+          GitHub or GitLab the new one.
         </p>
       )}
       <CopyRow label="Payload URL" value={integration.webhookUrl} copied="Payload URL copied" />
-      {secret !== null && (
+      {made !== null && (
         <div className="flex flex-col gap-6">
-          <CopyRow label="Secret" value={secret} copied="Secret copied" />
+          <CopyRow label="Secret" value={made.secret} copied="Secret copied" />
           <p className="m-0 text-small text-text-secondary">Copy it now. It is not shown again.</p>
         </div>
       )}
@@ -198,10 +198,23 @@ function Connection() {
         <li>Paste the payload URL and the secret, and set the content type to application/json.</li>
         <li>Choose “Let me select individual events”: Pull requests, Pull request reviews and Pushes.</li>
       </ol>
+      <h2 className="m-0 text-small-medium text-text-secondary">GitLab</h2>
+      <p className="m-0 max-w-560 text-small text-text-secondary">
+        For merge requests, add a webhook in the GitLab project or group with this URL and the secret token, for push
+        events and merge request events.{' '}
+        {made === null && 'The token was shown with the secret; rotate the secret to see a new one.'}
+      </p>
+      <CopyRow label="GitLab URL" value={integration.gitlabWebhookUrl} copied="GitLab URL copied" />
+      {made !== null && (
+        <div className="flex flex-col gap-6">
+          <CopyRow label="GitLab secret token" value={made.gitlabToken} copied="GitLab secret token copied" />
+          <p className="m-0 text-small text-text-secondary">Copy it now. It is not shown again.</p>
+        </div>
+      )}
       <p className="m-0 text-small text-text-secondary">
         {integration.lastDeliveryAt
-          ? `Last delivery from GitHub: ${whenText(integration.lastDeliveryAt)}`
-          : 'Nothing received from GitHub yet.'}{' '}
+          ? `Last delivery: ${whenText(integration.lastDeliveryAt)}`
+          : 'Nothing received yet.'}{' '}
         <Button variant="text" size="small" onClick={readAgain}>
           Check again
         </Button>
@@ -224,7 +237,8 @@ function Connection() {
             </Button>
           }
         >
-          The old secret stops working at once. Deliveries fail until you give GitHub the new one.
+          The old secret and GitLab token stop working at once. Deliveries fail until you give GitHub or GitLab the new
+          one.
         </ConfirmDialog>
         <ConfirmDialog
           tone="danger"
@@ -237,7 +251,7 @@ function Connection() {
             </Button>
           }
         >
-          Deliveries are refused from now on. Links already on issues stay.
+          Deliveries from GitHub and GitLab are refused from now on. Links already on issues stay.
         </ConfirmDialog>
       </div>
     </section>

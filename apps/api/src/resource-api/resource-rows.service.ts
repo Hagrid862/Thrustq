@@ -4,8 +4,7 @@ import { and, asc, desc, eq, getTableColumns, type SQL, sql } from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import type { RequestUser } from '../actor/actor-resolver.js';
-import { Database, type Transaction } from '../database/database.js';
-import { workspaceMember } from '../database/schema.js';
+import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { scopeVisibleTo, workspaceRowVisibleToGuest } from '../permission/visibility.js';
 import { scopeQuery } from '../sync/change-scope.js';
@@ -122,11 +121,10 @@ export class ResourceRows {
   async locate(user: RequestUser, entity: SyncEntity, id: string): Promise<string> {
     const rowId = id.toLowerCase();
     return this.database.snapshot(async (tx) => {
+      const mine = await this.permissions.currentWorkspaceIds(tx, user.userId);
       const { rows } = await tx.execute<{ workspace_id: string }>(sql`
         select scope.workspace_id from (${scopeQuery(entity)}) as scope
-        join ${workspaceMember} on ${workspaceMember.workspaceId} = scope.workspace_id
-          and ${workspaceMember.userId} = ${user.userId} and ${workspaceMember.removedAt} is null
-        where scope.id = ${rowId}`);
+        where scope.id = ${rowId} and ${isAnyUuid(sql`scope.workspace_id`, mine)}`);
       const workspaceId = rows[0]?.workspace_id;
       if (!workspaceId) throw new NotFoundException();
       assertReaches(user, workspaceId);

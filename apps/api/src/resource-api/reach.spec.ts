@@ -17,6 +17,7 @@ const session = { userId: 'u' } as unknown as RequestUser;
 describe('the workspace a token reaches', () => {
   it('holds a token that is bound to a workspace to it, however the other one is written', () => {
     expect(() => assertReaches(bound(HOME), HOME)).not.toThrow();
+    expect(() => assertReaches(bound(HOME), HOME.toUpperCase())).not.toThrow();
     expect(() => assertReaches(bound(HOME), OTHER)).toThrow(NotFoundException);
     expect(reachable(bound(HOME))).toBe(HOME);
     expect(reachable(bound(HOME), HOME.toUpperCase())).toBe(HOME);

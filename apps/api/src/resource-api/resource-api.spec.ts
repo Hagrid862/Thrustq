@@ -7,6 +7,7 @@ import { rateLimitCounter } from '../database/schema.js';
 import { startApp, uuid7 } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createIssue,
   createIssueGitLink,
   createNotification,
   createProject,
@@ -243,6 +244,21 @@ describe.runIf(hasTestDatabase)('the resource API', () => {
       priority: 'high',
     });
     expect(await get(`/templates/${template.id}`)).toMatchObject({ name: 'Bug' });
+    // A category alone replaces the team status the template had.
+    const statuses = (await get(`${ws()}/statuses`)).team_statuses as {
+      id: string;
+      team_id: string;
+      category: string;
+    }[];
+    const done = statuses.find((status) => status.team_id === teamId && status.category === 'done') as { id: string };
+    expect(await patch(`/templates/${template.id}`, { status_id: done.id })).toMatchObject({
+      status: 'done',
+      status_id: done.id,
+    });
+    expect(await patch(`/templates/${template.id}`, { name: 'Defect' })).toMatchObject({ status_id: done.id });
+    const changed = await patch(`/templates/${template.id}`, { status: 'todo' });
+    expect(changed.status).toBe('todo');
+    expect(changed.status_id ?? null).toBeNull();
     await del(`/templates/${template.id}`);
 
     const urgent = await newIssue({ priority: 'urgent' });
@@ -273,6 +289,9 @@ describe.runIf(hasTestDatabase)('the resource API', () => {
     const parent = await newIssue({ title: 'Parent', description: 'Text', priority: 'high' });
     await newIssue({ title: 'Child', parent_id: parent.id });
     const path = `/issues/${parent.key}`;
+    // An archived sub-issue is left behind, as by the web app.
+    const shelved = await newIssue({ title: 'Shelved', parent_id: parent.id });
+    await put(`/issues/${shelved.key}/archive`);
     const copy = await call('post', `${path}/duplicate`, { with_sub_issues: true }, 201, 'duplicate-1');
     expect(copy.body).toMatchObject({ title: 'Parent', description: 'Text', priority: 'high' });
     expect(copy.body.id).not.toBe(parent.id);
@@ -292,6 +311,13 @@ describe.runIf(hasTestDatabase)('the resource API', () => {
     expect(ids((await get(`${ws()}/trash`)).items)).toContain(parent.id);
     expect((await call('post', `${path}/restore`)).body.id).toBe(parent.id);
     await get(path);
+  });
+
+  it('refuses to copy a part of the sub-issues', async () => {
+    const parent = await newIssue({ title: 'Big' });
+    for (let n = 0; n <= 50; n++) await createIssue(database.db, { parentId: parent.id, creatorId: userId });
+    await call('post', `/issues/${parent.key}/duplicate`, { with_sub_issues: true }, 409);
+    await post(`/issues/${parent.key}/duplicate`);
   });
 
   it('edits and deletes comments, sets reminders and subscriptions, and reads git links', async () => {

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import {
   ATTACHMENT_COPIES_MAX,
   type AttachmentList,
@@ -8,7 +8,7 @@ import {
   type Issue,
   isEstimateOnScale,
 } from '@thrustq/shared';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull, type SQL } from 'drizzle-orm';
 import { Database } from '../database/database.js';
 import { attachment, issue, issueLabel } from '../database/schema.js';
 import { fingerprint } from '../issue-api/idempotency.js';
@@ -75,10 +75,17 @@ export class IssueActions {
       const original = await this.rows.one(user, workspaceId, 'issue', issueId);
       const project = await this.rows.one(user, workspaceId, 'project', original.project_id);
       const team = await this.rows.one(user, workspaceId, 'team', project.team_id);
+      const live = and(eq(issue.parentId, issueId), isNull(issue.archivedAt)) as SQL;
       const children = body.with_sub_issues
-        ? await this.rows.all(user, workspaceId, 'issue', eq(issue.parentId, issueId), DUPLICATE_SUB_ISSUES_MAX)
+        ? await this.rows.all(user, workspaceId, 'issue', live, DUPLICATE_SUB_ISSUES_MAX + 1)
         : [];
-      const originals = [original, ...children.filter((child) => !child.archived_at)];
+      // Refused rather than copied in part: the caller would not know which sub-issues are missing.
+      if (children.length > DUPLICATE_SUB_ISSUES_MAX) {
+        throw new ConflictException(
+          `An issue with more than ${DUPLICATE_SUB_ISSUES_MAX} sub-issues is duplicated alone`,
+        );
+      }
+      const originals = [original, ...children];
       made = ids.row('resource');
       return Promise.all(
         originals.map(async (source, index) => {

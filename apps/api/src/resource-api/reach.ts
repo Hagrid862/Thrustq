@@ -12,7 +12,8 @@ export function boundWorkspace(user: RequestUser): string | null | undefined {
 /** 404, as for a row that does not exist, when the token may not reach `workspaceId`. */
 export function assertReaches(user: RequestUser, workspaceId: string): void {
   const bound = boundWorkspace(user);
-  if (bound !== undefined && bound !== workspaceId) throw new NotFoundException();
+  // A path may write the id in capitals.
+  if (bound !== undefined && bound !== workspaceId.toLowerCase()) throw new NotFoundException();
 }
 
 /** No workspace has it: where a token that reaches none looks, and finds nothing. */
@@ -22,6 +23,6 @@ const NO_WORKSPACE = '00000000-0000-0000-0000-000000000000';
 export function reachable(user: RequestUser, requested?: string): string | undefined {
   const bound = boundWorkspace(user);
   if (bound === undefined) return requested;
-  if (requested !== undefined) assertReaches(user, requested.toLowerCase());
+  if (requested !== undefined) assertReaches(user, requested);
   return bound ?? NO_WORKSPACE;
 }

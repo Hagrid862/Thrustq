@@ -142,7 +142,11 @@ export class TemplateViewController {
     const write = { user, workspaceId, key: keyOf(header), response };
     await this.writes.run(write, fingerprint(['issue_template.update', templateId], body), async () => {
       const current = await this.rows.one(user, workspaceId, 'issue_template', templateId);
-      const args = { template_id: templateId, ...fieldsOf(current), ...body };
+      const { status_id, ...kept } = fieldsOf(current);
+      // The mutation lets a status of the team win over the category, so the stored one is sent only when the request
+      // names no category: then the mutation keeps it while the category is the same.
+      const stored = body.status === undefined ? { ...kept, status_id } : kept;
+      const args = { template_id: templateId, ...stored, ...body };
       return [{ name: 'issue_template.update', args }];
     });
     return this.rows.one(user, workspaceId, 'issue_template', templateId);

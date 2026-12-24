@@ -871,12 +871,14 @@ export function selectCycleProgress(query: Query, cycleId: string, viewerId?: st
 
 /**
  * The issues that are, or ever were, in a cycle, each with its Activity: what `cycleDays` counts. Only those of projects
- * `viewerId` can see, as the cycle's list and progress (P2).
+ * `viewerId` can see (P2). Archived ones count, as in the progress; a deleted one is not in the local copy.
  */
 export function selectCycleHistory(query: Query, cycleId: string, viewerId?: string): HistoryIssue[] {
   const ids = new Set<string>();
   for (const status of LIST_STATUS_ORDER) {
-    for (const id of query.ids('issuesByCycleStatus', `${cycleId}:${status}`)) ids.add(id);
+    for (const index of ['issuesByCycleStatus', 'archivedByCycleStatus'] as const) {
+      for (const id of query.ids(index, `${cycleId}:${status}`)) ids.add(id);
+    }
   }
   for (const index of ['activityByCycleTo', 'activityByCycleFrom'] as const) {
     for (const eventId of query.ids(index, cycleId)) {

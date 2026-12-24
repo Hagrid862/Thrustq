@@ -131,6 +131,13 @@ describe('from the local copy', () => {
     expect(read(BEN).at(-1)).toMatchObject({ scope: 4, completed: 1 });
   });
 
+  it('counts an archived issue, as the progress does', () => {
+    const issue = cyclePagesRows.issue.map((row) =>
+      row.id === OPS_TASK ? { ...row, archived_at: '2026-12-15T09:00:00.000Z' } : row,
+    );
+    expect(read(ANA, { issue }).at(-1)).toMatchObject({ scope: 5, completed: 2 });
+  });
+
   it('keeps an issue that has since left the cycle', () => {
     const issues = cyclePagesRows.issue.map((row) => (row.id === OPS_TASK ? { ...row, cycle_id: UPCOMING } : row));
     const activity_event = [

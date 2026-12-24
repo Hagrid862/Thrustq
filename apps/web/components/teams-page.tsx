@@ -174,7 +174,8 @@ function TeamRow({
             setLeaving(false);
           }}
         >
-          {leaveTeamText(team.name, team.access, subTeamsJoined, owner)}
+          {/* A guest loses even a public team: they see only the teams they are in. */}
+          {leaveTeamText(team.name, guest ? 'private' : team.access, subTeamsJoined, owner)}
         </ConfirmDialog>
       )}
     </li>

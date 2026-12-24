@@ -3,9 +3,10 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoreProvider } from '../lib/store/hooks';
-import { ANA, BEN, OTHER_TEAM, sidebarStore, TEAM } from '../lib/store/sidebar-fixture';
+import { Query } from '../lib/store/query';
+import { ANA, BEN, OTHER_TEAM, sidebarStore, TEAM, WORKSPACE } from '../lib/store/sidebar-fixture';
 import type { MutationOutcome } from '../lib/sync/engine';
-import { SyncEngineProvider } from '../lib/sync/provider';
+import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
 import { CreateProjectDialog } from './create-project-dialog';
 
@@ -42,16 +43,19 @@ function setup(
   outcome: Promise<MutationOutcome> | MutationOutcome = { status: 'applied', result: {} },
   status = online,
   teamId: string | null = TEAM,
+  viewer?: { userId: string; store: ReturnType<typeof sidebarStore> },
 ) {
   const fake = fakeEngine(outcome, status);
   const onOpenChange = vi.fn();
   const onCreated = vi.fn();
   const user = userEvent.setup();
   render(
-    <StoreProvider store={sidebarStore()}>
-      <SyncEngineProvider value={fake.engine as never}>
-        <CreateProjectDialog open onOpenChange={onOpenChange} onCreated={onCreated} teamId={teamId ?? undefined} />
-      </SyncEngineProvider>
+    <StoreProvider store={viewer?.store ?? sidebarStore()}>
+      <SyncIdentityProvider value={viewer ? { userId: viewer.userId, workspaceId: WORKSPACE } : null}>
+        <SyncEngineProvider value={fake.engine as never}>
+          <CreateProjectDialog open onOpenChange={onOpenChange} onCreated={onCreated} teamId={teamId ?? undefined} />
+        </SyncEngineProvider>
+      </SyncIdentityProvider>
     </StoreProvider>,
   );
   return { ...fake, user, onOpenChange, onCreated };
@@ -158,6 +162,28 @@ describe('CreateProjectDialog', () => {
       expect(within(members).queryByRole('checkbox', { name: /Ana/ })).toBeNull();
       expect(screen.getByText('Only the people you pick can see it. Owners always can.')).toBeDefined();
       expect(screen.getByText(/only owners will see the project\. You don't need to add yourself/)).toBeDefined();
+    });
+
+    it('keeps an admin on the list: they see a private project only as its member (#715)', async () => {
+      const store = sidebarStore();
+      store.batch((tx) => {
+        const query = new Query(store);
+        const memberId = query.lookup('workspaceMemberByUser', BEN);
+        const member = memberId ? query.row('workspace_member', memberId) : undefined;
+        if (!member) throw new Error('fixture');
+        tx.putConfirmed('workspace_member', { ...member, role: 'admin' });
+      });
+      const { user, mutate } = setup(undefined, online, TEAM, { userId: BEN, store });
+      await user.click(privateOption());
+      const own = within(screen.getByRole('group', { name: 'Members' })).getByRole('checkbox', { name: 'Ben' });
+      expect(own).toHaveProperty('checked', true);
+      expect(own).toHaveProperty('disabled', true);
+      await user.type(nameInput(), 'Site');
+      await user.click(create());
+      expect(mutate).toHaveBeenCalledWith(
+        'project.create',
+        expect.objectContaining({ access: 'private', member_ids: [BEN] }),
+      );
     });
 
     it('sends the picked members', async () => {

@@ -26,6 +26,7 @@ vi.mock('./shell-header', async (original) => ({
 const integration = {
   id: '0193f500-0000-7000-8000-000000000001',
   webhookUrl: 'https://app.thrustq.test/api/integrations/github/0193f500-0000-7000-8000-000000000001/webhook',
+  gitlabWebhookUrl: 'https://app.thrustq.test/api/integrations/gitlab/0193f500-0000-7000-8000-000000000001/webhook',
   linkCommits: true,
   lastDeliveryAt: null,
   paused: false,
@@ -54,13 +55,21 @@ afterEach(() => {
 describe('GithubPage', () => {
   it('connects, and shows the payload URL and the secret', async () => {
     vi.mocked(api).mockImplementation((async (method: string) =>
-      method === 'get' ? { integration: null } : { integration, secret: 'whsec_shown-once' }) as never);
+      method === 'get'
+        ? { integration: null }
+        : { integration, secret: 'whsec_shown-once', gitlabToken: 'gltok_shown-once' }) as never);
     const { user } = setup(ANA);
     await user.click(await screen.findByRole('button', { name: 'Connect GitHub' }));
     expect((screen.getByRole('textbox', { name: 'Payload URL' }) as HTMLInputElement).value).toBe(
       integration.webhookUrl,
     );
     expect((screen.getByRole('textbox', { name: 'Secret' }) as HTMLInputElement).value).toBe('whsec_shown-once');
+    expect((screen.getByRole('textbox', { name: 'GitLab URL' }) as HTMLInputElement).value).toBe(
+      integration.gitlabWebhookUrl,
+    );
+    expect((screen.getByRole('textbox', { name: 'GitLab secret token' }) as HTMLInputElement).value).toBe(
+      'gltok_shown-once',
+    );
     expect(screen.getByRole('switch', { name: 'Link commits' })).toBeTruthy();
   });
 
@@ -73,7 +82,7 @@ describe('GithubPage', () => {
   it('keeps the secret on screen when checking again fails', async () => {
     let reads = 0;
     vi.mocked(api).mockImplementation((async (method: string) => {
-      if (method === 'post') return { integration, secret: 'whsec_shown-once' };
+      if (method === 'post') return { integration, secret: 'whsec_shown-once', gitlabToken: 'gltok_shown-once' };
       reads += 1;
       if (reads > 1) throw new Error('unreachable');
       return { integration: null };

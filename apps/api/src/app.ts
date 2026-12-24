@@ -56,10 +56,10 @@ function isPictureUpload(incoming: IncomingMessage): boolean {
   );
 }
 
-/** A delivery from GitHub: read as bytes, because its signature is over them. */
+/** A delivery from GitHub or GitLab: read as bytes, because GitHub's signature is over them. */
 function isGithubDelivery(incoming: IncomingMessage): boolean {
   const request = incoming as Request;
-  return request.method === 'POST' && /^\/api\/integrations\/github\/[^/]+\/webhook\/?$/i.test(request.path);
+  return request.method === 'POST' && /^\/api\/integrations\/(github|gitlab)\/[^/]+\/webhook\/?$/i.test(request.path);
 }
 
 /** Settings shared by the server and the tests. */
@@ -75,7 +75,7 @@ export function configureApp(app: INestApplication) {
       hsts: () => new URL(app.get<Pick<Config, 'PUBLIC_APP_URL'>>(CONFIG).PUBLIC_APP_URL).protocol === 'https:',
     }),
   );
-  // The GitHub deliveries first, whatever their content type, so no JSON parser reads them.
+  // The GitHub and GitLab deliveries first, whatever their content type, so no JSON parser reads them.
   // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
   (app as NestExpressApplication).useBodyParser('raw', { limit: GITHUB_WEBHOOK_MAX_BYTES, type: isGithubDelivery });
   // Three JSON parsers, all registered before Nest's own, which they then replace. The first reads only the sync

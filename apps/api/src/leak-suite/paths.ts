@@ -129,6 +129,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     kind: 'token',
     testedIn: 'rest-paths.spec.ts',
   },
+  'POST /api/integrations/gitlab/{integrationId}/webhook': {
+    reach: 'public',
+    kind: 'token',
+    testedIn: 'rest-paths.spec.ts',
+  },
   // The one-click unsubscribe of the email digest (#445): a signed token, no session, and nothing but `{ status }` back.
   'POST /api/notifications/unsubscribe': { reach: 'public', kind: 'token', testedIn: 'rest-paths.spec.ts' },
   // The issue endpoints for tokens and agents (#405). Reads open to any token, writes to a `read_write` token.

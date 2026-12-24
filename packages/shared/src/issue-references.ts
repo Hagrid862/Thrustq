@@ -11,7 +11,7 @@ function prose(markdown: string): string {
   for (const line of markdown.split('\n')) {
     const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
     if (fence !== null) {
-      if (mark?.[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = null;
+      if (mark && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = null;
     } else if (mark) fence = mark;
     else lines.push(line);
   }

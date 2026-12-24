@@ -33938,7 +33938,11 @@ export interface operations {
                                 id: string;
                                 key: string;
                                 title: string;
-                            };
+                            } | null;
+                            document: {
+                                id: string;
+                                title: string;
+                            } | null;
                             linked: boolean;
                         }[];
                         next_cursor: string | null;

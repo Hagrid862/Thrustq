@@ -73774,6 +73774,7 @@
                             "additionalProperties": false
                           },
                           "issue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "id": {
@@ -73794,6 +73795,24 @@
                             ],
                             "additionalProperties": false
                           },
+                          "document": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title"
+                            ],
+                            "additionalProperties": false
+                          },
                           "linked": {
                             "type": "boolean"
                           }
@@ -73806,6 +73825,7 @@
                           "created_at",
                           "uploader",
                           "issue",
+                          "document",
                           "linked"
                         ],
                         "additionalProperties": false

@@ -60,7 +60,10 @@ export type AttachmentListQuery = z.infer<typeof attachmentListQuerySchema>;
 export const workspaceFileSchema = attachmentSchema.extend({
   created_at: z.iso.datetime(),
   uploader: z.object({ id: uuidSchema, name: z.string().nullable() }),
-  issue: z.object({ id: uuidSchema, key: z.string(), title: z.string() }),
+  /** The issue the file is on; `null` for a document's file. */
+  issue: z.object({ id: uuidSchema, key: z.string(), title: z.string() }).nullable(),
+  /** The document the file is on; `null` for an issue's file. */
+  document: z.object({ id: uuidSchema, title: z.string() }).nullable(),
   /** Whether a text links to it now. A file nothing links to can only be found here. */
   linked: z.boolean(),
 });

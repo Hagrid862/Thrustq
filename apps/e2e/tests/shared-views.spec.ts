@@ -41,7 +41,12 @@ test('a view is shared with the team by keyboard, opened by the member who canno
   await ada.getByRole('button', { name: 'View menu' }).focus();
   await ada.keyboard.press('Enter');
   const menu = ada.getByRole('menu', { name: 'View menu' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Save as new view', 'Share with team', 'Delete view']);
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    'Save as new view',
+    'Export as CSV',
+    'Share with team',
+    'Delete view',
+  ]);
   // The menu highlights an item, it does not focus it: arrow down until Share with team is the highlighted one.
   const share = menu.getByRole('menuitem', { name: 'Share with team' });
   for (let presses = 0; presses < 4 && (await share.getAttribute('data-highlighted')) === null; presses++) {
@@ -73,7 +78,10 @@ test('a view is shared with the team by keyboard, opened by the member who canno
     .click();
   await expect(ben.getByRole('heading', { level: 1, name: 'Launch backlog' })).toBeVisible();
   await ben.getByRole('button', { name: 'View menu' }).click();
-  await expect(ben.getByRole('menu', { name: 'View menu' }).getByRole('menuitem')).toHaveText(['Save as new view']);
+  await expect(ben.getByRole('menu', { name: 'View menu' }).getByRole('menuitem')).toHaveText([
+    'Save as new view',
+    'Export as CSV',
+  ]);
   await expectNoSeriousAxeViolations(ben, 'Saved view: shared, as a reader');
   await ben.keyboard.press('Escape');
 

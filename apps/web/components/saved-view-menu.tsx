@@ -1,6 +1,6 @@
 'use client';
 
-import { IconDots, IconPlus, IconTrash, IconUsers, IconUsersMinus } from '@tabler/icons-react';
+import { IconDots, IconFileExport, IconPlus, IconTrash, IconUsers, IconUsersMinus } from '@tabler/icons-react';
 import type { DisplayOptions, SavedViewLayout, SyncRow } from '@thrustq/shared';
 import { useRef, useState } from 'react';
 import type { IssueFilters } from '../lib/filters/model';
@@ -37,14 +37,26 @@ type Props = {
   };
   /** Deletes the view and leaves its page. Runs after the confirmation. */
   onDelete: () => void | PromiseLike<void>;
+  /** "Export as CSV" (#712): what the view lists now, as a file. */
+  onExport: () => void;
 };
 
 /**
  * The "⋯" menu of a saved view's header (F19 steps 3 and 4, P5): "Save as new view" keeps what is on screen under a new
- * name and leaves this view as it was; "Share with team" and "Stop sharing" (its creator only, each asks first); "Delete
- * view" is last behind a divider, in the danger tone, and asks first. Somebody a view is shared with only gets the first.
+ * name and leaves this view as it was; "Export as CSV" saves what it lists as a file (#712); "Share with team" and "Stop sharing" (its creator only, each asks first); "Delete
+ * view" is last behind a divider, in the danger tone, and asks first. Somebody a view is shared with only gets the first two.
  */
-export function SavedViewMenu({ workspace, view, target, filters, layout, display, sharing, onDelete }: Props) {
+export function SavedViewMenu({
+  workspace,
+  view,
+  target,
+  filters,
+  layout,
+  display,
+  sharing,
+  onDelete,
+  onExport,
+}: Props) {
   const button = useRef<HTMLButtonElement>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -57,7 +69,10 @@ export function SavedViewMenu({ workspace, view, target, filters, layout, displa
   const items: MenuItems = [
     {
       id: 'new',
-      items: [{ id: 'save-as-new', label: 'Save as new view', icon: IconPlus, onSelect: () => setSaving(true) }],
+      items: [
+        { id: 'save-as-new', label: 'Save as new view', icon: IconPlus, onSelect: () => setSaving(true) },
+        { id: 'export', label: 'Export as CSV', icon: IconFileExport, onSelect: onExport },
+      ],
     },
     ...(creator && sharedWith
       ? [

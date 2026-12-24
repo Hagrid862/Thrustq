@@ -29,6 +29,7 @@ import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
 import { HealthBadge } from './health-badge';
+import { ProjectDocuments } from './place-documents';
 import { priorityNames } from './priority-icon';
 import { ProjectActions, ProjectBreadcrumb, ProjectTabs } from './project-header';
 import { projectIcons } from './project-icon';
@@ -112,6 +113,7 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
           <ProjectInitiatives workspace={workspace} projectId={project.id} readOnly={archived} />
           <ProjectMilestones projectId={project.id} readOnly={archived} />
           <ProjectUpdates projectId={project.id} readOnly={archived} manages={manages} />
+          <ProjectDocuments workspace={workspace} projectId={project.id} />
         </div>
       </ShellContent>
     </>

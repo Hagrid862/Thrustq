@@ -14,7 +14,7 @@ import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
-import { ReactionList } from './reactions';
+import { ReactionRow } from './reactions';
 
 type Rights = {
   /** The project is archived: comments and reactions are read, not changed. */
@@ -87,14 +87,15 @@ function UpdateReactions({
     if (text) toast(text);
   };
   return (
-    <ReactionList
+    <ReactionRow
       groups={groups}
-      writable={!readOnly && !unavailable}
+      open={!readOnly && !unavailable}
       offer
-      onAdd={(emoji) =>
-        void send(sendOverviewMutation(engine, 'project_update_reaction.add', { id: uuid7(), ...on, emoji }))
-      }
-      onRemove={(emoji) => void send(sendOverviewMutation(engine, 'project_update_reaction.remove', { ...on, emoji }))}
+      react={{
+        add: (emoji) =>
+          void send(sendOverviewMutation(engine, 'project_update_reaction.add', { id: uuid7(), ...on, emoji })),
+        remove: (emoji) => void send(sendOverviewMutation(engine, 'project_update_reaction.remove', { ...on, emoji })),
+      }}
     />
   );
 }

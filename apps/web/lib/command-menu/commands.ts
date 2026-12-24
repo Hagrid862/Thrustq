@@ -25,6 +25,7 @@ export const commandGroups = {
   projects: { label: 'Projects' },
   views: { label: 'Views' },
   issues: { label: 'Issues' },
+  documents: { label: 'Documents' },
   // The values of a nested step (#194): the step's chip names it, the group says what is being picked.
   status: { label: 'Status' },
   priority: { label: 'Priority' },

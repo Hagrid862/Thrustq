@@ -1369,6 +1369,53 @@ export const documentRestore = defineMutation({
   online: true,
 });
 
+/** The person hears about the document's comments, whatever the automatic rules say (#810). */
+export const documentSubscribe = defineMutation({
+  name: 'document.subscribe',
+  args: documentField({}),
+  result: empty,
+  online: true,
+});
+
+/** A manual unsubscribe wins over the automatic rules (#810). A mention still reaches the person. */
+export const documentUnsubscribe = defineMutation({
+  name: 'document.unsubscribe',
+  args: documentField({}),
+  result: empty,
+  online: true,
+});
+
+const documentTemplateFields = {
+  name: syncNameSchema,
+  title: titleSchema,
+  content: textSchema,
+  icon: projectIconSchema.nullable(),
+  color: labelColorSchema.nullable(),
+};
+
+/** `team_id` null is a template of the whole workspace: its owners' and admins' to change (#810). */
+export const documentTemplateCreate = defineMutation({
+  name: 'document_template.create',
+  args: z.strictObject({ id: uuid7Schema, team_id: uuidSchema.nullable(), ...documentTemplateFields }),
+  result: empty,
+  online: true,
+});
+
+/** Replaces what a person edits of a template; where it belongs stays. */
+export const documentTemplateUpdate = defineMutation({
+  name: 'document_template.update',
+  args: z.strictObject({ template_id: uuidSchema, ...documentTemplateFields }),
+  result: empty,
+  online: true,
+});
+
+export const documentTemplateDelete = defineMutation({
+  name: 'document_template.delete',
+  args: z.strictObject({ template_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
 export const documentCommentCreate = defineMutation({
   name: 'document_comment.create',
   args: z.strictObject({
@@ -1420,6 +1467,11 @@ export const mutationRegistry = createMutationRegistry([
   documentMove,
   documentDelete,
   documentRestore,
+  documentSubscribe,
+  documentUnsubscribe,
+  documentTemplateCreate,
+  documentTemplateUpdate,
+  documentTemplateDelete,
   documentCommentCreate,
   documentCommentEdit,
   documentCommentDelete,

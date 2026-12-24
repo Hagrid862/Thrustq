@@ -11,6 +11,7 @@ import {
   dashboard,
   document,
   documentComment,
+  documentTemplate,
   favorite,
   gitSettings,
   groupCollapse,
@@ -93,6 +94,7 @@ export const syncTables: Partial<Record<SyncEntity, PgTable>> = {
   issue_template: issueTemplate,
   document,
   document_comment: documentComment,
+  document_template: documentTemplate,
 };
 
 export function syncTableOf(entity: SyncEntity): PgTable {

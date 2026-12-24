@@ -20,6 +20,7 @@ import {
   cycle,
   document,
   documentComment,
+  documentTemplate,
   initiative,
   initiativeProject,
   initiativeUpdate,
@@ -239,6 +240,16 @@ export class WorkspaceExportService {
         ),
       )
       .orderBy(asc(issueTemplate.createdAt), asc(issueTemplate.id));
+    const documentTemplates = await tx
+      .select()
+      .from(documentTemplate)
+      .where(
+        and(
+          eq(documentTemplate.workspaceId, workspaceId),
+          or(isNull(documentTemplate.teamId), teamVisibleTo(userId, documentTemplate.teamId)),
+        ),
+      )
+      .orderBy(asc(documentTemplate.createdAt), asc(documentTemplate.id));
 
     sink.start({ filename: `${workspaceRow.slug}-export-${exportedAt.toISOString().slice(0, 10)}.json` });
     const { write } = sink;
@@ -381,6 +392,20 @@ export class WorkspaceExportService {
                     byId: row.repeatBy,
                   }
                 : null,
+            createdBy: row.createdBy,
+            createdAt: iso(row.createdAt),
+            updatedAt: iso(row.updatedAt),
+          })),
+        )}\n  ],`,
+        `\n  "documentTemplates": [${lines(
+          documentTemplates.map((row) => ({
+            id: row.id,
+            teamId: row.teamId,
+            name: row.name,
+            title: row.title,
+            content: row.content,
+            icon: row.icon,
+            color: row.color,
             createdBy: row.createdBy,
             createdAt: iso(row.createdAt),
             updatedAt: iso(row.updatedAt),

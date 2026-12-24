@@ -5,6 +5,12 @@ import { type DocumentCommentRow, documentComment } from '../../database/schema.
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { lockDocument, reactionsAfter } from './document.js';
+import {
+  createPageNotifications,
+  notifyDocumentMentions,
+  recordPageMentions,
+  recordPageNotifications,
+} from './notify-page.js';
 
 // Comments on documents (#710): threads one level deep, like the ones on issues. Only the author edits or deletes; a
 // delete wins over a later edit and leaves an empty tombstone, which no pull gets. Each handler locks the document
@@ -50,7 +56,17 @@ export const documentCommentCreate: MutationHandler<'document_comment.create'> =
     .onConflictDoNothing()
     .returning({ id: documentComment.id });
   if (!created) throw new MutationRejection('id_conflict', 'This id is already in use');
+  const mentions = await notifyDocumentMentions(context, { documentId, before: '', after: body, commentId: id });
+  const commented = await createPageNotifications(context, {
+    subject: { documentId },
+    type: 'commented',
+    commentId: id,
+    data: parentId === null ? {} : { parent_id: parentId },
+    except: mentions.mentioned,
+  });
   await changes.upsert(tx, 'document_comment', id);
+  await recordPageNotifications(tx, commented);
+  await recordPageMentions(tx, mentions);
   return {};
 };
 
@@ -66,7 +82,14 @@ export const documentCommentEdit: MutationHandler<'document_comment.edit'> = asy
   if (row.body === body) return {};
   // The database's time, as its creation has: the webhooks tell an edit from a reaction by it.
   await tx.update(documentComment).set({ body, editedAt: sql`now()` }).where(eq(documentComment.id, commentId));
+  const mentions = await notifyDocumentMentions(context, {
+    documentId: row.documentId,
+    before: row.body,
+    after: body,
+    commentId,
+  });
   await changes.upsert(tx, 'document_comment', commentId);
+  await recordPageMentions(tx, mentions);
   return {};
 };
 

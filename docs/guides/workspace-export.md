@@ -51,6 +51,7 @@ The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/e
   "milestones": [ /* … */ ],
   "projectUpdates": [ /* … */ ],
   "templates": [ /* … */ ],
+  "documentTemplates": [ /* … */ ],
   "initiatives": [ /* … */ ],
   "initiativeUpdates": [ /* … */ ],
   "issues": [ /* … */ ],
@@ -60,7 +61,7 @@ The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/e
 }
 ```
 
-The file starts with the small lists (`members`, `teams`, `projects`, `labels`, `cycles`, `milestones`, `projectUpdates`, `templates`, `initiatives`, `initiativeUpdates`), then `issues`, the large one, `relations` and `documents`, which can be long too, and ends with `attachments`, which with the bytes of the files is often most of the file. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
+The file starts with the small lists (`members`, `teams`, `projects`, `labels`, `cycles`, `milestones`, `projectUpdates`, `templates`, `documentTemplates`, `initiatives`, `initiativeUpdates`), then `issues`, the large one, `relations` and `documents`, which can be long too, and ends with `attachments`, which with the bytes of the files is often most of the file. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
 
 All ids are UUIDs. All timestamps are UTC, ISO 8601 with milliseconds. A reference to a person or a row is its `id`.
 
@@ -131,6 +132,10 @@ Every status report, oldest first: `id`, `projectId`, `authorId`, `health` (`on_
 ### `templates`
 
 Every [issue template](../product/issue-templates.md), oldest first: `id`, `teamId` (null for a workspace template), `projectId`, `name`, `title`, `description`, `status`, `priority`, `assigneeId`, `labelIds`, `dueInDays`, `estimate`, `subIssues` (each `title`, `description`, `status`, `priority`, `estimate`, `assignee_id`, `label_ids`), `repeat` (`unit`, `every`, `from`, `next`, `byId`, or null), `createdBy`, `createdAt`, `updatedAt`.
+
+### `documentTemplates`
+
+Every document template ([documents](../product/documents.md#templates)) of the workspace and of the teams you see, oldest first: `id`, `teamId` (null for a workspace template), `name`, `title`, `content` (Markdown), `icon`, `color`, `createdBy`, `createdAt`, `updatedAt`. A new member of the file, so `version` stays `2`.
 
 ### `initiatives`
 

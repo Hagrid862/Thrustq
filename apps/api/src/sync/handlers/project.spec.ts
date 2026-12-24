@@ -110,6 +110,7 @@ describe('the project contract', () => {
       'dashboard.set_sharing',
       'document.create',
       'document.move',
+      'document_template.create',
       'issue_template.create',
       'project.create',
       'saved_view.create',

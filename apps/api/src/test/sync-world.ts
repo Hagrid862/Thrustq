@@ -354,6 +354,13 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'document_comment',
     rows.document_comment.filter((row) => documentIds.has(row.document_id) && !world.goneDocumentRowIds.has(row.id)),
   );
+  // Document templates (#810): who sees its team, else every member who is not a guest.
+  add(
+    'document_template',
+    rows.document_template.filter(
+      (row) => row.workspace_id === workspaceId && (row.team_id === null ? known === null : teams.has(row.team_id)),
+    ),
+  );
   // Issue templates (#703): who sees the project it names, else its team, else every member who is not a guest.
   add(
     'issue_template',
@@ -460,6 +467,7 @@ export class LocalCopy {
       'issue_template',
       (row) => projects.has(row.project_id as string) || teams.has(row.team_id as string),
     );
+    this.removeWhere('document_template', (row) => teams.has(row.team_id as string));
     // A document goes with its place, and its comments with it.
     const documents = new Set(
       [...this.table('document').values()]
@@ -648,6 +656,10 @@ function outOfScope(
       if (row.project_id !== null) {
         return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
       }
+      if (row.team_id === null) return seen.people === null ? null : 'a workspace template, sent to a guest';
+      return seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
+    case 'document_template':
+      if (row.workspace_id !== workspaceId) return 'another workspace';
       if (row.team_id === null) return seen.people === null ? null : 'a workspace template, sent to a guest';
       return seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
     case 'document':

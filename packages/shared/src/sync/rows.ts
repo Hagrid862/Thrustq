@@ -584,6 +584,21 @@ export const syncRowSchemas = {
     resolved_by: uuidSchema.nullable(),
     created_at: timestampSchema,
   }),
+  /** A starting point for a new document (#810): of the workspace (`team_id` null) or of one team. */
+  document_template: z.object({
+    id,
+    workspace_id: uuidSchema,
+    team_id: uuidSchema.nullable(),
+    name: z.string(),
+    title: z.string(),
+    content: z.string(),
+    /** As a document's: a name of `projectIconSchema`. */
+    icon: z.string().nullable(),
+    color: labelColorSchema.nullable(),
+    created_by: uuidSchema,
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
 } as const;
 
 export type SyncEntity = keyof typeof syncRowSchemas;

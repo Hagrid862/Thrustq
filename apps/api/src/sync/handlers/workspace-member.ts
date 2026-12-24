@@ -5,6 +5,7 @@ import type { Transaction } from '../../database/database.js';
 import {
   document,
   documentComment,
+  documentTemplate,
   initiative,
   initiativeProject,
   initiativeUpdate,
@@ -216,6 +217,18 @@ export async function resendHiddenFromGuests(tx: Transaction, workspaceId: strin
       tx,
       'issue_template',
       templates.map((row) => row.id),
+    );
+  }
+  const documentTemplates = await tx
+    .select({ id: documentTemplate.id })
+    .from(documentTemplate)
+    .where(and(eq(documentTemplate.workspaceId, workspaceId), isNull(documentTemplate.teamId)))
+    .orderBy(documentTemplate.id);
+  if (documentTemplates.length > 0) {
+    await changes.upsert(
+      tx,
+      'document_template',
+      documentTemplates.map((row) => row.id),
     );
   }
   await resendInitiatives(tx, workspaceId);

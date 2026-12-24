@@ -31,6 +31,7 @@ import {
   createActivityEventRef,
   createComment,
   createCycle,
+  createDocumentTemplate,
   createInitiative,
   createInitiativeProject,
   createInitiativeUpdate,
@@ -200,6 +201,12 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
       title: 'Weekly report',
       subIssues: [subIssue],
     });
+    const notes = await createDocumentTemplate(database.db, {
+      workspaceId,
+      createdBy: userId,
+      teamId: team.id,
+      content: 'Agenda',
+    });
     const bytes = Buffer.from([0, 1, 2, 250, 251, 252]);
     const upload = async (of: string, name: string, place: 'issues' | 'documents' = 'issues') => {
       const response = await request(app.getHttpServer())
@@ -228,6 +235,7 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
 
     const answer = await download(workspaceId, userId);
     const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    expect(file.documentTemplates).toMatchObject([{ id: notes.id, teamId: team.id, content: 'Agenda' }]);
     expect(file.templates).toEqual([
       expect.objectContaining({
         id: template.id,

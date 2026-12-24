@@ -3,6 +3,7 @@ import { statusNames } from '../../components/status-icon';
 import { sharedEstimateName } from '../issue/estimate';
 import { issueKey } from '../issue/issue-key';
 import { applicableLabels } from '../issue/label-groups';
+import { projectLabel, sharedProjectNames } from '../project/labels';
 import { selectTeamStatuses } from '../status/team-statuses';
 import {
   type IssueScope,
@@ -164,6 +165,10 @@ export function selectFilterOptions(query: Query, scope: FilterScope, userId: st
   const sortedPeople = [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
   const teamId = scopeTeamId(query, scope);
   const teams = teamsOf(query, projects);
+  // Every team has a Triage project: two of one name are told apart by their teams.
+  const shared = sharedProjectNames(projects);
+  const label = (project: SyncRow<'project'>) =>
+    projectLabel(project, shared, teams.find((team) => team.id === project.team_id)?.name);
   return {
     team: teams.map((team) => ({ value: team.id, name: team.name })),
     team_status: statusOptions(query, teams),
@@ -172,7 +177,7 @@ export function selectFilterOptions(query: Query, scope: FilterScope, userId: st
       .flatMap((project) =>
         selectMilestonesOf(query, project.id).map((milestone) => ({
           value: milestone.id,
-          name: projects.length > 1 ? `${milestone.name} · ${project.name}` : milestone.name,
+          name: projects.length > 1 ? `${milestone.name} · ${label(project)}` : milestone.name,
         })),
       )
       .sort(byOptionName),
@@ -184,7 +189,7 @@ export function selectFilterOptions(query: Query, scope: FilterScope, userId: st
     })),
     assignee: sortedPeople,
     creator: sortedPeople,
-    project: projects.map((project) => ({ value: project.id, name: project.name })),
+    project: projects.map((project) => ({ value: project.id, name: label(project) })),
     cycle: teamId
       ? selectCyclesOf(query, teamId)
           .sort((a, b) => b.number - a.number)

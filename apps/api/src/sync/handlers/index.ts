@@ -68,11 +68,15 @@ import {
 } from './saved-view.js';
 import {
   teamCreate,
+  teamJoin,
+  teamLeave,
   teamMemberAdd,
   teamMemberRemove,
   teamRename,
+  teamSetAccess,
   teamSetEstimateScale,
   teamSetLifecycleSettings,
+  teamSetParent,
 } from './team.js';
 import { teamStatusCreate, teamStatusDelete, teamStatusReorder, teamStatusUpdate } from './team-status.js';
 import { userSetName } from './user.js';
@@ -155,6 +159,10 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'workspace_member.set_role': workspaceMemberSetRole,
   'workspace_member.remove': workspaceMemberRemove,
   'team.create': teamCreate,
+  'team.set_access': teamSetAccess,
+  'team.set_parent': teamSetParent,
+  'team.join': teamJoin,
+  'team.leave': teamLeave,
   'team.rename': teamRename,
   'team_member.add': teamMemberAdd,
   'team_member.remove': teamMemberRemove,

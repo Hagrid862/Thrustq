@@ -32,8 +32,8 @@ import {
   selectLabels,
   selectProjectViewers,
   selectSidebarProjects,
-  selectSidebarTeams,
   selectTeamMembers,
+  selectVisibleTeams,
   WORKFLOW_STATUS_ORDER,
 } from '../store';
 import { compareIssues } from '../store/indexes';
@@ -158,7 +158,7 @@ function possibleValues(
   statuses: readonly IssueStatus[],
 ): (string | null)[] {
   const teamId = teamOfScope(query, scope);
-  const teamIds = () => (teamId !== null ? [teamId] : selectSidebarTeams(query, userId).map((team) => team.id));
+  const teamIds = () => (teamId !== null ? [teamId] : selectVisibleTeams(query, userId).map((team) => team.id));
   switch (grouping) {
     case 'status':
       return [...statuses];

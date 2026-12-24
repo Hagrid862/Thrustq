@@ -17,7 +17,7 @@ function scopeRows({ team, project }: InvitationDetails): Row[] {
   return [];
 }
 
-const roleNames = { owner: 'Owner', member: 'Member' } as const;
+const roleNames = { owner: 'Owner', admin: 'Admin', member: 'Member', guest: 'Guest' } as const;
 
 /**
  * The details card of `[INVITE-ACCEPT]` (prototypes.md, #29, point 13): who invited the person, to which workspace,

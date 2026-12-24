@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { isAnyUuid, type Transaction } from '../../database/database.js';
+import { isAnyUuid } from '../../database/database.js';
 import {
   invitation,
   issue,
@@ -17,7 +17,7 @@ import { lockVisibleProject, lockVisibleTeam } from './checks.js';
 import { clearLostLeads, unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
 
 // `project.create`, `project.rename`, `project.set_access`, `project.archive` and `project.unarchive` (data-model.md,
-// "Named mutations": owners only, online). No mutation changes a project's prefix (D15) or team (D12), or deletes a
+// "Named mutations": owners and admins, online). No mutation changes a project's prefix (D15) or team (D12), or deletes a
 // project; `project.spec.ts` fails when the contract gains one.
 
 type InsertedProject = NewProject & { readonly id: string };
@@ -27,9 +27,12 @@ type InsertedProject = NewProject & { readonly id: string };
  * insert itself, not by an error: it waits for a creation that holds the id or the prefix and commits first.
  *
  * The `prefix_taken` message names who has the prefix (F4: "WEB is already used by Web Platform"): the project, or for
- * a team's Triage project the team. Only owners get this far, and they see every project.
+ * a team's Triage project the team. Only to someone who sees it: an admin may not (docs/architecture/permissions.md).
  */
-export async function insertProject(tx: Transaction, values: InsertedProject): Promise<void> {
+export async function insertProject(
+  { tx, actor, permissions }: MutationContext,
+  values: InsertedProject,
+): Promise<void> {
   // No conflict target: the primary key and the prefix constraint both count.
   const created = await tx.insert(project).values(values).onConflictDoNothing().returning({ id: project.id });
   if (created.length > 0) return;
@@ -41,6 +44,9 @@ export async function insertProject(tx: Transaction, values: InsertedProject): P
     .innerJoin(team, eq(team.id, project.teamId))
     .where(and(eq(project.workspaceId, values.workspaceId), eq(project.prefix, values.prefix)));
   if (!holder) throw new Error(`Project ${values.id} was not written`);
+  if (!(await permissions.canSeeProject(tx, actor, holder.id))) {
+    throw new MutationRejection('prefix_taken', `${values.prefix} is already in use`);
+  }
   const name = holder.id === holder.triageId ? holder.teamName : holder.name;
   throw new MutationRejection('prefix_taken', `${values.prefix} is already used by ${name}`);
 }
@@ -68,10 +74,31 @@ export async function assertTeamMembers(
 }
 
 /**
- * `project.create`. Checks: the team visible (step 3), the actor an owner (step 4), then `id_conflict`,
+ * The member list of a project that is or goes private: the people picked, and the actor when they are not an owner.
+ * Anyone else sees a private project only as its member, so an admin would shut themself out. They must be in its team.
+ */
+async function privateMemberIds(
+  { tx, actor, permissions }: MutationContext,
+  teamId: string,
+  picked: readonly string[],
+): Promise<string[]> {
+  const { role } = await permissions.assertMember(tx, actor);
+  if (role === 'owner') return [...new Set(picked)].sort();
+  const [own] = await tx
+    .select({ id: teamMember.id })
+    .from(teamMember)
+    .where(and(eq(teamMember.teamId, teamId), eq(teamMember.userId, actor.userId)));
+  if (!own) {
+    throw new MutationRejection('membership_invalid', 'Join the team first, or you would not see the private project');
+  }
+  return [...new Set([...picked, actor.userId])].sort();
+}
+
+/**
+ * `project.create`. Checks: the team visible (step 3), the actor an owner or admin (step 4), then `id_conflict`,
  * `membership_invalid` for someone in `member_ids` who isn't in the team, `prefix_taken`. A private project starts
- * with the members given, possibly none: then only the owners see it. Owners need no membership (D20), and the creator
- * doesn't become one unless listed.
+ * with the members given, possibly none: then only the owners see it. Owners need no membership (D20) and don't become
+ * members unless listed; an admin who creates one is added (`privateMemberIds`).
  *
  * Lock order: the team row (so `team_member.remove` can't take a listed person out of the team meanwhile, nor miss the
  * new project), the members' workspace memberships, then the change writer's counter.
@@ -82,10 +109,10 @@ export const projectCreate: MutationHandler<'project.create'> = async (args, con
   await lockVisibleTeam(context, team_id);
   const [taken] = await tx.select({ id: project.id }).from(project).where(eq(project.id, id));
   if (taken) throw new MutationRejection('id_conflict', 'This id is already in use');
-  const memberIds = args.access === 'private' ? [...new Set(args.member_ids)].sort() : [];
+  const memberIds = args.access === 'private' ? await privateMemberIds(context, team_id, args.member_ids ?? []) : [];
   await assertTeamMembers(context, team_id, memberIds);
 
-  await insertProject(tx, { id, workspaceId: actor.workspaceId, teamId: team_id, name, prefix, access });
+  await insertProject(context, { id, workspaceId: actor.workspaceId, teamId: team_id, name, prefix, access });
   const members =
     memberIds.length === 0
       ? []
@@ -106,7 +133,7 @@ export const projectCreate: MutationHandler<'project.create'> = async (args, con
 };
 
 /**
- * `project.rename`. Checks: the project visible (step 3), the actor an owner (step 4). The Triage project too (D21);
+ * `project.rename`. Checks: the project visible (step 3), the actor an owner or admin (step 4). The Triage project too (D21);
  * the prefix stays (D15). The same name is a no-op.
  */
 export const projectRename: MutationHandler<'project.rename'> = async (
@@ -120,7 +147,7 @@ export const projectRename: MutationHandler<'project.rename'> = async (
     .where(and(eq(project.id, project_id), eq(project.workspaceId, actor.workspaceId)))
     .for('no key update');
   const current = await permissions.assertCanSeeProject(tx, actor, project_id);
-  await permissions.assertOwner(tx, actor);
+  await permissions.assertAdmin(tx, actor);
   if (current.name === name) return {};
 
   await tx.update(project).set({ name }).where(eq(project.id, project_id));
@@ -147,12 +174,12 @@ export interface AccessChange {
 
 /**
  * The rows of `project.set_access`, shared with its dry run so the impact the dialog shows is what the mutation does.
- * Checks: the project visible (step 3), the actor an owner (step 4), then `triage_project` (D21: the Triage project is
+ * Checks: the project visible (step 3), the actor an owner or admin (step 4), then `triage_project` (D21: the Triage project is
  * always public, whatever is asked) and, going private, `membership_invalid` for someone in `member_ids` who isn't in
  * the team (D2). Asking for the access the project has is a no-op: a private project's members change with
  * `project_member.add` and `remove`.
  *
- * Going private writes the members who stay (owners need no membership, D20); going public deletes every member row
+ * Going private writes the members who stay (`privateMemberIds`; owners need no membership, D20); going public deletes every member row
  * (D20: a public project has no list). Nothing else changes: the caller unassigns (D9) and writes the changes.
  *
  * Lock order: the project row, as every change that reduces access (README, "Concurrency"): a move into the project
@@ -172,7 +199,7 @@ export async function changeAccess(
     .where(and(eq(project.id, projectId), eq(project.workspaceId, actor.workspaceId)))
     .for('no key update');
   const current = await permissions.assertCanSeeProject(tx, actor, projectId);
-  await permissions.assertOwner(tx, actor);
+  await permissions.assertAdmin(tx, actor);
   const [owningTeam] = await tx
     .select({ defaultProjectId: team.defaultProjectId })
     .from(team)
@@ -183,7 +210,8 @@ export async function changeAccess(
   const unchanged = { changed: false, addedMemberIds: [], removedMembers: [], lostAccessUserIds: [] } as const;
   if (current.access === request.access) return unchanged;
 
-  const memberIds = request.access === 'private' ? [...new Set(request.member_ids)].sort() : [];
+  const memberIds =
+    request.access === 'private' ? await privateMemberIds(context, current.teamId, request.member_ids) : [];
   await assertTeamMembers(context, current.teamId, memberIds);
 
   const before = await permissions.projectViewerIds(tx, projectId);
@@ -247,7 +275,7 @@ export const projectSetAccess: MutationHandler<'project.set_access'> = async (ar
  * (data-model.md, "Visibility views"), so My issues, search and the direct address keep working. Nothing here touches
  * an issue, a member or an assignee.
  *
- * Checks: the project visible (step 3), the actor an owner (step 4), then `triage_project` (D21: quick create falls
+ * Checks: the project visible (step 3), the actor an owner or admin (step 4), then `triage_project` (D21: quick create falls
  * back to it). Archiving an archived project is a no-op: it keeps its first `archived_at` and writes no change. `project.unarchive`
  * brings it back.
  *
@@ -266,7 +294,7 @@ export const projectArchive: MutationHandler<'project.archive'> = async (
     .where(and(eq(project.id, project_id), eq(project.workspaceId, actor.workspaceId)))
     .for('no key update');
   const current = await permissions.assertCanSeeProject(tx, actor, project_id);
-  await permissions.assertOwner(tx, actor);
+  await permissions.assertAdmin(tx, actor);
   const [owningTeam] = await tx
     .select({ defaultProjectId: team.defaultProjectId })
     .from(team)
@@ -282,13 +310,13 @@ export const projectArchive: MutationHandler<'project.archive'> = async (
 };
 
 /**
- * `project.unarchive`. The checks of `project.archive`: the project visible (step 3), the actor an owner (step 4). Its
+ * `project.unarchive`. The checks of `project.archive`: the project visible (step 3), the actor an owner or admin (step 4). Its
  * issues, comments, milestones and updates can be changed again. A project that is not archived is a no-op.
  */
 export const projectUnarchive: MutationHandler<'project.unarchive'> = async ({ project_id }, context) => {
   const { tx, actor } = context;
   const current = await lockVisibleProject(context, project_id);
-  await context.permissions.assertOwner(tx, actor);
+  await context.permissions.assertAdmin(tx, actor);
   if (!current.archivedAt) return {};
 
   await tx.update(project).set({ archivedAt: null }).where(eq(project.id, project_id));

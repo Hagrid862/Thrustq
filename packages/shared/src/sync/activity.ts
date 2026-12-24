@@ -76,6 +76,11 @@ export const mutationActivityKinds = {
   'workspace_member.set_role': ['assignee_changed'],
   'workspace_member.remove': ['assignee_changed'],
   'team.create': [],
+  // Making a team private can take access away.
+  'team.set_access': ['assignee_changed'],
+  'team.set_parent': [],
+  'team.join': [],
+  'team.leave': ['assignee_changed'],
   'team.rename': [],
   'team_member.add': [],
   'team_member.remove': ['assignee_changed'],

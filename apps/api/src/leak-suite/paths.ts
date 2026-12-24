@@ -224,7 +224,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
  * - `own`: only the person's own rows (saved views, which a team that a person shares one with may name but not change, markers, notifications, subscriptions, preferences). Another person's saved view is `not_found`; another
  *   person's marker is a no-op that writes nothing, so nobody learns whom an issue is assigned to. An issue they
  *   can't see is `not_found` for `assignment.mark_seen`.
- * - `owner`: owners only, in the matrix of `owner-cases.ts`.
+ * - `owner`: not for plain members or guests, in the matrix of `owner-cases.ts`. Which of them admins may do too is
+ *   in docs/architecture/permissions.md and tested in `roles.spec.ts`.
  * - `not_built`: registered, no handler yet (push answers `unknown_mutation`); it must be classified when it ships.
  */
 export type MutationKind = 'member' | 'own' | 'owner' | 'not_built';
@@ -309,6 +310,10 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'workspace_member.remove': 'owner',
   'team.create': 'owner',
   'team.rename': 'owner',
+  'team.set_access': 'owner',
+  'team.set_parent': 'owner',
+  'team.join': 'own',
+  'team.leave': 'own',
   'team_member.add': 'owner',
   'team_member.remove': 'owner',
   'team.set_cycle_settings': 'owner',

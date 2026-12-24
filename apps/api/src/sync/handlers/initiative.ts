@@ -1,4 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import { initiative, initiativeProject, initiativeUpdate } from '../../database/schema.js';
@@ -6,15 +7,22 @@ import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { lockVisibleProject } from './checks.js';
 
-// Initiatives and their updates (#709, all online). Every member of the workspace sees an initiative and may create and
-// change one; push has checked the membership. Its projects are another matter: each is added or taken out only by
+// Initiatives and their updates (#709, all online). Every member of the workspace who is not a guest sees an initiative
+// and may create and change one (#715); push has checked the membership. Its projects are another matter: each is added or taken out only by
 // someone who can see that project, and its row is in the project's sync scope. So nothing here writes the
 // initiative's own row when its projects change: an `updated_at` would tell everyone that something hidden did.
 //
 // Lock order: the project row, then the initiative row, then a membership, then the change writer's counter.
 
-/** The initiative of this workspace, locked. `not_found` for one that doesn't exist. */
-async function lockInitiative({ tx, actor }: MutationContext, initiativeId: string, strength: 'share' | 'update') {
+/** A guest sees no initiative, so for them none exists. */
+async function assertSeesInitiatives({ tx, actor, permissions }: MutationContext): Promise<void> {
+  if ((await permissions.assertMember(tx, actor)).role === 'guest') throw new NotFoundException();
+}
+
+/** The initiative of this workspace, locked. `not_found` for one that doesn't exist, or for a guest. */
+async function lockInitiative(context: MutationContext, initiativeId: string, strength: 'share' | 'update') {
+  const { tx, actor } = context;
+  await assertSeesInitiatives(context);
   const [row] = await tx
     .select()
     .from(initiative)
@@ -25,16 +33,19 @@ async function lockInitiative({ tx, actor }: MutationContext, initiativeId: stri
 }
 
 /**
- * `membership_invalid` unless the owner is a current member of the workspace. Their membership is locked until the
- * commit, so removing them waits and then takes the initiative's owner back.
+ * `membership_invalid` unless the owner is a current member of the workspace and not a guest, who couldn't see it.
+ * Their membership is locked until the commit, so removing or demoting them waits and then takes the owner off.
  */
 async function assertOwnerIsMember({ tx, actor, permissions }: MutationContext, userId: string) {
   const [member] = await permissions.lockCurrentMembers(tx, actor.workspaceId, [userId]);
   if (!member) throw new MutationRejection('membership_invalid', 'The owner is not in the workspace');
+  const role = (await permissions.currentRoles(tx, actor.workspaceId, [userId])).get(userId);
+  if (role === 'guest') throw new MutationRejection('membership_invalid', 'A guest can’t own an initiative');
 }
 
 export const initiativeCreate: MutationHandler<'initiative.create'> = async (args, context) => {
-  const { tx, actor } = context;
+  const { tx, actor, permissions } = context;
+  await permissions.assertNotGuest(tx, actor);
   if (args.owner_id != null) await assertOwnerIsMember(context, args.owner_id);
   const created = await tx
     .insert(initiative)
@@ -83,12 +94,13 @@ export const initiativeEdit: MutationHandler<'initiative.update'> = async (args,
 };
 
 /**
- * `initiative.delete`: its creator or an owner of the workspace. Not its owner: any member may name themselves that, so
+ * `initiative.delete`: its creator, or an owner or admin of the workspace. Not its owner: any member may name themselves that, so
  * it would let anyone delete anyone's initiative and the updates in it. The projects stay; the links to them and the
  * updates go, each with its change, so every copy drops what it held.
  */
 export const initiativeDelete: MutationHandler<'initiative.delete'> = async ({ initiative_id }, context) => {
   const { tx, actor, permissions } = context;
+  await assertSeesInitiatives(context);
   // `for update`: adding a project or posting an update holds the row `for share`, so neither slips in between.
   const [current] = await tx
     .select()
@@ -96,7 +108,7 @@ export const initiativeDelete: MutationHandler<'initiative.delete'> = async ({ i
     .where(and(eq(initiative.id, initiative_id), eq(initiative.workspaceId, actor.workspaceId)))
     .for('update');
   if (!current) throw new NotFoundException();
-  if (current.creatorId !== actor.userId) await permissions.assertOwner(tx, actor);
+  if (current.creatorId !== actor.userId) await permissions.assertAdmin(tx, actor);
 
   const links = await tx.delete(initiativeProject).where(eq(initiativeProject.initiativeId, current.id)).returning();
   const reports = await tx.delete(initiativeUpdate).where(eq(initiativeUpdate.initiativeId, current.id)).returning();
@@ -137,9 +149,10 @@ export const initiativeRemoveProject: MutationHandler<'initiative.remove_project
   return {};
 };
 
-/** The update of this workspace, locked. Its author changes it; with `ownerToo`, an owner of the workspace also. */
-async function lockReport(context: MutationContext, updateId: string, { ownerToo }: { ownerToo: boolean }) {
+/** The update of this workspace, locked. Its author changes it; with `adminToo`, an owner or admin also. */
+async function lockReport(context: MutationContext, updateId: string, { adminToo }: { adminToo: boolean }) {
   const { tx, actor, permissions } = context;
+  await assertSeesInitiatives(context);
   const [current] = await tx
     .select()
     .from(initiativeUpdate)
@@ -147,8 +160,8 @@ async function lockReport(context: MutationContext, updateId: string, { ownerToo
     .for('update');
   if (!current) throw new NotFoundException();
   if (current.authorId !== actor.userId) {
-    const owner = ownerToo && (await permissions.assertMember(tx, actor)).role === 'owner';
-    if (!owner) throw new ForbiddenException();
+    const admin = adminToo && isWorkspaceAdmin((await permissions.assertMember(tx, actor)).role);
+    if (!admin) throw new ForbiddenException();
   }
   return current;
 }
@@ -178,7 +191,7 @@ export const initiativeUpdateCreate: MutationHandler<'initiative_update.create'>
 
 export const initiativeUpdateEdit: MutationHandler<'initiative_update.edit'> = async (args, context) => {
   const { tx } = context;
-  const current = await lockReport(context, args.initiative_update_id, { ownerToo: false });
+  const current = await lockReport(context, args.initiative_update_id, { adminToo: false });
   const health = args.health ?? current.health;
   const body = args.body ?? current.body;
   if (health === current.health && body === current.body) return {};
@@ -196,7 +209,7 @@ export const initiativeUpdateDelete: MutationHandler<'initiative_update.delete'>
   context,
 ) => {
   const { tx } = context;
-  const current = await lockReport(context, initiative_update_id, { ownerToo: true });
+  const current = await lockReport(context, initiative_update_id, { adminToo: true });
   await tx.delete(initiativeUpdate).where(eq(initiativeUpdate.id, current.id));
   await changes.delete(tx, 'initiative_update', [current]);
   return {};

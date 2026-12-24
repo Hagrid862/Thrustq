@@ -90,7 +90,18 @@ export function currentMembership(world: World, workspaceId: string, userId: str
   );
 }
 
-/** The projects `userId` can see: owners all of them, others the public projects of their teams and the private ones they are in. */
+/** The public teams a person sees without being in them: none for a guest (docs/architecture/permissions.md). */
+function openTeamIds(world: World, workspaceId: string, role: string): Set<string> {
+  if (role === 'guest') return new Set();
+  return new Set(
+    world.rows.team.filter((row) => row.workspace_id === workspaceId && row.access === 'public').map((row) => row.id),
+  );
+}
+
+/**
+ * The projects `userId` can see: owners all of them; others the public projects of their teams and the private ones they
+ * are in, and, unless they are a guest, the public projects of public teams.
+ */
 export function visibleProjectIds(world: World, workspaceId: string, userId: string): Set<string> {
   const member = currentMembership(world, workspaceId, userId);
   if (!member) return new Set();
@@ -100,21 +111,44 @@ export function visibleProjectIds(world: World, workspaceId: string, userId: str
   const inProjects = new Set(
     world.rows.project_member.filter((row) => row.user_id === userId).map((row) => row.project_id),
   );
+  const open = openTeamIds(world, workspaceId, member.role);
   return new Set(
     projects
-      .filter((row) => teams.has(row.team_id) && (row.access === 'public' || inProjects.has(row.id)))
+      .filter(
+        (row) =>
+          (teams.has(row.team_id) && (row.access === 'public' || inProjects.has(row.id))) ||
+          (open.has(row.team_id) && row.access === 'public'),
+      )
       .map((row) => row.id),
   );
 }
 
-/** The teams `userId` can see: owners all of them, others their own. */
+/** The teams `userId` can see: owners all of them, others their own and, unless a guest, the public ones. */
 export function visibleTeamIds(world: World, workspaceId: string, userId: string): Set<string> {
   const member = currentMembership(world, workspaceId, userId);
   if (!member) return new Set();
   const teams = world.rows.team.filter((row) => row.workspace_id === workspaceId);
   if (member.role === 'owner') return new Set(teams.map((row) => row.id));
   const own = new Set(world.rows.team_member.filter((row) => row.user_id === userId).map((row) => row.team_id));
-  return new Set(teams.filter((row) => own.has(row.id)).map((row) => row.id));
+  const open = openTeamIds(world, workspaceId, member.role);
+  return new Set(teams.filter((row) => own.has(row.id) || open.has(row.id)).map((row) => row.id));
+}
+
+/**
+ * The people whose `user` and `workspace_member` rows `userId` may hold: null for everyone. A guest knows themself and
+ * the current members who can see a team the guest is in.
+ */
+export function knownPeople(world: World, workspaceId: string, userId: string): Set<string> | null {
+  if (currentMembership(world, workspaceId, userId)?.role !== 'guest') return null;
+  const own = world.rows.team_member.filter((row) => row.user_id === userId).map((row) => row.team_id);
+  const people = world.rows.workspace_member
+    .filter((row) => row.workspace_id === workspaceId)
+    .map((row) => row.user_id)
+    .filter((other) => {
+      const seen = visibleTeamIds(world, workspaceId, other);
+      return own.some((teamId) => seen.has(teamId));
+    });
+  return new Set([userId, ...people]);
 }
 
 // --- The local copy ---
@@ -134,8 +168,11 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
   const { rows } = world;
   const projects = visibleProjectIds(world, workspaceId, userId);
   const teams = visibleTeamIds(world, workspaceId, userId);
+  const known = knownPeople(world, workspaceId, userId);
   const members = new Set(
-    rows.workspace_member.filter((row) => row.workspace_id === workspaceId).map((row) => row.user_id),
+    rows.workspace_member
+      .filter((row) => row.workspace_id === workspaceId && (known === null || known.has(row.user_id)))
+      .map((row) => row.user_id),
   );
 
   add(
@@ -148,7 +185,7 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
   );
   add(
     'workspace_member',
-    rows.workspace_member.filter((row) => row.workspace_id === workspaceId),
+    rows.workspace_member.filter((row) => row.workspace_id === workspaceId && members.has(row.user_id)),
   );
   add(
     'label',
@@ -186,19 +223,11 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'project_update',
     rows.project_update.filter((row) => projects.has(row.project_id)),
   );
-  add(
-    'initiative',
-    rows.initiative.filter((row) => row.workspace_id === workspaceId),
-  );
-  // Only the links to projects the person can see (#709).
-  add(
-    'initiative_project',
-    rows.initiative_project.filter((row) => projects.has(row.project_id)),
-  );
-  add(
-    'initiative_update',
-    rows.initiative_update.filter((row) => row.workspace_id === workspaceId),
-  );
+  // Only the links to projects the person can see (#709), and a guest holds nothing of initiatives (#715).
+  const guest = currentMembership(world, workspaceId, userId)?.role === 'guest';
+  add('initiative', guest ? [] : rows.initiative.filter((row) => row.workspace_id === workspaceId));
+  add('initiative_project', guest ? [] : rows.initiative_project.filter((row) => projects.has(row.project_id)));
+  add('initiative_update', guest ? [] : rows.initiative_update.filter((row) => row.workspace_id === workspaceId));
   const issues = byId(rows.issue.filter((row) => projects.has(row.project_id) && !world.deletedIssueIds.has(row.id)));
   add('issue', [...issues.values()]);
   add(
@@ -278,7 +307,11 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     rows.issue_template.filter(
       (row) =>
         row.workspace_id === workspaceId &&
-        (row.project_id !== null ? projects.has(row.project_id) : row.team_id === null || teams.has(row.team_id)),
+        (row.project_id !== null
+          ? projects.has(row.project_id)
+          : row.team_id === null
+            ? known === null
+            : teams.has(row.team_id)),
     ),
   );
   add(
@@ -438,7 +471,7 @@ function outOfScope(
   world: World,
   workspaceId: string,
   userId: string,
-  seen: { projects: Set<string>; teams: Set<string> },
+  seen: { projects: Set<string>; teams: Set<string>; people: Set<string> | null },
   entity: SyncEntity,
   row: Row,
 ): string | null {
@@ -454,13 +487,19 @@ function outOfScope(
     case 'git_settings':
       return row.workspace_id === workspaceId ? null : 'another workspace';
     case 'user':
+      if (seen.people && !seen.people.has(row.id as string)) return 'a person this guest may not know of';
       return world.rows.workspace_member.some((m) => m.workspace_id === workspaceId && m.user_id === row.id)
         ? null
         : 'a person outside the workspace';
     case 'workspace_member':
+      if (seen.people && !seen.people.has(row.user_id as string)) return 'a person this guest may not know of';
+      return row.workspace_id === workspaceId ? null : 'another workspace';
     case 'label':
+      return row.workspace_id === workspaceId ? null : 'another workspace';
     case 'initiative':
     case 'initiative_update':
+      // `seen.people` is null for everyone but a guest.
+      if (seen.people) return 'an initiative, sent to a guest';
       return row.workspace_id === workspaceId ? null : 'another workspace';
     case 'team':
       return seen.teams.has(row.id as string) ? null : 'a team the person cannot see';
@@ -474,7 +513,9 @@ function outOfScope(
     case 'project_member':
     case 'milestone':
     case 'project_update':
+      return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
     case 'initiative_project':
+      if (seen.people) return 'an initiative, sent to a guest';
       return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
     case 'issue':
       if (world.deletedIssueIds.has(row.id as string)) return 'a deleted issue';
@@ -528,7 +569,8 @@ function outOfScope(
       if (row.project_id !== null) {
         return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
       }
-      return row.team_id === null || seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
+      if (row.team_id === null) return seen.people === null ? null : 'a workspace template, sent to a guest';
+      return seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
   }
 }
 
@@ -554,6 +596,7 @@ export function checkPullResponse(
   const seen = {
     projects: visibleProjectIds(world, workspaceId, userId),
     teams: visibleTeamIds(world, workspaceId, userId),
+    people: knownPeople(world, workspaceId, userId),
   };
   const sent = new Set<string>();
   for (const change of response.changes) {
@@ -800,6 +843,14 @@ export function checkRules(world: World, workspaceId: string): string[] {
     }
   }
   for (const team of rows.team.filter((row) => row.workspace_id === workspaceId)) {
+    // Sub-teams are one level deep, and one of a private team is private (#715).
+    if (team.parent_id) {
+      const parent = rows.team.find((candidate) => candidate.id === team.parent_id);
+      if (!parent || parent.parent_id !== null) problems.push(`team ${team.id} is not one level under a team`);
+      if (parent?.access === 'private' && team.access === 'public') {
+        problems.push(`team ${team.id} is a public sub-team of a private team`);
+      }
+    }
     const triage = projects.get(team.default_project_id);
     if (triage?.access !== 'public' || triage.archived_at !== null || triage.team_id !== team.id) {
       problems.push(`the Triage project of team ${team.id} is not a public, unarchived project of the team (D21)`);
@@ -807,6 +858,12 @@ export function checkRules(world: World, workspaceId: string): string[] {
   }
   const issues = byId(rows.issue);
   const markers = new Map(rows.assignment_marker.map((row) => [row.issue_id, row]));
+  for (const target of rows.project) {
+    if (target.workspace_id !== workspaceId || !target.lead_id) continue;
+    if (!visibleProjectIds(world, workspaceId, target.lead_id).has(target.id)) {
+      problems.push(`project ${target.id} is led by ${target.lead_id}, who cannot see it`);
+    }
+  }
   for (const issue of rows.issue) {
     const place = projects.get(issue.project_id);
     if (place?.workspace_id !== workspaceId) continue;

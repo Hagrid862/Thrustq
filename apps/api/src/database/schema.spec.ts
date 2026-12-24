@@ -58,10 +58,12 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
       );
     });
 
-    it('knows only the owner and member roles', async () => {
-      await createWorkspaceMember(database.db, { role: 'owner' });
+    it('knows only the owner, admin, member and guest roles', async () => {
+      for (const role of ['owner', 'admin', 'member', 'guest'] as const) {
+        await createWorkspaceMember(database.db, { role });
+      }
       await expectViolation(
-        createWorkspaceMember(database.db, { role: 'admin' as 'owner' }),
+        createWorkspaceMember(database.db, { role: 'superuser' as 'owner' }),
         CHECK,
         'workspace_member_role_check',
       );
@@ -442,6 +444,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('team_lifecycle_settings_by_user_id_fk', 'r'),
         key('team_member_team_id_team_id_fk', 'c'),
         key('team_member_user_id_user_id_fk', 'r'),
+        key('team_parent_fk', 'r'),
         key('team_status_team_fk', 'c'),
         key('team_status_workspace_id_workspace_id_fk', 'r'),
         key('team_workspace_id_workspace_id_fk', 'r'),
@@ -531,6 +534,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'sign_in_request USING btree (email)',
         'sign_in_request USING btree (expires_at)',
         'team_member USING btree (user_id)',
+        'team USING btree (parent_id)',
         'team USING btree (workspace_id)',
         'webhook_delivery USING btree (created_at)',
         'webhook_delivery USING btree (next_attempt_at) WHERE ((next_attempt_at IS NOT NULL) AND (delivered_at IS NULL))',

@@ -151,6 +151,11 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public."user"', 'share row exclusive'],
     ['public.change', 'access exclusive'],
   ],
+  '0056_team-access-and-roles': [
+    ['public.workspace_member', 'access exclusive'],
+    ['public.team', 'access exclusive'],
+    ['public.invitation', 'access exclusive'],
+  ],
 };
 
 /**

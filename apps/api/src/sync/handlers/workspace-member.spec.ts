@@ -358,7 +358,10 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
 
     it('fails validation for a role that does not exist', async () => {
       const w = await world();
-      expect(await setRole(w, w.nora, w.ana, 'admin')).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+      expect(await setRole(w, w.nora, w.ana, 'superuser')).toMatchObject({
+        status: 'rejected',
+        code: 'validation_failed',
+      });
     });
 
     it('two owners demoting each other at once leave one owner', async () => {
@@ -812,6 +815,8 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'favorite.move',
       'user.set_name',
       'workspace.leave',
+      'team.join',
+      'team.leave',
       'issue.set_milestone',
       'project.set_overview',
       'milestone.create',
@@ -838,6 +843,8 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
         'workspace_member.remove': { user_id: w.ben },
         'team.create': { id: uuid7(), name: 'New', default_project: { id: uuid7(), prefix: 'NEWT' }, member_ids: [] },
         'team.rename': { team_id: w.web.id, name: 'Renamed' },
+        'team.set_access': { team_id: w.web.id, access: 'public' },
+        'team.set_parent': { team_id: w.web.id, parent_id: null },
         'team.set_cycle_settings': { team_id: w.web.id, cycles_enabled: true },
         'team.set_estimate_scale': { team_id: w.web.id, scale: 'linear' },
         'team.set_lifecycle_settings': { team_id: w.web.id, auto_close_months: 3 },

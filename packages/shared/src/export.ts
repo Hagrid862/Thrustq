@@ -5,7 +5,7 @@ import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema }
 import { issuePrioritySchema } from './issue-priority.js';
 import { issueRelationTypeSchema } from './issue-relation.js';
 import { issueStatusSchema } from './issue-status.js';
-import { projectAccessSchema, workspaceRoleSchema } from './organization.js';
+import { projectAccessSchema, teamAccessSchema, workspaceRoleSchema } from './organization.js';
 import { projectHealthSchema, projectStatusSchema } from './project.js';
 
 // The owner's export of a workspace (#133): `GET /api/workspaces/{workspaceId}/export`. One JSON file. The format is
@@ -44,6 +44,9 @@ export const exportedTeamSchema = z.object({
   name: z.string(),
   /** The team's Triage project. */
   defaultProjectId: z.uuid(),
+  /** Public teams and sub-teams (#715). A file from before them reads as private, top-level teams. */
+  access: teamAccessSchema.default('private'),
+  parentId: z.uuid().nullable().default(null),
   memberIds: z.array(z.uuid()),
   /** Cycles are on for this team (P1). Version 2; a version 1 file reads as off. */
   cyclesEnabled: z.boolean().default(false),

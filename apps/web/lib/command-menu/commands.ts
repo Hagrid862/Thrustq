@@ -19,6 +19,8 @@ export const commandGroups = {
   recent: { label: 'Recently viewed' },
   actions: { label: 'Commands' },
   navigation: { label: 'Go to' },
+  // The searches made last (#706), in the `/` step while nothing is typed.
+  searches: { label: 'Recent searches' },
   teams: { label: 'Teams' },
   projects: { label: 'Projects' },
   views: { label: 'Views' },
@@ -60,7 +62,8 @@ export type CommandStep = {
   commands: readonly Command[];
   /**
    * A step that searches instead of listing (`/`, F11): called with the trimmed, non-empty query, and its commands are
-   * listed as they are, not filtered again. With nothing typed the step lists `commands`, which most leave empty.
+   * listed as they are, not filtered again. With nothing typed the step lists `commands`, which most leave empty
+   * (the search step lists the recent searches there, #706).
    */
   search?: (query: string) => readonly Command[];
 };

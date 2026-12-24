@@ -54,6 +54,8 @@ const allowed: Record<string, string> = {
     'checks that a purge removes the membership rows of its workspace and keeps those of another',
   'workspace/workspace-export.spec.ts':
     "names the leak fixture's people (`teamMember`, `projectMember`, …) as who may export, and demotes an owner",
+  'jobs/inbox-notices.spec.ts': "names the leak fixture's people (`teamMember`, …) as who a job tells",
+  'sync/handlers/inbox-actions.spec.ts': "names the leak fixture's people (`teamMember`, …) as who acts on their Inbox",
   'sync/handlers/issue-lifecycle.spec.ts':
     "names the leak fixture's people (`teamMember`, …) for who may delete, restore and archive",
   'sync/handlers/issue-create.spec.ts':

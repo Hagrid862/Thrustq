@@ -101,9 +101,11 @@ export async function createNotifications(
         select 1 from ${issueSubscription} as s
         where s.user_id = c.user_id and s.issue_id = ${issueId} and not s.subscribed)`;
   const defaults = defaultNotificationPreference(spec.type);
+  // A variable of its own: a template inside the statement would hide its `writeTime` from the write-time check.
+  const actorId = spec.system ? sql`c.user_id` : sql`${actor.userId}::uuid`;
   const result = await tx.execute<{ id: string }>(sql`
     insert into ${notification} (workspace_id, user_id, issue_id, type, actor_id, comment_id, data, created_at)
-    select ${workspaceId}, c.user_id, ${issueId}, ${type}, ${spec.system ? sql`c.user_id` : sql`${actor.userId}::uuid`},
+    select ${workspaceId}, c.user_id, ${issueId}, ${type}, ${actorId},
       ${spec.commentId ?? null}::uuid, ${JSON.stringify(spec.data ?? {})}::jsonb, ${writeTime}
     from (${candidates(spec)}) as c
     where ${spec.system ? sql`true` : sql`c.user_id <> ${actor.userId}::uuid`}

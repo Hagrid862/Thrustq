@@ -39,7 +39,8 @@ const SECTIONS = [
     ],
   },
   { id: 'follow', names: ['subscribe'] },
-  { id: 'copy', names: ['copy-id', 'copy-link', 'copy-markdown', 'copy-prompt'] },
+  { id: 'copy', names: ['copy-id', 'copy-link', 'copy-branch', 'copy-markdown', 'copy-prompt'] },
+  { id: 'lifecycle', names: ['duplicate', 'duplicate-all', 'archive', 'unarchive', 'delete'] },
 ] as const;
 
 /** How far a finger may travel and still be where it was pressed: what a long press allows. */
@@ -51,6 +52,7 @@ function toItem(command: Command, menu: CommandRunContext): MenuItem {
     label: command.title.replace(/…$/, ''),
     icon: command.icon,
     shortcut: command.shortcut,
+    tone: command.id.endsWith(':delete') ? ('danger' as const) : undefined,
   };
   if (command.disabledReason) {
     return {

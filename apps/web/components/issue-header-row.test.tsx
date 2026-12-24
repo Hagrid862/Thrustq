@@ -15,6 +15,11 @@ import { CommandMenuProvider } from './command-menu-provider';
 import { IssueHeaderRow } from './issue-header-row';
 import { fakeEngine } from './issue-picker-testing';
 
+// The "⋯" menu and `⌘K` can leave the page (deleting and duplicating an issue), so they ask for the router.
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 
 const B = id('d5');
@@ -72,8 +77,12 @@ describe('the issue menu: relations (P15)', () => {
       'Relate to…',
       'Mark as duplicate of…',
       'Set parent…',
+      'Duplicate',
+      'Archive',
+      'Delete…',
       'Copy issue ID',
       'Copy link',
+      'Copy git branch nameCtrl Shift .',
       'Copy as Markdown',
       'Copy prompt',
     ]);
@@ -100,6 +109,7 @@ describe('the issue menu: relations (P15)', () => {
       'Move to project',
       'Copy issue ID',
       'Copy link',
+      'Copy git branch nameCtrl Shift .',
       'Copy as Markdown',
       'Copy prompt',
     ]);

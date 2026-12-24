@@ -89,6 +89,8 @@ export const shortcuts = defineShortcuts({
   },
   'create-issue': letter('global', 'c', 'Create issue'),
   search: { scope: 'global', label: 'Search issues', keys: [{ key: '/' }] },
+  /** Narrows the list or board on screen (#706). In its field the key is the browser's again. */
+  'find-in-view': { scope: 'global', label: 'Find in view', keys: [{ key: 'f', mod: true }] },
   'toggle-sidebar': {
     scope: 'global',
     label: 'Toggle sidebar',
@@ -108,6 +110,7 @@ export const shortcuts = defineShortcuts({
   'open.project': sequence('o', 'p', 'Open project…'),
   'open.team': sequence('o', 't', 'Open team…'),
   'open.view': sequence('o', 'v', 'Open view…'),
+  'open.favorite': sequence('o', 'f', 'Open favorite…'),
 
   /** Handled by the `Esc` order of the registry (`registerEscape`), not as an ordinary shortcut. */
   close: { scope: 'global', label: 'Close / go back', keys: [{ key: 'Escape' }] },
@@ -153,6 +156,13 @@ export const shortcuts = defineShortcuts({
   'issue.assign': letter('issue', 'a', 'Assign to…'),
   'issue.assign-to-me': letter('issue', 'i', 'Assign to me'),
   'issue.add-labels': letter('issue', 'l', 'Add labels'),
+  /** #693, as in Linear. */
+  'issue.copy-branch': {
+    scope: 'issue',
+    label: 'Copy git branch name',
+    keys: [{ key: '.', mod: true, shift: true, code: 'Period' }],
+    whileTyping: true,
+  },
   /** On the issue page, through the list it was opened from (#699). */
   'issue.next': letter('issue', 'j', 'Next issue (on an issue’s page)'),
   'issue.previous': letter('issue', 'k', 'Previous issue (on an issue’s page)'),

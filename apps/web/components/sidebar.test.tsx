@@ -38,7 +38,7 @@ const online: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: 
 /** A running engine that answers `team.create` with `outcome`, in the status given. */
 function fakeEngine(status: SyncStatus = online, outcome: object = { status: 'applied', result: {} }) {
   const mutate = vi.fn(async () => ({ mutationId: 'm1', settled: Promise.resolve(outcome) }));
-  return { mutate, getStatus: () => status, subscribeStatus: () => () => {} };
+  return { mutate, pull: vi.fn(async () => {}), getStatus: () => status, subscribeStatus: () => () => {} };
 }
 
 function Providers({
@@ -509,32 +509,33 @@ describe('Sidebar', () => {
 
     it('opens the dialog for the workspace from a page that is neither a team nor a project', async () => {
       await invite('/acme/my-issues');
-      expect(screen.getByRole('dialog', { name: 'Invite people to Acme' })).toBeDefined();
+      expect(await screen.findByRole('dialog', { name: 'Invite people to Acme' })).toBeDefined();
     });
 
     it('opens it for the team on its page and its settings', async () => {
       await invite(`/acme/team/${TEAM}`);
-      expect(screen.getByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
+      expect(await screen.findByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
       cleanup();
       await invite(`/acme/team/${TEAM}/settings`);
-      expect(screen.getByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
+      expect(await screen.findByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
     });
 
     it('opens it for the project on its page and its settings', async () => {
       await invite('/acme/project/SITE');
-      expect(screen.getByRole('dialog', { name: 'Invite people to Website' })).toBeDefined();
+      expect(await screen.findByRole('dialog', { name: 'Invite people to Website' })).toBeDefined();
       cleanup();
       await invite('/acme/project/WEB/settings');
-      expect(screen.getByRole('dialog', { name: 'Invite people to Web Triage' })).toBeDefined();
+      expect(await screen.findByRole('dialog', { name: 'Invite people to Web Triage' })).toBeDefined();
     });
 
     it('falls back to the workspace for a team or project the copy does not have', async () => {
       await invite('/acme/project/NOPE');
-      expect(screen.getByRole('dialog', { name: 'Invite people to Acme' })).toBeDefined();
+      expect(await screen.findByRole('dialog', { name: 'Invite people to Acme' })).toBeDefined();
     });
 
     it('returns focus to the row when the dialog closes', async () => {
       const user = await invite('/acme/my-issues');
+      await screen.findByRole('dialog');
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Invite people' }));
@@ -573,14 +574,17 @@ describe('Sidebar', () => {
           .map((item) => item.textContent),
       ).toEqual([
         'Members',
+        'Labels',
         'Settings',
         'Webhooks',
+        'GitHub',
         'Profile',
         'Notifications',
         'Sessions',
         'API tokens',
         'Theme',
         'Keyboard shortcuts?',
+        'Leave workspace',
         'Sign out',
       ]);
     });
@@ -599,14 +603,39 @@ describe('Sidebar', () => {
           .map((item) => item.textContent),
       ).toEqual([
         'Members',
+        'Labels',
         'Profile',
         'Notifications',
         'Sessions',
         'API tokens',
         'Theme',
         'Keyboard shortcuts?',
+        'Leave workspace',
         'Sign out',
       ]);
+    });
+
+    it('keeps the only owner from leaving, and says why (#700)', async () => {
+      const engine = fakeEngine();
+      const { user, nav } = renderSidebar(ANA, sidebarStore(), engine);
+      await user.click(within(nav).getByRole('button', { name: 'Acme' }));
+      const item = await screen.findByRole('menuitem', { name: /Leave workspace/ });
+      expect(item.getAttribute('aria-disabled')).toBe('true');
+      await user.click(item);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(engine.mutate).not.toHaveBeenCalled();
+    });
+
+    it('asks before leaving, then sends workspace.leave (#700)', async () => {
+      const engine = fakeEngine();
+      const { user, nav } = renderSidebar(BEN, sidebarStore(), engine);
+      await user.click(within(nav).getByRole('button', { name: 'Acme' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Leave workspace' }));
+      const dialog = await screen.findByRole('alertdialog', { name: 'Leave Acme?' });
+      expect(engine.mutate).not.toHaveBeenCalled();
+      await user.click(within(dialog).getByRole('button', { name: 'Leave workspace' }));
+      expect(engine.mutate).toHaveBeenCalledWith('workspace.leave', {});
+      await waitFor(() => expect(engine.pull).toHaveBeenCalled());
     });
 
     it('opens the members page', async () => {
@@ -705,6 +734,7 @@ describe('Sidebar', () => {
         'Project settings of Security',
         'Website',
         'Project settings of Website',
+        'Archive',
         'Invite people',
       ]);
     });
@@ -718,7 +748,7 @@ describe('Sidebar', () => {
       await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
       expect(document.activeElement?.textContent).toBe('Members');
       await user.keyboard('{ArrowDown}');
-      expect(document.activeElement?.textContent).toBe('Settings');
+      expect(document.activeElement?.textContent).toBe('Labels');
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
       expect(document.activeElement).toBe(trigger);

@@ -419,6 +419,28 @@ describe.runIf(hasTestDatabase)('github integration', { timeout: 60_000 }, () =>
       expect(await linksOf(archived.id)).toHaveLength(0);
     });
 
+    it('leaves an issue in the trash alone', async () => {
+      const { connection, first } = await setup();
+      await database.db.update(issue).set({ deletedAt: new Date() }).where(eq(issue.id, first.id));
+      await accept(connection, 'pull_request', pullRequest({ branch: `web-${first.number}` }));
+      expect(await statusOf(first.id)).toBe('todo');
+      expect(await linksOf(first.id)).toHaveLength(0);
+    });
+
+    it('unarchives an issue it moves to an open status', async () => {
+      const { connection, make } = await setup();
+      const done = await make('done');
+      await database.db.update(issue).set({ archivedAt: new Date() }).where(eq(issue.id, done.id));
+      await accept(connection, 'pull_request', pullRequest({ branch: `web-${done.number}` }));
+      const [row] = await database.db.select().from(issue).where(eq(issue.id, done.id));
+      expect(row).toMatchObject({ status: 'in_progress', archivedAt: null });
+      const events = await database.db
+        .select({ kind: activityEvent.kind })
+        .from(activityEvent)
+        .where(eq(activityEvent.issueId, done.id));
+      expect(events.map((event) => event.kind)).toEqual(expect.arrayContaining(['status_changed', 'unarchived']));
+    });
+
     it('finds an issue by an ID from before a move', async () => {
       const { workspaceId, team, connection, first } = await setup();
       const old = await createProject(database.db, { workspaceId, teamId: team.id, prefix: 'WAS' });

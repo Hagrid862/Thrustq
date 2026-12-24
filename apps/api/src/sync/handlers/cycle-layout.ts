@@ -16,6 +16,7 @@ import { and, asc, eq, gte, isNull, lt, lte, notInArray, sql } from 'drizzle-orm
 import { isAnyUuid, type Transaction } from '../../database/database.js';
 import { activityEvent, cycle, issue, project, team, writeTime } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
+import { dropFavoritesOf } from './favorite.js';
 
 // Where a team's cycles are, kept in one place (docs/product/cycles.md). The handlers of `team.set_cycle_settings` use
 // it, and the scheduler of #425 uses it when a cycle ends. Every function here must run under the team row's lock
@@ -213,8 +214,8 @@ function lastDayFromToday(next: CycleRow, settings: CycleSettings, today: string
 /**
  * Moves up to `limit` issues of the team's ended cycles that are not Done or Canceled to the first cycle that has not
  * ended, each with one `cycle_rollover` entry by `actorId`, and records the changes. Returns how many it moved. An issue
- * another transaction holds is left for the next call (`skip locked`), and so are the issues of archived projects. Under
- * the team row's lock.
+ * another transaction holds is left for the next call (`skip locked`). Archived and deleted issues stay where they are,
+ * and so do the issues of archived projects. Under the team row's lock.
  */
 export async function moveUnfinishedIssues(
   tx: Transaction,
@@ -242,6 +243,8 @@ export async function moveUnfinishedIssues(
         eq(cycle.teamId, teamId),
         lt(cycle.endsOn, today),
         notInArray(issue.status, ['done', 'canceled']),
+        isNull(issue.archivedAt),
+        isNull(issue.deletedAt),
         isNull(project.archivedAt),
       ),
     )
@@ -358,7 +361,13 @@ export async function removeEmptyUpcomingCycles(tx: Transaction, teamId: string,
       ),
     )
     .returning();
+  const favorites = await dropFavoritesOf(
+    tx,
+    'cycle',
+    deleted.map((row) => row.id),
+  );
   await changes.delete(tx, 'cycle', deleted);
+  if (favorites.length > 0) await changes.delete(tx, 'favorite', favorites);
   return deleted.map((row) => row.id);
 }
 

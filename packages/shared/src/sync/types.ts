@@ -1,7 +1,7 @@
 // The value types of the sync protocol (docs/architecture/sync-protocol.md#conventions).
 // Request schemas are strict (unknown keys are refused); response schemas ignore unknown keys.
 import { z } from 'zod';
-import { ISSUE_TITLE_MAX_LENGTH, MARKDOWN_MAX_LENGTH } from '../issue.js';
+import { ISSUE_TITLE_MAX_LENGTH, LABEL_DESCRIPTION_MAX_LENGTH, MARKDOWN_MAX_LENGTH } from '../issue.js';
 import { nameSchema } from '../organization.js';
 import { codePointLength, lengthBetween } from '../text.js';
 
@@ -28,6 +28,9 @@ export const cursorSchema = z.string();
 
 /** Workspace, team, project, label, saved view and person names. Stored trimmed. */
 export const syncNameSchema = nameSchema;
+
+/** Label descriptions. Stored trimmed, may be empty. */
+export const labelDescriptionSchema = lengthBetween(z.string().trim(), 0, LABEL_DESCRIPTION_MAX_LENGTH);
 
 /** Issue titles. Stored trimmed. */
 export const titleSchema = lengthBetween(z.string().trim(), 1, ISSUE_TITLE_MAX_LENGTH);

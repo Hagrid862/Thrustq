@@ -25,6 +25,11 @@ const drag = vi.hoisted(() => ({
   over: null as string | null,
 }));
 
+// The command menu can leave the page (deleting and duplicating an issue), so it asks for the router.
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock('@dnd-kit/react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@dnd-kit/react')>();
   return {

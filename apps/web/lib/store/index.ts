@@ -1,6 +1,7 @@
 export {
   StoreProvider,
   useActivityIds,
+  useArchivedIssueIds,
   useAssignedIssueCounter,
   useCommentAuthor,
   useCommentIds,
@@ -77,6 +78,7 @@ export {
   type IssueRelationEntry,
   type IssueScope,
   isOpenStatus,
+  issueFilterTest,
   LIST_STATUS_ORDER,
   type MoveTargets,
   type Person,
@@ -86,6 +88,7 @@ export {
   Query,
   Selection,
   sameResult,
+  selectArchivedIssueIds,
   selectCommentAuthor,
   selectCyclesOf,
   selectHasNewAssignment,

@@ -569,6 +569,24 @@ describe.runIf(hasTestDatabase)('cycle mutations', () => {
       ]);
     });
 
+    it('leaves archived and trashed issues in the ended cycle', async () => {
+      const { w, current } = await cycling();
+      const project = await createProject(database.db, { teamId: w.teamId });
+      const at = new Date('2026-12-15T10:00:00.000Z');
+      const archived = await createIssue(database.db, { projectId: project.id, cycleId: current.id, archivedAt: at });
+      const trashed = await createIssue(database.db, {
+        projectId: project.id,
+        cycleId: current.id,
+        deletedAt: at,
+        deletedBy: w.owner,
+      });
+
+      expect(await end(w, current.id)).toMatchObject({ status: 'applied' });
+      const rows = await database.db.select().from(issue).where(eq(issue.projectId, project.id));
+      expect(rows.find((row) => row.id === archived.id)?.cycleId).toBe(current.id);
+      expect(rows.find((row) => row.id === trashed.id)?.cycleId).toBe(current.id);
+    });
+
     it('waits out the cooldown before the next cycle starts', async () => {
       const { w, current } = await cycling();
       await options(w, { cooldown_weeks: 1 });

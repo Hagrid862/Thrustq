@@ -13,6 +13,8 @@ import {
   CYCLE_LENGTH_WEEKS_MAX,
   CYCLE_LENGTH_WEEKS_MIN,
   type DisplayOptions,
+  type FavoriteKind,
+  favoriteKindSchema,
   GIT_BRANCH_FORMAT_MAX_LENGTH,
   type GitAutomation,
   type GitLinkKind,
@@ -30,12 +32,18 @@ import {
   issuePrioritySchema,
   issueRelationTypeSchema,
   issueStatusSchema,
+  LABEL_DESCRIPTION_MAX_LENGTH,
   type LabelColor,
+  LIFECYCLE_MONTHS,
+  type LifecycleMonths,
   labelColorSchema,
   MARKDOWN_MAX_LENGTH,
   NAME_MAX_LENGTH,
   type NotificationType,
   notificationTypeSchema,
+  PICTURE_MAX_BYTES,
+  PICTURE_TYPES,
+  type PictureType,
   PROJECT_PREFIX_PATTERN,
   type ProjectAccess,
   type ProjectHealth,
@@ -104,6 +112,9 @@ const id = () => uuid().primaryKey().default(sql`uuidv7()`);
 
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 
+/** Raw bytes. node-postgres reads `bytea` as a `Buffer` and writes a `Buffer` as `bytea`. */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
 /** The write time of the transaction as text, or null while it has inserted nothing with `writeTime`. */
 export const writeTimeSoFar = sql<string | null>`nullif(current_setting('thrustq.written_at', true), '')`;
 
@@ -147,6 +158,25 @@ const isName = (column: AnyPgColumn): SQL => hasTrimmedLength(column, NAME_MAX_L
 
 const isAtMost = (column: AnyPgColumn, max: number): SQL => sql`char_length(${column}) <= ${number(max)}`;
 
+/**
+ * An avatar or a workspace logo (#700). Small (`PICTURE_MAX_BYTES`), and only the three formats whose bytes are
+ * checked on upload. A new upload is a new row with a new id, so what an address shows never changes; the old row is
+ * deleted in the same transaction.
+ */
+export const picture = pgTable(
+  'picture',
+  {
+    id: id(),
+    contentType: text().$type<PictureType>().notNull(),
+    data: bytea().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('picture_content_type_check', isOneOf(t.contentType, PICTURE_TYPES)),
+    check('picture_size_check', sql`octet_length(${t.data}) <= ${number(PICTURE_MAX_BYTES)}`),
+  ],
+);
+
 /** A person's account. Not tied to a workspace (D13). */
 export const user = pgTable(
   'user',
@@ -155,6 +185,8 @@ export const user = pgTable(
     /** Stored trimmed and lowercased: the writer does that. */
     email: text().notNull(),
     name: text(),
+    /** The person's picture (#700). */
+    avatarId: uuid().references(() => picture.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -168,6 +200,10 @@ export const workspace = pgTable(
     name: text().notNull(),
     /** The `{workspace}` part of URLs. Never changes. */
     slug: text().notNull(),
+    /** The workspace's logo (#700). */
+    logoId: uuid().references(() => picture.id, { onDelete: 'set null' }),
+    /** When an owner's deletion takes effect (#700). The cleanup job then removes the workspace and all its data. */
+    deleteAfter: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -228,6 +264,12 @@ export const team = pgTable(
     cycleAutoAdd: boolean().notNull().default(false),
     /** The owner who last changed the cycle settings: the person named by a rollover's Activity entry (P3). */
     cycleSettingsBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    /** Close open issues after this many months without activity; null is off (`team.set_lifecycle_settings`). */
+    autoCloseMonths: smallint().$type<LifecycleMonths>(),
+    /** Archive closed issues after this many months without activity; null is off. */
+    autoArchiveMonths: smallint().$type<LifecycleMonths>(),
+    /** The owner who last changed them: the actor of the job's Activity entries. */
+    lifecycleSettingsBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -242,6 +284,8 @@ export const team = pgTable(
       'team_cycle_cooldown_weeks_check',
       sql`${t.cycleCooldownWeeks} between 0 and ${number(CYCLE_COOLDOWN_WEEKS_MAX)}`,
     ),
+    check('team_auto_close_months_check', sql`${t.autoCloseMonths} in (${sql.raw(LIFECYCLE_MONTHS.join(', '))})`),
+    check('team_auto_archive_months_check', sql`${t.autoArchiveMonths} in (${sql.raw(LIFECYCLE_MONTHS.join(', '))})`),
     // The target of the composite foreign key that keeps a project in its team's workspace.
     unique('team_id_workspace_id_unique').on(t.id, t.workspaceId),
     // The Triage project belongs to this team. Deferred in the migration.
@@ -519,7 +563,8 @@ export const dueDateKey = (dueDate: SQLWrapper, none: 'infinity' | '-infinity'):
 
 /**
  * The issue ID (`WEB-42`) is the project's prefix and `number`, and is not stored. The writer takes `number` from
- * `project.nextIssueNumber` and inserts the matching `issueAlias` in the same transaction. Issues are never deleted.
+ * `project.nextIssueNumber` and inserts the matching `issueAlias` in the same transaction. A deleted issue keeps its row, with
+ * `deletedAt`, until the purge job removes it; its number is never given out again.
  */
 export const issue = pgTable(
   'issue',
@@ -552,6 +597,19 @@ export const issue = pgTable(
     cycleId: uuid().references(() => cycle.id, { onDelete: 'restrict' }),
     /** One of the project's milestones: `issue_milestone_fk`. */
     milestoneId: uuid(),
+    /** Set while the issue is archived: it leaves the lists and boards, and stays readable. */
+    archivedAt: timestamp({ withTimezone: true }),
+    /**
+     * Set while the issue is in the trash (`issue.delete`). It is then gone for every read but the trash's, and the
+     * purge job removes it after `ISSUE_TRASH_DAYS`.
+     */
+    deletedAt: timestamp({ withTimezone: true }),
+    deletedBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    /**
+     * The parent the issue lost because that parent went to the trash: restoring either puts the link back. No foreign
+     * key: the parent may be purged.
+     */
+    detachedParentId: uuid(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -564,6 +622,9 @@ export const issue = pgTable(
       foreignColumns: [milestone.id, milestone.projectId],
     }).onDelete('restrict'),
     index('issue_milestone_id_idx').on(t.milestoneId).where(sql`${t.milestoneId} is not null`),
+    // The trash, newest first, and what the purge takes.
+    index('issue_deleted_at_id_idx').on(t.deletedAt, t.id).where(sql`${t.deletedAt} is not null`),
+    index('issue_detached_parent_id_idx').on(t.detachedParentId).where(sql`${t.detachedParentId} is not null`),
     // The target of the parent foreign key.
     unique('issue_id_project_id_unique').on(t.id, t.projectId),
     foreignKey({
@@ -623,6 +684,11 @@ export const label = pgTable(
       .references(() => workspace.id, { onDelete: 'restrict' }),
     name: text().notNull(),
     color: text().$type<LabelColor>().notNull(),
+    description: text().notNull().default(''),
+    /** The group the label is in (a label with `is_group`), or null. */
+    parentId: uuid(),
+    /** A group holds labels and is never on an issue. A group is in no group. */
+    isGroup: boolean().notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -631,6 +697,12 @@ export const label = pgTable(
     uniqueIndex('label_workspace_id_lower_name_unique').on(t.workspaceId, sql`lower(${t.name})`),
     check('label_name_check', isName(t.name)),
     check('label_color_check', isOneOf(t.color, labelColorSchema.options)),
+    check('label_description_check', isAtMost(t.description, LABEL_DESCRIPTION_MAX_LENGTH)),
+    check('label_group_check', sql`not (${t.isGroup} and ${t.parentId} is not null)`),
+    foreignKey({ name: 'label_parent_id_label_id_fk', columns: [t.parentId], foreignColumns: [t.id] }).onDelete(
+      'set null',
+    ),
+    index('label_parent_id_idx').on(t.parentId).where(sql`${t.parentId} is not null`),
   ],
 );
 
@@ -1055,6 +1127,31 @@ export const groupCollapse = pgTable(
   ],
 );
 
+/**
+ * A favorite of a person (#699): an issue, project, saved view or cycle, in their order. `target_id` has no foreign key:
+ * it names a row of the table `kind` says. A favorite whose target is out of the person's sight stays, and the client
+ * doesn't show it; deleting a saved view or a cycle deletes its favorites.
+ */
+export const favorite = pgTable(
+  'favorite',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    kind: text().$type<FavoriteKind>().notNull(),
+    targetId: uuid().notNull(),
+    position: integer().notNull(),
+  },
+  (t) => [
+    unique('favorite_user_id_workspace_id_kind_target_id_unique').on(t.userId, t.workspaceId, t.kind, t.targetId),
+    check('favorite_kind_check', isOneOf(t.kind, favoriteKindSchema.options)),
+  ],
+);
+
 // Sync (ADR 0002, data-model.md "Sync"). Server-only: none of these syncs. Only `src/sync/change-writer.ts` writes
 // `workspace_counter` and `change`; `src/sync/change-writer.spec.ts` fails when other code does.
 
@@ -1140,14 +1237,11 @@ export const clientMutationResult = pgTable(
   ],
 );
 
-/** Raw bytes. node-postgres reads `bytea` as a `Buffer` and writes a `Buffer` as `bytea`. */
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
-
 /** The zero UUID: stands in for a null scope in the one-open-invitation index, which treats nulls as equal. */
 const NIL_UUID = sql`'00000000-0000-0000-0000-000000000000'::uuid`;
 
 /**
- * An offer to join a workspace, team or project, always as a Member (D18). By email it works only for the invited
+ * An offer to join a workspace, team or project (D18), as a Member or, by email only, as an owner (#700). By email it works only for the invited
  * address; by link it is single-use. Only a hash of the token is stored (ADR 0003): a link invitation gets it at
  * creation, an email invitation when the worker makes the token and sends the email. Server-only: it doesn't sync.
  * Pending means not accepted, not revoked and not expired.
@@ -1166,6 +1260,8 @@ export const invitation = pgTable(
     kind: text().$type<InvitationKind>().notNull(),
     /** Trimmed and lowercased. Set when `kind` is `email`, null for a link. */
     email: text(),
+    /** The role accepting gives a new member (#700). Only an email invitation can give `owner`. */
+    role: text().$type<WorkspaceRole>().notNull().default('member'),
     /** SHA-256 of the token. Null until the worker makes the token of an email invitation. */
     tokenHash: bytea(),
     invitedById: uuid()
@@ -1204,6 +1300,9 @@ export const invitation = pgTable(
     // The cleanup job's lookup (jobs/cleanup.ts).
     index('invitation_expires_at_idx').on(t.expiresAt),
     check('invitation_kind_check', isOneOf(t.kind, invitationKindSchema.options)),
+    check('invitation_role_check', isOneOf(t.role, workspaceRoleSchema.options)),
+    // A link is for whoever holds it, so it never gives more than membership.
+    check('invitation_link_role_check', sql`${t.kind} <> 'link' or ${t.role} = 'member'`),
     check(
       'invitation_email_check',
       sql`(${t.kind} = 'email' and ${t.email} is not null) or (${t.kind} = 'link' and ${t.email} is null)`,
@@ -1658,3 +1757,5 @@ export type NewWebhookRow = typeof webhook.$inferInsert;
 export type WebhookDeliveryRow = typeof webhookDelivery.$inferSelect;
 export type IssueGitLink = typeof issueGitLink.$inferSelect;
 export type NewWebhookDeliveryRow = typeof webhookDelivery.$inferInsert;
+export type Favorite = typeof favorite.$inferSelect;
+export type NewFavorite = typeof favorite.$inferInsert;

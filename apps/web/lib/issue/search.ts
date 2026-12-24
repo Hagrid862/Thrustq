@@ -113,6 +113,20 @@ function entryOf(issue: SyncRow<'issue'>, prefix: string): SearchEntry {
 }
 
 /**
+ * Whether an issue's title or ID has what was typed, the way the search matches them: what "Find in view" narrows a
+ * list by (#706). Empty text keeps every issue.
+ */
+export function issueTextTest(query: Query, text: string): (issue: SyncRow<'issue'>) => boolean {
+  const needle = searchNeedle(text);
+  if (!needle) return () => true;
+  return (issue) => {
+    const prefix = query.row('project', issue.project_id)?.prefix ?? '';
+    const number = hasIssueNumber(issue) ? String(issue.number) : null;
+    return titleRank(entryOf(issue, prefix), number, needle) !== null;
+  };
+}
+
+/**
  * The issues of the local copy that `text` finds, best first: by ID (`web-42`, `web-4`, `42`) and by words of the
  * title, folded the way names are everywhere (accents and case don't count). Equal matches come newest-updated first,
  * so what was worked on last is on top. Empty text finds nothing. At most `limit` issues come back.
@@ -120,12 +134,22 @@ function entryOf(issue: SyncRow<'issue'>, prefix: string): SearchEntry {
  * It scans the copy once per call, with each issue's text (title, and description and comments once a search needs
  * them) folded once for as long as the row is unchanged: about a millisecond for a thousand issues when titles decide
  * it (the test measures it, with descriptions and comments too). Words of one letter only look in titles and IDs.
+ * `keep` leaves issues out before they are matched and counted (the filters of the search page).
  */
 export function searchIssues(
   query: Query,
   userId: string,
   text: string,
-  { limit = ISSUE_JUMP_LIMIT }: { limit?: number } = {},
+  {
+    limit = ISSUE_JUMP_LIMIT,
+    keep,
+    onFound,
+  }: {
+    limit?: number;
+    keep?: (issue: SyncRow<'issue'>) => boolean;
+    /** Told how many issues were found, the ones past `limit` included. */
+    onFound?: (count: number) => void;
+  } = {},
 ): IssueHit[] {
   const needle = searchNeedle(text);
   if (!needle) return [];
@@ -148,7 +172,7 @@ export function searchIssues(
   const number = (issue: SyncRow<'issue'>) => (hasIssueNumber(issue) ? String(issue.number) : null);
   for (const issue of query.rows('issue')) {
     const project = visible(issue.project_id);
-    if (!project) continue;
+    if (!project || (keep && !keep(issue))) continue;
     const entry = entryOf(issue, project.prefix);
     const rank = titleRank(entry, number(issue), needle);
     if (rank !== null) {
@@ -162,7 +186,7 @@ export function searchIssues(
   // An old ID (the issue moved, D4) is typed whole: `web-9` finds the issue that was WEB-9, on top like a current ID.
   // The issue must be one the person can see, like every other hit, so a moved private issue stays hidden.
   const old = needle.words.length === 1 ? selectIssueByKey(query, needle.text) : null;
-  const oldProject = old?.moved ? visible(old.issue.project_id) : null;
+  const oldProject = old?.moved && (!keep || keep(old.issue)) ? visible(old.issue.project_id) : null;
   if (old?.moved && oldProject) {
     const { prefix, number } = parseIssueKey(needle.text) as { prefix: string; number: number };
     const movedFrom = `${prefix}-${number}`;
@@ -188,6 +212,7 @@ export function searchIssues(
           : 0) ||
       (a.hit.issue.id < b.hit.issue.id ? -1 : 1),
   );
+  onFound?.(found.length);
   // The snippets and the marks are made for the listed hits only: cutting and folding cost more than finding.
   const marked = highlightWords(needle);
   return found.slice(0, limit).map(({ hit, text }) => {

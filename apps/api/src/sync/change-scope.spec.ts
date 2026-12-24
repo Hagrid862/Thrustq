@@ -21,6 +21,7 @@ import {
   createActivityEventRef,
   createComment,
   createCycle,
+  createFavorite,
   createGitSettings,
   createGroupCollapse,
   createIssue,
@@ -137,6 +138,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const subscription = await createIssueSubscription(db, { issueId: theIssue.id, userId: member.userId });
       const preference = await createNotificationPreference(db, { userId: member.userId, workspaceId });
       const collapse = await createGroupCollapse(db, { userId: member.userId, workspaceId });
+      const kept = await createFavorite(db, { userId: member.userId, workspaceId, targetId: theIssue.id });
       const gitLink = await createIssueGitLink(db, { issueId: theIssue.id });
       const gitSettings = await createGitSettings(db, { workspaceId });
       const [marker] = await db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, theIssue.id));
@@ -166,6 +168,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         subscription,
         preference,
         collapse,
+        kept,
         gitLink,
         gitSettings,
       };
@@ -356,6 +359,10 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
           scope({ userId: f.member.userId }),
         );
       },
+      // The same (#699): a favorite names no project.
+      favorite: async () => {
+        expect(await upserted('favorite', f.kept.id, f.workspaceId)).toMatchObject(scope({ userId: f.member.userId }));
+      },
       // Under the issue, like a label (#693).
       issue_git_link: async () => {
         expect(await upserted('issue_git_link', f.gitLink.id, f.workspaceId)).toMatchObject(
@@ -431,6 +438,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         'issue_subscription',
         'notification_preference',
         'group_collapse',
+        'favorite',
       ]);
       expect(scopeColumnRules.user).toMatchObject({ userId: 'always', teamId: 'never' });
       expect(scopeColumnRules.shared).toMatchObject({ userId: 'maybe', teamId: 'maybe', refProjectId: 'never' });

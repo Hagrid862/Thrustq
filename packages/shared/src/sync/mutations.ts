@@ -9,11 +9,13 @@ import {
   daysBetween,
 } from '../cycle.js';
 import { displayOptionsSchema } from '../display-options.js';
+import { favoriteTargetSchema, moveFavoriteSchema } from '../favorite.js';
 import { setGroupCollapsedSchema } from '../group-collapse.js';
 import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
+import { lifecycleMonthsSchema } from '../lifecycle.js';
 import { notificationTypeSchema } from '../notification.js';
 import { personNameSchema, projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
 import { projectHealthSchema, projectIconSchema, projectStatusSchema } from '../project.js';
@@ -23,6 +25,7 @@ import { savedViewFiltersSchema } from './rows.js';
 import {
   bodySchema,
   dateSchema,
+  labelDescriptionSchema,
   savedViewLayoutSchema,
   syncNameSchema,
   textSchema,
@@ -147,6 +150,40 @@ export const issueMove = defineMutation({
 });
 
 /**
+ * Moves an issue to the trash. It leaves every list, search and local copy; it can be restored for 30 days and is then
+ * removed for good. Its sub-issues stay, as top-level issues until it is restored.
+ */
+export const issueDelete = defineMutation({
+  name: 'issue.delete',
+  args: issueField({}),
+  result: empty,
+  online: false,
+});
+
+/** Takes an issue out of the trash. Online: the trash is read from the server, not from the local copy. */
+export const issueRestore = defineMutation({
+  name: 'issue.restore',
+  args: issueField({}),
+  result: empty,
+  online: true,
+});
+
+/** Puts an issue away: it stays readable but leaves the lists and boards. */
+export const issueArchive = defineMutation({
+  name: 'issue.archive',
+  args: issueField({}),
+  result: empty,
+  online: false,
+});
+
+export const issueUnarchive = defineMutation({
+  name: 'issue.unarchive',
+  args: issueField({}),
+  result: empty,
+  online: false,
+});
+
+/**
  * A relation between two issues (P15). `issue_id` blocks, or is a duplicate of, `related_issue_id`; for `related` the
  * order does not matter. Needs both issues visible; an issue is not related to itself. The row's id is the server's.
  */
@@ -223,9 +260,53 @@ export const reactionRemove = defineMutation({
   online: false,
 });
 
+/** `is_group` makes a group of labels instead of a label; `parent_id` puts the label in one. A group is in none. */
 export const labelCreate = defineMutation({
   name: 'label.create',
-  args: z.strictObject({ id: uuid7Schema, name: syncNameSchema, color: labelColorSchema }),
+  args: z
+    .strictObject({
+      id: uuid7Schema,
+      name: syncNameSchema,
+      color: labelColorSchema,
+      description: labelDescriptionSchema.optional(),
+      parent_id: uuidSchema.nullable().optional(),
+      is_group: z.boolean().optional(),
+    })
+    .refine((args) => !args.is_group || !args.parent_id, { message: 'A group is in no group', path: ['parent_id'] }),
+  result: empty,
+  online: true,
+});
+
+/** A key left out keeps its value; `parent_id: null` takes the label out of its group. */
+export const labelUpdate = defineMutation({
+  name: 'label.update',
+  args: z
+    .strictObject({
+      label_id: uuidSchema,
+      name: syncNameSchema.optional(),
+      color: labelColorSchema.optional(),
+      description: labelDescriptionSchema.optional(),
+      parent_id: uuidSchema.nullable().optional(),
+    })
+    .refine((args) => Object.keys(args).length > 1, {
+      message: 'Needs at least one of name, color, description, parent_id',
+    }),
+  result: empty,
+  online: true,
+});
+
+/** Takes the label off every issue and removes it. The labels of a deleted group stay, in no group. Owners only. */
+export const labelDelete = defineMutation({
+  name: 'label.delete',
+  args: z.strictObject({ label_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+/** Puts `into_label_id` on every issue that has `label_id`, then removes `label_id`. Owners only. */
+export const labelMerge = defineMutation({
+  name: 'label.merge',
+  args: z.strictObject({ label_id: uuidSchema, into_label_id: uuidSchema }),
   result: empty,
   online: true,
 });
@@ -300,6 +381,29 @@ export const notificationPreferenceSet = defineMutation({
 export const preferenceSetGroupCollapsed = defineMutation({
   name: 'preference.set_group_collapsed',
   args: setGroupCollapsedSchema,
+  result: empty,
+  online: false,
+});
+
+/** Adds an issue, project, saved view or cycle the person sees to the end of their favorites (#699). */
+export const favoriteAdd = defineMutation({
+  name: 'favorite.add',
+  args: favoriteTargetSchema,
+  result: empty,
+  online: false,
+});
+
+export const favoriteRemove = defineMutation({
+  name: 'favorite.remove',
+  args: favoriteTargetSchema,
+  result: empty,
+  online: false,
+});
+
+/** Moves one of the person's favorites before another one, or to the end. */
+export const favoriteMove = defineMutation({
+  name: 'favorite.move',
+  args: moveFavoriteSchema,
   result: empty,
   online: false,
 });
@@ -392,6 +496,36 @@ export const workspaceRename = defineMutation({
   online: true,
 });
 
+/**
+ * The person leaves the push's workspace (#700). Any member, but not the only owner (`last_owner`). What it does is
+ * what `workspace_member.remove` does to the person removed.
+ */
+export const workspaceLeave = defineMutation({
+  name: 'workspace.leave',
+  args: z.strictObject({}),
+  result: empty,
+  online: true,
+});
+
+/**
+ * Schedules the workspace for deletion, `WORKSPACE_DELETION_GRACE_DAYS` from now (#700). Owners only. `name` is the
+ * workspace's name as the person typed it: the server refuses another (`validation_failed`).
+ */
+export const workspaceDelete = defineMutation({
+  name: 'workspace.delete',
+  args: z.strictObject({ name: z.string().max(200) }),
+  result: empty,
+  online: true,
+});
+
+/** Takes a scheduled deletion back (#700). Owners only. */
+export const workspaceRestore = defineMutation({
+  name: 'workspace.restore',
+  args: z.strictObject({}),
+  result: empty,
+  online: true,
+});
+
 export const workspaceMemberSetRole = defineMutation({
   name: 'workspace_member.set_role',
   args: z.strictObject({ user_id: uuidSchema, role: workspaceRoleSchema }),
@@ -464,6 +598,25 @@ export const teamSetCycleSettings = defineMutation({
         args.cycle_start_weekday !== undefined,
       { message: 'Needs at least one of cycles_enabled, cycle_length_weeks, cycle_start_weekday' },
     ),
+  result: empty,
+  online: true,
+});
+
+/**
+ * The team's automations, both off (`null`) until an owner turns them on: close open issues, and archive closed ones,
+ * after so many months without activity. A key left out keeps its value.
+ */
+export const teamSetLifecycleSettings = defineMutation({
+  name: 'team.set_lifecycle_settings',
+  args: z
+    .strictObject({
+      team_id: uuidSchema,
+      auto_close_months: lifecycleMonthsSchema.nullable().optional(),
+      auto_archive_months: lifecycleMonthsSchema.nullable().optional(),
+    })
+    .refine((args) => args.auto_close_months !== undefined || args.auto_archive_months !== undefined, {
+      message: 'Needs at least one of auto_close_months, auto_archive_months',
+    }),
   result: empty,
   online: true,
 });
@@ -691,6 +844,10 @@ export const mutationRegistry = createMutationRegistry([
   issueSetCycle,
   issueSetMilestone,
   issueMove,
+  issueDelete,
+  issueRestore,
+  issueArchive,
+  issueUnarchive,
   issueRelationAdd,
   issueRelationRemove,
   commentCreate,
@@ -700,6 +857,9 @@ export const mutationRegistry = createMutationRegistry([
   reactionAdd,
   reactionRemove,
   labelCreate,
+  labelUpdate,
+  labelDelete,
+  labelMerge,
   assignmentMarkSeen,
   assignmentMarkAllSeen,
   savedViewCreate,
@@ -714,8 +874,14 @@ export const mutationRegistry = createMutationRegistry([
   issueUnsubscribe,
   notificationPreferenceSet,
   preferenceSetGroupCollapsed,
+  favoriteAdd,
+  favoriteRemove,
+  favoriteMove,
   userSetName,
   workspaceRename,
+  workspaceLeave,
+  workspaceDelete,
+  workspaceRestore,
   workspaceMemberSetRole,
   workspaceMemberRemove,
   teamCreate,
@@ -723,6 +889,7 @@ export const mutationRegistry = createMutationRegistry([
   teamMemberAdd,
   teamMemberRemove,
   teamSetCycleSettings,
+  teamSetLifecycleSettings,
   cycleRename,
   teamSetCycleOptions,
   cycleSetDescription,

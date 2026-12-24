@@ -1,10 +1,11 @@
 import { NotFoundException } from '@nestjs/common';
-
-import { and, eq, or, sql } from 'drizzle-orm';
+import { isClosedStatus } from '@thrustq/shared';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { isAnyUuid } from '../../database/database.js';
 import {
   activityEventRef,
   assignmentMarker,
+  change,
   cycle,
   issue,
   issueAlias,
@@ -30,6 +31,58 @@ async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, iss
   const current = await permissions.assertCanSeeIssue(tx, actor, issueId);
   await assertProjectNotArchived(tx, current.projectId);
   return current;
+}
+
+/** The labels a new issue asks for, in the order asked, each found in the workspace and held against being moved. */
+async function lockNewLabels(
+  { tx, actor }: Pick<MutationContext, 'tx' | 'actor'>,
+  labelIds: readonly string[],
+): Promise<{ id: string; parentId: string | null; isGroup: boolean }[]> {
+  const ids = [...new Set(labelIds)];
+  if (ids.length === 0) return [];
+  const columns = { id: label.id, parentId: label.parentId, isGroup: label.isGroup };
+  const inWorkspace = (wanted: string[]) =>
+    tx
+      .select(columns)
+      .from(label)
+      .where(and(eq(label.workspaceId, actor.workspaceId), isAnyUuid(label.id, wanted)))
+      .orderBy(label.id)
+      .for('share');
+  const found = await inWorkspace(ids);
+  if (found.length !== ids.length) {
+    // A label deleted or merged since an offline create was written is left out: the issue is still made. An id the
+    // workspace never had is refused.
+    const gone = ids.filter((id) => !found.some((row) => row.id === id));
+    const deleted = await tx
+      .selectDistinct({ id: change.entityId })
+      .from(change)
+      .where(
+        and(
+          eq(change.workspaceId, actor.workspaceId),
+          eq(change.entity, 'label'),
+          eq(change.op, 'delete'),
+          isAnyUuid(change.entityId, gone),
+        ),
+      );
+    if (deleted.length !== gone.length) throw new MutationRejection('not_found', 'Not found');
+  }
+  const groups = [...new Set(found.flatMap((row) => (row.parentId ? [row.parentId] : [])))];
+  if (groups.length > 0) await inWorkspace(groups);
+  const byId = new Map(found.map((row) => [row.id, row]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+/**
+ * A group is left out: only a client that doesn't know groups asks for one, and its issue is still made. Of two labels
+ * of one group the later one asked for stays, as an add would.
+ */
+function oneOfEachGroup(labels: readonly { id: string; parentId: string | null; isGroup: boolean }[]): string[] {
+  const slots = new Map<string, string>();
+  for (const found of labels) {
+    if (found.isGroup) continue;
+    slots.set(found.parentId ?? found.id, found.id);
+  }
+  return [...slots.values()].sort();
 }
 
 /**
@@ -68,14 +121,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   // The issue can't be its own parent. It has no row yet, so the parent lookup below would say not found.
   if (parentId === id) throw new MutationRejection('invalid_parent', "An issue can't be its own parent");
   const parent = parentId === null ? null : await lockVisibleParent(context, parentId);
-  const labelIds = [...new Set(args.label_ids ?? [])].sort();
-  if (labelIds.length > 0) {
-    const found = await tx
-      .select({ id: label.id })
-      .from(label)
-      .where(and(eq(label.workspaceId, actor.workspaceId), isAnyUuid(label.id, labelIds)));
-    if (found.length !== labelIds.length) throw new MutationRejection('not_found', 'Not found');
-  }
+  const wantedLabels = await lockNewLabels(context, args.label_ids ?? []);
   if (cycleRow) await permissions.assertCanSeeTeam(tx, actor, cycleRow.teamId);
   await assertProjectNotArchived(tx, projectId);
 
@@ -90,6 +136,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   if (cycleRow) assertCycleInTeam(cycleRow, inProject.teamId);
   // Without a cycle of its own, an issue created as started joins the running one, where the team asks for that.
   const joins = cycleId ?? (await cycleToJoin(context, projectId, null, args.status ?? 'backlog'));
+  const labelIds = oneOfEachGroup(wantedLabels);
 
   // The counter is not synced data: `updated_at` stays, so the project's row on the wire doesn't change.
   const [counter] = await tx
@@ -239,12 +286,15 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issu
   const current = await lockVisibleIssue(context, issue_id);
   if (current.status === status) return {};
 
+  // Reopening an archived issue takes it out of the archive: open work doesn't hide.
+  const reopened = current.archivedAt !== null && !isClosedStatus(status);
   const joins = current.cycleId === null ? await cycleToJoin(context, current.projectId, current.status, status) : null;
   await context.tx
     .update(issue)
-    .set({ status, ...(joins && { cycleId: joins }) })
+    .set({ status, ...(reopened && { archivedAt: null }), ...(joins && { cycleId: joins }) })
     .where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'status_changed', { from: current.status, to: status });
+  const unarchivedId = reopened ? await writeActivity(context, issue_id, 'unarchived', {}) : null;
   const joinedId = joins ? await writeActivity(context, issue_id, 'cycle_changed', { from: null, to: joins }) : null;
   const notified = await createNotifications(context, {
     issueId: issue_id,
@@ -253,7 +303,8 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issu
     data: { from: current.status, to: status },
   });
   await changes.upsert(context.tx, 'issue', issue_id);
-  await changes.upsert(context.tx, 'activity_event', joinedId ? [eventId, joinedId] : eventId);
+  const eventIds = [eventId, unarchivedId, joinedId].filter((id) => id !== null);
+  await changes.upsert(context.tx, 'activity_event', eventIds);
   await recordNotifications(context.tx, notified);
   return {};
 };
@@ -451,11 +502,17 @@ export const issueSetParent: MutationHandler<'issue.set_parent'> = async ({ issu
       throw new MutationRejection('invalid_parent', 'The parent is in another project');
     }
     if (parent.parentId !== null) throw new MutationRejection('invalid_parent', 'The parent is a sub-issue itself');
-    const [subIssue] = await tx.select({ id: issue.id }).from(issue).where(eq(issue.parentId, issue_id)).limit(1);
+    // Those in the trash don't count: restoring one checks these rules again.
+    const [subIssue] = await tx
+      .select({ id: issue.id })
+      .from(issue)
+      .where(and(eq(issue.parentId, issue_id), isNull(issue.deletedAt)))
+      .limit(1);
     if (subIssue) throw new MutationRejection('invalid_parent', 'The issue has sub-issues of its own');
   }
 
-  await tx.update(issue).set({ parentId: parent_id }).where(eq(issue.id, issue_id));
+  // Choosing a parent also forgets the one the issue lost to the trash.
+  await tx.update(issue).set({ parentId: parent_id, detachedParentId: null }).where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'parent_changed', { from: current.parentId, to: parent_id });
   await changes.upsert(tx, 'issue', issue_id);
   await changes.upsert(tx, 'activity_event', eventId);
@@ -602,7 +659,7 @@ export const issueMove: MutationHandler<'issue.move'> = async ({ issue_id, proje
   // A milestone belongs to one project: the issue leaves it in the same statement (`issue_milestone_fk`).
   await tx
     .update(issue)
-    .set({ projectId: target.id, number, parentId: null, milestoneId: null })
+    .set({ projectId: target.id, number, parentId: null, detachedParentId: null, milestoneId: null })
     .where(eq(issue.id, issue_id));
   // No milestone id in the entry: its readers see the new project, and need not see the old one's.
   if (current.milestoneId !== null) {

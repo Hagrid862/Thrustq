@@ -3,12 +3,14 @@
 import { z } from 'zod';
 import { cycleCooldownWeeksSchema, cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { displayOptionsSchema } from '../display-options.js';
+import { favoriteKindSchema } from '../favorite.js';
 import { gitLinkKindSchema, gitLinkRelationSchema, gitLinkStateSchema } from '../git.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
 import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter.js';
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
+import { lifecycleMonthsSchema } from '../lifecycle.js';
 import { notificationTypeSchema } from '../notification.js';
 import { projectAccessSchema, workspaceRoleSchema } from '../organization.js';
 import { projectHealthSchema, projectStatusSchema } from '../project.js';
@@ -35,11 +37,15 @@ export const syncRowSchemas = {
     id,
     name: z.string(),
     slug: z.string(),
+    /** The workspace's logo (#700), read at `/api/pictures/{id}`. Missing in a copy from before it. */
+    logo_id: uuidSchema.nullable().optional(),
+    /** When the workspace will be deleted (#700), `null` while it is not scheduled. Missing in an older copy. */
+    delete_after: timestampSchema.nullable().optional(),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
-  /** Only `id`, `email`, `name`. */
-  user: z.object({ id, email: z.string(), name: z.string().nullable() }),
+  /** Only `id`, `email`, `name` and the picture (#700), which a copy from before it has not. */
+  user: z.object({ id, email: z.string(), name: z.string().nullable(), avatar_id: uuidSchema.nullable().optional() }),
   workspace_member: z.object({
     id,
     workspace_id: uuidSchema,
@@ -54,6 +60,12 @@ export const syncRowSchemas = {
     workspace_id: uuidSchema,
     name: z.string(),
     color: labelColorSchema,
+    // Label management (#697). A row without these, from before them, is a plain label in no group.
+    description: z.string().default(''),
+    /** The group the label is in; `null` for a label in none. */
+    parent_id: uuidSchema.nullable().default(null),
+    /** A group holds labels and is never put on an issue. */
+    is_group: z.boolean().default(false),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
@@ -72,6 +84,10 @@ export const syncRowSchemas = {
     // A row without these two, from a server before them, has no cooldown and adds nothing by itself.
     cycle_cooldown_weeks: cycleCooldownWeeksSchema.default(0),
     cycle_auto_add: z.boolean().default(false),
+    // The lifecycle automations (#697); null while off. A row without the key, from before them, reads as off.
+    auto_close_months: lifecycleMonthsSchema.nullable().default(null),
+    auto_archive_months: lifecycleMonthsSchema.nullable().default(null),
+    lifecycle_settings_by: uuidSchema.nullable().default(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
@@ -151,6 +167,8 @@ export const syncRowSchemas = {
     cycle_id: uuidSchema.nullable(),
     /** The issue's milestone, one of its project's. */
     milestone_id: uuidSchema.nullable().default(null),
+    /** Set while the issue is archived (#697). A row without the key reads as not archived. */
+    archived_at: timestampSchema.nullable().default(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
@@ -288,6 +306,17 @@ export const syncRowSchemas = {
     user_id: uuidSchema,
     status: issueStatusSchema,
     collapsed: z.boolean(),
+  }),
+  // The favorites of a person (#699), in the user scope: only the kind and the id of what they chose. A client shows one
+  // while its target is in the local copy.
+  favorite: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    kind: favoriteKindSchema,
+    target_id: uuidSchema,
+    /** The place in the person's list, from 1 (`compareFavorites`). */
+    position: z.number().int(),
   }),
   // The GitHub integration (#693). Both are written by the server alone.
   /**

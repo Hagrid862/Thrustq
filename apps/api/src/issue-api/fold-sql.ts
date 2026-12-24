@@ -34,7 +34,7 @@ export async function beginTextRead(tx: Transaction): Promise<void> {
  */
 export const issuesOf = (projectIds: readonly string[]): SQL =>
   sql`(select * from ${project} where ${isAnyUuid(project.id, projectIds)}) as ${project}
-    cross join lateral (select * from ${issue} where ${issue.projectId} = ${project.id} offset 0) as ${issue}`;
+    cross join lateral (select * from ${issue} where ${issue.projectId} = ${project.id} and ${issue.deletedAt} is null offset 0) as ${issue}`;
 
 /**
  * A word in fewer texts of the workspace than this starts the read from them (the trigram indexes give them). With a
@@ -49,7 +49,7 @@ export const RARE_TEXTS = 5_000;
  */
 export const issuesAmong = (issueIds: readonly string[], projectIds: readonly string[]): SQL =>
   sql`unnest(${sql.param(issueIds)}::uuid[]) as "found"("id")
-    cross join lateral (select * from ${issue} where ${issue.id} = "found"."id" offset 0) as ${issue}
+    cross join lateral (select * from ${issue} where ${issue.id} = "found"."id" and ${issue.deletedAt} is null offset 0) as ${issue}
     inner join ${project} on ${project.id} = ${issue.projectId} and ${isAnyUuid(project.id, projectIds)}`;
 
 /**

@@ -108,6 +108,8 @@ export const issueSummarySchema = z.object({
   /** The cycle the issue is in, always one of the team that owns its project (P2). */
   cycle: cycleRefSchema.nullable(),
   due_date: dateSchema.nullable(),
+  /** When the issue was archived, else `null`. */
+  archived_at: timestampSchema.nullable(),
   created_at: timestampSchema,
   updated_at: timestampSchema,
 });
@@ -209,6 +211,16 @@ const pageOf = <T extends z.ZodType>(item: T) =>
 export const issuePageSchema = pageOf(issueSummarySchema);
 export type IssuePage = z.infer<typeof issuePageSchema>;
 export const commentPageSchema = pageOf(commentSchema);
+/** An issue in the trash. */
+export const trashedIssueSchema = issueSummarySchema.extend({
+  deleted_at: timestampSchema,
+  deleted_by: personRefSchema.nullable(),
+  /** From when it may be removed for good. */
+  purge_at: timestampSchema,
+});
+export type TrashedIssue = z.infer<typeof trashedIssueSchema>;
+export const trashPageSchema = pageOf(trashedIssueSchema);
+export type TrashPage = z.infer<typeof trashPageSchema>;
 export type CommentPage = z.infer<typeof commentPageSchema>;
 export const activityPageSchema = pageOf(activityEntrySchema);
 export type ActivityPage = z.infer<typeof activityPageSchema>;
@@ -259,7 +271,15 @@ export type CycleItem = z.infer<typeof cycleItemSchema>;
 export const cycleListSchema = z.object({ cycles: z.array(cycleItemSchema) });
 export type CycleList = z.infer<typeof cycleListSchema>;
 
-export const labelListSchema = z.object({ labels: z.array(labelRefSchema) });
+/** A label as the workspace's list gives it: with its description and its group. */
+export const labelDetailSchema = labelRefSchema.extend({
+  description: z.string(),
+  /** The group the label is in, else `null`. */
+  parent_id: z.uuid().nullable(),
+  /** A group holds labels and can't be put on an issue. */
+  is_group: z.boolean(),
+});
+export const labelListSchema = z.object({ labels: z.array(labelDetailSchema) });
 export type LabelList = z.infer<typeof labelListSchema>;
 
 /** The fixed workflow, in workflow order, with the priorities (highest first) for a client that builds a form. */
@@ -315,7 +335,7 @@ const searchText = z
     message: `Use at most ${ISSUE_API_QUERY_MAX_WORDS} words`,
   });
 
-/** The longest `filter` parameter, in characters of JSON: room for the 20 conditions with a few dozen ids each. */
+/** The longest `filter` parameter, in characters of JSON: room for the 20 conditions with a few dozen ids each, groups included. */
 export const ISSUE_API_FILTER_MAX_LENGTH = 8000;
 
 /**
@@ -345,7 +365,7 @@ const filterParam = z
     if ('error' in parsed) context.addIssue({ code: 'custom', message: parsed.error });
   })
   .describe(
-    'The filters v2 model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"creator"|"project"|"cycle"|"due_date"|"created"|"updated","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. At most 20 conditions; is_empty and is_not_empty have no values; null in assignee values is unassigned. Values: due_date overdue | due_this_week; created and updated last_24h | last_7d | last_30d; cycle current | upcoming | a cycle id; creator a user id. Dates are counted in the time_zone parameter (UTC without it). Joined with the other filters by AND.',
+    'The filter model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"creator"|"project"|"cycle"|"due_date"|"created"|"updated","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. Version 3 adds groups ("groups":[{"match","conditions","groups"?}], two levels), the fields team, milestone, parent (an issue id) and relation (blocked | blocking | related | duplicate | has_sub_issues), and date ranges such as "2026-01-01..2026-01-31" (either side may be left out) for due_date, created and updated. At most 20 conditions in all; is_empty and is_not_empty have no values; null in assignee values is unassigned. Values: due_date overdue | due_this_week; created and updated last_24h | last_7d | last_30d; cycle current | upcoming | a cycle id; creator a user id. Dates are counted in the time_zone parameter (UTC without it). Joined with the other filters by AND.',
   );
 
 export const issueSortSchema = z.enum(['updated_at', 'created_at', 'priority', 'due_date']);
@@ -379,6 +399,8 @@ export const issueListQuerySchema = z.strictObject({
    * when left out. Last 24 hours, 7 days and 30 days are instants and cycles are whole days in UTC, so neither moves.
    */
   time_zone: timeZoneSchema.optional(),
+  /** `true` lists archived issues too. */
+  include_archived: z.enum(['true', 'false']).optional(),
   /** Words in the title or the description; every word has to be in one of them. */
   q: searchText.optional(),
   sort: issueSortSchema.optional(),
@@ -405,6 +427,14 @@ export const issuePageQuerySchema = z.strictObject({
 export type IssuePageQuery = z.infer<typeof issuePageQuerySchema>;
 
 /** The key needs the workspace for a write too, when it is ambiguous. */
+/** `GET /api/workspaces/{workspaceId}/trash`. */
+export const trashQuerySchema = z.strictObject({
+  project_id: uuidSchema.optional(),
+  limit: limitSchema.optional(),
+  cursor: cursorQuery.optional(),
+});
+export type TrashQuery = z.infer<typeof trashQuerySchema>;
+
 export const issueWriteQuerySchema = z.strictObject({ workspace_id: z.uuid().optional() });
 export type IssueWriteQuery = z.infer<typeof issueWriteQuerySchema>;
 

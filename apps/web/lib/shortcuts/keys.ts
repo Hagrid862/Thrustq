@@ -10,7 +10,8 @@
  *   some layouts type the character (`Shift+7` is `/` in German).
  * - **Characters with `⌘` / `Ctrl`** (`⌘\`) match `key`, or the physical key in `code`. Windows reports
  *   `AltGr` as `Ctrl`+`Alt`, so where `\` needs `AltGr` the character can't be told apart from typing it and
- *   never fires; `Ctrl` with the key in the US backslash position (`#` in German and British) does.
+ *   never fires; `Ctrl` with the key in the US backslash position (`#` in German and British) does. One with `Shift` too
+ *   (`⌘⇧.`) matches the physical key only, since `Shift` changes the character.
  * - **Named keys** (`Enter`, `Escape`, arrows, `Tab`) match `key`, with exactly the modifiers given.
  */
 export type Chord = {
@@ -55,7 +56,10 @@ export function matchesChord(event: KeyboardEvent, chord: Chord, apple: boolean)
   if (isSymbol(chord.key)) {
     if (chord.mod) {
       if (!mod || otherMod) return false;
-      if (chord.code && event.code === chord.code && !event.altKey && !event.shiftKey && !altGraph) return true;
+      const shiftAsWritten = event.shiftKey === Boolean(chord.shift);
+      if (chord.code && event.code === chord.code && !event.altKey && shiftAsWritten && !altGraph) return true;
+      // With `Shift` in the chord the character typed is another one (`>` for `.`), so only the physical key counts.
+      if (chord.shift) return false;
       // On Apple platforms `Option` is part of typing the character; elsewhere `Alt` here means `AltGr`.
       return event.key === chord.key && (apple || (!event.altKey && !altGraph));
     }
@@ -91,6 +95,7 @@ const spoken: Record<string, string> = {
   ArrowLeft: 'Left arrow',
   ArrowRight: 'Right arrow',
   '/': 'Slash',
+  '.': 'Period',
   '\\': 'Backslash',
   ' ': 'Space',
 };

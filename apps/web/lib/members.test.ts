@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { failureText, removalImpactText, soleOwnerId } from './members';
+import { failureText, matchingPeople, removalImpactText, soleOwnerId } from './members';
 import type { Person } from './store';
 
 const person = (id: string, role: 'owner' | 'member', removed = false): Person =>
@@ -62,5 +62,30 @@ describe('failureText', () => {
   it('falls back to the action', () => {
     expect(failureText({ status: 'dropped' }, 'Ana', 'role')).toBe('Couldn’t change the role of Ana. Try again.');
     expect(failureText(rejected('validation_failed'), 'Ana', 'remove')).toBe('Couldn’t remove Ana. Try again.');
+  });
+});
+
+describe('matchingPeople', () => {
+  const people = [
+    { user: { id: '1', email: 'ana@acme.test', name: 'Ana Łukasiewicz' } },
+    { user: { id: '2', email: 'ben@acme.test', name: 'Bén Øst' } },
+    { user: { id: '3', email: 'cal@other.test', name: null } },
+  ] as never[];
+  const found = (query: string) =>
+    matchingPeople<{ user: { id: string; email: string; name: string | null } }>(people, query).map(
+      (person) => person.user.id,
+    );
+
+  it('keeps everyone, in order, with nothing typed', () => {
+    expect(found('')).toEqual(['1', '2', '3']);
+    expect(found('   ')).toEqual(['1', '2', '3']);
+  });
+
+  it('matches the name or the email, whatever the case and the accents', () => {
+    expect(found('lukas')).toEqual(['1']);
+    expect(found('BEN ost')).toEqual(['2']);
+    expect(found('other.test')).toEqual(['3']);
+    expect(found('acme')).toEqual(['1', '2']);
+    expect(found('nobody')).toEqual([]);
   });
 });

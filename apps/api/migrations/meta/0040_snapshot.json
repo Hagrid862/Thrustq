@@ -1,5 +1,5 @@
 {
-  "id": "a9dabc78-c63c-40ac-9a64-bb87204a5940",
+  "id": "85ca04ec-46ab-4a04-a7e6-6e69e81815d6",
   "prevId": "f7721793-1bf5-481b-97f5-dfd061639389",
   "version": "7",
   "dialect": "postgresql",
@@ -1003,20 +1003,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "dates_manual": {
-          "name": "dates_manual",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1098,10 +1084,6 @@
         "cycle_dates_check": {
           "name": "cycle_dates_check",
           "value": "\"cycle\".\"ends_on\" >= \"cycle\".\"starts_on\""
-        },
-        "cycle_description_check": {
-          "name": "cycle_description_check",
-          "value": "char_length(\"cycle\".\"description\") <= 100000"
         }
       },
       "isRLSEnabled": false
@@ -1487,6 +1469,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'member'"
+        },
         "token_hash": {
           "name": "token_hash",
           "type": "bytea",
@@ -1691,6 +1680,14 @@
         "invitation_kind_check": {
           "name": "invitation_kind_check",
           "value": "\"invitation\".\"kind\" in ('email', 'link')"
+        },
+        "invitation_role_check": {
+          "name": "invitation_role_check",
+          "value": "\"invitation\".\"role\" in ('owner', 'member')"
+        },
+        "invitation_link_role_check": {
+          "name": "invitation_link_role_check",
+          "value": "\"invitation\".\"kind\" <> 'link' or \"invitation\".\"role\" = 'member'"
         },
         "invitation_email_check": {
           "name": "invitation_email_check",
@@ -4598,20 +4595,6 @@
           "notNull": true,
           "default": 1
         },
-        "cycle_cooldown_weeks": {
-          "name": "cycle_cooldown_weeks",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "cycle_auto_add": {
-          "name": "cycle_auto_add",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "cycle_settings_by": {
           "name": "cycle_settings_by",
           "type": "uuid",
@@ -4715,15 +4698,11 @@
       "checkConstraints": {
         "team_cycle_length_weeks_check": {
           "name": "team_cycle_length_weeks_check",
-          "value": "\"team\".\"cycle_length_weeks\" between 1 and 8"
+          "value": "\"team\".\"cycle_length_weeks\" between 1 and 4"
         },
         "team_cycle_start_weekday_check": {
           "name": "team_cycle_start_weekday_check",
           "value": "\"team\".\"cycle_start_weekday\" between 0 and 6"
-        },
-        "team_cycle_cooldown_weeks_check": {
-          "name": "team_cycle_cooldown_weeks_check",
-          "value": "\"team\".\"cycle_cooldown_weeks\" between 0 and 4"
         },
         "team_name_check": {
           "name": "team_name_check",

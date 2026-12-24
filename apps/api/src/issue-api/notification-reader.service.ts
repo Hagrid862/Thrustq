@@ -73,6 +73,7 @@ export function inboxWhere(userId: string, workspaceId: string): SQL[] {
     eq(notification.workspaceId, workspaceId),
     eq(project.workspaceId, workspaceId),
     projectVisibleTo(userId, project.id),
+    isNull(issue.deletedAt),
     inAppNow(),
   ];
 }
@@ -185,6 +186,7 @@ export class NotificationReader {
           eq(notification.workspaceId, workspaceId),
           isNull(notification.readAt),
           projectVisibleTo(userId, issue.projectId),
+          isNull(issue.deletedAt),
           inAppNow(),
         ),
       );

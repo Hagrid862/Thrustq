@@ -1,59 +1,59 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconCalendarOff, IconFilter2, IconRefreshOff, IconTagOff, IconUser, IconX } from '@tabler/icons-react';
-import {
-  ISSUE_FILTER_AGE_VALUES,
-  ISSUE_FILTER_CYCLE_KEYWORDS,
-  ISSUE_FILTER_DUE_VALUES,
-  issuePrioritySchema,
-} from '@thrustq/shared';
+import { IconFilter2, IconFilterPlus, IconX } from '@tabler/icons-react';
+import dynamic from 'next/dynamic';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { announce } from '../lib/announce';
 import type { CommandSource } from '../lib/command-menu/commands';
 import { cx } from '../lib/cx';
 import {
   AGE_NAMES,
-  CYCLE_KEYWORD_NAMES,
-  DUE_DATE_NAMES,
   FIELD_NAMES,
-  NO_ASSIGNEE_NAME,
   NO_CYCLE_NAME,
   NO_DUE_DATE_NAME,
   NO_LABEL_NAME,
+  NO_MILESTONE_NAME,
+  NO_PARENT_NAME,
+  NO_RELATION_NAME,
+  rangeName,
 } from '../lib/filters/chips';
 import {
   type FilterField,
   filterOperator,
+  filterRange,
   filterValues,
-  NO_ASSIGNEE,
   NO_CYCLE,
   NO_DUE_DATE,
   NO_LABEL,
+  NO_MILESTONE,
+  NO_PARENT,
+  NO_RELATION,
   type SectionOperator,
 } from '../lib/filters/model';
-import { useFilterOptions } from '../lib/filters/options';
+import type { FilterScope } from '../lib/filters/options';
 import { useCollapsedSections } from '../lib/filters/panel-sections';
+import { useFieldOptions } from '../lib/filters/section-options';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
 import { restoreLostFocus } from '../lib/focus';
+import { FindInViewProvider } from '../lib/list/find-in-view';
 import { useEscape } from '../lib/shortcuts/hooks';
-import { type IssueScope, useQuery, WORKFLOW_STATUS_ORDER } from '../lib/store';
-import { useSyncIdentity } from '../lib/sync/provider';
 import { useDesktop } from '../lib/use-media-query';
-import { Avatar } from './avatar';
 import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
-import { filterValueName } from './filter-bar';
-import { FilterSection, type FilterSectionOption } from './filter-section';
+import { DateRangeFields } from './date-range-fields';
+import { FilterSection } from './filter-section';
 import { filtersToggleAttribute } from './filters-toggle-attribute';
-import { Icon } from './icon';
+import { FindBar } from './find-bar';
 import { IconButton } from './icon-button';
-import { LabelDot } from './label-chip';
 import { levelThree } from './overlay';
-import { PriorityIcon, priorityNames } from './priority-icon';
 import { SegmentedControl } from './segmented-control';
 import { shellCard } from './shell-header';
-import { StatusIcon, statusNames } from './status-icon';
+
+/** The groups dialog (#706), loaded when it is first opened: it is not part of a list page's first load. */
+const FilterGroupsDialog = dynamic(() => import('./filter-groups-dialog').then((module) => module.FilterGroupsDialog), {
+  ssr: false,
+});
 
 /** The first section header of the panel, where focus goes when it opens. */
 type FirstHeader = React.RefObject<HTMLButtonElement | null>;
@@ -63,13 +63,11 @@ export function focusFiltersToggle() {
   document.querySelector<HTMLElement>(`[${filtersToggleAttribute}]`)?.focus();
 }
 
-const priorityOrder = issuePrioritySchema.options;
-
 type PanelProps = {
   /** The page's filters, shared with the toggle and the bar: picking a value changes the address at once. */
   state: IssueFiltersState;
   /** Whose issues the page shows: the Label, Assignee and Project sections list what is in it. */
-  scope: IssueScope;
+  scope: FilterScope;
   /** How many issues pass the filters now: "Show N issues" on the overlay. */
   matchCount: number;
   open: boolean;
@@ -82,170 +80,20 @@ export function showIssuesLabel(count: number): string {
 }
 
 /**
- * The sections the panel lists, with each option checked or not. Values that are selected but that this copy doesn't
- * list (a label deleted since the link was made, a project the sidebar doesn't show) are listed too, so they can be
- * unchecked. The Project section is left out unless more than one project is in scope (F11): one project's issues
- * can't be told apart by it.
+ * The sections the panel lists, with each option checked or not. A section with nothing to tell issues apart by is left
+ * out (`isOffered`): the Project section unless more than one project is in scope (F11), and so on.
  */
 function useSections({ state, scope }: Pick<PanelProps, 'state' | 'scope'>) {
-  const userId = useSyncIdentity()?.userId;
-  const options = useFilterOptions(scope, userId);
   const { filters, fields } = state;
-
-  const known = (field: FilterField, value: string) => {
-    switch (field) {
-      case 'status':
-      case 'priority':
-      case 'due_date':
-      case 'created':
-      case 'updated':
-        return true;
-      case 'assignee':
-        return value === NO_ASSIGNEE || options.assignee.some((option) => option.value === value);
-      case 'label':
-        return value === NO_LABEL || options.label.some((option) => option.value === value);
-      case 'cycle':
-        return (
-          value === NO_CYCLE ||
-          (ISSUE_FILTER_CYCLE_KEYWORDS as readonly string[]).includes(value) ||
-          options.cycle.some((option) => option.value === value)
-        );
-      case 'creator':
-        return options.creator.some((option) => option.value === value);
-      case 'project':
-        return options.project.some((option) => option.value === value);
-    }
-  };
-  const missing = fields.flatMap((field) =>
-    filterValues(filters, field)
-      .filter((value) => !known(field, value))
-      .map((value) => ({ field, value })),
-  );
-  const missingNames = useQuery(`filter-missing:${missing.map((m) => `${m.field}:${m.value}`).join(',')}`, (query) =>
-    missing.map(({ field, value }) => filterValueName(query, field, value) ?? 'Unknown'),
-  );
-  const extras = (field: FilterField): FilterSectionOption[] =>
-    missing.flatMap((item, index) =>
-      item.field === field
-        ? [{ value: item.value, label: missingNames[index] ?? 'Unknown', checked: true } as FilterSectionOption]
-        : [],
-    );
-  const checked = (field: FilterField, value: string) => filterValues(filters, field).includes(value);
-
-  const build = (field: FilterField): FilterSectionOption[] => {
-    switch (field) {
-      case 'status':
-        return WORKFLOW_STATUS_ORDER.map((status) => ({
-          value: status,
-          label: statusNames[status],
-          leading: <StatusIcon status={status} />,
-          checked: checked('status', status),
-        }));
-      case 'priority':
-        return priorityOrder.map((priority) => ({
-          value: priority,
-          label: priorityNames[priority],
-          leading: <PriorityIcon priority={priority} />,
-          checked: checked('priority', priority),
-        }));
-      case 'label':
-        return [
-          {
-            value: NO_LABEL,
-            label: NO_LABEL_NAME,
-            leading: <Icon as={IconTagOff} />,
-            checked: checked('label', NO_LABEL),
-          },
-          ...options.label.map((label) => ({
-            value: label.value,
-            label: label.name,
-            leading: <LabelDot color={label.color} />,
-            checked: checked('label', label.value),
-          })),
-          ...extras('label'),
-        ];
-      case 'assignee':
-        return [
-          {
-            value: NO_ASSIGNEE,
-            label: NO_ASSIGNEE_NAME,
-            leading: <Icon as={IconUser} />,
-            checked: checked('assignee', NO_ASSIGNEE),
-          },
-          ...options.assignee.map((person) => ({
-            value: person.value,
-            label: person.name,
-            leading: <Avatar name={person.name} userId={person.value} size={16} />,
-            checked: checked('assignee', person.value),
-          })),
-          ...extras('assignee'),
-        ];
-      case 'creator':
-        return [
-          ...options.creator.map((person) => ({
-            value: person.value,
-            label: person.name,
-            leading: <Avatar name={person.name} userId={person.value} size={16} />,
-            checked: checked('creator', person.value),
-          })),
-          ...extras('creator'),
-        ];
-      case 'project':
-        return [
-          ...options.project.map((project) => ({
-            value: project.value,
-            label: project.name,
-            checked: checked('project', project.value),
-          })),
-          ...extras('project'),
-        ];
-      case 'cycle':
-        return [
-          {
-            value: NO_CYCLE,
-            label: NO_CYCLE_NAME,
-            leading: <Icon as={IconRefreshOff} />,
-            checked: checked('cycle', NO_CYCLE),
-          },
-          ...ISSUE_FILTER_CYCLE_KEYWORDS.map((keyword) => ({
-            value: keyword,
-            label: CYCLE_KEYWORD_NAMES[keyword],
-            checked: checked('cycle', keyword),
-          })),
-          ...options.cycle.map((cycle) => ({
-            value: cycle.value,
-            label: cycle.name,
-            checked: checked('cycle', cycle.value),
-          })),
-          ...extras('cycle'),
-        ];
-      case 'due_date':
-        return [
-          {
-            value: NO_DUE_DATE,
-            label: NO_DUE_DATE_NAME,
-            leading: <Icon as={IconCalendarOff} />,
-            checked: checked('due_date', NO_DUE_DATE),
-          },
-          ...ISSUE_FILTER_DUE_VALUES.map((value) => ({
-            value,
-            label: DUE_DATE_NAMES[value],
-            checked: checked('due_date', value),
-          })),
-        ];
-      case 'created':
-      case 'updated':
-        return ISSUE_FILTER_AGE_VALUES.map((value) => ({
-          value,
-          label: AGE_NAMES[value],
-          checked: checked(field, value),
-        }));
-    }
-  };
-
-  return fields
-    .filter((field) => field !== 'project' || options.project.length > 1)
-    .map((field) => ({ field, options: build(field) }));
+  const selected = fields.flatMap((field) => filterValues(filters, field).map((value) => ({ field, value })));
+  const { optionsOf, isOffered } = useFieldOptions(scope, selected);
+  return fields.filter(isOffered).map((field) => {
+    const checked = filterValues(filters, field);
+    return {
+      field,
+      options: optionsOf(field).map((option) => ({ ...option, checked: checked.includes(option.value) })),
+    };
+  });
 }
 
 /**
@@ -257,6 +105,9 @@ const EXCLUSIVE_NONE: Partial<Record<FilterField, { value: string; name: string;
   label: { value: NO_LABEL, name: NO_LABEL_NAME, others: 'labels' },
   cycle: { value: NO_CYCLE, name: NO_CYCLE_NAME, others: 'cycles' },
   due_date: { value: NO_DUE_DATE, name: NO_DUE_DATE_NAME, others: 'dates' },
+  milestone: { value: NO_MILESTONE, name: NO_MILESTONE_NAME, others: 'milestones' },
+  parent: { value: NO_PARENT, name: NO_PARENT_NAME, others: 'parent issues' },
+  relation: { value: NO_RELATION, name: NO_RELATION_NAME, others: 'relations' },
 };
 
 function announceExclusive(field: FilterField, current: readonly string[], value: string) {
@@ -264,7 +115,7 @@ function announceExclusive(field: FilterField, current: readonly string[], value
   if (field === 'created' || field === 'updated') {
     const was = current[0];
     if (was !== undefined) {
-      const name = (windowValue: string) => AGE_NAMES[windowValue as keyof typeof AGE_NAMES];
+      const name = (windowValue: string) => rangeName(windowValue) ?? AGE_NAMES[windowValue as keyof typeof AGE_NAMES];
       announce(`${name(value)} selected, ${name(was)} cleared`);
     }
     return;
@@ -298,6 +149,10 @@ function PanelContent({
   const [chosen, setChosen] = useState<Partial<Record<FilterField, SectionOperator>>>({});
   const operatorOf = (field: FilterField): SectionOperator =>
     filterOperator(state.filters, field) ?? chosen[field] ?? 'is';
+  const [groupsOpen, setGroupsOpen] = useState(false);
+  // Kept once opened, so it closes with its motion and gives focus back.
+  const [groupsUsed, setGroupsUsed] = useState(false);
+  const groupCount = state.filters.groups?.length ?? 0;
   return (
     <>
       <div className="flex h-36 shrink-0 items-center gap-8 pr-2 pl-8 max-md:h-48">
@@ -348,9 +203,30 @@ function PanelContent({
               setChosen((was) => ({ ...was, [field]: operatorOf(field) }));
               state.toggle(field, value, operatorOf(field));
             }}
+            footer={
+              field === 'due_date' || field === 'created' || field === 'updated' ? (
+                <DateRangeFields
+                  name={FIELD_NAMES[field]}
+                  value={filterRange(state.filters, field)}
+                  onChange={(range) => state.setRange(field, range, operatorOf(field))}
+                />
+              ) : undefined
+            }
           />
         ))}
+        <Button
+          variant="text"
+          icon={IconFilterPlus}
+          className="shrink-0 justify-start max-md:h-44"
+          onClick={() => {
+            setGroupsUsed(true);
+            setGroupsOpen(true);
+          }}
+        >
+          {groupCount > 0 ? `Edit filter groups (${groupCount})` : 'Add filter group'}
+        </Button>
       </div>
+      {groupsUsed && <FilterGroupsDialog state={state} scope={scope} open={groupsOpen} onOpenChange={setGroupsOpen} />}
       {overlay && (
         <div className="shrink-0 border-border-default border-t p-8">
           <Button variant="primary" className="w-full max-md:h-44" onClick={onClose}>
@@ -472,10 +348,25 @@ export function FiltersPanel({ onOpen, ...props }: PanelProps & { onOpen: () => 
  * The main column with the panel beside it (layout.md): the page's header and content card stay one column that shrinks
  * as the card opens. The panel is part of the layout, not of the page content.
  */
-export function FiltersLayout({ children, panel }: { children: ReactNode; panel: ReactNode }) {
+export function FiltersLayout({
+  children,
+  panel,
+  find = true,
+}: {
+  children: ReactNode;
+  panel: ReactNode;
+  /** A list or a board can be narrowed with "Find in view" (#706). The search page has its own field. */
+  find?: boolean;
+}) {
+  const column = (
+    <div className="group/find relative flex min-h-0 min-w-0 flex-1 flex-col md:gap-8">
+      {children}
+      {find && <FindBar />}
+    </div>
+  );
   return (
     <div className="flex min-h-0 min-w-0 flex-1 md:gap-8">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col md:gap-8">{children}</div>
+      {find ? <FindInViewProvider>{column}</FindInViewProvider> : column}
       {panel}
     </div>
   );

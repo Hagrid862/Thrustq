@@ -23,6 +23,7 @@ const pending = (id: string, extra: Record<string, unknown> = {}) => ({
   id,
   kind: 'email',
   email: `${id}@example.test`,
+  role: 'member',
   teamId: null,
   projectId: null,
   invitedById: ANA,

@@ -23,6 +23,7 @@ import { CycleDetailsButton } from './cycle-details-button';
 import { CycleBreadcrumb } from './cycle-header';
 import { DisplayButton } from './display-menu';
 import { EmptyState } from './empty-state';
+import { FavoriteButton } from './favorite-button';
 import { FilterBar } from './filter-bar';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { IssueList } from './issue-list';
@@ -140,7 +141,9 @@ export function CycleView({ workspace, teamId, number }: Props) {
             panelOpen={panel.open}
             leading={shown && <CycleDetailsButton cycle={shown} />}
             display={<DisplayButton display={display} kind="cycle" layout={layout} onLayoutChange={setLayout} />}
-          />
+          >
+            {shown && <FavoriteButton kind="cycle" targetId={shown.id} />}
+          </ListActions>
         }
       />
       <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>

@@ -2,7 +2,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import { id, rows } from '../local-db/testing';
 import { projectProgressLabel, projectProgressText } from '../project/progress';
-import { Query, selectProjectProgress } from './query';
+import { Query, selectArchivedIssueIds, selectProjectProgress } from './query';
 import { OPS, SECURITY, sidebarRows, WEBSITE } from './sidebar-fixture';
 import { Store } from './store';
 
@@ -36,6 +36,17 @@ describe('selectProjectProgress', () => {
       issue(6, WEBSITE, 'backlog'),
     ]);
     expect(progress(store, WEBSITE)).toEqual({ done: 2, total: 6 });
+  });
+
+  it('still counts an archived issue: it left the lists, not the work (#697)', () => {
+    const store = storeWith([
+      { ...issue(1, WEBSITE, 'done'), archived_at: '2026-12-20T10:00:00.000Z' },
+      issue(2, WEBSITE, 'todo'),
+    ]);
+    expect(progress(store, WEBSITE)).toEqual({ done: 1, total: 2 });
+    const query = new Query(store);
+    expect(query.ids('issuesByProjectStatus', `${WEBSITE}:done`)).toEqual([]);
+    expect(selectArchivedIssueIds(query)).toEqual([id('d1')]);
   });
 
   it('leaves Canceled issues out of both numbers', () => {

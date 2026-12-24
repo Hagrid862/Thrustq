@@ -1,10 +1,14 @@
 import { cycleLabel, type SyncRow } from '@thrustq/shared';
+import { issueKey } from '../issue/issue-key';
+import { applicableLabels } from '../issue/label-groups';
 import {
   type IssueScope,
   personLabel,
   type Query,
   selectCyclesOf,
+  selectIssueGroups,
   selectLabels,
+  selectMilestonesOf,
   selectProjectViewers,
   selectSidebarProjects,
   selectSidebarTeams,
@@ -34,10 +38,41 @@ export type FilterOptions = {
    * issues): there the section offers "Current", "Upcoming" and "No cycle" only, which mean the same in every team.
    */
   cycle: readonly FilterOption[];
+  /** The teams of the scope's projects, by name. Fewer than two means the Team section is left out. */
+  team: readonly FilterOption[];
+  /** The milestones of the scope's projects, named with their project when the scope spans several. */
+  milestone: readonly FilterOption[];
+  /** The issues that are the parent of an issue in the scope, as "WEB-1 Title". */
+  parent: readonly FilterOption[];
 };
 
+/** Whose issues the panel offers values for: a list's scope, or every issue the person sees (the search page, #706). */
+export type FilterScope = IssueScope | { everything: true };
+
+const byOptionName = (a: FilterOption, b: FilterOption) => a.name.localeCompare(b.name);
+
+/** The parents of the scope's issues. It reads every issue of the scope, so the panel asks only while it is open. */
+function parentOptions(query: Query, scope: FilterScope, projects: SyncRow<'project'>[]): FilterOption[] {
+  const scopes: IssueScope[] = 'everything' in scope ? projects.map((project) => ({ projectId: project.id })) : [scope];
+  const parents = new Map<string, FilterOption>();
+  for (const one of scopes) {
+    for (const group of selectIssueGroups(query, one)) {
+      for (const id of group.issueIds) {
+        const parentId = query.row('issue', id)?.parent_id;
+        if (!parentId || parents.has(parentId)) continue;
+        const parent = query.row('issue', parentId);
+        const project = parent && query.row('project', parent.project_id);
+        if (parent && project) {
+          parents.set(parentId, { value: parentId, name: `${issueKey(project.prefix, parent)} ${parent.title}` });
+        }
+      }
+    }
+  }
+  return [...parents.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
 /** The projects whose issues a scope shows, and that the person can see. A project's own list is the project. */
-function scopeProjects(query: Query, scope: IssueScope, userId: string | undefined): SyncRow<'project'>[] {
+function scopeProjects(query: Query, scope: FilterScope, userId: string | undefined): SyncRow<'project'>[] {
   if ('projectId' in scope) {
     const project = query.row('project', scope.projectId);
     return project ? [project] : [];
@@ -53,7 +88,7 @@ function scopeProjects(query: Query, scope: IssueScope, userId: string | undefin
 }
 
 /** The team a scope belongs to: a project's, a team's own, a cycle's. `undefined` for My issues, which spans teams. */
-function scopeTeamId(query: Query, scope: IssueScope): string | undefined {
+function scopeTeamId(query: Query, scope: FilterScope): string | undefined {
   if ('projectId' in scope) return query.row('project', scope.projectId)?.team_id;
   if ('teamId' in scope) return scope.teamId;
   if ('cycleId' in scope) return query.row('cycle', scope.cycleId)?.team_id;
@@ -65,7 +100,7 @@ function scopeTeamId(query: Query, scope: IssueScope): string | undefined {
  * people who can see the scope's projects, and the projects. Read from the local copy, so it works offline and a label
  * or person that arrives with a pull appears at once.
  */
-export function selectFilterOptions(query: Query, scope: IssueScope, userId: string | undefined): FilterOptions {
+export function selectFilterOptions(query: Query, scope: FilterScope, userId: string | undefined): FilterOptions {
   const projects = scopeProjects(query, scope, userId);
   const people = new Map<string, FilterOption>();
   for (const project of projects) {
@@ -75,8 +110,26 @@ export function selectFilterOptions(query: Query, scope: IssueScope, userId: str
   }
   const sortedPeople = [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
   const teamId = scopeTeamId(query, scope);
+  const teams = [...new Set(projects.map((project) => project.team_id))].flatMap((id) => {
+    const team = query.row('team', id);
+    return team ? [{ value: team.id, name: team.name }] : [];
+  });
   return {
-    label: selectLabels(query).map((label) => ({ value: label.id, name: label.name, color: label.color })),
+    team: teams.sort(byOptionName),
+    milestone: projects
+      .flatMap((project) =>
+        selectMilestonesOf(query, project.id).map((milestone) => ({
+          value: milestone.id,
+          name: projects.length > 1 ? `${milestone.name} · ${project.name}` : milestone.name,
+        })),
+      )
+      .sort(byOptionName),
+    parent: parentOptions(query, scope, projects),
+    label: applicableLabels(selectLabels(query)).map(({ label, name }) => ({
+      value: label.id,
+      name,
+      color: label.color,
+    })),
     assignee: sortedPeople,
     creator: sortedPeople,
     project: projects.map((project) => ({ value: project.id, name: project.name })),
@@ -89,14 +142,7 @@ export function selectFilterOptions(query: Query, scope: IssueScope, userId: str
 }
 
 /** The panel's options for a page. */
-export function useFilterOptions(scope: IssueScope, userId: string | undefined): FilterOptions {
-  const key =
-    'projectId' in scope
-      ? `p:${scope.projectId}`
-      : 'teamId' in scope
-        ? `t:${scope.teamId}`
-        : 'cycleId' in scope
-          ? `c:${scope.cycleId}`
-          : 'mine';
+export function useFilterOptions(scope: FilterScope, userId: string | undefined): FilterOptions {
+  const key = JSON.stringify(scope);
   return useQuery(`filter-options:${key}:${userId}`, (query) => selectFilterOptions(query, scope, userId));
 }

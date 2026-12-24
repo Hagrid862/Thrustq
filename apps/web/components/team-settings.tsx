@@ -23,6 +23,8 @@ import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
 import { TeamCycleSettings } from './team-cycle-settings';
+import { TeamGitAutomation } from './team-git-automation';
+import { TeamLifecycleSettings } from './team-lifecycle-settings';
 
 const TITLE = 'Team settings';
 
@@ -207,6 +209,8 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
           )}
         </section>
         <TeamCycleSettings teamId={teamId} />
+        <TeamLifecycleSettings teamId={teamId} />
+        <TeamGitAutomation teamId={teamId} />
       </ShellContent>
       {removal && removing && (
         <RemoveTeamMemberDialog

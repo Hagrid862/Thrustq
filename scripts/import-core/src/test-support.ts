@@ -16,7 +16,10 @@ interface Stored {
   labels: { id: string; name: string; color: string }[];
   project: { id: string; name: string; prefix: string };
   parent: { id: string; key: string } | null;
-  comments: { id: string; author: { id: string; name: string }; body: string }[];
+  comments: { id: string; author: { id: string; name: string }; body: string; parent_id: string | null }[];
+  status_id?: string;
+  status_name?: string;
+  estimate?: number;
   creator: { id: string; name: string };
 }
 
@@ -46,6 +49,17 @@ export class FakeThrustq {
     { id: 'p-web', team_id: this.teamId, name: 'Web app', prefix: 'WEB', archived: false },
   ];
   labels: { id: string; name: string; color: string }[] = [];
+  /** The team's estimate scale and statuses, and the person's role in the workspace. */
+  estimateScale = 'none';
+  role: 'owner' | 'member' = 'owner';
+  teamStatuses = [
+    ['backlog', 'Backlog'],
+    ['todo', 'Todo'],
+    ['in_progress', 'In Progress'],
+    ['in_review', 'In Review'],
+    ['done', 'Done'],
+    ['canceled', 'Canceled'],
+  ].map(([category = '', name = '']) => ({ id: `status-${category}`, team_id: this.teamId, category, name }));
   issues: Stored[] = [];
   relations: StoredRelation[] = [];
   /** What each key made. The API keeps keys for the person, not for a workspace. */
@@ -190,12 +204,28 @@ export class FakeThrustq {
     if (method === 'GET' && path === '/api/auth/me') {
       return json(200, {
         user: { id: 'u1', email: 'a@example.test', name: 'A' },
-        workspace: { id: this.workspaceId, name: 'Acme', slug: 'acme', role: 'owner' },
+        workspace: { id: this.workspaceId, name: 'Acme', slug: 'acme', role: this.role },
       });
     }
     if (method === 'GET' && path === '/api/tokens/self') return json(200, { scope: this.tokenScope });
     if (method === 'GET' && path === `${ws}/teams`) {
-      return json(200, { teams: [{ id: this.teamId, name: 'Core', default_project_id: 'p-triage' }] });
+      return json(200, {
+        teams: [{ id: this.teamId, name: 'Core', default_project_id: 'p-triage', estimate_scale: this.estimateScale }],
+      });
+    }
+    if (method === 'GET' && path === `${ws}/statuses`) return json(200, { team_statuses: this.teamStatuses });
+    if (method === 'POST' && path === `${ws}/teams/${this.teamId}/statuses`) {
+      const { name, category } = body as { name: string; category: string };
+      const replay = key ? this.replays.get(key) : undefined;
+      if (replay) return json(201, replay, { 'idempotent-replayed': 'true' });
+      if (this.role !== 'owner') return json(403, { code: 'forbidden', message: 'Forbidden' });
+      if (this.teamStatuses.some((entry) => entry.name.toLowerCase() === name.toLowerCase())) {
+        return json(409, { code: 'conflict', message: 'The team has a status with this name' });
+      }
+      const status = { id: this.next('status'), team_id: this.teamId, category, name };
+      this.teamStatuses.push(status);
+      if (key) this.replays.set(key, status);
+      return json(201, status);
     }
     if (method === 'GET' && path === `${ws}/projects`) return json(200, { projects: this.projects });
     if (method === 'GET' && path === `${ws}/labels`) return json(200, { labels: this.labels });
@@ -244,7 +274,16 @@ export class FakeThrustq {
         number,
         title: String(input.title).trim(),
         description: String(input.description ?? ''),
-        status: String(input.status ?? 'backlog'),
+        status:
+          this.teamStatuses.find((entry) => entry.id === input.status_id)?.category ??
+          String(input.status ?? 'backlog'),
+        ...(input.status_id === undefined
+          ? {}
+          : {
+              status_id: String(input.status_id),
+              status_name: this.teamStatuses.find((entry) => entry.id === input.status_id)?.name ?? '',
+            }),
+        ...(input.estimate === undefined ? {} : { estimate: Number(input.estimate) }),
         priority: String(input.priority ?? 'none'),
         labels: ((input.label_ids as string[] | undefined) ?? []).flatMap((id) =>
           this.labels.filter((entry) => entry.id === id),
@@ -316,7 +355,16 @@ export class FakeThrustq {
         if (this.isArchived(target.project.id)) return archived();
         const id = this.take(key, 'comment');
         if (id === null) return idConflict();
-        const made = { id, author: { id: 'u1', name: 'A' }, body: String((body as { body: string }).body) };
+        const input = body as { body: string; parent_id?: string };
+        const parent = input.parent_id ? target.comments.find((entry) => entry.id === input.parent_id) : undefined;
+        if (input.parent_id && !parent) return notFound();
+        if (parent?.parent_id) return json(409, { code: 'conflict', message: 'A reply cannot be replied to' });
+        const made = {
+          id,
+          author: { id: 'u1', name: 'A' },
+          body: String(input.body),
+          parent_id: input.parent_id ?? null,
+        };
         target.comments.push(made);
         if (key) this.replays.set(key, made);
         return json(201, made);

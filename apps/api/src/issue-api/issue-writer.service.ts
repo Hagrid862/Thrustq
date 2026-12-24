@@ -5,6 +5,7 @@ import {
   type CreateCommentBody,
   type CreateIssueBody,
   type CreateLabelBody,
+  type CreateTeamStatusBody,
   ISSUE_API_WRITES_PER_MINUTE,
   type Issue,
   issueRelationKeyFromSide,
@@ -14,14 +15,16 @@ import {
   type PushRequest,
   type ReactionList,
   SYNC_PROTOCOL_VERSION,
+  type TeamStatusRef,
   type UpdateIssueBody,
+  type WorkspaceTeamParams,
 } from '@thrustq/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { RequestUser } from '../actor/actor-resolver.js';
 import { CreatedEarlierException, IdempotencyKeyReusedException, noteRefusedWrite } from '../common/errors.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { Database, type Transaction } from '../database/database.js';
-import { activityEvent, clientMutationResult, comment, issue, label, project } from '../database/schema.js';
+import { activityEvent, clientMutationResult, comment, issue, label, project, teamStatus } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { PushService } from '../sync/push.service.js';
@@ -44,8 +47,8 @@ export interface Written<T> {
 
 /** What a create makes: the mutation that makes it, and which row's id comes from the key. */
 interface Made {
-  readonly part: 'issue.create' | 'comment.create' | 'label.create';
-  readonly row: 'issue' | 'comment' | 'label';
+  readonly part: 'issue.create' | 'comment.create' | 'label.create' | 'team_status.create';
+  readonly row: 'issue' | 'comment' | 'label' | 'team_status';
 }
 
 /** The second run of a create, with the spare id, is a mutation of its own: the first one's refusal is stored. */
@@ -174,6 +177,36 @@ export class IssueWriter {
       .select({ id: label.id, name: label.name, color: label.color })
       .from(label)
       .where(and(eq(label.id, id), eq(label.workspaceId, workspaceId)));
+    if (!row) throw new InternalServerErrorException('Something went wrong');
+    return { value: row, replayed };
+  }
+
+  /**
+   * `POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses` (#776): `team_status.create`, whose own check lets
+   * owners only through.
+   */
+  async createTeamStatus(
+    user: RequestUser,
+    { workspaceId, teamId }: WorkspaceTeamParams,
+    body: CreateTeamStatusBody,
+    key: string | undefined,
+  ): Promise<Written<TeamStatusRef>> {
+    await this.limit(user);
+    await this.permissions.assertMember(this.database.db, { userId: user.userId, workspaceId });
+    const ids = new RequestIds(user.userId, key);
+    const print = fingerprint(['team_status.create', workspaceId, teamId], body);
+    const made: Made = { part: 'team_status.create', row: 'team_status' };
+    const { id, replayed } = await this.make(user, workspaceId, ids, made, { ...body, team_id: teamId }, print);
+    const [row] = await this.database.db
+      .select({
+        id: teamStatus.id,
+        team_id: teamStatus.teamId,
+        category: teamStatus.category,
+        name: teamStatus.name,
+        color: teamStatus.color,
+      })
+      .from(teamStatus)
+      .where(and(eq(teamStatus.id, id), eq(teamStatus.workspaceId, workspaceId)));
     if (!row) throw new InternalServerErrorException('Something went wrong');
     return { value: row, replayed };
   }
@@ -420,7 +453,8 @@ export class IssueWriter {
     }
     const other = ids.spareRow(this.spareRowKey, row);
     const second = await this.send(user, workspaceId, ids, spare(part), part, { id: other, ...args }, claim);
-    const mine = row !== 'label' && idTaken(second) && (await this.isOwnRow(user.userId, workspaceId, row, other));
+    const named = row === 'issue' || row === 'comment';
+    const mine = named && idTaken(second) && (await this.isOwnRow(user.userId, workspaceId, row, other));
     if (mine && (await this.isInWorkspace(workspaceId, row, other))) throw this.createdEarlier(second, other);
     return { id: other, replayed: this.settle(second) };
   }
@@ -459,8 +493,8 @@ export class IssueWriter {
   }
 
   /**
-   * Whether the row with this id counts as the person's own: they made it. A label has no maker, so every label of the
-   * workspace counts. A create sent again after its stored result is gone is then a conflict, also when the label was
+   * Whether the row with this id counts as the person's own: they made it. A label or a team's status has no maker, so
+   * every one of the workspace counts. A create sent again after its stored result is gone is then a conflict, also when the label was
    * renamed since.
    */
   private async isOwnRow(userId: string, workspaceId: string, row: Made['row'], id: string): Promise<boolean> {
@@ -470,6 +504,13 @@ export class IssueWriter {
         .select({ id: label.id })
         .from(label)
         .where(and(eq(label.id, id), eq(label.workspaceId, workspaceId)));
+      return found !== undefined;
+    }
+    if (row === 'team_status') {
+      const [found] = await db
+        .select({ id: teamStatus.id })
+        .from(teamStatus)
+        .where(and(eq(teamStatus.id, id), eq(teamStatus.workspaceId, workspaceId)));
       return found !== undefined;
     }
     if (row === 'issue') {

@@ -157,6 +157,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     kind: 'write',
     testedIn: 'issue-api-paths.spec.ts',
   },
+  // A team's new status (#776), for the importers: owners only, as in the settings.
+  'POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses': {
+    reach: 'read_write',
+    kind: 'owner',
+    testedIn: 'owner-actions.spec.ts',
+  },
   'GET /api/workspaces/{workspaceId}/teams': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/projects': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/cycles': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },

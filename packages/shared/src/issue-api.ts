@@ -17,6 +17,7 @@ import {
   uniqueList,
   uuidSchema,
 } from './sync/types.js';
+import { teamStatusNameSchema } from './team-status.js';
 import { isStorableText } from './text.js';
 
 // The HTTP endpoints for issues (#405, epic #403): plain request and response for an API token, an agent or a script,
@@ -291,22 +292,22 @@ export const labelDetailSchema = labelRefSchema.extend({
 export const labelListSchema = z.object({ labels: z.array(labelDetailSchema) });
 export type LabelList = z.infer<typeof labelListSchema>;
 
+/** A status of a team (#714). */
+export const teamStatusRefSchema = z.object({
+  id: z.uuid(),
+  team_id: z.uuid(),
+  category: issueStatusSchema,
+  name: z.string(),
+  color: labelColorSchema.nullable(),
+});
+export type TeamStatusRef = z.infer<typeof teamStatusRefSchema>;
+
 /** The fixed workflow, in workflow order, with the priorities (highest first) for a client that builds a form. */
 export const statusListSchema = z.object({
   statuses: z.array(z.object({ id: issueStatusSchema, name: z.string() })),
   priorities: z.array(z.object({ id: issuePrioritySchema, name: z.string() })),
   /** The statuses of each team the caller can see, in workflow order. `statuses` are their categories. */
-  team_statuses: z
-    .array(
-      z.object({
-        id: z.uuid(),
-        team_id: z.uuid(),
-        category: issueStatusSchema,
-        name: z.string(),
-        color: labelColorSchema.nullable(),
-      }),
-    )
-    .default([]),
+  team_statuses: z.array(teamStatusRefSchema).default([]),
 });
 export type StatusList = z.infer<typeof statusListSchema>;
 
@@ -599,3 +600,13 @@ export type AddIssueRelationBody = z.infer<typeof addIssueRelationBodySchema>;
 /** `POST /api/workspaces/{workspaceId}/labels` is `label.create`. A name used already, ignoring case, is a `409`. */
 export const createLabelBodySchema = z.strictObject({ name: syncNameSchema, color: labelColorSchema });
 export type CreateLabelBody = z.infer<typeof createLabelBodySchema>;
+
+/** `POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses` (#776): owners only, as in the team's settings. */
+export const createTeamStatusBodySchema = z.strictObject({
+  name: teamStatusNameSchema,
+  category: issueStatusSchema,
+  color: labelColorSchema.nullable().optional(),
+});
+export type CreateTeamStatusBody = z.infer<typeof createTeamStatusBodySchema>;
+export const workspaceTeamParamsSchema = z.object({ workspaceId: z.uuid(), teamId: z.uuid() });
+export type WorkspaceTeamParams = z.infer<typeof workspaceTeamParamsSchema>;

@@ -60,13 +60,25 @@ The counts to check the dry run against: in Linear, the issue count of each team
 | State of type triage | Backlog, and counted in the report ([open point](#open-points)) |
 | Priority 1, 2, 3, 4 | Urgent, High, Medium, Low |
 | Priority 0 (no priority) | No priority |
+| State name | The team's [status of that name](#statuses-estimates-and-threads), made when the team has none |
+| Estimate | The estimate field, when the team's [scale](#statuses-estimates-and-threads) has the value; also in the header |
 | Labels | The workspace's labels, with the same **name** (ignoring case). Missing ones are created, with the colour closest to the Linear colour (red, orange, green, blue, purple). Labels of different teams with the same name become one label |
-| Comments | Comments, oldest first, each starting with `**Ada Lovelace** commented on 2026-12-02 · [Linear](url)`: the author is not a Thrustq user, so the name and the date are in the first line. A bot or an external user (Slack, Intercom) is named as Linear names it |
+| Comments | Comments, oldest first, each starting with `**Ada Lovelace** commented on 2026-12-02 · [Linear](url)`: the author is not a Thrustq user, so the name and the date are in the first line. A bot or an external user (Slack, Intercom) is named as Linear names it. A reply is a reply in its thread |
 | Parent and sub-issues | The parent link, see [one level](#one-level-of-sub-issues) |
-| Assignee, estimate, cycle, due date | In the header, as text: [below](#the-header) |
+| Assignee, cycle, due date | In the header, as text: [below](#the-header) |
 | Relations (blocks, related, duplicate) | Thrustq [relations](#relations), and in the header as text |
 | Linear project, team | In the header, and they pick the Thrustq project: [the mapping](#the-mapping-file) |
 | Created, completed and canceled dates | In the header: the API sets the dates of an issue to the moment it is made |
+
+### Statuses, estimates and threads
+
+The other importers follow the same rules ([Jira](import-jira.md)); they are in the [core](import-github.md#for-developers).
+
+- **Status.** The name of the Linear state is looked up among the statuses of the Thrustq team the issue goes to, ignoring case, spaces and punctuation (`To Do` is `Todo`, `Cancelled` is `Canceled`). When the team has none of that name, it is made in the category of the table above. Only the workspace's **owner** can make one: with a member's token the issue keeps the category, and the report counts the names not made. A status of another open category is still used (the issue takes its category); a `done` or `canceled` status is used only for an issue that is exactly that. A Triage state, whose category is a guess, is not made a status.
+- **Estimate.** It is set when the scale of the team has the value (turn estimates on in the team's settings **before** the import; Fibonacci is 1, 2, 3, 5, 8). A value the scale lacks, or a team with estimates off, leaves it in the header only; the report counts both.
+- **Threads.** A reply is made a reply to the first comment of its thread. When that comment is not there (it failed), the reply comes in as a comment of its own.
+
+As with everything else, an issue or comment an earlier run made is not changed.
 
 ### The header
 
@@ -135,12 +147,10 @@ The report ends with the counts of what Thrustq has no place for, for example:
 ```text
 Linear data Thrustq has no place for (kept in the description header where it says so):
   Issues with an assignee: 3. Named in the header, nobody is assigned (the people of Linear are not users of Thrustq)
-  Issues with an estimate: 2. In the header, Thrustq has no estimates
   Issues in a cycle: 1. In the header, the cycles of Linear are not recreated
   Similar-issue suggestions (each is on both issues): 2. In the header as text, Thrustq has no such relation
   Issues with a due date: 1. In the header, Thrustq has no due dates
   Issues in a Triage state (or one this script does not know): 1. Imported as Backlog
-  Comments that are replies in a thread: 1. Imported as ordinary comments, oldest first
   Labels in a label group: 2. Imported by their own name, the group is dropped
   Parent links that need a second level of sub-issues: 1. The parent is in the header only
 ```
@@ -205,5 +215,5 @@ Decided here because the issue and the roadmap do not say; say so if one should 
 3. **Archived issues are imported** (Linear leaves them out of its list unless asked): an import that skipped them would lose closed work. They come with their state (Done or Canceled) and a header line `Archived in Linear <date>`.
 4. **One Thrustq project per Linear project or team**, project first. The issue says "team or project"; where an issue's project and team are both in the file, the project wins.
 5. **Same-named labels merge** across teams (Thrustq labels are per workspace, matched by name), and the first issue that has a label sets its colour. The group of a Linear label group is dropped.
-6. **Comment replies are flat**, oldest first, and a comment by a bot or an external user is named as Linear names it.
+6. A comment by a bot or an external user is named as Linear names it.
 7. **The page sizes and the shape of the queries are not tried against Linear** (no account, [P17](../roadmap-post-mvp.md#decisions)): they follow its schema and its documented limits. The first real run is `--dry-run --limit 10`.

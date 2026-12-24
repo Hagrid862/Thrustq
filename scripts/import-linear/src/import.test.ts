@@ -236,15 +236,27 @@ describe('the import of the fixtures', () => {
     expect((await runVerify(await prepare(source, OPTIONS, deps), 20)).mismatches).toEqual([]);
   });
 
+  it('keeps the names of the states, the estimates and the comment threads', async () => {
+    const { fake, deps, source } = await setup();
+    fake.estimateScale = 'linear';
+    expect(source.issues.filter((issue) => issue.statusName !== undefined)).toHaveLength(8);
+    expect(source.issues.filter((issue) => issue.estimate !== undefined)).toHaveLength(2);
+
+    const report = await runImport(source, OPTIONS, deps);
+    expect(report.failures).toEqual([]);
+    expect(report.estimates.set + report.estimates.left).toBe(2);
+    expect(report.estimates.set).toBeGreaterThan(0);
+    const replies = fake.issues.flatMap((issue) => issue.comments).filter((entry) => entry.parent_id !== null);
+    expect(replies).toHaveLength(1);
+  });
+
   it('says what it could not map', async () => {
     const { notes } = await setup();
     expect(notes).toEqual([
       '  Issues with an assignee: 3. Named in the header, nobody is assigned (the people of Linear are not users of Thrustq)',
-      '  Issues with an estimate: 2. In the header, Thrustq has no estimates',
       '  Issues in a cycle: 1. In the header, the cycles of Linear are not recreated',
       '  Issues with a due date: 1. In the header, Thrustq has no due dates',
       '  Issues in a Triage state (or one this script does not know): 1. Imported as Backlog',
-      '  Comments that are replies in a thread: 1. Imported as ordinary comments, oldest first',
       '  Labels in a label group: 2. Imported by their own name, the group is dropped',
       '  Parent links that need a second level of sub-issues: 1. The parent is in the header only',
     ]);

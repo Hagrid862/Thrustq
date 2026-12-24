@@ -53,6 +53,7 @@ The counts to check the dry run against: in Jira, the issue count of each projec
 | --- | --- |
 | Summary | The title, cut at 255 characters |
 | Description (ADF) | The description, as Markdown, after a header (below), cut at 100,000 characters. What the converter cannot keep is counted in the report ([ADF to Markdown](import-github.md#adf-to-markdown)). A file of Jira becomes the line "Attachment not imported" |
+| Status name | The team's status of that name, made when the team has none ([below](#statuses-and-story-points)) |
 | Status in the category **To Do** (`Backlog`, `To Do`, `Selected for Development`…) | Todo |
 | Status in the category **In Progress** (`In Progress`, `In Review`…) | In Progress |
 | Status in the category **Done** | Done; **Canceled** when the resolution is `Won't Do` or `Duplicate` |
@@ -65,9 +66,16 @@ The counts to check the dry run against: in Jira, the issue count of each projec
 | Epic, and the epic of a story | In the header: `Epic: PLAT-1` |
 | Issue links blocks, duplicates, relates to | Thrustq [relations](#issue-links), and in the header as text |
 | Other issue links (clones, a site's own types) | In the header, as text |
-| Assignee, reporter, story points, sprints, due date | In the header, as text: [below](#the-header) |
+| Story points | The estimate field, when the team's scale has the value; also in the header |
+| Assignee, reporter, sprints, due date | In the header, as text: [below](#the-header) |
 | Jira project | In the header, and it picks the Thrustq project: [the mapping](#the-mapping-file) |
 | Created and resolved dates | In the header: the API sets the dates of an issue to the moment it is made |
+
+### Statuses and story points
+
+Both follow [the rules of the Linear importer](import-linear.md#statuses-estimates-and-threads). A Jira status is looked up by name among the team's statuses, so `Backlog` becomes Thrustq's Backlog and `In Review` becomes In Review, whatever the category of the status says; a name the team lacks is made in the category above. The name is left aside when the resolution made a done issue Canceled, and for "No Category". Story points become the estimate when the team's scale has the number.
+
+Comments stay a flat list: Jira's REST API does not document which comment a reply answers.
 
 ### The header
 
@@ -138,7 +146,6 @@ The report ends with the counts of what Thrustq has no place for, for example:
 ```text
 Jira data Thrustq has no place for (kept in the description header where it says so):
   Issues with an assignee: 4. Named in the header, nobody is assigned (the people of Jira are not users of Thrustq)
-  Issues with story points: 1. In the header, Thrustq has no estimates
   Issues in a sprint: 2. In the header, the sprints of Jira are not recreated
   Issues with a due date: 1. In the header, Thrustq has no due dates
   Issues under an epic (or another parent above a story): 4. The epic is in the header, Thrustq nests only sub-tasks
@@ -208,8 +215,8 @@ THRUSTQ_URL=http://127.0.0.1:3407 node scripts/import-jira/src/main.ts --dry-run
 
 Decided here because the issue and the roadmap do not say; say so if one should differ:
 
-1. **The "Backlog" status of Jira is Todo.** The issue maps by category (To Do is Todo), and Jira Software puts its `Backlog` status in the To Do category, so a Jira backlog item becomes Todo, not Thrustq Backlog. Only a status with **no category** is Backlog. Mapping by the name `Backlog` would be a rule the issue does not give.
-2. **"In Review" is In Progress.** The issue lists three categories and no review state (the Linear importer's issue does), so a status named like a review stays In Progress.
+1. **The category decides only for a name the team does not have.** A status named as one of the team's (`Backlog`, `In Review`) is that status ([above](#statuses-and-story-points)).
+2. **A status with another review-like name** (`Code Review`) is made a status of its own under In Progress, the category Jira gives it.
 3. **The resolution decides only inside the Done category.** `Won't Do` and `Duplicate` make a done issue Canceled; on an issue that is not done they change nothing. Every other resolution (`Won't Fix`, `Cannot Reproduce`, `Declined`, `Fixed`…) is **Done**, is named in the header and is counted in the report. Say so if some of them should be Canceled.
 4. **A priority the site named itself** (`Blocker`, `Critical`, `Major`…) maps to no priority, and the name is in the header and in the report.
 5. **Only sub-tasks nest.** An epic and its stories are top-level, with `Epic: KEY` in the story's header, as the issue says ("the epic link and issue links in the header"). Making a story a sub-issue of its epic would clash with its own sub-tasks (one level).

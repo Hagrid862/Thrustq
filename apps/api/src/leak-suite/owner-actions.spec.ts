@@ -280,6 +280,18 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         sees: ['owner', 'teamMember', 'projectMember'],
         namesRow: true,
       },
+      // A team's new status (#776): the settings' own check, `team_status.create`.
+      {
+        route: 'POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses',
+        send: (who, w) =>
+          who.post(`/api/workspaces/${w.workspaceId}/teams/${w.ids.teamT}/statuses`, {
+            name: 'zq-leak-status',
+            category: 'todo',
+          }),
+        ok: 201,
+        sees: ['owner', 'teamMember', 'projectMember'],
+        namesRow: true,
+      },
       {
         route: 'POST /api/projects/{projectId}/access-impact',
         send: (who, w) => who.post(`/api/projects/${w.ids.projectS}/access-impact`, { access: 'public' }),

@@ -209,6 +209,7 @@ All need a token made with **Read and write**; a `read` token is `403` before an
 | `PUT /api/issues/{idOrKey}/reactions/{emoji}` | `reaction.add` | Your [reaction](#threads-and-reactions) on the description, or on a comment with `?comment_id=`. Answers the target's reactions |
 | `DELETE /api/issues/{idOrKey}/reactions/{emoji}` | `reaction.remove` | Takes it away. One that isn't there is fine |
 | `POST /api/workspaces/{workspaceId}/labels` | `label.create` | `{ "name", "color" }` (`red`, `blue`, `purple`, `orange` or `green`), `201`, answers the label. A name used already, ignoring case, is `409`. Added for the [GitHub import](import-github.md) (#407); the MCP tool `create_label` uses it too; any current member may make a label, as in the app |
+| `POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses` | `team_status.create` | `{ "name", "category", "color"? }`, `201`, answers the status (`id`, `team_id`, `category`, `name`, `color`). Only the workspace's **owner**, as in the app. A name the team has, ignoring case, is `409`. Added for the [importers](import-linear.md#statuses-estimates-and-threads) |
 
 ```bash
 # Make an issue in a project, assigned, with a label

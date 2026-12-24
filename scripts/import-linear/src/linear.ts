@@ -30,7 +30,7 @@ export interface LinearComment {
   readonly url: string;
   /** The name of the author: a person, a bot, or an external user (Slack, Intercom); `unknown` if Linear gave none. */
   readonly author: string;
-  /** The id of the comment this one answers: Linear keeps replies in threads, Thrustq has a flat list. */
+  /** The id of the first comment of the thread this one replies in, or null. */
   readonly parentId: string | null;
 }
 

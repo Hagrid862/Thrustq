@@ -13821,6 +13821,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Too many downloads at once. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Error. Every error has this body. */
             default: {
                 headers: {
@@ -13887,6 +13896,15 @@ export interface operations {
             };
             /** @description No such file, or the person may not see it */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The project is archived */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

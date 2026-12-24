@@ -21,10 +21,15 @@ export async function readBody(request: Request, limit: number): Promise<Buffer>
   }
   const chunks: Buffer[] = [];
   let size = 0;
-  for await (const chunk of request as AsyncIterable<Buffer>) {
-    size += chunk.length;
-    if (size > limit) chunks.length = 0;
-    else chunks.push(chunk);
+  try {
+    for await (const chunk of request as AsyncIterable<Buffer>) {
+      size += chunk.length;
+      if (size > limit) chunks.length = 0;
+      else chunks.push(chunk);
+    }
+  } catch {
+    // The sender went away half way: nothing of the server's to report.
+    throw refuseFile('The upload was interrupted');
   }
   if (size > limit) throw tooLarge();
   if (size === 0) throw refuseFile('The file is empty');

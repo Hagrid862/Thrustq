@@ -27,6 +27,7 @@ import type { Request, Response } from 'express';
 import { SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';
 import { AttachmentService } from './attachment.service.js';
+import { DownloadGate } from './download-gate.js';
 import { contentDisposition } from './read-file.js';
 
 const binary = { schema: { type: 'string', format: 'binary' } } as const;
@@ -43,7 +44,10 @@ const FILE_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; fr
 /** Attached files (#701). Browser session only: no API token reaches these. */
 @Controller()
 export class AttachmentController {
-  constructor(private readonly attachments: AttachmentService) {}
+  constructor(
+    private readonly attachments: AttachmentService,
+    private readonly downloads: DownloadGate,
+  ) {}
 
   /** Adds a file to an issue, for its description or a comment. */
   @Post('issues/:issueId/attachments')
@@ -93,6 +97,7 @@ export class AttachmentController {
   @ApiProduces('image/*', 'application/octet-stream')
   @ApiOkResponse({ description: 'The file', content: { 'application/octet-stream': binary } })
   @ApiNotFoundResponse({ description: 'No such file, or the person may not see it' })
+  @ApiServiceUnavailableResponse({ description: 'Too many downloads at once. `Retry-After` says when.' })
   async read(
     @SignedIn() signedIn: RequestUser,
     @Param({ schema: attachmentParamsSchema }) params: AttachmentParams,
@@ -103,6 +108,8 @@ export class AttachmentController {
     // A file never changes under its id, so the id is its tag.
     const tag = `"${row.id}"`;
     const unchanged = known === tag;
+    // A file's bytes are all in memory until they are sent, so only so many go out at once.
+    if (!unchanged && !(await this.downloads.hold(signedIn.userId, response))) return;
     const data = unchanged ? null : await this.attachments.bytes(row);
     response.setHeader('ETag', tag);
     response.setHeader('Cache-Control', 'private, no-cache');
@@ -122,6 +129,7 @@ export class AttachmentController {
   @ApiOkResponse({ standardSchema: attachmentSchema, description: 'The file that is gone' })
   @ApiForbiddenResponse({ description: 'The person neither added the file nor is an owner' })
   @ApiNotFoundResponse({ description: 'No such file, or the person may not see it' })
+  @ApiConflictResponse({ description: 'The project is archived' })
   remove(
     @SignedIn() signedIn: RequestUser,
     @Param({ schema: attachmentParamsSchema }) params: AttachmentParams,

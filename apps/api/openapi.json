@@ -19841,6 +19841,16 @@
               }
             }
           },
+          "503": {
+            "description": "Too many downloads at once. `Retry-After` says when.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -19948,6 +19958,16 @@
           },
           "404": {
             "description": "No such file, or the person may not see it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The project is archived",
             "content": {
               "application/json": {
                 "schema": {

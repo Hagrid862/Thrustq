@@ -21,7 +21,7 @@ import {
 import { pngBytes } from '../test/pictures.js';
 import { setCounts } from '../test/rate-limit.js';
 import { purgeDueWorkspaces } from '../workspace/workspace-purge.js';
-import { ATTACHMENT_UPLOAD_LIMIT } from './attachment.service.js';
+import { ATTACHMENT_UPLOAD_LIMIT, UNCLAIMED_MAX_BYTES } from './attachment.service.js';
 import { AttachmentStorage } from './attachment-storage.js';
 
 // Attached files (#701). Who may add and read which file as every kind of person is in the leak suite
@@ -170,6 +170,32 @@ describe.runIf(hasTestDatabase)('attachments', () => {
     await get(file.id, owner).expect(200);
   });
 
+  it('keeps the files of an archived project as they are', async () => {
+    const { owner, projectId } = await setup();
+    const { id: issueId } = await createIssue(database.db, { projectId, creatorId: owner });
+    const file = await added(onIssue(issueId), owner);
+    await database.db.update(project).set({ archivedAt: new Date() }).where(eq(project.id, projectId));
+    await http().delete(`/api/attachments/${file.id}`).set(TEST_USER_HEADER, owner).expect(409);
+    expect(await blobs(file.id)).toBe(1);
+  });
+
+  it('limits what one person keeps for issues not made yet', async () => {
+    const { workspaceId, owner, member, issueId } = await setup();
+    const waiting = Array.from({ length: UNCLAIMED_MAX_BYTES / ATTACHMENT_MAX_BYTES }, () => ({
+      id: uuid7(),
+      workspaceId,
+      uploaderId: owner,
+      name: 'waiting',
+      contentType: 'application/octet-stream' as const,
+      size: ATTACHMENT_MAX_BYTES,
+      storage: 'database' as const,
+    }));
+    await database.db.insert(attachment).values(waiting);
+    expect(await refusal(add(inWorkspace(workspaceId), owner, 'x'))).toMatch(/waiting for their issue/);
+    await added(inWorkspace(workspaceId), member);
+    await added(onIssue(issueId), owner);
+  });
+
   it('hides the files of an issue in the trash, and gives them back with it', async () => {
     const { owner, issueId } = await setup();
     const file = await added(onIssue(issueId), owner);
@@ -295,6 +321,25 @@ describe.runIf(hasTestDatabase)('attachments', () => {
     const bucket = { find: () => ({}), store: () => ({ delete: async (key: string) => void deleted.push(key) }) };
     expect((await cleanUp(database.db, { storage: bucket as unknown as AttachmentStorage })).attachmentFiles).toBe(1);
     expect(deleted).toEqual([id]);
+  });
+
+  it('removes the other files when the bucket keeps refusing one', async () => {
+    const [kept, gone] = [uuid7(), uuid7()];
+    await database.db
+      .insert(attachmentTrash)
+      .values([kept, gone].map((id) => ({ id, storage: 's3' as const, createdAt: new Date(0) })));
+    const bucket = {
+      find: () => ({}),
+      store: () => ({
+        delete: async (key: string) => {
+          if (key === kept) throw new Error('403');
+        },
+      }),
+    };
+    const storage = bucket as unknown as AttachmentStorage;
+    expect((await cleanUp(database.db, { storage })).attachmentFiles).toBe(1);
+    expect(await database.db.select({ id: attachmentTrash.id }).from(attachmentTrash)).toEqual([{ id: kept }]);
+    await database.db.delete(attachmentTrash);
   });
 
   it('goes with its workspace, the files of no issue too', async () => {

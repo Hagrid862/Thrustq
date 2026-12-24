@@ -2,7 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useQuery } from '../store';
-import { selectInboxIds, selectNextWake, selectUnreadInboxCount } from '../store/inbox';
+import {
+  type InboxFilterOptions,
+  selectInboxFilterOptions,
+  selectInboxIds,
+  selectNextWake,
+  selectUnreadInboxCount,
+} from '../store/inbox';
+import type { InboxFilters } from './filters';
 
 /** The longest delay a timer takes; a longer snooze is waited for in several steps. */
 const MAX_DELAY = 2 ** 31 - 1;
@@ -11,7 +18,7 @@ const MAX_DELAY = 2 ** 31 - 1;
  * The time the Inbox is read at. It moves on when the next snoozed notification is due (#704), so it comes back by
  * itself, and when the tab is looked at again, as a sleeping machine's timers are late.
  */
-function useInboxClock(userId: string | null | undefined): string {
+export function useInboxClock(userId: string | null | undefined): string {
   const [now, setNow] = useState(() => new Date().toISOString());
   const next = useQuery(`inbox-wake:${userId}:${now}`, (query) => (userId ? selectNextWake(query, userId, now) : null));
   useEffect(() => {
@@ -34,9 +41,19 @@ function useInboxClock(userId: string | null | undefined): string {
 }
 
 /** The notifications the Inbox shows for a person, newest first (the in-app switch and visibility rules, `store/inbox.ts`). */
-export function useInboxIds(userId: string | null | undefined): string[] {
+export function useInboxIds(userId: string | null | undefined, filters?: InboxFilters): string[] {
   const now = useInboxClock(userId);
-  return useQuery(`inbox:${userId}:${now}`, (query) => (userId ? selectInboxIds(query, userId, now) : []));
+  const key = `inbox:${userId}:${now}:${filters ? JSON.stringify(filters) : ''}`;
+  return useQuery(key, (query) => (userId ? selectInboxIds(query, userId, now, filters) : []));
+}
+
+const NO_OPTIONS: InboxFilterOptions = { from: [], team: [], project: [] };
+
+/** The people, teams and projects the Inbox can be narrowed to (#704). */
+export function useInboxFilterOptions(userId: string | null | undefined): InboxFilterOptions {
+  return useQuery(`inbox-options:${userId}`, (query) =>
+    userId ? selectInboxFilterOptions(query, userId) : NO_OPTIONS,
+  );
 }
 
 /** How many of them are unread: the count next to Inbox in the sidebar. */

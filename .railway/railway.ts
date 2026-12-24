@@ -30,6 +30,10 @@ export default defineRailway(() => {
       // Optional: addresses that may sign in without an invitation (D17).
       SIGN_IN_ALLOWLIST: preserve(),
       // Optional: the error tracker's project (docs/guides/monitoring.md). Set in the dashboard.
+      // Optional: web push stays off without the two keys (docs/guides/setup.md, Web push).
+      VAPID_PUBLIC_KEY: preserve(),
+      VAPID_PRIVATE_KEY: preserve(),
+      VAPID_SUBJECT: preserve(),
       SENTRY_DSN: preserve(),
       // Optional: attached files (docs/guides/setup.md, Attachments). Without a bucket they are kept in the database.
       // Set in the dashboard.

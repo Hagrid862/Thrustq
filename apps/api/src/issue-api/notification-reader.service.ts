@@ -50,7 +50,7 @@ function decodeCursor(text: string): Cursor {
  * workspace and type, else the shared default of the type (P11). Built from `defaultNotificationPreference`, so a default
  * that changes there changes here.
  */
-function inAppNow(): SQL {
+export function inAppNow(): SQL {
   const defaults = sql.join(
     notificationTypeSchema.options.map((type) => sql`when ${type} then ${defaultNotificationPreference(type).in_app}`),
     sql` `,

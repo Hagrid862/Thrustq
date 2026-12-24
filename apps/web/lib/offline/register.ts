@@ -151,14 +151,17 @@ export async function dropOtherPages(
 }
 
 type Storage = Pick<CacheStorage, 'keys' | 'delete'>;
+type Registration = Pick<ServiceWorkerRegistration, 'active' | 'unregister'> &
+  Partial<Pick<ServiceWorkerRegistration, 'pushManager'>>;
 type Registrations = {
-  getRegistrations(): Promise<readonly Pick<ServiceWorkerRegistration, 'active' | 'unregister'>[]>;
+  getRegistrations(): Promise<readonly Registration[]>;
 };
 
 /**
  * Takes the shell out of this browser: unregisters the worker and deletes every cache it made. Sign-out calls it with
  * the local copy (ADR 0002 point 3). The worker goes first and the caches after it, because a worker that still
  * controls the next page (the sign-in screen) would keep its built files again. The next sign-in registers it anew.
+ * The browser's push subscription (#704) goes first: nothing of this person's is to arrive here any more.
  * Resolves when it is done; never rejects, and does nothing where there are no workers or caches (jsdom, an old browser).
  */
 export async function removeShell(
@@ -174,7 +177,15 @@ export async function removeShell(
         return false;
       }
     });
-    await Promise.all(ours.map((registration) => registration.unregister()));
+    await Promise.all(
+      ours.map(async (registration) => {
+        await registration.pushManager
+          ?.getSubscription()
+          .then((subscription) => subscription?.unsubscribe())
+          .catch(() => {});
+        await registration.unregister();
+      }),
+    );
   } catch {
     // Blocked: the worker is gone with the caches below, or it never was.
   }

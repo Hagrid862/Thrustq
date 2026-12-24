@@ -73,7 +73,7 @@ Display rule (glossary): keys are shown as keycaps, `⌘` on Apple platforms, `C
 | "New" marker: dot in My issues, count in the sidebar (D7, D24) | Yes | Yes | Yes | Yes, plus the tab badge | MVP |
 | App icon badge with the new-assignment count | — | — | Dock badge | Home Screen badge | Later |
 | Push notification on assignment | — | — | Yes (APNs) | Yes (APNs) | Later |
-| Web push | — | Only for web apps added to the Home Screen (iOS 16.4+) | — | — | Later, optional (not planned) |
+| Web push | — | Only for web apps added to the Home Screen (iOS 16.4+) | — | — | Optional, when the server has VAPID keys (#704) |
 | Email notifications | Yes | Yes | — | — | Post-MVP (P11): a digest, per type. The MVP had none (D7, D25) |
 | Widgets (My issues, counts) | — | — | Desktop widget | Home and Lock Screen widgets | Later |
 
@@ -184,7 +184,7 @@ How each flow from the [user flows](user-flows.md) changes on the native apps. W
 
 1. **Shortcut display:** `⌘` on Apple platforms, `Ctrl` elsewhere (glossary). The Mac app uses the same single-letter shortcuts as the web, plus standard Mac ones (`⌘N`, `⌘F`, `⌘,`, `⌘W`) in the menu bar.
 2. **One codebase, two platforms:** iPad uses the Mac-like layout (sidebar, full board, keyboard). iPhone uses a compact layout (ADR 0001).
-3. **No push, badges or widgets in the MVP.** The "new" marker is the only notification (D7, D24). Web push isn't planned.
+3. **No push, badges or widgets in the MVP.** The "new" marker is the only notification (D7, D24). Web push came after the MVP, as an option ([#704](https://github.com/Hagrid862/Thrustq/issues/704)).
 4. **Stable URLs** are the base for universal links, Spotlight, widgets, Handoff and share links (ADR 0001 rule 7).
 5. **Native tokens in the Keychain**, web cookie in the browser (ADR 0001 rule 5). Sign in with Apple isn't required because only email sign-in exists.
 6. **Same sync model everywhere** (ADR 0002). iOS can't rely on background refresh, so it syncs on launch and foreground.

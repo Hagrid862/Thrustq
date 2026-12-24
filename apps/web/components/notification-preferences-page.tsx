@@ -1,6 +1,7 @@
 'use client';
 
 import type { NotificationType } from '@thrustq/shared';
+import dynamic from 'next/dynamic';
 import { useId } from 'react';
 import { useNotificationPreferences } from '../lib/notification/use-preferences';
 import { useStoreStatus, useWorkspace, useWorkspaceRole } from '../lib/store';
@@ -12,6 +13,9 @@ import { ShellPlaceholder } from './shell-placeholder';
 import { Toggle } from './toggle';
 
 const TITLE = 'Notifications';
+
+/** Loaded with the page that shows it, not with the app. */
+const PushSettings = dynamic(() => import('./push-settings').then((module) => module.PushSettings), { ssr: false });
 
 /** What each type says, in the words of P7. The order is the order of the page. */
 const TYPE_TEXT: Record<NotificationType, { name: string; description: string }> = {
@@ -86,6 +90,7 @@ function Preferences({ userId, workspaceId }: { userId: string; workspaceId: str
               Sync stopped. Your choices can’t be saved until it runs again.
             </p>
           )}
+          <PushSettings userId={userId} />
         </div>
       </ShellContent>
     </>

@@ -7,6 +7,8 @@ import { SessionCookie } from '../auth/session-cookie.js';
 /** The signed-in person a request acts for. The workspace comes from the request itself (sync-protocol.md). */
 export interface RequestUser {
   readonly userId: string;
+  /** The session of the cookie. Absent for an API token. */
+  readonly sessionId?: string;
   /**
    * Set when the request came with an API token instead of the session cookie. It acts as the person and never has
    * more than they do; `scope` only narrows what the route that opted in lets it do.
@@ -50,7 +52,7 @@ export class SessionActorResolver extends ActorResolver {
       this.cookie.set(response, token, session.expiresAt);
       response.setHeader('Cache-Control', 'no-store');
     }
-    return { userId: session.userId };
+    return { userId: session.userId, sessionId: session.sessionId };
   }
 
   async stillSignedIn(request: Request): Promise<string | null> {

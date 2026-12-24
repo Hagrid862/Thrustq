@@ -147,43 +147,13 @@ describe('relations in the command menu (P15)', () => {
     await waitFor(() => expect(said()).toEqual(['Related to WEB-43']));
   });
 
-  it('marks the issue as a duplicate with two mutations, the relation first and then Canceled', async () => {
+  it('marks the issue as a duplicate with one mutation, the relation and the status together', async () => {
     const { user, mutate } = setup();
     await search(user, 'mark as duplicate of', 'dark');
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
-    expect(mutate.mock.calls).toEqual([
-      ['issue_relation.add', { issue_id: ISSUE, related_issue_id: B, type: 'duplicate_of' }],
-      ['issue.set_status', { issue_id: ISSUE, status: 'canceled' }],
-    ]);
-    expect(said()).toEqual(['Marked as a duplicate of WEB-43 and canceled']);
-  });
-
-  it('does not cancel an issue that is Canceled already', async () => {
-    const { user, mutate } = setup({ issue: { status: 'canceled' } });
-    await search(user, 'mark as duplicate of', 'dark');
-    await user.keyboard('{Enter}');
     await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
-    expect(mutate).toHaveBeenCalledWith('issue_relation.add', {
-      issue_id: ISSUE,
-      related_issue_id: B,
-      type: 'duplicate_of',
-    });
-    // Nothing was canceled, so nothing says so.
-    expect(said()).toEqual(['Marked as a duplicate of WEB-43']);
-  });
-
-  it('does not cancel when the relation could not be queued', async () => {
-    const reportError = vi.fn();
-    vi.stubGlobal('reportError', reportError);
-    const { user, mutate } = setup();
-    mutate.mockRejectedValueOnce(new Error('queue write failed'));
-    await search(user, 'mark as duplicate of', 'dark');
-    await user.keyboard('{Enter}');
-    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(reportError).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate).toHaveBeenCalledWith('issue.mark_duplicate', { issue_id: ISSUE, duplicate_of_id: B });
+    await waitFor(() => expect(said()).toEqual(['Marked as a duplicate of WEB-43']));
   });
 
   it('does not list the issue itself or an issue of an archived project', async () => {

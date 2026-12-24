@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { filterCount, parseFilters } from '../lib/filters/model';
 import { restoreLostFocus } from '../lib/focus';
 import { type DashboardOwner, removeChart, resetDashboard, useDashboard } from '../lib/insights/dashboard';
-import { DIMENSION_NAMES, hasSlice, insightTitle, parseInsight } from '../lib/insights/model';
+import { DIMENSION_NAMES, insightTitle, isSliced, parseInsight } from '../lib/insights/model';
 import { useInsight } from '../lib/insights/use-insight';
 import { routes } from '../lib/routes';
 import { useStoreStatus } from '../lib/store';
@@ -67,7 +67,8 @@ function Card({ workspace, chart, title, owner }: CardProps) {
       </div>
       <InsightChart
         result={result}
-        slice={hasSlice(config.measure) ? DIMENSION_NAMES[config.slice] : 'Period'}
+        workspace={workspace}
+        slice={isSliced(config) ? DIMENSION_NAMES[config.slice] : 'Period'}
         title={title}
       />
     </section>

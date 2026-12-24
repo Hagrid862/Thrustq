@@ -47,13 +47,13 @@ export class PictureController {
     return this.pictures.removeAvatar(signedIn.userId);
   }
 
-  /** Sets the workspace's logo. Owners only. */
+  /** Sets the workspace's logo. Owners and admins. */
   @Put('workspaces/:workspaceId/logo')
   @Header('Cache-Control', 'no-store')
   @ApiConsumes(...PICTURE_TYPES)
   @ApiBody({ description: PICTURE_BODY, ...binary })
   @ApiOkResponse({ standardSchema: currentPictureSchema })
-  @ApiForbiddenResponse({ description: 'The person is a member but not an owner, or the `Origin` check failed' })
+  @ApiForbiddenResponse({ description: 'The person is a member or guest, or the `Origin` check failed' })
   @ApiNotFoundResponse({ description: 'No such workspace, or the person is not a current member of it' })
   setLogo(
     @SignedIn() signedIn: RequestUser,
@@ -66,7 +66,7 @@ export class PictureController {
   @Delete('workspaces/:workspaceId/logo')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: currentPictureSchema, description: 'The workspace has no logo now' })
-  @ApiForbiddenResponse({ description: 'The person is a member but not an owner, or the `Origin` check failed' })
+  @ApiForbiddenResponse({ description: 'The person is a member or guest, or the `Origin` check failed' })
   @ApiNotFoundResponse({ description: 'No such workspace, or the person is not a current member of it' })
   removeLogo(
     @SignedIn() signedIn: RequestUser,

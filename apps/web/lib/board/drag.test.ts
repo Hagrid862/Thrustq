@@ -1,6 +1,9 @@
 import type { SyncRow } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import { id, rows, WEB } from '../local-db/testing';
+import { issueRows } from '../store/issue-fixture';
+import { Query } from '../store/query';
+import { Store } from '../store/store';
 import {
   canDragIn,
   columnKeyOf,
@@ -11,11 +14,25 @@ import {
   isDragData,
   landingIndex,
   movePatch,
+  moveRefusal,
 } from './drag';
 
 const todo = { grouping: 'status', value: 'todo', name: 'Todo' } as const;
 const done = { grouping: 'status', value: 'done', name: 'Done' } as const;
 const card: DragData = { issueId: 'i1', key: 'WEB-1', ...todo };
+
+describe('moveRefusal', () => {
+  it('refuses the Triage and Duplicate columns, by category or by a team’s own status (#708)', () => {
+    const store = new Store();
+    store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue: [rows.issue(id('d99'), WEB, 99)] }));
+    const to = (value: string, status?: { id: string; category: 'triage' | 'duplicate' | 'done' }) =>
+      moveRefusal(new Query(store), id('d99'), { grouping: 'status', value, ...(status && { status }) } as never);
+    expect(to('duplicate')).toContain('Mark as duplicate of');
+    expect(to('s1', { id: 's1', category: 'duplicate' })).toContain('Mark as duplicate of');
+    expect(to('triage')).toBe('Only new issues wait in triage.');
+    expect(to('done')).toBeNull();
+  });
+});
 
 describe('canDragIn', () => {
   it('drags where a drop is one field of the issue', () => {

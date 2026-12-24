@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityEntrySchema } from './issue-api.js';
+import { activityEntrySchema, TRASH_PURGE_MAX, trashPurgeBodySchema } from './issue-api.js';
 
 describe('activityEntrySchema', () => {
   it('reads an entry of an API without `rollover`, so a newer MCP server still works with it', () => {
@@ -13,5 +13,16 @@ describe('activityEntrySchema', () => {
       created_at: '2026-12-14T09:00:00.000Z',
     });
     expect(entry.rollover).toBeNull();
+  });
+});
+
+describe('trashPurgeBodySchema', () => {
+  it('takes as many issues as one request may name, and no more', () => {
+    const ids = Array.from(
+      { length: TRASH_PURGE_MAX + 1 },
+      (_, index) => `0193f400-0000-7000-8000-${String(index).padStart(12, '0')}`,
+    );
+    expect(trashPurgeBodySchema.safeParse({ issue_ids: ids.slice(0, TRASH_PURGE_MAX) }).success).toBe(true);
+    expect(trashPurgeBodySchema.safeParse({ issue_ids: ids }).success).toBe(false);
   });
 });

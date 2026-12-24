@@ -95,10 +95,14 @@ export function useFieldOptions(scope: FilterScope, selected: readonly Selected[
     return missing.map(({ field, value }) => filterValueName(query, field, value, scales) ?? 'Unknown');
   });
 
+  // Triage is offered where a queue is on, or while it is picked: nothing is in it otherwise (#708).
+  const triage = useQuery('any-triage-queue', (query) => query.rows('team').some((team) => team.triage_enabled));
   const listed = (field: FilterField): FieldOption[] => {
     switch (field) {
       case 'status':
-        return WORKFLOW_STATUS_ORDER.map((status) => ({
+        return WORKFLOW_STATUS_ORDER.filter(
+          (status) => status !== 'triage' || triage || selected.some((item) => item.value === status),
+        ).map((status) => ({
           value: status,
           label: statusNames[status],
           leading: <StatusIcon status={status} />,

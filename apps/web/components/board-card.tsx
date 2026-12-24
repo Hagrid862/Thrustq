@@ -18,6 +18,7 @@ import { LabelChip } from './label-chip';
 import { MoreChip } from './more-chip';
 import { PriorityIcon } from './priority-icon';
 import { CommentsDetail, CycleDetail, DateDetail, DueDateDetail, EstimateDetail, SubIssuesDetail } from './row-details';
+import { SlaBadge } from './sla-badge';
 
 type Props = {
   issueId: string;
@@ -71,6 +72,7 @@ function CardDetails({ issue, properties }: { issue: SyncRow<'issue'>; propertie
     <div className="flex h-16 items-center gap-12 overflow-hidden empty:hidden">
       {properties.estimate && <EstimateDetail projectId={issue.project_id} estimate={issue.estimate} />}
       {properties.due_date && <DueDateDetail dueDate={issue.due_date} status={issue.status} />}
+      <SlaBadge times={issue} running />
       {properties.sub_issues && <SubIssuesDetail issueId={issue.id} />}
       {properties.comments && <CommentsDetail issueId={issue.id} />}
       {properties.project && <ProjectDetail projectId={issue.project_id} />}

@@ -17,7 +17,6 @@ import {
   type IssueGroup,
   type IssueRelationEntry,
   type IssueScope,
-  LIST_STATUS_ORDER,
   type MoveTargets,
   type Person,
   type ProjectListRow,
@@ -137,11 +136,11 @@ export function useIssueByKey(key: string): IssueByKey | null {
  */
 export function useIssueGroups(
   scope: IssueScope,
-  order: readonly IssueStatus[] = LIST_STATUS_ORDER,
+  order?: readonly IssueStatus[],
   filters?: IssueFilters,
 ): IssueGroup[] {
   const clock = useFilterClockKey(filters);
-  const key = `groups:${JSON.stringify(scope)}:${order.join(',')}:${filters ? filtersKey(filters) : ''}:${clock}`;
+  const key = `groups:${JSON.stringify(scope)}:${order?.join(',') ?? 'default'}:${filters ? filtersKey(filters) : ''}:${clock}`;
   return useQuery(key, (query) => selectIssueGroups(query, scope, order, filters));
 }
 

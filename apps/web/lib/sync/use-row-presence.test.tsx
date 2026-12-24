@@ -48,10 +48,22 @@ describe('useRowPresence', () => {
 
   it('turns missing when a pull purges the row being looked at', () => {
     const store = storeWith(true);
-    const { result } = renderHook(() => useRowPresence('issue', ISSUE), { wrapper: wrapper(store, null) });
+    const { result } = renderHook(() => useRowPresence('issue', ISSUE), {
+      wrapper: wrapper(store, engineWith({ hasCopy: true })),
+    });
     expect(result.current).toBe('found');
     act(() => store.batch((tx) => tx.replaceConfirmed({ project: [rows.project(WEB, 'WEB')] })));
     expect(result.current).toBe('missing');
+  });
+
+  it('waits, and does not say missing, while a reset has emptied the copy', () => {
+    const store = storeWith(true);
+    const { result } = renderHook(() => useRowPresence('issue', ISSUE), {
+      wrapper: wrapper(store, engineWith({ hasCopy: false })),
+    });
+    expect(result.current).toBe('found');
+    act(() => store.batch((tx) => tx.replaceConfirmed({})));
+    expect(result.current).toBe('loading');
   });
 
   it('waits while the copy is read or has not had its first pull', () => {

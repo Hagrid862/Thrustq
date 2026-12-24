@@ -6,6 +6,7 @@ import { BUG, FEATURE, issueRows } from '../store/issue-fixture';
 import { Query } from '../store/query';
 import { Store } from '../store/store';
 import {
+  compareBy,
   createInGroupLabel,
   type DisplayGroupsInput,
   groupDefaults,
@@ -102,6 +103,21 @@ describe('selectDisplayGroups', () => {
     expect(order('due_date', true)).toEqual([1, 3, 2]);
     expect(order('title')).toEqual([2, 1, 3]);
     expect(order('title', true)).toEqual([3, 1, 2]);
+  });
+
+  it('orders by the nearest running SLA deadline, issues without one last (#708)', () => {
+    const due = (n: number, at: string, done: string | null = null) =>
+      issue(n, { sla_started_at: '2026-12-01T00:00:00.000Z', sla_breaches_at: at, sla_completed_at: done });
+    const list = [
+      issue(1, {}),
+      due(2, '2026-12-09T00:00:00.000Z'),
+      due(3, '2026-12-03T00:00:00.000Z'),
+      due(4, '2026-12-02T00:00:00.000Z', '2026-12-01T01:00:00.000Z'),
+    ];
+    const order = (reverse: boolean) =>
+      [...list].sort(compareBy({ order_by: 'sla', reverse })).map((row) => row.number);
+    expect(order(false).slice(0, 2)).toEqual([3, 2]);
+    expect(order(true).slice(0, 2)).toEqual([2, 3]);
   });
 
   it('groups by priority, showing all of them', () => {

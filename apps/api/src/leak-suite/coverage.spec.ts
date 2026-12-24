@@ -95,7 +95,11 @@ describe('leak suite: nothing that reads or changes workspace data is left out',
       .map(([route]) => route);
     expect(reads).toContain('POST /api/sync/pull');
     // Every one of them is tested as people with and without access to the private project, in one file.
-    for (const route of [...issueRoutes, ...reads.filter((route) => route.startsWith('GET /api/workspaces/'))]) {
+    // The documents' trash (#710) names documents only; `rest-paths.spec.ts` tests it.
+    const workspaceReads = reads.filter(
+      (route) => route.startsWith('GET /api/workspaces/') && !route.endsWith('/documents/trash'),
+    );
+    for (const route of [...issueRoutes, ...workspaceReads]) {
       expect(ROUTES[route]?.testedIn, route).toBe('issue-api-paths.spec.ts');
     }
   });

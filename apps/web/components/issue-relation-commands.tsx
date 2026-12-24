@@ -32,9 +32,8 @@ export const relationIcons = {
  * The step that adds a relation to the open issue (F12, P15): "Mark as blocked by…", "Mark as blocking…", "Relate to…"
  * and "Mark as duplicate of…". Each one searches the local copy with the command menu's own issue search
  * (`searchIssues`), so only issues the person can see are listed; the issue itself and the issues of an archived project
- * (the server refuses both) are left out. Picking one sends `issue_relation.add`; "Mark as duplicate of…" then sends
- * `issue.set_status` Canceled too (P15), as two mutations, so both queue offline and the second goes only when the
- * first was accepted for sending.
+ * (the server refuses both) are left out. Picking one sends `issue_relation.add`; "Mark as duplicate of…" sends
+ * `issue.mark_duplicate`, which writes the relation and the Duplicate status in one (#708).
  *
  * `null` while the person can't relate this issue: sync stopped or no copy yet, no issue, or its project archived.
  */
@@ -60,10 +59,10 @@ export function useRelationSteps(issueId: string | null): RelationSteps | null {
           .slice(0, ISSUE_JUMP_LIMIT)
           .map(({ issue: other, key, movedFrom }) => {
             // The server would answer with a no-op: say so, don't announce a change that did nothing. A duplicate that
-            // is not canceled yet still has the cancel to do.
+            // has another status yet still has that to change.
             const present =
               relations.some((entry) => entry.side === side && entry.issue.id === other.id) &&
-              (action !== 'duplicate_of' || issue.status === 'canceled');
+              (action !== 'duplicate_of' || issue.status === 'duplicate');
             return {
               id: `issue-relation:${action}:${other.id}`,
               title: other.title,
@@ -74,16 +73,20 @@ export function useRelationSteps(issueId: string | null): RelationSteps | null {
               run: (menu) => {
                 menu.close();
                 if (present) return;
-                void (async () => {
-                  const added = await mutate(
+                if (action === 'duplicate_of') {
+                  // The relation and the Duplicate status in one mutation (#708).
+                  void mutate(
+                    'issue.mark_duplicate',
+                    { issue_id: issue.id, duplicate_of_id: other.id },
+                    relationAddedText(action, key),
+                  );
+                } else {
+                  void mutate(
                     'issue_relation.add',
                     addRelationArgs(action, issue.id, other.id),
-                    relationAddedText(action, key, issue.status !== 'canceled'),
+                    relationAddedText(action, key),
                   );
-                  if (added && action === 'duplicate_of' && issue.status !== 'canceled') {
-                    await mutate('issue.set_status', { issue_id: issue.id, status: 'canceled' });
-                  }
-                })();
+                }
               },
             };
           });

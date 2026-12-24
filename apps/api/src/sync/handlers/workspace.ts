@@ -6,7 +6,7 @@ import { changes } from '../change-writer.js';
 import { type MutationHandler, MutationRejection } from '../mutation.js';
 
 /**
- * `workspace.rename` (owners only, online). The workspace is the push's; the person's membership is already checked,
+ * `workspace.rename` (owners and admins, online). The workspace is the push's; the person's membership is already checked,
  * so the role is the only check (step 4). The slug stays (data-model.md, "Fixed values"). The same name is a no-op.
  *
  * Lock order: the workspace row, then the change writer's counter. `no key update`, so inserts of rows that point at
@@ -18,7 +18,7 @@ export const workspaceRename: MutationHandler<'workspace.rename'> = async ({ nam
     .from(workspace)
     .where(eq(workspace.id, actor.workspaceId))
     .for('no key update');
-  await permissions.assertOwner(tx, actor);
+  await permissions.assertAdmin(tx, actor);
   if (!current) throw new Error(`Workspace ${actor.workspaceId} does not exist`);
   if (current.name === name) return {};
 

@@ -1,0 +1,321 @@
+'use client';
+
+import {
+  isWorkspaceAdmin,
+  labelColorSchema,
+  nameSchema,
+  type ParsedMutationArgs,
+  type ProjectIcon,
+  projectIconSchema,
+  type SyncRow,
+} from '@thrustq/shared';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { sendInitiativeMutation } from '../lib/initiative/initiative-mutations';
+import {
+  selectInitiativeHealth,
+  selectInitiativeProjects,
+  selectInitiativeTimeline,
+  selectInitiativeUpdates,
+} from '../lib/initiative/select';
+import { INITIATIVE_STATUSES, initiativeStatusNames } from '../lib/initiative/status';
+import { uuid7 } from '../lib/local-db/uuid7';
+import { progressSentence } from '../lib/project/format';
+import { routes } from '../lib/routes';
+import { useQuery, useRow, useStoreStatus, useWorkspaceRole } from '../lib/store';
+import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
+import { Button } from './button';
+import { ConfirmDialog } from './confirm-dialog';
+import { Field } from './field';
+import { HealthBadge } from './health-badge';
+import { InitiativeProjects } from './initiative-projects';
+import { OwnerSelect } from './owner-select';
+import { projectIcons } from './project-icon';
+import { DateField, DescriptionSection, useSent } from './property-fields';
+import { Select } from './select';
+import { ShellContent } from './shell-content';
+import { ShellHeader } from './shell-header';
+import { ShellNotFound } from './shell-not-found';
+import { ShellPlaceholder } from './shell-placeholder';
+import { TextInput } from './text-input';
+import { Timeline } from './timeline';
+import { Updates } from './updates';
+
+const TITLE = 'Initiative';
+
+/**
+ * An initiative (#709), `/{workspace}/initiative/{id}`: its properties, description, projects, their timeline and its
+ * updates. Every member sees it and changes it, with a connection; what is about projects (the list, the progress, the
+ * timeline) is of the projects this person sees.
+ */
+export function InitiativePage({ workspace, initiativeId }: { workspace: string; initiativeId: string }) {
+  const identity = useSyncIdentity();
+  const status = useStoreStatus();
+  const sync = useSyncStatus();
+  const initiative = useRow('initiative', initiativeId);
+
+  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
+  if (!initiative) return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} />;
+  return <Initiative key={initiative.id} workspace={workspace} initiative={initiative} userId={identity.userId} />;
+}
+
+type Change = Omit<ParsedMutationArgs<'initiative.update'>, 'initiative_id'>;
+
+function Initiative({
+  workspace,
+  initiative,
+  userId,
+}: {
+  workspace: string;
+  initiative: SyncRow<'initiative'>;
+  userId: string;
+}) {
+  const engine = useSyncEngine();
+  const { unavailable } = useConnectionGuard();
+  const manages = isWorkspaceAdmin(useWorkspaceRole(userId));
+  const { id } = initiative;
+  const health = useQuery(`initiative-health:${id}`, (query) => selectInitiativeHealth(query, id));
+  const updates = useQuery(`initiative-updates:${id}`, (query) => selectInitiativeUpdates(query, id));
+  const projects = useQuery(`initiative-projects:${id}:${userId}`, (query) =>
+    selectInitiativeProjects(query, id, userId),
+  );
+  const timeline = useQuery(`initiative-timeline:${id}:${userId}`, (query) =>
+    selectInitiativeTimeline(query, id, userId),
+  );
+  const progress = {
+    done: projects.reduce((sum, row) => sum + row.done, 0),
+    total: projects.reduce((sum, row) => sum + row.total, 0),
+  };
+
+  /** Sends one change of a property, and says when the server didn't take it. Answers whether it did. */
+  const set = async (change: Change): Promise<boolean> => {
+    const failure = await sendInitiativeMutation(engine, 'initiative.update', { initiative_id: id, ...change });
+    if (failure) toast(failure);
+    return failure === null;
+  };
+
+  return (
+    <>
+      <ShellHeader
+        title={
+          <span className="flex min-w-0 items-baseline">
+            <Link
+              href={routes.initiatives(workspace)}
+              className="shrink-0 rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary"
+            >
+              Initiatives
+            </Link>
+            <span aria-hidden className="shrink-0 px-6 text-text-tertiary">
+              /
+            </span>
+            <span className="min-w-0 truncate">{initiative.name}</span>
+          </span>
+        }
+        actions={
+          (manages || initiative.creator_id === userId) && (
+            <DeleteInitiative workspace={workspace} initiative={initiative} />
+          )
+        }
+      />
+      <ShellContent>
+        <div className="flex w-full max-w-960 flex-col gap-32 px-24 py-24 max-md:px-16">
+          <div className="flex flex-wrap items-center gap-16">
+            {health ? (
+              <HealthBadge health={health} />
+            ) : (
+              <span className="text-small text-text-tertiary">No updates</span>
+            )}
+            <span className="text-small text-text-tertiary">{progressSentence(progress)}</span>
+          </div>
+          <Properties initiative={initiative} set={set} />
+          <DescriptionSection
+            stored={initiative.description}
+            readOnly={false}
+            unavailable={unavailable}
+            save={(description) => set({ description })}
+            headingId="initiative-description-heading"
+            placeholder="What is this initiative for?"
+          />
+          <InitiativeProjects workspace={workspace} initiativeId={id} userId={userId} />
+          {timeline.length > 0 && (
+            <div className="flex flex-col gap-8">
+              <h2 className="text-section text-text-primary">Timeline</h2>
+              <Timeline workspace={workspace} sections={[{ key: id, projects: timeline }]} />
+            </div>
+          )}
+          <Updates
+            headingId="initiative-updates-heading"
+            listLabel="Initiative updates"
+            label="Initiative update"
+            placeholder="How is the initiative going?"
+            updates={updates}
+            unavailable={unavailable}
+            readOnly={false}
+            manages={manages}
+            onPost={(value, body) =>
+              sendInitiativeMutation(engine, 'initiative_update.create', {
+                id: uuid7(),
+                initiative_id: id,
+                health: value,
+                body,
+              })
+            }
+            onEdit={(updateId, value, body) =>
+              sendInitiativeMutation(engine, 'initiative_update.edit', {
+                initiative_update_id: updateId,
+                health: value,
+                body,
+              })
+            }
+            onDelete={(updateId) =>
+              sendInitiativeMutation(engine, 'initiative_update.delete', { initiative_update_id: updateId })
+            }
+          />
+        </div>
+      </ShellContent>
+    </>
+  );
+}
+
+function DeleteInitiative({ workspace, initiative }: { workspace: string; initiative: SyncRow<'initiative'> }) {
+  const engine = useSyncEngine();
+  const router = useRouter();
+  const { unavailable } = useConnectionGuard();
+  const remove = async () => {
+    const failure = await sendInitiativeMutation(engine, 'initiative.delete', { initiative_id: initiative.id });
+    if (failure) {
+      toast(failure);
+      throw new Error(failure);
+    }
+    router.replace(routes.initiatives(workspace));
+  };
+  return (
+    <ConfirmDialog
+      title={`Delete ${initiative.name}?`}
+      confirmLabel="Delete initiative"
+      tone="danger"
+      unavailable={unavailable ?? undefined}
+      onConfirm={remove}
+      trigger={
+        <Button size="small" variant="danger-text">
+          Delete
+        </Button>
+      }
+    >
+      Its updates are deleted with it. Its projects stay as they are. It can’t be brought back.
+    </ConfirmDialog>
+  );
+}
+
+function Properties({
+  initiative,
+  set,
+}: {
+  initiative: SyncRow<'initiative'>;
+  set: (change: Change) => Promise<boolean>;
+}) {
+  const { unavailable } = useConnectionGuard();
+  const disabled = Boolean(unavailable);
+  const [status, setStatus] = useSent(initiative.status, (value) => set({ status: value }));
+  const [ownerId, setOwner] = useSent(initiative.owner_id, (value) => set({ owner_id: value }));
+  const [icon, setIcon] = useSent(initiative.icon, (value) => set({ icon: value as ProjectIcon | null }));
+  const [color, setColor] = useSent(initiative.color, (value) => set({ color: value }));
+
+  return (
+    <section aria-labelledby="initiative-properties-heading" className="flex flex-col gap-8">
+      <h2 id="initiative-properties-heading" className="text-section text-text-primary">
+        Properties
+      </h2>
+      {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
+      <div className="grid grid-cols-2 gap-12 max-md:grid-cols-1">
+        <NameField value={initiative.name} disabled={disabled} save={(name) => set({ name })} />
+        <Field label="Status">
+          <Select
+            value={status}
+            disabled={disabled}
+            onChange={(event) => setStatus(event.target.value as typeof status)}
+          >
+            {INITIATIVE_STATUSES.map((value) => (
+              <option key={value} value={value}>
+                {initiativeStatusNames[value]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Owner">
+          <OwnerSelect value={ownerId} disabled={disabled} onChange={setOwner} />
+        </Field>
+        <DateField
+          label="Target date"
+          value={initiative.target_date}
+          disabled={disabled}
+          save={(value) => set({ target_date: value })}
+        />
+        <Field label="Icon">
+          <Select value={icon ?? ''} disabled={disabled} onChange={(event) => setIcon(event.target.value || null)}>
+            <option value="">Default</option>
+            {projectIconSchema.options.map((value) => (
+              <option key={value} value={value}>
+                {projectIcons[value].name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Color">
+          <Select
+            value={color ?? ''}
+            disabled={disabled}
+            onChange={(event) => setColor((event.target.value || null) as typeof color)}
+          >
+            <option value="">Default</option>
+            {labelColorSchema.options.map((value) => (
+              <option key={value} value={value}>
+                {`${value.charAt(0).toUpperCase()}${value.slice(1)}`}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+    </section>
+  );
+}
+
+/** The name, sent when the field is left or Enter is pressed. A name the server wouldn't take is put back. */
+function NameField({
+  value,
+  disabled,
+  save,
+}: {
+  value: string;
+  disabled: boolean;
+  save: (name: string) => Promise<boolean>;
+}) {
+  const [sent, send] = useSent(value, save);
+  const [typed, setTyped] = useState<string | null>(null);
+
+  const commit = () => {
+    if (typed === null || disabled) return;
+    setTyped(null);
+    const name = typed.trim();
+    if (nameSchema.safeParse(name).success) send(name);
+    else toast('Enter a name of 80 characters or fewer.');
+  };
+
+  return (
+    <Field label="Name">
+      <TextInput
+        autoComplete="off"
+        value={typed ?? sent}
+        disabled={disabled}
+        onChange={(event) => setTyped(event.target.value)}
+        onKeyDown={(event) => {
+          // Enter that accepts an input method's candidate is not the end of the name.
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) commit();
+        }}
+        onBlur={commit}
+      />
+    </Field>
+  );
+}

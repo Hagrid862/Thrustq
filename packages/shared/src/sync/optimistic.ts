@@ -3,11 +3,13 @@
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
 
 import { CYCLE_ACTIVE_STATUSES, utcDate } from '../cycle.js';
+import { DOCUMENT_MAX_DEPTH, documentDepth, documentDescendants, withReaction } from '../document.js';
 import { isEstimateOnScale } from '../estimate.js';
 import { FAVORITE_LIMIT, reorderFavorites } from '../favorite.js';
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
 import { type IssueStatus, isClosedStatus } from '../issue-status.js';
 import { notificationPreferenceOf, typesWithInAppOff } from '../notification.js';
+import { slaAfter, slaHoursOf } from '../sla.js';
 import { statusOfIssue } from '../team-status.js';
 import type { MutationResult, OfflineMutationName, ParsedMutationArgs } from './mutations.js';
 import type { SyncEntity, SyncRow } from './rows.js';
@@ -351,13 +353,91 @@ function statusAfter(
   projectId: string,
   args: { status?: IssueStatus; status_id?: string },
   issue?: Pick<SyncRow<'issue'>, 'status' | 'status_id'>,
+  fallback: IssueStatus = 'backlog',
 ): { status: IssueStatus; status_id: string | null } {
   const statuses = teamStatusesOf(view, projectId);
   const chosen = statuses.find((status) => status.id === args.status_id);
   if (chosen) return { status: chosen.category, status_id: chosen.id };
-  const status = args.status ?? 'backlog';
+  const status = args.status ?? fallback;
   if (issue?.status === status) return { status, status_id: issue.status_id };
   return { status, status_id: statusOfIssue(statuses, { status })?.id ?? null };
+}
+
+/** The team that owns a project, as far as the copy holds it. */
+function teamOf(view: SyncView, projectId: string): SyncRow<'team'> | undefined {
+  const project = view.get('project', projectId);
+  return project && view.get('team', project.team_id);
+}
+
+/**
+ * Whether an issue `userId` creates in the project without naming a status waits in triage: the team has triage on and
+ * the person is not one of its members, as the server decides it (docs/product/triage.md).
+ */
+export function startsInTriage(view: SyncView, projectId: string, userId: string): boolean {
+  const team = teamOf(view, projectId);
+  if (!team?.triage_enabled) return false;
+  for (const member of view.rows('team_member')) {
+    if (member.team_id === team.id && member.user_id === userId) return false;
+  }
+  return true;
+}
+
+/**
+ * What the database does to an issue after its status or priority changed: the SLA of the team's rules, and no snooze
+ * outside triage.
+ */
+function settleTriageAndSla(view: SyncView, before: IssueRow, at: string): void {
+  const issue = view.get('issue', before.id);
+  if (!issue || issue === before) return;
+  const hours = slaHoursOf(teamOf(view, issue.project_id), issue.priority);
+  view.put('issue', {
+    ...issue,
+    ...slaAfter(before, issue, hours, at),
+    snoozed_until: issue.status === 'triage' ? issue.snoozed_until : null,
+  });
+}
+
+/** A new comment brings a snoozed issue back to its queue. */
+function wake(view: SyncView, issueId: string): void {
+  const issue = view.get('issue', issueId);
+  if (issue && issue.snoozed_until !== null) view.put('issue', { ...issue, snoozed_until: null });
+}
+
+/** Sets the status of an issue, as `issue.set_status` does. */
+function setStatus(view: SyncView, issueId: string, args: { status: IssueStatus; status_id?: string }, at: string) {
+  const issue = view.get('issue', issueId);
+  if (!issue) return;
+  const { status, status_id } = statusAfter(view, issue.project_id, args, issue);
+  if (issue.status === status && issue.status_id === status_id) return;
+  const started = CYCLE_ACTIVE_STATUSES.includes(status) && !CYCLE_ACTIVE_STATUSES.includes(issue.status);
+  const cycleId = started && issue.cycle_id === null ? autoCycleOf(view, issue.project_id, at) : null;
+  setIssueField(view, issueId, 'status', status, at);
+  setIssueField(view, issueId, 'status_id', status_id, at);
+  // As the database writes it: set on the way into Done, cleared on the way out.
+  if (status !== issue.status) setIssueField(view, issueId, 'completed_at', status === 'done' ? at : null, at);
+  if (cycleId) setIssueField(view, issueId, 'cycle_id', cycleId, at);
+  if (!isClosedStatus(status) && issue.archived_at) {
+    setIssueField(view, issueId, 'archived_at', null, at);
+  }
+  settleTriageAndSla(view, issue, at);
+}
+
+/** `issue_relation.add`: once, however it is named. */
+function addRelation(
+  view: SyncView,
+  key: IssueRelationKey,
+  { userId, workspaceId, mutationId, at }: Omit<MutatorContext, 'result'>,
+): void {
+  if (!view.get('issue', key.issue_id) || !view.get('issue', key.related_issue_id)) return;
+  const canonical = canonicalIssueRelation(key);
+  if (relationRows(view, canonical).length > 0) return;
+  view.put('issue_relation', {
+    id: optimisticIssueRelationId(mutationId),
+    workspace_id: workspaceId,
+    ...canonical,
+    created_by: userId,
+    created_at: at,
+  });
 }
 
 /**
@@ -365,9 +445,117 @@ function statusAfter(
  * or markers the server writes (those come with the next pull), no issue number until the result has it.
  */
 export const optimisticMutators: OptimisticMutators = {
+  // The documents (#710). A conflict with another person's change is the server's to say: the view shows the person's.
+  'document.create': (view, args, { userId, workspaceId, at }) => {
+    if (view.get('document', args.id)) return;
+    const teamId = args.team_id ?? null;
+    const projectId = args.project_id ?? null;
+    if (args.parent_id) {
+      const parent = view.get('document', args.parent_id);
+      if (!parent || parent.team_id !== teamId || parent.project_id !== projectId) return;
+      // One level too deep is refused by the server: showing it would let the person write text that is then lost.
+      if (documentDepth((id) => view.get('document', id), parent.id) >= DOCUMENT_MAX_DEPTH) return;
+    }
+    view.put('document', {
+      id: args.id,
+      workspace_id: workspaceId,
+      team_id: teamId,
+      project_id: projectId,
+      parent_id: args.parent_id ?? null,
+      title: args.title,
+      content: args.content ?? '',
+      content_version: 0,
+      creator_id: userId,
+      updated_by: userId,
+      icon: null,
+      color: null,
+      reactions: [],
+      created_at: at,
+      updated_at: at,
+    });
+  },
+  'document.set_title': (view, args, { userId, at }) => {
+    const document = view.get('document', args.document_id);
+    if (!document || document.title === args.title) return;
+    view.put('document', { ...document, title: args.title, updated_by: userId, updated_at: at });
+  },
+  'document.set_content': (view, args, { userId, at, result }) => {
+    const document = view.get('document', args.document_id);
+    if (!document || document.content === args.content) return;
+    view.put('document', {
+      ...document,
+      content: args.content,
+      content_version: result?.content_version ?? args.base_version + 1,
+      updated_by: userId,
+      updated_at: at,
+    });
+  },
+  'document.set_appearance': (view, args) => {
+    const document = view.get('document', args.document_id);
+    if (!document) return;
+    const icon = args.icon === undefined ? document.icon : args.icon;
+    const color = args.color === undefined ? document.color : args.color;
+    if (icon === document.icon && color === document.color) return;
+    view.put('document', { ...document, icon, color });
+  },
+  'document.react': (view, { document_id, emoji, reacted }, { userId }) => {
+    const document = view.get('document', document_id);
+    const reactions = document && withReaction(document.reactions, userId, emoji, reacted);
+    if (document && reactions) view.put('document', { ...document, reactions });
+  },
+  'document.delete': (view, args) => {
+    const document = view.get('document', args.document_id);
+    if (!document) return;
+    const gone = new Set([document, ...documentDescendants(view.rows('document'), document.id)].map((row) => row.id));
+    for (const comment of [...view.rows('document_comment')]) {
+      if (gone.has(comment.document_id)) view.delete('document_comment', comment.id);
+    }
+    for (const id of gone) view.delete('document', id);
+  },
+  'document_comment.create': (view, args, { userId, workspaceId, at }) => {
+    if (!view.get('document', args.document_id) || view.get('document_comment', args.id)) return;
+    const parent = args.parent_id ? view.get('document_comment', args.parent_id) : undefined;
+    if (args.parent_id && (!parent || parent.document_id !== args.document_id || parent.parent_id !== null)) return;
+    view.put('document_comment', {
+      id: args.id,
+      workspace_id: workspaceId,
+      document_id: args.document_id,
+      parent_id: args.parent_id ?? null,
+      author_id: userId,
+      body: args.body,
+      reactions: [],
+      edited_at: null,
+      resolved_at: null,
+      resolved_by: null,
+      created_at: at,
+    });
+  },
+  'document_comment.edit': (view, args, { at }) => {
+    const comment = view.get('document_comment', args.document_comment_id);
+    if (!comment || comment.body === args.body) return;
+    view.put('document_comment', { ...comment, body: args.body, edited_at: at });
+  },
+  'document_comment.delete': (view, args) => view.delete('document_comment', args.document_comment_id),
+  'document_comment.set_resolved': (view, args, { userId, at }) => {
+    const comment = view.get('document_comment', args.document_comment_id);
+    if (!comment || comment.parent_id !== null || (comment.resolved_at !== null) === args.resolved) return;
+    view.put('document_comment', {
+      ...comment,
+      resolved_at: args.resolved ? at : null,
+      resolved_by: args.resolved ? userId : null,
+    });
+  },
+  'document_comment.react': (view, { document_comment_id, emoji, reacted }, { userId }) => {
+    const comment = view.get('document_comment', document_comment_id);
+    const reactions = comment && withReaction(comment.reactions, userId, emoji, reacted);
+    if (comment && reactions) view.put('document_comment', { ...comment, reactions });
+  },
   'issue.create': (view, args, { userId, mutationId, at, result }) => {
     if (view.get('issue', args.id)) return;
-    const { status, status_id } = statusAfter(view, args.project_id, args);
+    const fallback = startsInTriage(view, args.project_id, userId) ? 'triage' : 'backlog';
+    const { status, status_id } = statusAfter(view, args.project_id, args, undefined, fallback);
+    const priority = args.priority ?? 'none';
+    const hours = slaHoursOf(teamOf(view, args.project_id), priority);
     view.put('issue', {
       id: args.id,
       project_id: args.project_id,
@@ -377,7 +565,9 @@ export const optimisticMutators: OptimisticMutators = {
       description_version: 0,
       status,
       status_id,
-      priority: args.priority ?? 'none',
+      priority,
+      ...slaAfter(null, { status, priority }, hours, at),
+      snoozed_until: null,
       assignee_id: args.assignee_id ?? null,
       creator_id: userId,
       parent_id: args.parent_id ?? null,
@@ -402,7 +592,7 @@ export const optimisticMutators: OptimisticMutators = {
           ? args.estimate
           : null,
       archived_at: null,
-      created_at: at,
+      created_at: args.created_at !== undefined && args.created_at < at ? args.created_at : at,
       updated_at: at,
     });
     for (const labelId of args.label_ids ?? []) addLabel(view, args.id, labelId, mutationId, at);
@@ -419,23 +609,25 @@ export const optimisticMutators: OptimisticMutators = {
     });
   },
   // Reopening an archived issue takes it out of the archive, as the server does.
-  'issue.set_status': (view, args, { at }) => {
+  'issue.set_status': (view, args, { at }) => setStatus(view, args.issue_id, args, at),
+  'issue.set_priority': (view, args, { at }) => {
     const issue = view.get('issue', args.issue_id);
     if (!issue) return;
-    const { status, status_id } = statusAfter(view, issue.project_id, args, issue);
-    if (issue.status === status && issue.status_id === status_id) return;
-    const started = CYCLE_ACTIVE_STATUSES.includes(status) && !CYCLE_ACTIVE_STATUSES.includes(issue.status);
-    const cycleId = started && issue.cycle_id === null ? autoCycleOf(view, issue.project_id, at) : null;
-    setIssueField(view, args.issue_id, 'status', status, at);
-    setIssueField(view, args.issue_id, 'status_id', status_id, at);
-    // As the database writes it: set on the way into Done, cleared on the way out.
-    if (status !== issue.status) setIssueField(view, args.issue_id, 'completed_at', status === 'done' ? at : null, at);
-    if (cycleId) setIssueField(view, args.issue_id, 'cycle_id', cycleId, at);
-    if (!isClosedStatus(status) && issue.archived_at) {
-      setIssueField(view, args.issue_id, 'archived_at', null, at);
-    }
+    setIssueField(view, args.issue_id, 'priority', args.priority, at);
+    settleTriageAndSla(view, issue, at);
   },
-  'issue.set_priority': (view, args, { at }) => setIssueField(view, args.issue_id, 'priority', args.priority, at),
+  // Not `setIssueField`: a snooze leaves `updated_at`, as on the server.
+  'issue.snooze': (view, args) => {
+    const issue = view.get('issue', args.issue_id);
+    if (issue?.status !== 'triage' || issue.snoozed_until === args.until) return;
+    view.put('issue', { ...issue, snoozed_until: args.until });
+  },
+  'issue.mark_duplicate': (view, args, context) => {
+    const key = { issue_id: args.issue_id, related_issue_id: args.duplicate_of_id, type: 'duplicate_of' as const };
+    if (!view.get('issue', key.issue_id) || !view.get('issue', key.related_issue_id)) return;
+    addRelation(view, key, context);
+    setStatus(view, args.issue_id, { status: 'duplicate' }, context.at);
+  },
   'issue.set_assignee': (view, args, { at }) => setIssueField(view, args.issue_id, 'assignee_id', args.assignee_id, at),
   'issue.add_label': (view, args, { mutationId, at }) => {
     if (!view.get('issue', args.issue_id)) return;
@@ -500,18 +692,7 @@ export const optimisticMutators: OptimisticMutators = {
   },
   // A relation needs both issues in the view: one the person can't see is `not_found` on the server, and the dangling
   // rule drops the entry.
-  'issue_relation.add': (view, args, { userId, workspaceId, mutationId, at }) => {
-    if (!view.get('issue', args.issue_id) || !view.get('issue', args.related_issue_id)) return;
-    const key = canonicalIssueRelation(args);
-    if (relationRows(view, key).length > 0) return;
-    view.put('issue_relation', {
-      id: optimisticIssueRelationId(mutationId),
-      workspace_id: workspaceId,
-      ...key,
-      created_by: userId,
-      created_at: at,
-    });
-  },
+  'issue_relation.add': (view, args, context) => addRelation(view, args, context),
   'issue_relation.remove': (view, args) => {
     for (const row of relationRows(view, canonicalIssueRelation(args))) view.delete('issue_relation', row.id);
   },
@@ -531,6 +712,7 @@ export const optimisticMutators: OptimisticMutators = {
       resolved_at: null,
       resolved_by: null,
     });
+    wake(view, args.issue_id);
   },
   'comment.edit': (view, args, { at }) => {
     const comment = view.get('comment', args.comment_id);

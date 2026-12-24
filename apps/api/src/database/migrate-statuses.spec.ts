@@ -70,7 +70,8 @@ describe.runIf(config)('the migration to team statuses', { timeout: 60_000 }, ()
         ].map(([status, label]) => ({ status, category: status, name: label, untouched: true })),
       );
       const { rows: statuses } = await pool.query('select count(*)::int as count from team_status');
-      expect(statuses).toEqual([{ count: 6 }]);
+      // With the triage and duplicate statuses a later migration adds.
+      expect(statuses).toEqual([{ count: 8 }]);
     } finally {
       await close();
     }

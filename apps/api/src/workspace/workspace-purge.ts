@@ -31,6 +31,8 @@ export const PURGED_TABLES = [
   'group_collapse',
   'favorite',
   'issue_template',
+  'document_comment',
+  'document',
   'webhook',
   'issue',
   'label',
@@ -38,6 +40,9 @@ export const PURGED_TABLES = [
   'project_update_reaction',
   'project_update_comment',
   'project_update',
+  'initiative_project',
+  'initiative_update',
+  'initiative',
   'milestone',
   'project',
   'team_status',
@@ -74,6 +79,9 @@ async function removeRows(tx: Transaction, workspaceId: string, logoId: string |
   await run(sql`delete from group_collapse where workspace_id = ${workspaceId}`);
   await run(sql`delete from favorite where workspace_id = ${workspaceId}`);
   await run(sql`delete from issue_template where workspace_id = ${workspaceId}`);
+  // Their history goes with the rows. Before the projects and teams they are in.
+  await run(sql`delete from document_comment where workspace_id = ${workspaceId}`);
+  await run(sql`delete from document where workspace_id = ${workspaceId}`);
   await run(sql`delete from webhook where workspace_id = ${workspaceId}`);
   // A sub-issue points at its parent, and `RESTRICT` checks row by row.
   await run(sql`update issue set parent_id = null where parent_id is not null and project_id in ${projects}`);
@@ -84,6 +92,10 @@ async function removeRows(tx: Transaction, workspaceId: string, logoId: string |
   await run(sql`delete from project_update_reaction where workspace_id = ${workspaceId}`);
   await run(sql`delete from project_update_comment where workspace_id = ${workspaceId}`);
   await run(sql`delete from project_update where workspace_id = ${workspaceId}`);
+  // Before the projects the links name.
+  await run(sql`delete from initiative_project where workspace_id = ${workspaceId}`);
+  await run(sql`delete from initiative_update where workspace_id = ${workspaceId}`);
+  await run(sql`delete from initiative where workspace_id = ${workspaceId}`);
   await run(sql`delete from milestone where workspace_id = ${workspaceId}`);
   // After the issues, which name their status.
   await run(sql`delete from team_status where workspace_id = ${workspaceId}`);

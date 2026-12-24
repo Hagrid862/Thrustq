@@ -19,6 +19,7 @@ export {
   putDraft,
   readDraft,
   readDrafts,
+  savedTextOf,
   spendDraft,
   type UsedDraft,
   watchDrafts,

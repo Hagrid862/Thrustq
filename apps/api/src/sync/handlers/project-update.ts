@@ -1,4 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import { projectUpdate, projectUpdateComment, projectUpdateReaction } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
@@ -6,7 +7,7 @@ import { type MutationContext, type MutationHandler, MutationRejection } from '.
 import { assertProjectNotArchived, lockVisibleProject } from './checks.js';
 
 // `project_update.create`, `.edit` and `.delete` (online): anyone who can see the project posts an update; its author
-// edits it; its author or an owner deletes it, with the comments and reactions on it.
+// edits it; its author, an owner or an admin deletes it, with the comments and reactions on it.
 
 /**
  * The update, with its project locked and visible (step 3), then the role (step 4: the author, or an owner where
@@ -22,7 +23,7 @@ async function lockUpdate(context: MutationContext, updateId: string, { ownerToo
   const [current] = await tx.select().from(projectUpdate).where(ofThisWorkspace).for('update');
   if (!current) throw new NotFoundException();
   if (current.authorId !== actor.userId) {
-    const owner = ownerToo && (await permissions.assertMember(tx, actor)).role === 'owner';
+    const owner = ownerToo && isWorkspaceAdmin((await permissions.assertMember(tx, actor)).role);
     if (!owner) throw new ForbiddenException();
   }
   await assertProjectNotArchived(tx, current.projectId);

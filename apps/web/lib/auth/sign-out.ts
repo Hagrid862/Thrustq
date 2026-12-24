@@ -1,3 +1,4 @@
+import { forgetLegacyDashboards } from '../insights/dashboard';
 import { clearCommentDrafts } from '../issue/comment-drafts';
 import { clearRecentIssues } from '../issue/recent';
 import { clearTrails } from '../issue/trail';
@@ -110,6 +111,7 @@ export async function signOut(
   clearIdentityHints();
   clearCommentDrafts();
   forgetRecentSearches();
+  forgetLegacyDashboards();
   clearRecentIssues();
   clearTrails();
   clearKeptForms();

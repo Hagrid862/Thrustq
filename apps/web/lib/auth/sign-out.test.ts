@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { Dexie } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { legacyDashboard, legacyKey } from '../insights/dashboard';
 import { readCommentDraft, writeCommentDraft } from '../issue/comment-drafts';
 import { emptyDraft, keepCreateDraft, readKeptCreateDraft } from '../issue/create-issue';
 import { applyPullChanges, enqueueMutation, openLocalDatabase, uuid7 } from '../local-db';
@@ -76,6 +77,18 @@ describe('signing out', () => {
       writeCommentDraft(owner, 'half a thought');
       await signOut(null, { end: async () => true, navigate: vi.fn() });
       expect(readCommentDraft(owner)).toBe('');
+    });
+
+    it('forgets the dashboards an older version kept here, of every account and workspace', async () => {
+      const owners = [
+        { userId: ANA, workspaceId: WORKSPACE },
+        { userId: BEN, workspaceId: OTHER_WORKSPACE },
+      ];
+      for (const owner of owners) localStorage.setItem(legacyKey(owner), '["slice=project"]');
+      localStorage.setItem('unrelated', 'kept');
+      await signOut(null, { end: async () => true, navigate: vi.fn() });
+      expect(owners.map(legacyDashboard)).toEqual([null, null]);
+      expect(localStorage.getItem('unrelated')).toBe('kept');
     });
 
     it('forgets a create form kept across a reload', async () => {

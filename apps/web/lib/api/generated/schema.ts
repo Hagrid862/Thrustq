@@ -1041,6 +1041,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{documentId}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AttachmentController_addToDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspaceId}/attachments": {
         parameters: {
             query?: never;
@@ -1068,6 +1084,54 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["AttachmentController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{documentId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DocumentController_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{documentId}/versions/{versionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DocumentController_version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/documents/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DocumentController_trash"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1149,7 +1213,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template" | "document" | "document_comment";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -2324,7 +2388,7 @@ export interface components {
                     workspace_id: string;
                     user_id: string;
                     /** @enum {string} */
-                    kind: "issue" | "project" | "view" | "cycle";
+                    kind: "issue" | "project" | "view" | "cycle" | "document";
                     target_id: string;
                     position: number;
                 };
@@ -2416,6 +2480,53 @@ export interface components {
                     /** Format: date-time */
                     updated_at: string;
                 };
+            } | {
+                /** @enum {string} */
+                entity: "document";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    team_id: string | null;
+                    project_id: string | null;
+                    parent_id: string | null;
+                    title: string;
+                    content: string;
+                    content_version: number;
+                    creator_id: string;
+                    updated_by: string;
+                    /** Format: date-time */
+                    created_at: string;
+                    /** Format: date-time */
+                    updated_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "document_comment";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    document_id: string;
+                    parent_id: string | null;
+                    author_id: string;
+                    body: string;
+                    reactions: {
+                        emoji: string;
+                        user_id: string;
+                    }[];
+                    /** Format: date-time */
+                    edited_at: string | null;
+                    /** Format: date-time */
+                    resolved_at: string | null;
+                    resolved_by: string | null;
+                    /** Format: date-time */
+                    created_at: string;
+                };
             }))[];
         } | {
             /** @enum {string} */
@@ -2477,6 +2588,72 @@ export interface components {
             type: "upgrade_required";
             min_protocol_version: number;
         };
+        "SyncMutationArgs.document.create": {
+            id: string;
+            title: string;
+            content?: string;
+            team_id?: string | null;
+            project_id?: string | null;
+            parent_id?: string | null;
+        };
+        "SyncMutationResult.document.create": Record<string, never>;
+        "SyncMutationArgs.document.set_title": {
+            document_id: string;
+            title: string;
+            base_title: string;
+        };
+        "SyncMutationResult.document.set_title": Record<string, never>;
+        "SyncMutationArgs.document.set_content": {
+            document_id: string;
+            content: string;
+            base_version: number;
+            new_version?: boolean;
+        };
+        "SyncMutationResult.document.set_content": {
+            content_version: number;
+        };
+        "SyncMutationArgs.document.move": {
+            document_id: string;
+            team_id: string | null;
+            project_id: string | null;
+            parent_id: string | null;
+        };
+        "SyncMutationResult.document.move": Record<string, never>;
+        "SyncMutationArgs.document.delete": {
+            document_id: string;
+        };
+        "SyncMutationResult.document.delete": Record<string, never>;
+        "SyncMutationArgs.document.restore": {
+            document_id: string;
+        };
+        "SyncMutationResult.document.restore": Record<string, never>;
+        "SyncMutationArgs.document_comment.create": {
+            id: string;
+            document_id: string;
+            body: string;
+            parent_id?: string | null;
+        };
+        "SyncMutationResult.document_comment.create": Record<string, never>;
+        "SyncMutationArgs.document_comment.edit": {
+            document_comment_id: string;
+            body: string;
+        };
+        "SyncMutationResult.document_comment.edit": Record<string, never>;
+        "SyncMutationArgs.document_comment.delete": {
+            document_comment_id: string;
+        };
+        "SyncMutationResult.document_comment.delete": Record<string, never>;
+        "SyncMutationArgs.document_comment.set_resolved": {
+            document_comment_id: string;
+            resolved: boolean;
+        };
+        "SyncMutationResult.document_comment.set_resolved": Record<string, never>;
+        "SyncMutationArgs.document_comment.react": {
+            document_comment_id: string;
+            emoji: string;
+            reacted: boolean;
+        };
+        "SyncMutationResult.document_comment.react": Record<string, never>;
         "SyncMutationArgs.issue.create": {
             id: string;
             project_id: string;
@@ -5191,19 +5368,19 @@ export interface components {
         "SyncMutationResult.preference.set_group_collapsed": Record<string, never>;
         "SyncMutationArgs.favorite.add": {
             /** @enum {string} */
-            kind: "issue" | "project" | "view" | "cycle";
+            kind: "issue" | "project" | "view" | "cycle" | "document";
             target_id: string;
         };
         "SyncMutationResult.favorite.add": Record<string, never>;
         "SyncMutationArgs.favorite.remove": {
             /** @enum {string} */
-            kind: "issue" | "project" | "view" | "cycle";
+            kind: "issue" | "project" | "view" | "cycle" | "document";
             target_id: string;
         };
         "SyncMutationResult.favorite.remove": Record<string, never>;
         "SyncMutationArgs.favorite.move": {
             /** @enum {string} */
-            kind: "issue" | "project" | "view" | "cycle";
+            kind: "issue" | "project" | "view" | "cycle" | "document";
             target_id: string;
             before_target_id: string | null;
         };
@@ -14772,6 +14949,106 @@ export interface operations {
             };
         };
     };
+    AttachmentController_addToDocument: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The file’s name, percent-encoded */
+                "x-file-name"?: string;
+            };
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        /** @description The file’s bytes as the body, `application/octet-stream`, 10 MB at most */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        name: string;
+                        /** @enum {string} */
+                        contentType: "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "application/octet-stream";
+                        size: number;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such document, or the person may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many uploads at once. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     AttachmentController_addToWorkspace: {
         parameters: {
             query?: never;
@@ -15005,6 +15282,243 @@ export interface operations {
             };
             /** @description The project is archived */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentController_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        versions: {
+                            id: string;
+                            title: string;
+                            authorId: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            length: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentController_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: string;
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        title: string;
+                        authorId: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                        length: number;
+                        content: string;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentController_trash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            title: string;
+                            teamId: string | null;
+                            projectId: string | null;
+                            /** Format: date-time */
+                            deletedAt: string;
+                            deletedById: string | null;
+                            children: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

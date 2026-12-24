@@ -63,7 +63,7 @@ import { mutationHandlers } from './handlers/index.js';
 // SYNC_PROPERTY_RUNS (default 16: seeds 1 to 16) and SYNC_PROPERTY_STEPS (default 100) turn the knobs up for a longer
 // local search; CI runs the defaults, so its seeds are fixed. SYNC_PROPERTY_TRACE=1 prints every step of every run.
 
-const DEFAULT_STEPS = 100;
+const DEFAULT_STEPS = 140;
 const RUNS = Number(process.env.SYNC_PROPERTY_RUNS ?? 16);
 const STEPS = Number(process.env.SYNC_PROPERTY_STEPS ?? DEFAULT_STEPS);
 const only = process.env.SYNC_PROPERTY_SEED;

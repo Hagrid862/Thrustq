@@ -22,6 +22,8 @@ const ANCHORS = [
   ['parent_id', 'issue'],
   ['milestone_id', 'milestone'],
   ['project_update_id', 'project_update'],
+  ['document_id', 'document'],
+  ['document_comment_id', 'document_comment'],
 ] as const satisfies readonly (readonly [string, SyncEntity])[];
 
 /** Mutations whose `id` is a row they create. */
@@ -34,6 +36,8 @@ const CREATES_ID = new Set([
   'project.create',
   'milestone.create',
   'project_update.create',
+  'document.create',
+  'document_comment.create',
 ]);
 
 export type Anchor = { entity: SyncEntity; id: string };
@@ -54,13 +58,28 @@ export function createdIds(entry: Entry): string[] {
   return ids;
 }
 
-const NO_ANCHORS = new Set(['saved_view.create', 'issue.delete', 'issue.restore', 'notification.delete']);
+const NO_ANCHORS = new Set([
+  'saved_view.create',
+  'issue.delete',
+  'issue.restore',
+  'notification.delete',
+  'document.delete',
+  'document.restore',
+]);
+
+/** `parent_id` outside issues: the first comment of a thread (#695), or the document one is under (#710). */
+const PARENT_OF: Readonly<Record<string, SyncEntity>> = {
+  'comment.create': 'comment',
+  'document.create': 'document',
+  'document.move': 'document',
+  'document_comment.create': 'document_comment',
+};
 
 /**
  * The rows an entry needs. Not anchors: the IDs it creates, `parent_id: null`, `project_id` / `team_id` of
  * `saved_view.create` (a view of a lost project simply matches nothing), the issue of `issue.delete` and
- * `issue.restore`: a deleted issue is in no confirmed copy, and the server answers a repeated delete as a no-op,
- * and the notification of `notification.delete`: another device may have deleted it, and that is a no-op too.
+ * `issue.restore`: a deleted issue is in no confirmed copy, and the server answers a repeated delete as a no-op
+ * (`document.delete` and `document.restore` alike), and the notification of `notification.delete`: another device may have deleted it, and that is a no-op too.
  */
 
 export function anchorsOf(entry: Entry): Anchor[] {
@@ -70,8 +89,7 @@ export function anchorsOf(entry: Entry): Anchor[] {
   for (const [key, table] of ANCHORS) {
     // `parent_id` of a label names its group, and label IDs are not anchors (#697).
     if (key === 'parent_id' && (entry.name === 'label.create' || entry.name === 'label.update')) continue;
-    // `parent_id` of a comment names the first comment of its thread (#695), not a parent issue.
-    const entity = entry.name === 'comment.create' && key === 'parent_id' ? 'comment' : table;
+    const entity = key === 'parent_id' ? (PARENT_OF[entry.name] ?? table) : table;
     const value = entry.args[key];
     if (isId(value) && !own.has(value)) anchors.push({ entity, id: value });
   }

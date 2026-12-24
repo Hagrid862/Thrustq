@@ -58,43 +58,65 @@ export async function spendDraft(db: LocalDatabase, used: UsedDraft): Promise<De
 }
 
 /**
- * Deletes the drafts of issues the confirmed copy no longer holds (the person lost access, or the issue was deleted):
- * after any pull the copy holds nothing the person can't see (ADR 0002, Access loss). Returns the issues cleared.
+ * Deletes the drafts of issues and documents the confirmed copy no longer holds (the person lost access, or it was
+ * deleted): after any pull the copy holds nothing the person can't see (ADR 0002, Access loss). Returns the ids
+ * cleared.
  */
 export function pruneDrafts(db: LocalDatabase): Promise<string[]> {
-  return db.transaction('rw', db.drafts, db.issue, async () => {
+  return db.transaction('rw', db.drafts, db.issue, db.document, async () => {
     const drafts = await db.drafts.toArray();
     if (drafts.length === 0) return [];
-    const found = await db.issue.bulkGet(drafts.map((draft) => draft.issue_id));
-    const gone = drafts.filter((_, index) => found[index] === undefined).map((draft) => draft.issue_id);
+    const ids = drafts.map((draft) => draft.issue_id);
+    const issues = await db.issue.bulkGet(ids);
+    const documents = await db.document.bulkGet(ids);
+    const gone = ids.filter((_, index) => issues[index] === undefined && documents[index] === undefined);
     await db.drafts.bulkDelete(gone);
     return gone;
   });
 }
 
-/** What one queued description save brings to a draft. */
+/** What one queued description save brings to a draft, or a save of a document's content. */
 export type DescriptionSave = {
+  /** The issue, or the document when `kind` says so. */
   issueId: string;
+  kind?: 'document';
   text: string;
   baseVersion: number;
   /** `QueuedMutation.over`; absent on a save queued before that was recorded. */
   over?: string | null;
 };
 
-/** What a queued `issue.set_description` says, or `null` when it is another mutation or its arguments don't parse. */
+/**
+ * The issue or document whose text a queued change saves, or `null` for any other change. By the arguments as they are:
+ * a save that would not parse still waits for the one before it.
+ */
+export function savedTextOf({ name, args }: Pick<QueueEntry, 'name' | 'args'>): string | null {
+  if (name === 'issue.set_description' && typeof args.issue_id === 'string') return args.issue_id;
+  if (name === 'document.set_content' && typeof args.document_id === 'string') return args.document_id;
+  return null;
+}
+
+/**
+ * What a queued `issue.set_description` or `document.set_content` says, or `null` when it is another mutation or its
+ * arguments don't parse.
+ */
 export function descriptionSaveOf(entry: Pick<QueueEntry, 'name' | 'args' | 'over'>): DescriptionSave | null {
-  if (entry.name !== 'issue.set_description') return null;
-  const parsed = mutationRegistry.get('issue.set_description')?.args.safeParse(entry.args);
+  const { name } = entry;
+  if (name !== 'issue.set_description' && name !== 'document.set_content') return null;
+  const parsed = mutationRegistry.get(name)?.args.safeParse(entry.args);
   if (!parsed?.success) return null;
-  const { issue_id, description, base_version } = parsed.data as {
+  const args = parsed.data as {
     issue_id: string;
     description: string;
+    document_id: string;
+    content: string;
     base_version: number;
   };
   return {
-    issueId: issue_id,
-    text: description,
-    baseVersion: base_version,
+    ...(name === 'document.set_content'
+      ? { issueId: args.document_id, kind: 'document' as const, text: args.content }
+      : { issueId: args.issue_id, text: args.description }),
+    baseVersion: args.base_version,
     ...(entry.over !== undefined && { over: entry.over }),
   };
 }
@@ -199,6 +221,7 @@ export function refusedDraft(
   if (existing) return { ...foldSave(existing, save), server_version: serverVersion };
   return {
     issue_id: save.issueId,
+    ...(save.kind && { kind: save.kind }),
     text: save.text,
     base_version: save.baseVersion,
     server_version: serverVersion,

@@ -16,6 +16,8 @@ export interface MutationContext {
   readonly madeAt?: Date;
   /** Made straight through the issue API (REST, MCP), not queued by a client that may have been offline. */
   readonly direct?: boolean;
+  /** The device that pushed it (`client_id` of the request). Saves of one device fold into one document version. */
+  readonly clientId?: string;
 }
 
 /** The handler of one mutation: its arguments are already validated by the registry's schema. */

@@ -45,6 +45,9 @@ const BATCHED_ENTITIES: ReadonlySet<SyncEntity> = new Set([
   'activity_event',
   'activity_event_ref',
   'issue_git_link',
+  // A document holds up to 100,000 characters.
+  'document',
+  'document_comment',
 ]);
 
 /**
@@ -342,8 +345,9 @@ export class PullService {
    *
    * - A row that was deleted. One removed while its issue was in a project the person can't see has only invisible
    *   changes, and if the issue came back within the window, no `delete` of the issue takes it along.
-   * - A saved view or an issue template, the rows whose scope changes in place: a personal view shared with a team
-   *   they lost since, a template that names a project they can't see now.
+   * - A saved view, an issue template or a document and its comments, the rows whose scope changes in place: a
+   *   personal view shared with a team they lost since, a template that names a project they can't see now, a
+   *   document moved there.
    *
    * Any other row the person can no longer see goes with the `delete` of its issue or with a purge.
    */
@@ -397,7 +401,8 @@ export class PullService {
           order by ${held.seq} desc
           limit 1
         ) as at_cursor
-        where in_window.newest = 1 and (in_window.op = 'delete' or in_window.entity in ('saved_view', 'issue_template'))
+        where in_window.newest = 1
+          and (in_window.op = 'delete' or in_window.entity in ('saved_view', 'issue_template', 'document', 'document_comment'))
       )
       select entity, entity_id, seq, op, project_id, ref_project_id, team_id, user_id, visible
       from (

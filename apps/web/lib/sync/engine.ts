@@ -70,6 +70,7 @@ import {
   removeMutations,
   resetConfirmedCopy,
   type SyncState,
+  savedTextOf,
   spendDraft,
   type UsedDraft,
   uuid7,
@@ -337,7 +338,7 @@ function isOffline(definition: MutationDefinition | undefined): definition is Mu
 
 /**
  * Oldest first, at most 100 entries and `SYNC_LIMITS.pushBytes`, but always at least one. A second description save
- * of an issue waits for the next request: it is written against the version the first one makes, and the server tracks
+ * of an issue, or content save of a document, waits for the next request: it is written against the version the first one makes, and the server tracks
  * no dependencies. Sent together, it could land on a version someone else's edit made and silently replace their text
  * after the first was refused. Apart, the answer to the first comes before the second is sent (`foldIntoDrafts`).
  */
@@ -347,9 +348,10 @@ function takeBatch(entries: readonly QueueEntry[]): QueueEntry[] {
   let bytes = REQUEST_OVERHEAD_BYTES;
   for (const entry of entries) {
     const { mutation_id, name, args } = entry;
-    if (name === 'issue.set_description' && typeof args.issue_id === 'string') {
-      if (saving.has(args.issue_id)) break;
-      saving.add(args.issue_id);
+    const saved = savedTextOf(entry);
+    if (saved !== null) {
+      if (saving.has(saved)) break;
+      saving.add(saved);
     }
     bytes += encoder.encode(JSON.stringify({ mutation_id, name, args })).length + 1;
     if (batch.length > 0 && bytes > SYNC_LIMITS.pushBytes) break;
@@ -569,12 +571,18 @@ export class SyncEngine {
     }
     this.draftStore.remove([issueId]);
     try {
-      return await this.mutate(
-        'issue.set_description',
-        { issue_id: issueId, description: draft.text, base_version: baseVersion },
-        // `over: null`: a draft another save made meanwhile gets this text added, not replaced by it.
-        { consumeDraft: { issue_id: issueId, text: draft.text, updated_at: draft.updated_at }, over: null },
-      );
+      // `over: null`: a draft another save made meanwhile gets this text added, not replaced by it.
+      const options = {
+        consumeDraft: { issue_id: issueId, text: draft.text, updated_at: draft.updated_at },
+        over: null,
+      };
+      if (draft.kind !== 'document') {
+        const args = { issue_id: issueId, description: draft.text, base_version: baseVersion };
+        return await this.mutate('issue.set_description', args, options);
+      }
+      // A version of its own in the history: the text it replaces stays there.
+      const args = { document_id: issueId, content: draft.text, base_version: baseVersion, new_version: true };
+      return await this.mutate('document.set_content', args, options);
     } catch (error) {
       if (error instanceof DraftGone) return null;
       this.draftStore.set(draft);

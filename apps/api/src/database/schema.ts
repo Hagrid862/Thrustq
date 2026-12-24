@@ -17,6 +17,7 @@ import {
   CYCLE_LENGTH_WEEKS_MAX,
   CYCLE_LENGTH_WEEKS_MIN,
   type DisplayOptions,
+  type DocumentCommentReaction,
   ESTIMATE_MAX,
   type EstimateScale,
   estimateScaleSchema,
@@ -1249,9 +1250,9 @@ export const groupCollapse = pgTable(
 );
 
 /**
- * A favorite of a person (#699): an issue, project, saved view or cycle, in their order. `target_id` has no foreign key:
+ * A favorite of a person (#699): an issue, project, saved view, cycle or document (#710), in their order. `target_id` has no foreign key:
  * it names a row of the table `kind` says. A favorite whose target is out of the person's sight stays, and the client
- * doesn't show it; deleting a saved view or a cycle deletes its favorites.
+ * doesn't show it; deleting a saved view or a cycle, or purging a document, deletes its favorites.
  */
 export const favorite = pgTable(
   'favorite',
@@ -1360,6 +1361,119 @@ export const workspaceCounter = pgTable('workspace_counter', {
    */
   expiredSeq: bigint({ mode: 'number' }).notNull().default(0),
 });
+
+/**
+ * A Markdown page of the workspace (no team or project), a team or a project (#710; docs/product/documents.md), nested
+ * under a document of the same place. Deleting is soft: a document in the trash is in no scope, and the purge removes
+ * it after `DOCUMENT_TRASH_DAYS`.
+ */
+export const document = pgTable(
+  'document',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    teamId: uuid().references(() => team.id, { onDelete: 'restrict' }),
+    projectId: uuid().references(() => project.id, { onDelete: 'restrict' }),
+    /** In the same place: a service rule, held by the advisory lock of the workspace's document tree. */
+    parentId: uuid().references((): AnyPgColumn => document.id, { onDelete: 'set null' }),
+    title: text().notNull(),
+    /** Markdown. */
+    content: text().notNull().default(''),
+    /** +1 on every change of `content` (`document.set_content`). */
+    contentVersion: integer().notNull().default(0),
+    creatorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    updatedBy: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: timestamp({ withTimezone: true }),
+    deletedBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    /**
+     * The document whose deletion put this one in the trash, itself or one above it: restoring that one brings it back.
+     * No foreign key: that one may be purged.
+     */
+    deletedRootId: uuid(),
+  },
+  (t) => [
+    index('document_workspace_id_idx').on(t.workspaceId),
+    index('document_team_id_idx').on(t.teamId).where(sql`${t.teamId} is not null`),
+    index('document_project_id_idx').on(t.projectId).where(sql`${t.projectId} is not null`),
+    index('document_parent_id_idx').on(t.parentId).where(sql`${t.parentId} is not null`),
+    // The trash, and what the purge takes.
+    index('document_deleted_at_idx').on(t.deletedAt).where(sql`${t.deletedAt} is not null`),
+    index('document_deleted_root_id_idx').on(t.deletedRootId).where(sql`${t.deletedRootId} is not null`),
+    check('document_title_check', hasTrimmedLength(t.title, ISSUE_TITLE_MAX_LENGTH)),
+    check('document_content_check', isAtMost(t.content, MARKDOWN_MAX_LENGTH)),
+    check('document_place_check', sql`num_nonnulls(${t.teamId}, ${t.projectId}) <= 1`),
+  ],
+);
+
+/**
+ * A comment on a document. Threads are one level deep, as on issues. Deleting leaves an empty tombstone, so a second
+ * device's delete is a no-op and a later edit is told the comment was deleted.
+ */
+export const documentComment = pgTable(
+  'document_comment',
+  {
+    id: id(),
+    /** Copied from the document, for the change log. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    documentId: uuid()
+      .notNull()
+      .references(() => document.id, { onDelete: 'cascade' }),
+    /** No foreign key: the replies stay when the first comment is deleted. */
+    parentId: uuid(),
+    authorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    /** Markdown, not empty, and empty only on a deleted one. */
+    body: text().notNull(),
+    reactions: jsonb().$type<DocumentCommentReaction[]>().notNull().default([]),
+    editedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    resolvedAt: timestamp({ withTimezone: true }),
+    resolvedBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    deletedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    index('document_comment_document_id_idx').on(t.documentId),
+    check(
+      'document_comment_body_check',
+      sql`(${t.deletedAt} is not null or ${trimmed(t.body)} <> '') and ${isAtMost(t.body, MARKDOWN_MAX_LENGTH)}`,
+    ),
+    check('document_comment_reactions_check', sql`jsonb_typeof(${t.reactions}) = 'array'`),
+    check('document_comment_resolved_check', sql`(${t.resolvedAt} is null) = (${t.resolvedBy} is null)`),
+    check('document_comment_resolved_root_check', sql`${t.resolvedAt} is null or ${t.parentId} is null`),
+  ],
+);
+
+/** The history of a document: what its title and text were after a save. Not synced; read online. */
+export const documentVersion = pgTable(
+  'document_version',
+  {
+    id: id(),
+    documentId: uuid()
+      .notNull()
+      .references(() => document.id, { onDelete: 'cascade' }),
+    title: text().notNull(),
+    content: text().notNull(),
+    authorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    /** The device that saved it (`client_id` of the push): saves of one device fold into one version. */
+    clientId: uuid(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('document_version_document_id_idx').on(t.documentId, t.createdAt, t.id)],
+);
 
 /**
  * The change log: one row per write to a synced row, in the writer's transaction. No row data: a pull reads the
@@ -1641,6 +1755,8 @@ export const attachment = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: 'restrict' }),
     issueId: uuid().references(() => issue.id, { onDelete: 'cascade' }),
+    /** A file of a document (#710) instead of an issue: whoever may see the document may read it. */
+    documentId: uuid().references(() => document.id, { onDelete: 'cascade' }),
     uploaderId: uuid()
       .notNull()
       .references(() => user.id, { onDelete: 'restrict' }),
@@ -1654,7 +1770,9 @@ export const attachment = pgTable(
   (t) => [
     index('attachment_workspace_id_idx').on(t.workspaceId),
     index('attachment_issue_id_idx').on(t.issueId),
-    index('attachment_unclaimed_idx').on(t.createdAt).where(sql`${t.issueId} is null`),
+    index('attachment_document_id_idx').on(t.documentId).where(sql`${t.documentId} is not null`),
+    index('attachment_unclaimed_idx').on(t.createdAt).where(sql`${t.issueId} is null and ${t.documentId} is null`),
+    check('attachment_target_check', sql`num_nonnulls(${t.issueId}, ${t.documentId}) <= 1`),
     check('attachment_name_check', sql`char_length(${t.name}) between 1 and ${number(ATTACHMENT_NAME_MAX_LENGTH)}`),
     check('attachment_content_type_check', isOneOf(t.contentType, ATTACHMENT_CONTENT_TYPES)),
     check('attachment_size_check', sql`${t.size} between 1 and ${number(ATTACHMENT_MAX_BYTES)}`),
@@ -2098,3 +2216,6 @@ export type AttachmentRow = typeof attachment.$inferSelect;
 export type Favorite = typeof favorite.$inferSelect;
 export type IssueTemplate = typeof issueTemplate.$inferSelect;
 export type NewFavorite = typeof favorite.$inferInsert;
+export type DocumentRow = typeof document.$inferSelect;
+export type DocumentCommentRow = typeof documentComment.$inferSelect;
+export type DocumentVersionRow = typeof documentVersion.$inferSelect;

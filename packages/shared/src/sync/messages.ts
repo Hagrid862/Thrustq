@@ -149,7 +149,7 @@ export const rejectedResultSchema = z.object({
     .object({
       /** `validation_failed`: as in the API error body. */
       issues: z.array(apiErrorIssueSchema).optional(),
-      /** `description_conflict`: the issue's `description_version`. */
+      /** `description_conflict`: the issue's `description_version`, or a document's `content_version`. */
       current_version: z.int().nonnegative().optional(),
     })
     .optional(),

@@ -1,0 +1,42 @@
+# Documents
+
+Markdown pages for what isn't an issue: specs, notes, how-tos (#710, Linear parity).
+
+## Where a document lives
+
+Every document has one place: the **workspace**, a **team** or a **project**. Whoever sees the place reads and writes the document; there is no separate permission and no role restriction. A document of a private project is seen by the project's members and the owners.
+
+Documents nest under a document of the same place, 10 levels at most. Moving one takes everything under it along. Nothing of an archived project's documents can be changed.
+
+## Editing, and two people at once
+
+The text is Markdown, edited with the editor issue descriptions use, offline too. There is no live co-editing.
+
+**An edit never silently overwrites another:**
+
+- The text has a version number. A save names the version it was written on. A save on an older version is refused (`description_conflict`), the text is kept on the device as a draft, and the person chooses: compare, use mine, or discard. "Use mine" is a new save on the current version, and what it replaces stays in the history.
+- A rename names the title it replaced. If someone renamed the document meanwhile, it is refused and the person is told.
+- A delete wins over an edit made meanwhile: the edit is refused (`not_found`). Restoring brings the document back as it was.
+
+## Version history
+
+Each save is kept. Saves of one person from one device within 10 minutes of the first are one version, except a save that cuts more than 200 characters and a save asked to stand apart ("Use mine", restoring a version). Restoring a version saves its title and text again, so nothing in the history is lost. A document keeps its last 200 versions. The history is read online.
+
+## Comments
+
+Threads, one level deep, with reactions and "resolve", as on issues. Anyone who sees the document comments and resolves; only the author edits or deletes. Comments work offline. A document's comments send no notifications.
+
+## Trash
+
+Deleting a document takes everything under it to the trash. For 30 days, anyone who sees its place restores it, online; a document whose parent is gone comes back at the top of its place. After that an hourly job removes it with its comments, history and files. Documents of an archived project are not purged.
+
+## With the rest of the app
+
+- **Attachments:** files and images go on a document as on an issue, and are read by whoever sees the document.
+- **Favorites:** a document can be a favorite.
+- **Search:** the search page and the command menu find documents by title and text, in the local copy.
+- **Export:** the workspace export includes documents and their comments ([workspace export](../guides/workspace-export.md)); one document downloads as a Markdown file.
+
+## Not included
+
+Templates for documents, icons and colours, subscriptions and notifications (mentions included), reactions on a document itself, live co-editing, and documents in the public API, MCP and webhooks.

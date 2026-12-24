@@ -22,6 +22,8 @@ import {
   createActivityEventRef,
   createComment,
   createCycle,
+  createDocument,
+  createDocumentComment,
   createFavorite,
   createGitSettings,
   createGroupCollapse,
@@ -151,6 +153,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         teamId: team.id,
         projectId: project.id,
       });
+      const theDocument = await createDocument(db, { workspaceId, creatorId: owner.userId, projectId: project.id });
+      const documentComment = await createDocumentComment(db, { documentId: theDocument.id });
       const [marker] = await db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, theIssue.id));
       if (!currentAlias || !marker) throw new Error('fixture: createIssue writes the alias and the marker');
       return {
@@ -183,6 +187,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         gitLink,
         gitSettings,
         template,
+        document: theDocument,
+        documentComment,
       };
     }
 
@@ -408,6 +414,22 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         const everyones = await createIssueTemplate(database.db, { workspaceId: f.workspaceId, createdBy });
         expect(await upserted('issue_template', everyones.id, f.workspaceId)).toMatchObject(scope());
       },
+      // A document is where its place is: a project, a team, or the workspace (#710).
+      document: async () => {
+        expect(await upserted('document', f.document.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+        const teams = await createDocument(database.db, { workspaceId: f.workspaceId, teamId: f.team.id });
+        expect(await upserted('document', teams.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+        const everyones = await createDocument(database.db, { workspaceId: f.workspaceId });
+        expect(await upserted('document', everyones.id, f.workspaceId)).toMatchObject(scope());
+      },
+      // Its comments are where it is.
+      document_comment: async () => {
+        expect(await upserted('document_comment', f.documentComment.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
     };
 
     for (const entity of syncEntities) {
@@ -468,7 +490,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       expect(byScope('workspace')).toEqual(['workspace', 'user', 'workspace_member', 'label', 'git_settings']);
       expect(byScope('team')).toEqual(['team', 'team_member', 'team_status', 'cycle']);
       expect(byScope('shared')).toEqual(['saved_view']);
-      expect(byScope('template')).toEqual(['issue_template']);
+      expect(byScope('template')).toEqual(['issue_template', 'document', 'document_comment']);
       expect(byScope('user')).toEqual([
         'assignment_marker',
         'notification',

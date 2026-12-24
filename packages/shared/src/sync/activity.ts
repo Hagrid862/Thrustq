@@ -106,6 +106,18 @@ export const mutationActivityKinds = {
   'project_update.create': [],
   'project_update.edit': [],
   'project_update.delete': [],
+  // Documents keep a version history of their own, not issue Activity.
+  'document.create': [],
+  'document.set_title': [],
+  'document.set_content': [],
+  'document.move': [],
+  'document.delete': [],
+  'document.restore': [],
+  'document_comment.create': [],
+  'document_comment.edit': [],
+  'document_comment.delete': [],
+  'document_comment.set_resolved': [],
+  'document_comment.react': [],
 } as const satisfies Record<MutationName, readonly ActivityEventKind[]>;
 
 /**

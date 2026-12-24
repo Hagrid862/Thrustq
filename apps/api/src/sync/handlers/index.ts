@@ -10,6 +10,21 @@ import {
   teamSetCycleOptions,
   teamSetCycleSettings,
 } from './cycle.js';
+import {
+  documentCreate,
+  documentDelete,
+  documentMove,
+  documentRestore,
+  documentSetContent,
+  documentSetTitle,
+} from './document.js';
+import {
+  documentCommentCreate,
+  documentCommentDelete,
+  documentCommentEdit,
+  documentCommentReact,
+  documentCommentSetResolved,
+} from './document-comment.js';
 import { favoriteAdd, favoriteMove, favoriteRemove } from './favorite.js';
 import { preferenceSetGroupCollapsed } from './group-collapse.js';
 import {
@@ -131,6 +146,17 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'favorite.add': favoriteAdd,
   'favorite.remove': favoriteRemove,
   'favorite.move': favoriteMove,
+  'document.create': documentCreate,
+  'document.set_title': documentSetTitle,
+  'document.set_content': documentSetContent,
+  'document.move': documentMove,
+  'document.delete': documentDelete,
+  'document.restore': documentRestore,
+  'document_comment.create': documentCommentCreate,
+  'document_comment.edit': documentCommentEdit,
+  'document_comment.delete': documentCommentDelete,
+  'document_comment.set_resolved': documentCommentSetResolved,
+  'document_comment.react': documentCommentReact,
   'project.create': projectCreate,
   'project.rename': projectRename,
   'project.set_access': projectSetAccess,

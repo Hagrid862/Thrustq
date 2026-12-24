@@ -4,6 +4,7 @@ export * from './attachment.js';
 export * from './auth.js';
 export * from './cycle.js';
 export * from './display-options.js';
+export * from './document.js';
 export * from './estimate.js';
 export * from './example.js';
 export * from './export.js';

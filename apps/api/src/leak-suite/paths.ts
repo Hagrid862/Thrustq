@@ -75,6 +75,19 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'POST /api/workspaces/{workspaceId}/attachments': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
   'GET /api/attachments/{attachmentId}': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
   'DELETE /api/attachments/{attachmentId}': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
+  // Documents (#710): their files, history and trash. Everything else of them is sync.
+  'POST /api/documents/{documentId}/attachments': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
+  'GET /api/documents/{documentId}/versions': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
+  'GET /api/documents/{documentId}/versions/{versionId}': {
+    reach: 'cookie',
+    kind: 'read',
+    testedIn: 'rest-paths.spec.ts',
+  },
+  'GET /api/workspaces/{workspaceId}/documents/trash': {
+    reach: 'cookie',
+    kind: 'read',
+    testedIn: 'rest-paths.spec.ts',
+  },
   'GET /api/workspaces/{workspaceId}/export': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/members/{userId}/removal-impact': {
     reach: 'cookie',
@@ -218,7 +231,7 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
 
 /**
  * - `member`: any member who can see the project the mutation names (issues, comments, labels, a project's overview,
- *   milestones and updates, a team's issue templates): a hidden project is
+ *   milestones and updates, a team's issue templates, documents): a hidden project is
  *   `not_found`, tested in `owner-actions.spec.ts` ("writes under a hidden project").
  * - `own`: only the person's own rows (saved views, which a team that a person shares one with may name but not change, markers, notifications, subscriptions, preferences). Another person's saved view is `not_found`; another
  *   person's marker is a no-op that writes nothing, so nobody learns whom an issue is assigned to. An issue they
@@ -291,6 +304,17 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'favorite.add': 'own',
   'favorite.remove': 'own',
   'favorite.move': 'own',
+  'document.create': 'member',
+  'document.set_title': 'member',
+  'document.set_content': 'member',
+  'document.move': 'member',
+  'document.delete': 'member',
+  'document.restore': 'member',
+  'document_comment.create': 'member',
+  'document_comment.edit': 'member',
+  'document_comment.delete': 'member',
+  'document_comment.set_resolved': 'member',
+  'document_comment.react': 'member',
   'user.set_name': 'own',
   'workspace.rename': 'owner',
   'workspace.leave': 'own',

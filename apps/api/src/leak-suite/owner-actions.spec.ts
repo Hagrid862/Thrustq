@@ -526,6 +526,46 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       },
       { name: 'project_update.edit', args: (w) => ({ project_update_id: w.ids.updateS, body: 'zq-planted edit' }) },
       { name: 'project_update.delete', args: (w) => ({ project_update_id: w.ids.updateS }) },
+      { name: 'document.create', args: (w) => ({ id: uuid7(), project_id: w.ids.projectS, title: 'zq-planted' }) },
+      {
+        name: 'document.create',
+        args: (w) => ({ id: uuid7(), parent_id: w.ids.documentS, project_id: w.ids.projectS, title: 'zq-planted' }),
+      },
+      {
+        name: 'document.set_title',
+        args: (w) => ({
+          document_id: w.ids.documentS,
+          title: 'zq-planted',
+          base_title: 'Document zq-document-in-secret',
+        }),
+      },
+      {
+        name: 'document.set_content',
+        args: (w) => ({ document_id: w.ids.documentS, content: 'zq-planted', base_version: 0 }),
+      },
+      {
+        name: 'document.move',
+        args: (w) => ({ document_id: w.ids.documentS, team_id: null, project_id: null, parent_id: null }),
+      },
+      { name: 'document.delete', args: (w) => ({ document_id: w.ids.documentS }) },
+      { name: 'document.restore', args: (w) => ({ document_id: w.ids.documentS }) },
+      {
+        name: 'document_comment.create',
+        args: (w) => ({ id: uuid7(), document_id: w.ids.documentS, body: 'zq-planted' }),
+      },
+      {
+        name: 'document_comment.edit',
+        args: (w) => ({ document_comment_id: w.ids.documentCommentS, body: 'zq-planted' }),
+      },
+      { name: 'document_comment.delete', args: (w) => ({ document_comment_id: w.ids.documentCommentS }) },
+      {
+        name: 'document_comment.set_resolved',
+        args: (w) => ({ document_comment_id: w.ids.documentCommentS, resolved: true }),
+      },
+      {
+        name: 'document_comment.react',
+        args: (w) => ({ document_comment_id: w.ids.documentCommentS, emoji: '👍', reacted: true }),
+      },
       {
         name: 'issue_template.create',
         args: (w) => ({ ...template(w), id: uuid7(), team_id: w.ids.teamT }),

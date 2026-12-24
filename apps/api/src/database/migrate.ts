@@ -145,6 +145,16 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.workspace', 'share row exclusive'],
     ['public.change', 'access exclusive'],
   ],
+  // The project first (an issue create writes it, so it is the one waited for), the change log last.
+  '0055_add-documents': [
+    ['public.project', 'share row exclusive'],
+    ['public.team', 'share row exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+    ['public.attachment', 'access exclusive'],
+    ['public.favorite', 'access exclusive'],
+    ['public.change', 'access exclusive'],
+  ],
 };
 
 /**

@@ -411,6 +411,41 @@ export const syncRowSchemas = {
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
+  // Documents (#710). In the project scope when the document is a project's, the team scope when it is a team's, else
+  // the workspace scope. One in the trash is in none. Its comments follow it.
+  document: z.object({
+    id,
+    workspace_id: uuidSchema,
+    team_id: uuidSchema.nullable(),
+    project_id: uuidSchema.nullable(),
+    /** A document of the same place. */
+    parent_id: uuidSchema.nullable(),
+    title: z.string(),
+    /** Markdown. */
+    content: z.string(),
+    /** +1 on every change of `content` (`document.set_content`). */
+    content_version: z.int().nonnegative(),
+    creator_id: uuidSchema,
+    /** Who changed the title or the text last. */
+    updated_by: uuidSchema,
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  document_comment: z.object({
+    id,
+    workspace_id: uuidSchema,
+    document_id: uuidSchema,
+    /** The first comment of the thread this one replies in, which may since be deleted. */
+    parent_id: uuidSchema.nullable(),
+    author_id: uuidSchema,
+    body: z.string(),
+    /** One entry per person and emoji, in the order they were added. */
+    reactions: z.array(z.object({ emoji: z.string(), user_id: uuidSchema })),
+    edited_at: timestampSchema.nullable(),
+    resolved_at: timestampSchema.nullable(),
+    resolved_by: uuidSchema.nullable(),
+    created_at: timestampSchema,
+  }),
 } as const;
 
 export type SyncEntity = keyof typeof syncRowSchemas;

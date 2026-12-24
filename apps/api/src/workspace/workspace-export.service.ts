@@ -6,7 +6,7 @@ import {
   WORKSPACE_EXPORT_VERSION,
   type WorkspaceExport,
 } from '@thrustq/shared';
-import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { RateLimitedException } from '../common/errors.js';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
@@ -15,6 +15,8 @@ import {
   activityEventRef,
   comment,
   cycle,
+  document,
+  documentComment,
   issue,
   issueAlias,
   issueLabel,
@@ -61,7 +63,7 @@ const iso = (date: Date) => date.toISOString();
 
 /**
  * The owner's export of a workspace (#133, docs/guides/workspace-export.md): one JSON file with the people, teams,
- * projects, labels and, for every issue, its comments and Activity.
+ * projects, labels, for every issue its comments and Activity, and the documents with their comments.
  *
  * It is read in one repeatable-read, read-only transaction, so the file is one consistent moment even while people
  * keep working, and it is **streamed**: the small parts first, then the issues a project at a time in batches, each
@@ -307,7 +309,82 @@ export class WorkspaceExportService {
     }
     await write('\n  ],\n  "relations": [');
     await this.writeRelations(tx, actor, write, batchSize);
+    await write('\n  ],\n  "documents": [');
+    await this.writeDocuments(tx, actor, write, batchSize);
     await write('\n  ]\n}\n');
+  }
+
+  /** The documents (#710) in batches by id, with their comments; through the same views as their places. */
+  private async writeDocuments(
+    tx: Transaction,
+    { userId, workspaceId }: Actor,
+    write: ExportSink['write'],
+    batchSize: number,
+  ): Promise<void> {
+    let after: string | null = null;
+    let wrote = false;
+    for (;;) {
+      const rows: (typeof document.$inferSelect)[] = await tx
+        .select()
+        .from(document)
+        .where(
+          and(
+            eq(document.workspaceId, workspaceId),
+            isNull(document.deletedAt),
+            or(
+              and(isNull(document.teamId), isNull(document.projectId)),
+              teamVisibleTo(userId, document.teamId),
+              projectVisibleTo(userId, document.projectId),
+            ),
+            after === null ? undefined : gt(document.id, after),
+          ),
+        )
+        .orderBy(asc(document.id))
+        .limit(batchSize);
+      if (rows.length === 0) break;
+      after = rows[rows.length - 1]?.id ?? after;
+      const comments = await tx
+        .select()
+        .from(documentComment)
+        .where(
+          and(
+            isAnyUuid(
+              documentComment.documentId,
+              rows.map((row) => row.id),
+            ),
+            isNull(documentComment.deletedAt),
+          ),
+        )
+        .orderBy(asc(documentComment.createdAt), asc(documentComment.id));
+      const items: WorkspaceExport['documents'] = rows.map((row) => ({
+        id: row.id,
+        teamId: row.teamId,
+        projectId: row.projectId,
+        parentId: row.parentId,
+        title: row.title,
+        content: row.content,
+        creatorId: row.creatorId,
+        updatedById: row.updatedBy,
+        createdAt: iso(row.createdAt),
+        updatedAt: iso(row.updatedAt),
+        comments: comments
+          .filter((item) => item.documentId === row.id)
+          .map((item) => ({
+            id: item.id,
+            authorId: item.authorId,
+            body: item.body,
+            parentId: item.parentId,
+            createdAt: iso(item.createdAt),
+            editedAt: item.editedAt ? iso(item.editedAt) : null,
+            resolvedAt: item.resolvedAt ? iso(item.resolvedAt) : null,
+            resolvedById: item.resolvedBy,
+            reactions: item.reactions.map((reaction) => ({ userId: reaction.user_id, emoji: reaction.emoji })),
+          })),
+      }));
+      await write(`${wrote ? ',' : ''}${items.map((item) => `\n    ${JSON.stringify(item)}`).join(',')}`);
+      wrote = true;
+      if (rows.length < batchSize) break;
+    }
   }
 
   /**

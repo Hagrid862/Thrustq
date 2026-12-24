@@ -3,6 +3,7 @@
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
 
 import { CYCLE_ACTIVE_STATUSES, utcDate } from '../cycle.js';
+import { DOCUMENT_COMMENT_REACTION_LIMIT, documentDescendants } from '../document.js';
 import { isEstimateOnScale } from '../estimate.js';
 import { FAVORITE_LIMIT, reorderFavorites } from '../favorite.js';
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
@@ -364,6 +365,101 @@ function statusAfter(
  * or markers the server writes (those come with the next pull), no issue number until the result has it.
  */
 export const optimisticMutators: OptimisticMutators = {
+  // The documents (#710). A conflict with another person's change is the server's to say: the view shows the person's.
+  'document.create': (view, args, { userId, workspaceId, at }) => {
+    if (view.get('document', args.id)) return;
+    const teamId = args.team_id ?? null;
+    const projectId = args.project_id ?? null;
+    if (args.parent_id) {
+      const parent = view.get('document', args.parent_id);
+      if (!parent || parent.team_id !== teamId || parent.project_id !== projectId) return;
+    }
+    view.put('document', {
+      id: args.id,
+      workspace_id: workspaceId,
+      team_id: teamId,
+      project_id: projectId,
+      parent_id: args.parent_id ?? null,
+      title: args.title,
+      content: args.content ?? '',
+      content_version: 0,
+      creator_id: userId,
+      updated_by: userId,
+      created_at: at,
+      updated_at: at,
+    });
+  },
+  'document.set_title': (view, args, { userId, at }) => {
+    const document = view.get('document', args.document_id);
+    if (!document || document.title === args.title) return;
+    view.put('document', { ...document, title: args.title, updated_by: userId, updated_at: at });
+  },
+  'document.set_content': (view, args, { userId, at, result }) => {
+    const document = view.get('document', args.document_id);
+    if (!document || document.content === args.content) return;
+    view.put('document', {
+      ...document,
+      content: args.content,
+      content_version: result?.content_version ?? args.base_version + 1,
+      updated_by: userId,
+      updated_at: at,
+    });
+  },
+  'document.delete': (view, args) => {
+    const document = view.get('document', args.document_id);
+    if (!document) return;
+    const gone = new Set([document, ...documentDescendants(view.rows('document'), document.id)].map((row) => row.id));
+    for (const comment of [...view.rows('document_comment')]) {
+      if (gone.has(comment.document_id)) view.delete('document_comment', comment.id);
+    }
+    for (const id of gone) view.delete('document', id);
+  },
+  'document_comment.create': (view, args, { userId, workspaceId, at }) => {
+    if (!view.get('document', args.document_id) || view.get('document_comment', args.id)) return;
+    const parent = args.parent_id ? view.get('document_comment', args.parent_id) : undefined;
+    if (args.parent_id && (!parent || parent.document_id !== args.document_id || parent.parent_id !== null)) return;
+    view.put('document_comment', {
+      id: args.id,
+      workspace_id: workspaceId,
+      document_id: args.document_id,
+      parent_id: args.parent_id ?? null,
+      author_id: userId,
+      body: args.body,
+      reactions: [],
+      edited_at: null,
+      resolved_at: null,
+      resolved_by: null,
+      created_at: at,
+    });
+  },
+  'document_comment.edit': (view, args, { at }) => {
+    const comment = view.get('document_comment', args.document_comment_id);
+    if (!comment || comment.body === args.body) return;
+    view.put('document_comment', { ...comment, body: args.body, edited_at: at });
+  },
+  'document_comment.delete': (view, args) => view.delete('document_comment', args.document_comment_id),
+  'document_comment.set_resolved': (view, args, { userId, at }) => {
+    const comment = view.get('document_comment', args.document_comment_id);
+    if (!comment || comment.parent_id !== null || (comment.resolved_at !== null) === args.resolved) return;
+    view.put('document_comment', {
+      ...comment,
+      resolved_at: args.resolved ? at : null,
+      resolved_by: args.resolved ? userId : null,
+    });
+  },
+  'document_comment.react': (view, { document_comment_id, emoji, reacted }, { userId }) => {
+    const comment = view.get('document_comment', document_comment_id);
+    if (!comment) return;
+    const mine = (entry: { emoji: string; user_id: string }) => entry.emoji === emoji && entry.user_id === userId;
+    if (comment.reactions.some(mine) === reacted) return;
+    if (reacted && comment.reactions.length >= DOCUMENT_COMMENT_REACTION_LIMIT) return;
+    view.put('document_comment', {
+      ...comment,
+      reactions: reacted
+        ? [...comment.reactions, { emoji, user_id: userId }]
+        : comment.reactions.filter((entry) => !mine(entry)),
+    });
+  },
   'issue.create': (view, args, { userId, mutationId, at, result }) => {
     if (view.get('issue', args.id)) return;
     const { status, status_id } = statusAfter(view, args.project_id, args);

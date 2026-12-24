@@ -194,6 +194,11 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.api_token', 'access exclusive'],
     ['public.workspace', 'share row exclusive'],
   ],
+  // In the order of 0029, which locks the same two.
+  '0063_webhook-resource-events': [
+    ['public.webhook', 'access exclusive'],
+    ['public.webhook_delivery', 'access exclusive'],
+  ],
 };
 
 /**

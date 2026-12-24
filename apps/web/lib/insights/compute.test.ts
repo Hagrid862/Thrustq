@@ -65,6 +65,10 @@ describe('when an issue was started and finished', () => {
     expect(startedAt(timed('done', [step('2026-12-03', 'in_review', 'done')]))).toBe(at('2026-12-01'));
   });
 
+  it('keeps the start of an issue made In Progress while its Done is not sent yet', () => {
+    expect(startedAt(timed('done', [], { confirmed: 'in_progress' }))).toBe(at('2026-12-01'));
+  });
+
   it('reads a change not sent yet as finished when the issue was last updated', () => {
     expect(completedAt(timed('done', [], { confirmed: 'todo' }))).toBe(at('2026-12-20'));
     // The issue says Done and its entry is not pulled yet.

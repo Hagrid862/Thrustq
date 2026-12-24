@@ -108,6 +108,39 @@ describe('a chart from the local copy', () => {
     expect(segmented.series.at(-1)?.keys).toHaveLength(2);
   });
 
+  const sized = (scale: 'none' | 'tshirt' | 'fibonacci'): TableRows => ({
+    ...finished,
+    team: listRows.team.map((team) => ({ ...team, estimate_scale: scale })),
+  });
+
+  it('leaves out the estimates of a team that has them off', () => {
+    const result = bars('measure=points&slice=status', BEN, sized('none'));
+    expect(result.total).toBe(0);
+    expect(result.notes).toContain('5 issues without an estimate left out.');
+    expect(values(bars('slice=estimate', BEN, sized('none')))).toEqual([['No estimate', 5]]);
+  });
+
+  it('names an estimate as its team reads it', () => {
+    expect(values(bars('slice=estimate', BEN, sized('tshirt')))).toEqual([
+      ['M', 2],
+      ['No estimate', 3],
+    ]);
+    expect(values(bars('slice=estimate', BEN, sized('fibonacci')))[0]).toEqual(['3 points', 2]);
+  });
+
+  it('draws whole months of throughput, and averages the finished ones without the current one', () => {
+    // 2025-12-05 is before the last 365 days of 2026-12-20, and in the month the first of them is in.
+    const result = bars('measure=throughput&range=12m', BEN, {
+      ...finished,
+      activity_event: [changed(1, LOGIN, '2025-12-05', 'todo', 'done'), changed(3, KEYS, '2026-12-15', 'todo', 'done')],
+    });
+    expect(result.rows.map((row) => row.issues)).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    expect(result.notes).toEqual([
+      '0.1 issues a month on average over the 12 months before this one.',
+      'The current month isn’t over yet.',
+    ]);
+  });
+
   it('sums points and says how many have none', () => {
     const result = bars('measure=points&slice=status', BEN, finished);
     expect(result.total).toBe(6);

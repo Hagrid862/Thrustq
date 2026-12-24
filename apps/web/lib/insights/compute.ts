@@ -51,9 +51,10 @@ export function completedAt({ issue, confirmed, steps }: TimedIssue): string | n
  * When work on an issue first began: when it first became In Progress or In Review, or when it was made if it was made
  * that way. `null` when it never did.
  */
-export function startedAt({ issue, steps }: TimedIssue): string | null {
+export function startedAt({ issue, confirmed, steps }: TimedIssue): string | null {
   const first = steps[0];
-  if (isStarted(first ? first.from : issue.status)) return issue.created_at;
+  // `confirmed`, not the status shown: one made In Progress and marked Done with the change still queued has started.
+  if (isStarted(first ? first.from : confirmed)) return issue.created_at;
   return steps.find((step) => isStarted(step.to))?.at ?? null;
 }
 

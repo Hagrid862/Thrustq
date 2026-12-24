@@ -18,15 +18,27 @@ import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { SkeletonList } from './skeleton-list';
 
-function Card({ workspace, chart, owner }: { workspace: string; chart: string; owner: DashboardOwner }) {
+/** The headings of the cards. Two charts that differ only in their filters are numbered, so each has its own name. */
+function cardTitles(charts: readonly string[]): string[] {
+  const seen = new Map<string, number>();
+  return charts.map((chart) => {
+    const params = new URLSearchParams(chart);
+    const name = insightTitle(parseInsight(params));
+    const title = filterCount(parseFilters(params)) > 0 ? `${name}, filtered` : name;
+    const count = (seen.get(title) ?? 0) + 1;
+    seen.set(title, count);
+    return count > 1 ? `${title} (${count})` : title;
+  });
+}
+
+type CardProps = { workspace: string; chart: string; title: string; owner: DashboardOwner };
+
+function Card({ workspace, chart, title, owner }: CardProps) {
   const { config, filters } = useMemo(() => {
     const params = new URLSearchParams(chart);
     return { config: parseInsight(params), filters: parseFilters(params) };
   }, [chart]);
   const result = useInsight(config, filters);
-  const conditions = filterCount(filters);
-  const name = insightTitle(config);
-  const title = conditions > 0 ? `${name}, filtered` : name;
 
   const remove = () => {
     if (!removeChart(owner, chart)) {
@@ -63,13 +75,14 @@ function Card({ workspace, chart, owner }: { workspace: string; chart: string; o
 }
 
 /**
- * The dashboard (#711, docs/product/insights.md), `/{workspace}/dashboard`: the charts a person kept, or four to start
+ * The dashboard (#711, docs/product/insights.md), `/{workspace}/insights?view=dashboard`: the charts a person kept, or four to start
  * with, each worked out from the local copy.
  */
 export function DashboardView({ workspace }: { workspace: string }) {
   const identity = useSyncIdentity();
   const ready = useStoreStatus() === 'ready';
   const charts = useDashboard(identity);
+  const titles = cardTitles(charts ?? []);
 
   return (
     <>
@@ -93,8 +106,8 @@ export function DashboardView({ workspace }: { workspace: string }) {
           </div>
         ) : (
           <div className="grid gap-12 p-12 lg:grid-cols-2">
-            {charts.map((chart) => (
-              <Card key={chart} workspace={workspace} chart={chart} owner={identity} />
+            {charts.map((chart, at) => (
+              <Card key={chart} workspace={workspace} chart={chart} title={titles[at] as string} owner={identity} />
             ))}
           </div>
         )}

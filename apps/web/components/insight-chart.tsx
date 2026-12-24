@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { cx } from '../lib/cx';
 import {
   type BarsResult,
@@ -14,18 +15,20 @@ import { CycleChart } from './cycle-chart';
 /** The one colour of bars without segments. */
 const PLAIN = 'bg-label-blue';
 
-type Part = { key: string; name: string; color: string; value: number };
+/** `value` is what the piece counts, `size` how much of the bar it takes. */
+type Part = { key: string; name: string; color: string; value: number; size: number };
 
 /** The coloured pieces of a bar: the legend's series, or the whole value without segments. */
 function partsOf(row: Row, series: readonly Series[]): Part[] {
-  if (series.length === 0) return [{ key: 'all', name: row.name, color: PLAIN, value: row.value }];
-  return series.flatMap(({ key, name, color, keys }) => {
+  if (series.length === 0) return [{ key: 'all', name: row.name, color: PLAIN, value: row.value, size: row.value }];
+  const parts = series.flatMap(({ key, name, color, keys }) => {
     const value = row.cells.reduce((total, cell) => (keys.includes(cell.key) ? total + cell.value : total), 0);
     return value > 0 ? [{ key, name, color, value }] : [];
   });
+  // An issue with two labels is in two pieces but in the row once: the pieces share the row's own length.
+  const counted = parts.reduce((total, part) => total + part.value, 0);
+  return parts.map((part) => ({ ...part, size: (part.value * row.value) / counted }));
 }
-
-const length = (parts: readonly Part[]) => parts.reduce((total, part) => total + part.value, 0);
 
 /** At least a sliver for a value above zero, so a small group still shows. */
 const share = (value: number, top: number) => (value > 0 ? `${Math.max(1, (value / top) * 100)}%` : '0%');
@@ -59,7 +62,7 @@ function Bar({ name, parts, top, value }: { name: string; parts: readonly Part[]
             key={part.key}
             data-part={part.key}
             className={cx('h-full min-w-0 last:rounded-r-4', part.color)}
-            style={{ width: share(part.value, top) }}
+            style={{ width: share(part.size, top) }}
             title={`${name}, ${part.name}: ${part.value}`}
           />
         ))}
@@ -78,11 +81,9 @@ function Bars({ result }: { result: BarsResult }) {
   const grouped = unit === 'days' && rows.some((row) => row.cells.length > 0);
   const top = Math.max(
     Number.MIN_VALUE,
-    ...rows.map((row) =>
-      grouped ? Math.max(row.value, ...row.cells.map((cell) => cell.value)) : length(partsOf(row, series)),
-    ),
+    ...rows.map((row) => (grouped ? Math.max(row.value, ...row.cells.map((cell) => cell.value)) : row.value)),
   );
-  const plain = (key: string, name: string, value: number): Part[] => [{ key, name, color: PLAIN, value }];
+  const plain = (key: string, name: string, value: number): Part[] => [{ key, name, color: PLAIN, value, size: value }];
 
   return (
     <ul aria-label="Bars" className="m-0 flex list-none flex-col gap-6 p-0 text-small">
@@ -102,7 +103,9 @@ function Bars({ result }: { result: BarsResult }) {
                 <li key={cell.key} className="flex min-h-20 items-center gap-12">
                   <Bar
                     name={cell.name}
-                    parts={[{ key: cell.key, name: cell.name, color: 'bg-label-purple', value: cell.value }]}
+                    parts={[
+                      { key: cell.key, name: cell.name, color: 'bg-label-purple', value: cell.value, size: cell.value },
+                    ]}
                     top={top}
                     value={formatValue(cell.value, unit)}
                   />
@@ -119,7 +122,7 @@ function Bars({ result }: { result: BarsResult }) {
 /** Throughput: one column per week or month, the segments stacked. */
 function Columns({ result }: { result: BarsResult }) {
   const { rows, series, unit } = result;
-  const top = Math.max(1, ...rows.map((row) => length(partsOf(row, series))));
+  const top = Math.max(1, ...rows.map((row) => row.value));
   const ticks = [...new Set([0, Math.floor((rows.length - 1) / 2), rows.length - 1])];
   return (
     <div className="flex gap-8">
@@ -147,7 +150,7 @@ function Columns({ result }: { result: BarsResult }) {
                   aria-hidden
                   data-part={part.key}
                   className={cx('w-full shrink-0 last:rounded-t-4', part.color)}
-                  style={{ height: share(part.value, top) }}
+                  style={{ height: share(part.size, top) }}
                 />
               ))}
             </li>
@@ -167,46 +170,50 @@ function Columns({ result }: { result: BarsResult }) {
 function Numbers({ result, slice, caption }: { result: BarsResult; slice: string; caption: string }) {
   const { rows, segments, unit } = result;
   const value = unit === 'days' ? 'Median' : unit === 'points' ? 'Points' : null;
+  // The table has a cell for every row and segment, so it is only built while it is shown.
+  const [open, setOpen] = useState(false);
   return (
-    <details className="text-small">
+    <details className="text-small" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="min-h-24 cursor-pointer rounded-4 text-text-secondary max-md:min-h-44">Show numbers</summary>
-      <div className="relative max-h-320 overflow-auto">
-        <table className="w-full border-collapse text-left">
-          <caption className="sr-only">{caption}</caption>
-          <thead>
-            <tr className="text-text-tertiary">
-              {[slice, 'Issues', ...(value ? [value] : []), ...segments.map((segment) => segment.name)].map(
-                (heading, at) => (
-                  // Two people can share a name, so the place is the key.
-                  // biome-ignore lint/suspicious/noArrayIndexKey: the columns are built anew each time
-                  <th key={at} scope="col" className="py-4 pr-12 font-normal">
-                    {heading}
-                  </th>
-                ),
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.key} className="border-border-default border-t">
-                <th scope="row" className="py-4 pr-12 font-normal text-text-primary">
-                  {row.name}
-                </th>
-                <td className="py-4 pr-12 tabular-nums">{row.issues}</td>
-                {value && <td className="py-4 pr-12 tabular-nums">{formatValue(row.value, unit)}</td>}
-                {segments.map(({ key }) => {
-                  const cell = row.cells.find((each) => each.key === key);
-                  return (
-                    <td key={key} className="py-4 pr-12 tabular-nums">
-                      {cell ? formatValue(cell.value, unit) : unit === 'days' ? '–' : 0}
-                    </td>
-                  );
-                })}
+      {open && (
+        <div className="relative max-h-320 overflow-auto">
+          <table className="w-full border-collapse text-left">
+            <caption className="sr-only">{caption}</caption>
+            <thead>
+              <tr className="text-text-tertiary">
+                {[slice, 'Issues', ...(value ? [value] : []), ...segments.map((segment) => segment.name)].map(
+                  (heading, at) => (
+                    // Two people can share a name, so the place is the key.
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the columns are built anew each time
+                    <th key={at} scope="col" className="py-4 pr-12 font-normal">
+                      {heading}
+                    </th>
+                  ),
+                )}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.key} className="border-border-default border-t">
+                  <th scope="row" className="py-4 pr-12 font-normal text-text-primary">
+                    {row.name}
+                  </th>
+                  <td className="py-4 pr-12 tabular-nums">{row.issues}</td>
+                  {value && <td className="py-4 pr-12 tabular-nums">{formatValue(row.value, unit)}</td>}
+                  {segments.map(({ key }) => {
+                    const cell = row.cells.find((each) => each.key === key);
+                    return (
+                      <td key={key} className="py-4 pr-12 tabular-nums">
+                        {cell ? formatValue(cell.value, unit) : unit === 'days' ? '–' : 0}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </details>
   );
 }

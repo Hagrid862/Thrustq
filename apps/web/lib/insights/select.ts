@@ -3,12 +3,20 @@
  * the issues the person can see (docs/product/insights.md). The server sends only those, and each project is checked
  * again here, as the cycle pages do.
  */
-import { addDays, cycleLabel, issuePrioritySchema, issueStatusSchema, type SyncRow } from '@thrustq/shared';
+import {
+  addDays,
+  cycleLabel,
+  type EstimateScale,
+  issuePrioritySchema,
+  issueStatusSchema,
+  type SyncRow,
+} from '@thrustq/shared';
 import { priorityNames } from '../../components/priority-icon';
 import { statusNames } from '../../components/status-icon';
 import { shortDate } from '../cycle/cycles';
 import type { CycleDay } from '../cycle/history';
 import { type IssueFilters, isFiltering } from '../filters/model';
+import { estimateName } from '../issue/estimate';
 import { applicableLabels } from '../issue/label-groups';
 import {
   canSeeProject,
@@ -32,6 +40,7 @@ import {
   percentile,
   type Record_,
   rangeStart,
+  type StatusStep,
   startedAt,
   statusSteps,
   sum,
@@ -71,7 +80,34 @@ export type InsightResult =
   | { kind: 'burnup'; days: CycleDay[]; issues: number; today: string }
   | BarsResult;
 
-type Entry = TimedIssue & { issue: SyncRow<'issue'>; project: SyncRow<'project'> };
+type Entry = TimedIssue & {
+  issue: SyncRow<'issue'>;
+  project: SyncRow<'project'>;
+  /** The scale of the issue's team, and its estimate: `null` without one, or while the team has estimates off. */
+  scale: EstimateScale;
+  estimate: number | null;
+};
+
+type Activity = readonly SyncRow<'activity_event'>[];
+
+/** Kept for as long as the store hands out the same Activity rows: the cards of a dashboard work it out once. */
+const histories = new WeakMap<Activity, ReadonlyMap<string, StatusStep[]>>();
+
+/** The status changes of every issue that has any. */
+function statusHistory(events: Activity): ReadonlyMap<string, StatusStep[]> {
+  const known = histories.get(events);
+  if (known) return known;
+  const byIssue = new Map<string, SyncRow<'activity_event'>[]>();
+  for (const event of events) {
+    if (event.kind !== 'status_changed') continue;
+    const of = byIssue.get(event.issue_id);
+    if (of) of.push(event);
+    else byIssue.set(event.issue_id, [event]);
+  }
+  const history = new Map([...byIssue].map(([issueId, of]) => [issueId, statusSteps(of)]));
+  histories.set(events, history);
+  return history;
+}
 
 /** The issues of the projects the person can see that pass the filters. Archived ones count; deleted ones are gone. */
 function visibleIssues(query: Query, userId: string, filters: IssueFilters, withHistory: boolean): Entry[] {
@@ -82,25 +118,21 @@ function visibleIssues(query: Query, userId: string, filters: IssueFilters, with
       .filter((project) => canSeeProject(query, project, userId, role))
       .map((project) => [project.id, project]),
   );
-  const activity = new Map<string, SyncRow<'activity_event'>[]>();
-  if (withHistory) {
-    for (const event of query.rows('activity_event')) {
-      if (event.kind !== 'status_changed') continue;
-      const of = activity.get(event.issue_id);
-      if (of) of.push(event);
-      else activity.set(event.issue_id, [event]);
-    }
-  }
+  const history = withHistory ? statusHistory(query.rows('activity_event')) : null;
   const passes = isFiltering(filters) ? issueFilterTest(query, filters) : null;
   const entries: Entry[] = [];
   for (const issue of query.rows('issue')) {
     const project = projects.get(issue.project_id);
     if (!project || (passes && !passes(issue))) continue;
+    const scale = query.row('team', project.team_id)?.estimate_scale ?? 'none';
     entries.push({
       issue,
       project,
-      confirmed: (withHistory && query.confirmedRow('issue', issue.id)?.status) || issue.status,
-      steps: statusSteps(activity.get(issue.id) ?? []),
+      scale,
+      estimate: scale === 'none' ? null : issue.estimate,
+      // Not `confirmedRow`: a dependency per issue says nothing the `issue` table's own does not.
+      confirmed: (withHistory && query.peekConfirmed('issue', issue.id)?.status) || issue.status,
+      steps: history?.get(issue.id) ?? [],
     });
   }
   return entries;
@@ -194,9 +226,12 @@ function grouping(query: Query, dimension: Dimension): Grouping {
       };
     case 'estimate':
       return {
-        keys: ({ issue }) => one(issue.estimate === null ? null : String(issue.estimate)),
-        name: (key) => (key ? `${key} ${key === '1' ? 'point' : 'points'}` : 'No estimate'),
-        order: (a, b) => (a ? Number(a) : Number.MAX_SAFE_INTEGER) - (b ? Number(b) : Number.MAX_SAFE_INTEGER),
+        // The number, then how its team reads it: "M" of a T-shirt team is not "3 points" of another.
+        keys: ({ estimate, scale }) => one(estimate === null ? null : `${estimate}:${estimateName(scale, estimate)}`),
+        name: (key) => (key ? key.slice(key.indexOf(':') + 1) : 'No estimate'),
+        order: (a, b) =>
+          (a ? Number.parseInt(a, 10) : Number.MAX_SAFE_INTEGER) -
+            (b ? Number.parseInt(b, 10) : Number.MAX_SAFE_INTEGER) || a.localeCompare(b),
       };
   }
 }
@@ -278,7 +313,10 @@ export function selectInsight(
   if (overTime && query.partial()) return { kind: 'loading' };
 
   const entries = visibleIssues(query, userId, filters, overTime);
-  const from = rangeStart(range, today);
+  const bucket = bucketUnit(range);
+  const start = rangeStart(range, today);
+  // A column is a whole week or month, so throughput reaches back to the start of the first one.
+  const from = measure === 'throughput' && start !== null ? bucketOf(start, bucket) : start;
   if (measure === 'burnup')
     return { kind: 'burnup', days: burnupDays(entries, from, today), issues: entries.length, today };
 
@@ -286,7 +324,6 @@ export function selectInsight(
   const segmented = config.segment ? grouping(query, config.segment) : null;
   const unit: Unit =
     measure === 'points' ? 'points' : measure === 'count' || measure === 'throughput' ? 'issues' : 'days';
-  const bucket = bucketUnit(range);
   const notes: string[] = [];
   const records: Record_[] = [];
   let neverStarted = 0;
@@ -299,11 +336,11 @@ export function selectInsight(
     if (measure === 'count' || measure === 'points') {
       if (!inRange(entry.issue.created_at, from, today)) continue;
       if (measure === 'points') {
-        if (entry.issue.estimate === null) {
+        if (entry.estimate === null) {
           unestimated++;
           continue;
         }
-        value = entry.issue.estimate;
+        value = entry.estimate;
       }
     } else {
       const completed = completedAt(entry);
@@ -381,8 +418,14 @@ export function selectInsight(
     notes.push('An issue with several labels counts under each.');
   }
   if (measure === 'throughput' && rows.length > 0) {
-    const each = records.length / rows.length;
-    notes.push(`${each.toFixed(1)} issues a ${bucket} on average. The current ${bucket} isn’t over yet.`);
+    // The current week or month would pull the average down, so only the finished ones are in it.
+    const past = rows.slice(0, -1);
+    if (past.length > 0) {
+      const each = sum(past.map((row) => row.issues)) / past.length;
+      const over = past.length === 1 ? `the ${bucket} before` : `the ${past.length} ${bucket}s before`;
+      notes.push(`${each.toFixed(1)} issues a ${bucket} on average over ${over} this one.`);
+    }
+    notes.push(`The current ${bucket} isn’t over yet.`);
   }
 
   const all = records.map((record) => record.value);

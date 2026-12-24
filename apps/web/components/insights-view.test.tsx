@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCollapsedForTests } from '../lib/filters/panel-sections';
 import { dashboardCharts } from '../lib/insights/dashboard';
-import { listRows, listStore } from '../lib/store/list-fixture';
+import { id, rows } from '../lib/local-db/testing';
+import { LOGIN, listRows, listStore } from '../lib/store/list-fixture';
 import { BEN, sidebarRows } from '../lib/store/sidebar-fixture';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { InsightsPageView } from './insights-page-view';
@@ -12,6 +13,16 @@ import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 
 vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => ({ open: vi.fn() }) }));
 vi.mock('next/navigation', async () => (await import('../lib/testing/search-params')).navigationMock());
+
+const labelRows = {
+  workspace_id: id('1'),
+  color: 'red' as const,
+  description: '',
+  parent_id: null,
+  is_group: false,
+  created_at: '2026-12-01T00:00:00.000Z',
+  updated_at: '2026-12-01T00:00:00.000Z',
+};
 
 const owner = { userId: BEN, workspaceId: sidebarRows.workspace[0]?.id as string };
 
@@ -50,8 +61,13 @@ describe('the Insights page', () => {
     expect(window.location.search).toBe('?slice=assignee&segment=status');
     expect(bars()).toEqual(['Ben3', 'Ana1', 'Unassigned1']);
     expect(within(screen.getByRole('list', { name: 'Legend' })).getAllByRole('listitem')).toHaveLength(3);
+    // The table is built when it is opened.
+    expect(screen.queryByRole('table')).toBeNull();
+    await user.click(screen.getByText('Show numbers'));
     // Ben: three issues, none in Backlog, two Todo, one In Progress.
-    const ben = within(screen.getByRole('table')).getByRole('rowheader', { name: 'Ben' }).closest('tr');
+    const ben = within(await screen.findByRole('table'))
+      .getByRole('rowheader', { name: 'Ben' })
+      .closest('tr');
     expect([...(ben?.cells ?? [])].map((cell) => cell.textContent)).toEqual(['Ben', '3', '0', '2', '1']);
   });
 
@@ -92,6 +108,26 @@ describe('the Insights page', () => {
     expect(screen.getByText('1 finished issue was never started and left out.')).toBeTruthy();
   });
 
+  it('draws a bar segmented by label as long as the issues in it, not as its labels', () => {
+    const label = (n: number) => ({ ...labelRows, id: id(`f${n}`), name: `label ${n}` });
+    const labelled = listStore({
+      label: [label(1), label(2), label(3)],
+      issue_label: [1, 2, 3].map((n) => ({ ...rows.issueLabel(id(`fa${n}`), LOGIN), label_id: id(`f${n}`) })),
+    });
+    open('insights', '?slice=project&segment=label', labelled);
+    const widths = within(screen.getByRole('list', { name: 'Bars' }))
+      .getAllByRole('listitem')
+      .map((item) =>
+        [...item.querySelectorAll<HTMLElement>('[data-part]')].reduce(
+          (total, part) => total + Number.parseFloat(part.style.width),
+          0,
+        ),
+      );
+    const counts = bars().map((text) => Number(text?.match(/\d+$/)?.[0]));
+    const top = Math.max(...counts);
+    for (const [at, width] of widths.entries()) expect(width).toBeCloseTo(((counts[at] as number) / top) * 100);
+  });
+
   it('reads the chart and the filters of the address, and keeps both on the dashboard', async () => {
     const user = open('insights', '?slice=project&status=todo');
     expect(screen.getByRole('heading', { name: 'Issue count by project' })).toBeTruthy();
@@ -114,6 +150,18 @@ describe('the dashboard', () => {
     await user.click(screen.getByRole('button', { name: 'Remove Issue count by status from the dashboard' }));
     expect(names()).toHaveLength(3);
     expect(dashboardCharts(owner)).toHaveLength(3);
+  });
+
+  it('tells apart two charts that differ in their filters', () => {
+    window.localStorage.setItem(
+      `thrustq:dashboard:${BEN}:${owner.workspaceId}`,
+      JSON.stringify(['status=todo', 'status=backlog']),
+    );
+    open('dashboard');
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      'Issue count by status, filtered',
+      'Issue count by status, filtered (2)',
+    ]);
   });
 
   it('can be emptied and started again', async () => {

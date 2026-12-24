@@ -240,6 +240,10 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     rows.issue_subscription.filter((row) => row.user_id === userId && issues.has(row.issue_id)),
   );
   add(
+    'issue_reminder',
+    rows.issue_reminder.filter((row) => row.user_id === userId && issues.has(row.issue_id)),
+  );
+  add(
     'notification_preference',
     rows.notification_preference.filter((row) => row.user_id === userId && row.workspace_id === workspaceId),
   );
@@ -373,6 +377,7 @@ export class LocalCopy {
         'assignment_marker',
         'notification',
         'issue_subscription',
+        'issue_reminder',
       ] as const) {
         this.removeWhere(child, under);
       }
@@ -485,6 +490,7 @@ function outOfScope(
         : "someone else's saved view, or one shared with a team or project the person cannot see";
     case 'notification':
     case 'issue_subscription':
+    case 'issue_reminder':
       return row.user_id === userId && issueSeen(row.issue_id)
         ? null
         : "someone else's notification or subscription, or one about an issue the person cannot see";

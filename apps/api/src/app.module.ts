@@ -16,6 +16,7 @@ import { InvitationAcceptModule } from './invitation/invitation-accept.module.js
 import { IssueApiModule } from './issue-api/issue-api.module.js';
 import { CleanupModule } from './jobs/cleanup.js';
 import { CycleRolloverModule } from './jobs/cycle-rollover.js';
+import { InboxNoticesModule } from './jobs/inbox-notices.js';
 import { IssueLifecycleModule } from './jobs/issue-lifecycle.js';
 import { JobsModule } from './jobs/jobs.js';
 import { RecurringIssuesModule } from './jobs/recurring-issues.js';
@@ -35,6 +36,7 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     JobsModule,
     CleanupModule,
     CycleRolloverModule,
+    InboxNoticesModule,
     RecurringIssuesModule,
     IssueLifecycleModule,
     MailModule,

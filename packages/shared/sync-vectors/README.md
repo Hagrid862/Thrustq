@@ -43,6 +43,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `35-cycle-parity.json`               | A cooldown, a description, dates set by hand, auto-add of a started issue and ending a cycle early; a member may not (#705)                          |
 | `36-estimates.json`                  | A team turns estimates on and off; setting, creating with and clearing an estimate; turned off, estimates are kept (#702)                            |
 | `37-issue-templates.json`            | Issue templates: a member receives the workspace and team ones, never one in a project they can't see; used offline; a move takes it back (#703)     |
+| `38-inbox-actions.json`              | Snooze a notification, delete one and the read ones, set and remove a reminder, all offline (#704)                                                   |
 
 ## Format
 

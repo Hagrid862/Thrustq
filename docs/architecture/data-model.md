@@ -78,6 +78,8 @@ erDiagram
   user ||--o{ issue_subscription : "subscribes by hand"
   issue ||--o{ issue_subscription : "followed by"
   user ||--o{ notification_preference : "sets"
+user ||--o{ issue_reminder : "sets (from #704)"
+issue ||--o{ issue_reminder : "reminds of"
   user ||--o{ group_collapse : "closes groups"
   user ||--o{ favorite : "keeps"
   user ||--o{ session : has
@@ -646,11 +648,12 @@ One line of a person's Inbox (post-MVP, decisions P7 to P11 of the [roadmap](../
 | `workspace_id` | `uuid` | FK `workspace`. Copied from the issue's project, for the change log |
 | `user_id` | `uuid` | FK `user`. Who receives it. Never the person who caused it (P7) |
 | `issue_id` | `uuid` | FK `issue` |
-| `type` | `text` | `assigned`, `mentioned`, `commented`, `status_changed`, `reacted`. Check |
-| `actor_id` | `uuid` | FK `user`. Who did it |
+| `type` | `text` | `assigned`, `mentioned`, `commented`, `status_changed`, `reacted`, `reminder`, `due_soon`. Check |
+| `actor_id` | `uuid` | FK `user`. Who did it. For `reminder` and `due_soon`, which nobody does, the recipient; the app then names no person |
 | `comment_id` | `uuid` | Null. For `mentioned`, `commented` and a `reacted` on a comment. **No foreign key**, like `activity_event.comment_id`: a deleted comment leaves the notification, and what it then shows is left to the Inbox screen |
-| `data` | `jsonb` | An object, default `{}`. Small, per type: `{ from, to }` for `status_changed`, `{ parent_id }` for `commented` on a reply, `{ emoji }` for `reacted` |
+| `data` | `jsonb` | An object, default `{}`. Small, per type: `{ from, to }` for `status_changed`, `{ parent_id }` for `commented` on a reply, `{ emoji }` for `reacted`, `{ due_date, overdue }` for `due_soon` |
 | `read_at` | `timestamptz` | Null. Null means unread (P10) |
+| `snoozed_until` | `timestamptz` | Null. Until then the notification is not shown (#704) |
 | `emailed_at` | `timestamptz` | Null. When the email digest took it in (P11, #445): set in the transaction that decides to send, put back to null when the send fails, never set again for a row that has a value. **Not on the wire**: the server's own record |
 | `created_at` | `timestamptz` | |
 
@@ -659,7 +662,8 @@ Indexes `(user_id, workspace_id, (read_at is null), created_at, id)` (the Inbox'
 - **Visibility (P8)** is checked when a notification is made and when it is read. It is read through the user scope below: the change has `user_id` and the issue's **current** project, so a person who can't see the issue is not sent the row, a pull purges it, and `notification.mark_read` and the others answer `not_found` for it. The row is **not deleted** when the person loses access: it comes back with a bootstrap if they get access again, and the cleanup deletes it after 90 days.
 - **Mark all as read (#491).** `notification.mark_all_read` marks only the rows the Inbox shows: the person's current `in_app` switch for the row's type must be on. A row kept for the email digest alone (in-app off, email on) stays unread, so the digest, which mails what is still unread after 15 minutes, still finds it. Rows named by id (`notification.mark_read`) are always marked.
 - **Email digest (#445, P11).** The job `notification.email-digest` ([setup](../guides/setup.md#the-notification-email-digest)) emails the rows that are unread, have no `emailed_at`, are 15 minutes to 24 hours old, whose issue the person can still see and whose type has the email switch on in the row's workspace. It sets `emailed_at` (the only writer) and writes no change, since the column is not on the wire. A row older than 24 hours is never emailed. The one-click unsubscribe sets the person's `notification_preference.email` to false with a `notification_preference` change, like `notification_preference.set`.
-- **Deletion (P10):** the cleanup job deletes notifications older than 90 days, read or not, and writes a `delete` change for each, so a client that holds one drops it.
+- **Deletion (P10):** the cleanup job deletes notifications older than 90 days, read or not, and writes a `delete` change for each, so a client that holds one drops it. A snoozed one ages from `snoozed_until`, not from `created_at`.
+- **Snooze and delete (#704).** `notification.snooze` sets `snoozed_until` and makes the row unread; `until: null` takes the snooze back. While the time is ahead, the Inbox, its count, `mark_all_read`, `delete_all` and the issue API's list leave the row out; the client brings it back by its own clock, so no job wakes it, and it then sorts by `snoozed_until`. A row that was ever snoozed is never emailed. `notification.delete` removes one row and `notification.delete_all` every row, or every read one, made at or before `before` (so a queued delete never takes what arrived later), each with a `delete` change.
 - A move of the issue writes the notification again, under the issue's new project, like a marker.
 - **Reactions (#695).** `reacted`: on `reaction.add`, the author of the comment, or for the description the issue's creator, with `comment_id` for a comment and `data: { emoji }`. Not the person who reacted, not someone who can't see the issue, and only while a switch for the type is on. Someone who still has an unread one from the same person on the same target gets no second one.
 - **Who gets one (#434, #437).** `assigned`: the new assignee of `issue.set_assignee`, or of `issue.create`, when it is not the person who did it. `commented`: each subscriber of the issue (below) on `comment.create`, with `comment_id`. `status_changed`: each subscriber on `issue.set_status`, with `data: { from, to }`. Never the person who made the change, never someone who can't see the issue **now** (its current project, through the visibility view, so a person who left the workspace is out too), and never someone who has **both** the in-app and the email switch for the type off (no row: the defaults of P11, in-app on for every type and email on for `assigned` and `mentioned`). A row is written when **either** switch is on, because the email digest (#445) reads `notification` rows. Whether a row shows in the Inbox is the reader's decision: the Inbox page and badge (#436) filter by the person's current `in_app` switch, so a row written only for the email digest does not show there. Nobody is told by a job (the rollover of a cycle, the cleanup), by the unassigning that comes with losing access (D9) or by a deletion of a comment, and a comment edit tells only the people it newly mentions. The notification is made by one statement of the same transaction as the change and its change rows: either all of it is committed or none, for a push of the web app and for the issue API alike (both run the same handlers). It costs a push one statement when there is nobody to tell, and five when there is (the statement, then the counter, reading the rows' scope and the issue's project, and the change rows, once for all of them).
@@ -679,9 +683,28 @@ A **manual** choice of one person about one issue (P7): `subscribed` is `true` f
 
 U `(user_id, issue_id)`: at most one row per person and issue, flipped in place. Index `(issue_id)`, for the subscribers of an issue. User scope with the issue's project, like a notification: delivered only while the person can see the issue.
 
+#### `issue_reminder`
+
+A person's own "remind me" on one issue (#704). At most one per person and issue; setting it again moves it.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `user_id` | `uuid` | FK `user` |
+| `issue_id` | `uuid` | FK `issue` |
+| `remind_at` | `timestamptz` | When to tell them |
+| `created_at` | `timestamptz` | |
+
+U `(user_id, issue_id)`. Indexes `(issue_id)` and `(remind_at)`. User scope with the issue's project, like a notification. The job `notification.reminders` ([setup](../guides/setup.md#reminders-and-due-date-notices)) turns a due one into a `reminder` notification and deletes the row, both with their changes in one transaction. A person who can no longer see the issue gets nothing and the row is dropped. Allowed on an issue of an archived project: it changes nothing in it. While the issue is in the trash the reminder waits, and it fires if the issue is restored; the purge of the trash removes it, with the issue's `due_notice` rows.
+
+#### `due_notice`
+
+What the due date job has already told (#704), so each notice is made once. Server only, not synced: `id`, `user_id`, `issue_id`, `due_date`, `kind` (`soon` or `overdue`), `created_at`; U `(user_id, issue_id, due_date, kind)`. A new due date is told again. The cleanup deletes rows older than 90 days.
+
 #### `notification_preference`
 
-The in-app and the email switch of one person for one type (P11). **No row means the defaults:** email on for `assigned` and `mentioned`, off for `commented`, `status_changed` and `reacted`; in-app on for every type (P11 names no default for in-app, so this is an open point). The defaults are `defaultNotificationPreference` in `packages/shared`.
+The in-app and the email switch of one person for one type (P11). **No row means the defaults:** email on for `assigned` and `mentioned`, off for `commented`, `status_changed`, `reacted`, `reminder` and `due_soon`; in-app on for every type (P11 names no default for in-app, so this is an open point). The defaults are `defaultNotificationPreference` in `packages/shared`.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -974,7 +997,9 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | Issue relation | Row deleted by `issue_relation.remove` |
 | Assignment marker | Deleted on unassign |
 | Saved view | Row deleted |
-| Notification | Deleted by the cleanup job 90 days after it was made (P10), each with a `delete` change. Never deleted when the person loses access to its issue |
+| Notification | Deleted by its person (`notification.delete`, `.delete_all`, #704), or by the cleanup job 90 days after it was made or snoozed to (P10), each with a `delete` change. Never deleted when the person loses access to its issue |
+| Issue reminder | Row deleted by `issue.set_reminder` with `null`, or by the reminder job once due |
+| Due notice | Deleted by the cleanup job 90 days after it was made |
 | Issue subscription | Flipped in place by `issue.subscribe` and `issue.unsubscribe`, never deleted |
 | Notification preference | Updated in place by `notification_preference.set`, never deleted |
 | Group collapse | Updated in place by `preference.set_group_collapsed`, never deleted |
@@ -1171,6 +1196,10 @@ All offline, and all about the person's own rows only: another person's notifica
 | `notification.mark_all_read` | none | yes | Every unread notification of the person in the workspace **that the Inbox shows**: whose issue they can see, and whose type has the person's current `in_app` switch on (no row: on, P11). A row of a type with in-app off, kept only for the email digest, stays unread (#491). None: a no-op |
 | `issue.subscribe` | `issue_id` | yes | The issue must be visible (`not_found`). The row says `subscribed: true`. The same again is a no-op |
 | `issue.unsubscribe` | `issue_id` | yes | The row says `subscribed: false`, made if there was none: a manual unsubscribe wins over the automatic rules (P7) |
+| `notification.snooze` | `notification_id`, `until` (time or `null`) | yes | Hides it until then and makes it unread; `null` shows it again |
+| `notification.delete` | `notification_id` | yes | Deletes it. One that is gone, or another person's, is a no-op; one about an issue the person can't see is `not_found` |
+| `notification.delete_all` | `read_only`, `before` | yes | Deletes the person's notifications made at or before `before`, or the read ones among them. Snoozed ones, and those about issues they can't see, stay |
+| `issue.set_reminder` | `issue_id`, `remind_at` (time or `null`) | yes | Sets or moves the person's reminder; `null` removes it. The issue must be visible (`not_found`) |
 | `notification_preference.set` | `type`, `in_app` and/or `email` (at least one) | yes | A switch left out keeps its value, which with no row is the default of P11 |
 | `preference.set_group_collapsed` | `status`, `collapsed` | yes | One group of the person's lists, for every list. The same value again is a no-op. The person is never an argument (strict) |
 | `favorite.add` | `kind`, `target_id` | yes | Adds something the person sees to the end of their favorites (at most 100) |

@@ -351,6 +351,13 @@
       "when": 1798080818840,
       "tag": "0049_add-attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798082413672,
+      "tag": "0050_inbox-snooze-reminders",
+      "breakpoints": true
     }
   ]
 }

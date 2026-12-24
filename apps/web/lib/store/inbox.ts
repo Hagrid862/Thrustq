@@ -5,7 +5,8 @@
  * - the person's **current** in-app switch for its type must be on (a row made only for the email digest stays out),
  *   with the defaults of P11 when they never set it (`notificationPreferenceOf`);
  * - the person must still see the issue (P8): it is in the copy, in a project they can see. The server sends only such
- *   rows, but the copy can hold one until the next pull purges it.
+ *   rows, but the copy can hold one until the next pull purges it;
+ * - it must not be snoozed at `now` (#704). One whose snooze has passed is ordered by the moment it came back.
  */
 import { type NotificationType, notificationPreferenceOf } from '@thrustq/shared';
 import { canSeeProject, type Query, selectWorkspaceRole } from './query';
@@ -53,12 +54,41 @@ function shownIds(query: Query, userId: string, ids: readonly string[]): string[
   return shown;
 }
 
+/** The person's snoozed notifications at `now`, and the ones that came back, each with the time of its snooze. */
+function snoozes(query: Query, userId: string, now: string) {
+  const running = new Map<string, string>();
+  const woken = new Map<string, string>();
+  for (const id of query.ids('snoozedNotificationsByUser', userId)) {
+    // `row`, not `peek`: the time of a snooze changes in place.
+    const until = query.row('notification', id)?.snoozed_until;
+    if (until) (until > now ? running : woken).set(id, until);
+  }
+  return { running, woken };
+}
+
 /** The notifications of the Inbox, newest first, read and unread. */
-export function selectInboxIds(query: Query, userId: string): string[] {
-  return shownIds(query, userId, query.ids('notificationsByUser', userId));
+export function selectInboxIds(query: Query, userId: string, now: string): string[] {
+  const { running, woken } = snoozes(query, userId, now);
+  const all = shownIds(query, userId, query.ids('notificationsByUser', userId));
+  if (running.size === 0 && woken.size === 0) return all;
+  const ids = running.size === 0 ? all : all.filter((id) => !running.has(id));
+  if (woken.size === 0) return ids;
+  const at = (id: string) => woken.get(id) ?? query.peek('notification', id)?.created_at ?? '';
+  return [...ids].sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? 1 : -1));
 }
 
 /** How many of them are unread: the count next to Inbox in the sidebar. */
-export function selectUnreadInboxCount(query: Query, userId: string): number {
-  return shownIds(query, userId, query.ids('unreadNotificationsByUser', userId)).length;
+export function selectUnreadInboxCount(query: Query, userId: string, now: string): number {
+  const { running } = snoozes(query, userId, now);
+  const unread = query.ids('unreadNotificationsByUser', userId);
+  return shownIds(query, userId, running.size === 0 ? unread : unread.filter((id) => !running.has(id))).length;
+}
+
+/** When the next snoozed notification comes back after `now`, or `null`. */
+export function selectNextWake(query: Query, userId: string, now: string): string | null {
+  let next: string | null = null;
+  for (const until of snoozes(query, userId, now).running.values()) {
+    if (next === null || until < next) next = until;
+  }
+  return next;
 }

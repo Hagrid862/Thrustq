@@ -12,6 +12,7 @@ import {
   issueGitLink,
   issueLabel,
   issueRelation,
+  issueReminder,
   issueSubscription,
   notification,
   project,
@@ -263,6 +264,13 @@ async function rowsUnder(tx: Transaction, issueId: string) {
         .from(issueSubscription)
         .where(eq(issueSubscription.issueId, issueId))
         .orderBy(issueSubscription.id),
+    ),
+    issue_reminder: await ids(
+      tx
+        .select({ id: issueReminder.id })
+        .from(issueReminder)
+        .where(eq(issueReminder.issueId, issueId))
+        .orderBy(issueReminder.id),
     ),
   } satisfies Partial<Record<SyncEntity, string[]>>;
 }

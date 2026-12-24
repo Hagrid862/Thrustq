@@ -17,6 +17,7 @@ import { selectInboxIds, selectUnreadInboxCount } from './inbox';
 import { Query } from './query';
 import type { Store } from './store';
 
+const NOW = '2027-01-01T00:00:00.000Z';
 const SMALL = 250;
 const LARGE = 8000;
 const REPEATS = 15;
@@ -48,8 +49,8 @@ describe('the Inbox selectors', () => {
     const start = performance.now();
     for (let call = 0; call < calls; call++) {
       const query = new Query(s);
-      selectInboxIds(query, BEN);
-      selectUnreadInboxCount(query, BEN);
+      selectInboxIds(query, BEN, NOW);
+      selectUnreadInboxCount(query, BEN, NOW);
     }
     return (performance.now() - start) / calls;
   }
@@ -57,8 +58,8 @@ describe('the Inbox selectors', () => {
   it('list and count 8,000 notifications in a time that grows linearly with them', () => {
     const small = store(SMALL);
     const large = store(LARGE);
-    expect(selectInboxIds(new Query(large), BEN)).toHaveLength(LARGE);
-    expect(selectUnreadInboxCount(new Query(large), BEN)).toBe(LARGE - Math.ceil(LARGE / 3));
+    expect(selectInboxIds(new Query(large), BEN, NOW)).toHaveLength(LARGE);
+    expect(selectUnreadInboxCount(new Query(large), BEN, NOW)).toBe(LARGE - Math.ceil(LARGE / 3));
     time(small, SMALL_CALLS);
     time(large, LARGE_CALLS);
     let fastestSmall = Number.POSITIVE_INFINITY;

@@ -596,6 +596,7 @@ describe('notification mutators', () => {
     comment_id: null,
     data: {},
     read_at: null,
+    snoozed_until: null,
     created_at: EARLIER,
     ...overrides,
   });

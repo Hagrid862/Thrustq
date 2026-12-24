@@ -41,7 +41,7 @@ const SECTIONS = [
     ],
   },
   // One issue has one command under `subscribe`; marked issues have both (#702).
-  { id: 'follow', names: ['subscribe', 'unsubscribe'] },
+  { id: 'follow', names: ['subscribe', 'unsubscribe', 'remind', 'remove-reminder'] },
   { id: 'copy', names: ['copy-id', 'copy-link', 'copy-branch', 'copy-markdown', 'copy-prompt'] },
   { id: 'lifecycle', names: ['duplicate', 'duplicate-all', 'archive', 'unarchive', 'delete'] },
 ] as const;

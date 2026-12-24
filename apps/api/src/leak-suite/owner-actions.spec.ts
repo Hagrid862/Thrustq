@@ -530,6 +530,18 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'reaction.remove', args: (w) => ({ issue_id: w.ids.issueS, emoji: '👍' }) },
       { name: 'issue.subscribe', args: (w) => ({ issue_id: w.ids.issueS }) },
       { name: 'issue.unsubscribe', args: (w) => ({ issue_id: w.ids.issueS }) },
+      {
+        name: 'issue.set_reminder',
+        args: (w) => ({ issue_id: w.ids.issueS, remind_at: '2099-01-01T09:00:00.000Z' }),
+      },
+      { name: 'issue.set_reminder', args: (w) => ({ issue_id: w.ids.issueS, remind_at: null }) },
+      {
+        name: 'notification.snooze',
+        args: (w) => ({
+          notification_id: notificationNamed(w, 'projectMember', 'secret'),
+          until: '2099-01-01T09:00:00.000Z',
+        }),
+      },
       // Someone else's notification (the project member's, about the private issue): not_found, as for one that is not there.
       {
         name: 'notification.mark_read',
@@ -634,6 +646,21 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         }
       }
       expect(await lastSeq()).toEqual(before);
+    });
+
+    it('notification.delete and delete_all: leave another person’s notifications alone', async () => {
+      const before = await lastSeq();
+      const theirs = notificationNamed(world, 'projectMember', 'secret');
+      for (const viewer of ['owner', 'nonMember', 'otherTeamMember'] as const) {
+        const results = await push(app, world.people[viewer], world.workspaceId, [
+          // A no-op, as for one that is not there: the answer says nothing about the id.
+          { name: 'notification.delete', args: { notification_id: theirs } },
+          { name: 'notification.delete_all', args: { read_only: false, before: '2099-01-01T00:00:00.000Z' } },
+        ]);
+        expect(results.map((result) => result.status)).toEqual(['applied', 'applied']);
+      }
+      expect(await lastSeq()).toEqual(before);
+      expect(await database.db.select().from(notification).where(eq(notification.id, theirs))).toHaveLength(1);
     });
 
     it('notification.mark_read and mark_all_read: a notification about an issue the person can’t see is not_found, and is left alone (P8)', async () => {

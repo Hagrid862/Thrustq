@@ -18,6 +18,7 @@ import {
   createIssue,
   createIssueGitLink,
   createIssueLabel,
+  createIssueReminder,
   createIssueSubscription,
   createIssueTemplate,
   createLabel,
@@ -138,6 +139,8 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
         for (const userId of rng.subset(members, 0.2)) {
           await createIssueSubscription(db, { issueId: issue.id, userId, subscribed: rng.chance(0.6) });
         }
+        // Not drawn from `rng` either: a reminder of one owner to remove, move and lose.
+        if (n === 1) await createIssueReminder(db, { issueId: issue.id, userId: owners[0] as string });
       }
     }
   }
@@ -648,6 +651,39 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [2, () => ({ name: 'notification.mark_all_read', args: {} })],
+  // Snooze, delete and reminders (#704): mostly the person's own rows, as above.
+  [
+    3,
+    (p, userId) => {
+      const own = p.world.rows.notification.filter((row) => row.user_id === userId);
+      const target = p.rng.maybePick(own);
+      const until = p.rng.chance(0.3) ? null : p.rng.pick(['2001-01-01T09:00:00.000Z', '2099-01-01T09:00:00.000Z']);
+      return target ? { name: 'notification.snooze', args: { notification_id: target.id, until } } : null;
+    },
+  ],
+  [
+    2,
+    (p, userId) => {
+      const own = p.world.rows.notification.filter((row) => row.user_id === userId);
+      const target = p.rng.maybePick(own);
+      return { name: 'notification.delete', args: { notification_id: target?.id ?? p.rng.uuid7() } };
+    },
+  ],
+  [
+    1,
+    (p) => ({
+      name: 'notification.delete_all',
+      args: { read_only: p.rng.chance(0.6), before: '2099-01-01T00:00:00.000Z' },
+    }),
+  ],
+  [
+    3,
+    (p, userId) => {
+      const target = p.issueFor(userId);
+      const remindAt = p.rng.chance(0.3) ? null : p.rng.pick(['2099-01-01T09:00:00.000Z', '2099-06-01T09:00:00.000Z']);
+      return target ? { name: 'issue.set_reminder', args: { issue_id: target.id, remind_at: remindAt } } : null;
+    },
+  ],
   [
     3,
     (p, userId) => {
@@ -878,7 +914,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    3,
+    5,
     (p, userId) => {
       // Mostly the person's own: another's is for owners.
       const own = p.world.rows.project_update.filter((row) => row.author_id === userId);

@@ -39,6 +39,13 @@ describe('the dangling rule', () => {
     expect(anchorsOf(entry('m', 'saved_view.create', { id: 'v', scope: 'project', project_id: PROJECT }))).toEqual([]);
   });
 
+  it('anchors a snooze on its notification, and a delete on nothing: another device may have deleted it', () => {
+    expect(anchorsOf(entry('m', 'notification.snooze', { notification_id: 'n', until: null }))).toEqual([
+      { entity: 'notification', id: 'n' },
+    ]);
+    expect(anchorsOf(entry('m', 'notification.delete', { notification_id: 'n' }))).toEqual([]);
+  });
+
   it('does not take the group of a label for a parent issue', () => {
     expect(anchorsOf(entry('m', 'label.create', { id: 'l', name: 'Bug', parent_id: 'group' }))).toEqual([]);
     expect(anchorsOf(entry('m', 'label.update', { label_id: 'l', parent_id: 'group' }))).toEqual([]);

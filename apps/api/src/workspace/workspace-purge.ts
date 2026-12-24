@@ -16,10 +16,13 @@ export const PURGED_TABLES = [
   'activity_event_ref',
   'activity_event',
   'assignment_marker',
+  'attachment',
   'reaction',
   'comment',
   'issue_relation',
   'issue_subscription',
+  'issue_reminder',
+  'due_notice',
   'notification',
   'issue_alias',
   'invitation',
@@ -52,10 +55,14 @@ async function removeRows(tx: Transaction, workspaceId: string, logoId: string |
     or activity_event_id in (select id from activity_event where issue_id in ${issues})`);
   await run(sql`delete from activity_event where issue_id in ${issues}`);
   await run(sql`delete from assignment_marker where issue_id in ${issues}`);
+  // By workspace: files of an issue not made yet have no issue to go with. A trigger releases the bytes.
+  await run(sql`delete from attachment where workspace_id = ${workspaceId}`);
   await run(sql`delete from reaction where issue_id in ${issues}`);
   await run(sql`delete from comment where issue_id in ${issues}`);
   await run(sql`delete from issue_relation where workspace_id = ${workspaceId}`);
   await run(sql`delete from issue_subscription where issue_id in ${issues}`);
+  await run(sql`delete from issue_reminder where workspace_id = ${workspaceId}`);
+  await run(sql`delete from due_notice where issue_id in ${issues}`);
   await run(sql`delete from notification where workspace_id = ${workspaceId}`);
   await run(sql`delete from issue_alias where project_id in ${projects} or issue_id in ${issues}`);
   await run(sql`delete from invitation where workspace_id = ${workspaceId}`);

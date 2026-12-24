@@ -323,7 +323,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the pictures, the GitHub integration and the invitation of a sign-in request, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the pictures, the files of an issue, the GitHub integration and the invitation of a sign-in request, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
@@ -336,6 +336,9 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('api_token_user_id_user_id_fk', 'c'),
         key('assignment_marker_issue_id_issue_id_fk', 'r'),
         key('assignment_marker_user_id_user_id_fk', 'r'),
+        key('attachment_issue_id_issue_id_fk', 'c'),
+        key('attachment_uploader_id_user_id_fk', 'r'),
+        key('attachment_workspace_id_workspace_id_fk', 'r'),
         key('change_workspace_id_workspace_id_fk', 'r'),
         key('client_mutation_result_user_id_user_id_fk', 'c'),
         key('comment_author_id_user_id_fk', 'r'),
@@ -344,6 +347,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('comment_search_comment_id_comment_id_fk', 'c'),
         key('cycle_team_fk', 'r'),
         key('cycle_workspace_id_workspace_id_fk', 'r'),
+        key('due_notice_issue_id_issue_id_fk', 'r'),
+        key('due_notice_user_id_user_id_fk', 'r'),
         key('favorite_user_id_user_id_fk', 'r'),
         key('favorite_workspace_id_workspace_id_fk', 'r'),
         key('git_settings_workspace_id_workspace_id_fk', 'c'),
@@ -374,6 +379,9 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('issue_relation_issue_id_issue_id_fk', 'r'),
         key('issue_relation_related_issue_id_issue_id_fk', 'r'),
         key('issue_relation_workspace_id_workspace_id_fk', 'r'),
+        key('issue_reminder_issue_id_issue_id_fk', 'r'),
+        key('issue_reminder_user_id_user_id_fk', 'r'),
+        key('issue_reminder_workspace_id_workspace_id_fk', 'r'),
         key('issue_search_issue_id_issue_id_fk', 'c'),
         key('issue_subscription_issue_id_issue_id_fk', 'r'),
         key('issue_subscription_user_id_user_id_fk', 'r'),
@@ -443,6 +451,9 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'api_token USING btree (expires_at)',
         'api_token USING btree (user_id)',
         'assignment_marker USING btree (user_id) WHERE (assignment_seen_at IS NULL)',
+        'attachment USING btree (issue_id)',
+        'attachment USING btree (created_at) WHERE (issue_id IS NULL)',
+        'attachment USING btree (workspace_id)',
         'change USING btree (workspace_id, entity, entity_id, seq)',
         'client_mutation_result USING btree (client_id, user_id)',
         'client_mutation_result USING btree (created_at)',
@@ -450,6 +461,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'comment_search USING gin (thrustq_trigram_keys(workspace_id, body))',
         'comment_search USING btree (issue_id)',
         'cycle USING btree (team_id, starts_on)',
+        'due_notice USING btree (created_at)',
         'invitation USING btree (expires_at)',
         'invitation USING btree (workspace_id) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL))',
         'issue_alias USING btree (issue_id)',
@@ -467,6 +479,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         "issue USING btree (array_position(ARRAY['urgent'::text, 'high'::text, 'medium'::text, 'low'::text, 'none'::text], priority), id)",
         'issue USING btree (project_id, status)',
         'issue_relation USING btree (related_issue_id)',
+        'issue_reminder USING btree (issue_id)',
+        'issue_reminder USING btree (remind_at)',
         'issue_search USING gin (thrustq_trigram_keys(workspace_id, description))',
         'issue_search USING gin (thrustq_trigram_keys(workspace_id, title))',
         'issue_subscription USING btree (issue_id)',

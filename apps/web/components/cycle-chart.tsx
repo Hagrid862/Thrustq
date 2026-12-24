@@ -23,14 +23,17 @@ type Props = {
   startsOn: string;
   endsOn: string;
   today: string;
+  /** The dashed even pace to the last day. A cycle has one; a period without an end date has none. */
+  pace?: boolean;
 };
 
 /**
  * A cycle's burn-up chart (#705): scope, started and completed issues at the end of each day, and dashed the even pace
- * that would finish the scope by the last day. The pointer, or the arrow keys once it has focus, picks a day; the
- * numbers above read that day, else the latest one. A table holds the same numbers for a screen reader.
+ * that would finish the scope by the last day (not with `pace={false}`, as on Insights). The pointer, or the arrow keys
+ * once it has focus, picks a day; the numbers above read that day, else the latest one. A table holds the same numbers
+ * for a screen reader.
  */
-export function CycleChart({ days, startsOn, endsOn, today }: Props) {
+export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props) {
   const [picked, setPicked] = useState<number | null>(null);
   const latest = days.length - 1;
   const index = picked === null ? latest : Math.min(picked, latest);
@@ -121,7 +124,7 @@ export function CycleChart({ days, startsOn, endsOn, today }: Props) {
               />
             ))}
             {/* A one-day cycle has no pace to draw. */}
-            {span > 0 && (
+            {pace && span > 0 && (
               <line
                 x1={0}
                 y1={HEIGHT}

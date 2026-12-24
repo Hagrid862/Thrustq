@@ -1250,6 +1250,7 @@
                 "comment_id": "01939000-0000-7000-8000-0000000000e3",
                 "data": {},
                 "read_at": null,
+                "snoozed_until": null,
                 "created_at": "2026-12-12T10:00:00.000Z"
               }
             }
@@ -1398,6 +1399,7 @@
                 "comment_id": "01939000-0000-7000-8000-0000000000e4",
                 "data": {},
                 "read_at": null,
+                "snoozed_until": null,
                 "created_at": "2026-12-12T10:00:00.000Z"
               }
             }

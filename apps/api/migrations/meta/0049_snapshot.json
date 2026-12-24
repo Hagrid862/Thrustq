@@ -1,5 +1,5 @@
 {
-  "id": "220ce3ad-6709-40ce-a56e-109d3e81415c",
+  "id": "3eca7781-f930-435f-9865-0522b66126f1",
   "prevId": "02fb4fa5-76e1-4f1f-afcd-1a13e2e0deb5",
   "version": "7",
   "dialect": "postgresql",
@@ -465,6 +465,246 @@
       },
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.attachment": {
+      "name": "attachment",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issue_id": {
+          "name": "issue_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "uploader_id": {
+          "name": "uploader_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_type": {
+          "name": "content_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "size": {
+          "name": "size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "storage": {
+          "name": "storage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "attachment_workspace_id_idx": {
+          "name": "attachment_workspace_id_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "attachment_issue_id_idx": {
+          "name": "attachment_issue_id_idx",
+          "columns": [
+            {
+              "expression": "issue_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "attachment_unclaimed_idx": {
+          "name": "attachment_unclaimed_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"attachment\".\"issue_id\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "attachment_workspace_id_workspace_id_fk": {
+          "name": "attachment_workspace_id_workspace_id_fk",
+          "tableFrom": "attachment",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "attachment_issue_id_issue_id_fk": {
+          "name": "attachment_issue_id_issue_id_fk",
+          "tableFrom": "attachment",
+          "tableTo": "issue",
+          "columnsFrom": [
+            "issue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "attachment_uploader_id_user_id_fk": {
+          "name": "attachment_uploader_id_user_id_fk",
+          "tableFrom": "attachment",
+          "tableTo": "user",
+          "columnsFrom": [
+            "uploader_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "attachment_name_check": {
+          "name": "attachment_name_check",
+          "value": "char_length(\"attachment\".\"name\") between 1 and 255"
+        },
+        "attachment_content_type_check": {
+          "name": "attachment_content_type_check",
+          "value": "\"attachment\".\"content_type\" in ('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/octet-stream')"
+        },
+        "attachment_size_check": {
+          "name": "attachment_size_check",
+          "value": "\"attachment\".\"size\" between 1 and 10485760"
+        },
+        "attachment_storage_check": {
+          "name": "attachment_storage_check",
+          "value": "\"attachment\".\"storage\" in ('database', 's3')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.attachment_blob": {
+      "name": "attachment_blob",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "data": {
+          "name": "data",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "attachment_blob_size_check": {
+          "name": "attachment_blob_size_check",
+          "value": "octet_length(\"attachment_blob\".\"data\") <= 10485760"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.attachment_trash": {
+      "name": "attachment_trash",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "storage": {
+          "name": "storage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "attachment_trash_storage_check": {
+          "name": "attachment_trash_storage_check",
+          "value": "\"attachment_trash\".\"storage\" in ('database', 's3')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.change": {
@@ -5657,20 +5897,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "format": {
-          "name": "format",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'json'"
-        },
-        "include_private": {
-          "name": "include_private",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "team_id": {
           "name": "team_id",
           "type": "uuid",
@@ -5852,10 +6078,6 @@
         "webhook_events_check": {
           "name": "webhook_events_check",
           "value": "cardinality(\"webhook\".\"events\") between 1 and 6\n        and \"webhook\".\"events\" <@ array['issue.created', 'issue.updated', 'issue.moved', 'comment.created', 'comment.updated', 'comment.deleted']::text[]"
-        },
-        "webhook_format_check": {
-          "name": "webhook_format_check",
-          "value": "\"webhook\".\"format\" in ('json', 'slack', 'discord', 'teams')"
         },
         "webhook_secret_encrypted_check": {
           "name": "webhook_secret_encrypted_check",

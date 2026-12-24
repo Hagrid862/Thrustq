@@ -31,6 +31,7 @@ import {
   savedViewLayoutSchema,
   syncNameSchema,
   textSchema,
+  timestampSchema,
   titleSchema,
   uniqueList,
   uuid7Schema,
@@ -358,6 +359,44 @@ export const notificationMarkUnread = defineMutation({
 export const notificationMarkAllRead = defineMutation({
   name: 'notification.mark_all_read',
   args: z.strictObject({}),
+  result: empty,
+  online: false,
+});
+
+/**
+ * Hides a notification until `until`, after which it is back in the Inbox, unread. `until: null` brings it back now
+ * (#704).
+ */
+export const notificationSnooze = defineMutation({
+  name: 'notification.snooze',
+  args: z.strictObject({ notification_id: uuidSchema, until: timestampSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
+/** Removes one notification of the person. One that is gone already is a no-op (#704). */
+export const notificationDelete = defineMutation({
+  name: 'notification.delete',
+  args: z.strictObject({ notification_id: uuidSchema }),
+  result: empty,
+  online: false,
+});
+
+/**
+ * Removes the notifications the Inbox shows that are not newer than `before` (the newest one the person saw, so a
+ * queued "delete all" never takes one they have not seen), all of them or only the read ones (#704).
+ */
+export const notificationDeleteAll = defineMutation({
+  name: 'notification.delete_all',
+  args: z.strictObject({ read_only: z.boolean(), before: timestampSchema }),
+  result: empty,
+  online: false,
+});
+
+/** Asks for a notification about an issue at `remind_at`, one per person and issue. `null` removes it (#704). */
+export const issueSetReminder = defineMutation({
+  name: 'issue.set_reminder',
+  args: issueField({ remind_at: timestampSchema.nullable() }),
   result: empty,
   online: false,
 });
@@ -916,6 +955,10 @@ export const mutationRegistry = createMutationRegistry([
   notificationMarkRead,
   notificationMarkUnread,
   notificationMarkAllRead,
+  notificationSnooze,
+  notificationDelete,
+  notificationDeleteAll,
+  issueSetReminder,
   issueSubscribe,
   issueUnsubscribe,
   notificationPreferenceSet,

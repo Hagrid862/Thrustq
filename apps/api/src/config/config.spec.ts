@@ -24,6 +24,7 @@ describe('loadConfig', () => {
       JOBS_STOP_TIMEOUT_SECONDS: 25,
       CLEANUP_CRON: '0 * * * *',
       CLEANUP_TIME_ZONE: 'UTC',
+      ATTACHMENT_WORKSPACE_LIMIT_MB: 1024,
     });
   });
 
@@ -81,6 +82,7 @@ describe('loadConfig', () => {
       JOBS_STOP_TIMEOUT_SECONDS: 50,
       CLEANUP_CRON: '30 3 * * *',
       CLEANUP_TIME_ZONE: 'Europe/Warsaw',
+      ATTACHMENT_WORKSPACE_LIMIT_MB: 1024,
     });
   });
 
@@ -295,6 +297,20 @@ describe('loadConfig', () => {
     ])('refuses %s=%s', (name, value) => {
       expect(() => loadConfig({ [name]: value })).toThrow(new RegExp(`${name}:`));
     });
+  });
+
+  it('takes a bucket for files only whole, and names what is missing', () => {
+    const bucket = {
+      S3_ENDPOINT: 'https://account.r2.example.test',
+      S3_BUCKET: 'thrustq-files',
+      S3_ACCESS_KEY_ID: 'key',
+      S3_SECRET_ACCESS_KEY: 'secret',
+    };
+    expect(loadConfig(bucket)).toMatchObject(bucket);
+    expect(() => loadConfig({ S3_BUCKET: 'thrustq-files' })).toThrow(
+      /S3_ENDPOINT: Required.*\n.*S3_ACCESS_KEY_ID: Required.*\n.*S3_SECRET_ACCESS_KEY: Required/,
+    );
+    expect(() => loadConfig({ S3_REGION: 'auto' })).toThrow(/S3_BUCKET: Required/);
   });
 });
 

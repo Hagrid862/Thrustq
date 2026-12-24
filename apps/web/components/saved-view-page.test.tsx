@@ -175,6 +175,7 @@ describe('SavedViewPage', () => {
       const items = await menu(user);
       expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
         'Save as new view',
+        'Export as CSV',
         'Share with team',
         'Delete view',
       ]);
@@ -288,6 +289,7 @@ describe('SavedViewPage', () => {
       const items = await menu(user);
       expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
         'Save as new view',
+        'Export as CSV',
         'Delete view',
       ]);
     });
@@ -297,6 +299,7 @@ describe('SavedViewPage', () => {
       const items = await menu(user);
       expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
         'Save as new view',
+        'Export as CSV',
         'Stop sharing',
         'Delete view',
       ]);
@@ -320,7 +323,10 @@ describe('SavedViewPage', () => {
       // The issues are the ones the viewer sees, whatever the creator sees.
       expect(rowTitles().sort()).toEqual(['Plan the quarter', 'Rotate keys', 'Wind it down']);
       const items = await menu(user);
-      expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Save as new view']);
+      expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+        'Save as new view',
+        'Export as CSV',
+      ]);
       await user.keyboard('{Escape}');
       // Changing the filters changes what they see, never the view: there is no Update view.
       await user.click(screen.getByRole('button', { name: 'Remove Status filter' }));

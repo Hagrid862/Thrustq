@@ -3,6 +3,10 @@ import {
   type ActivityEventRefSide,
   API_TOKEN_NAME_MAX_LENGTH,
   type ApiTokenScope,
+  ATTACHMENT_CONTENT_TYPES,
+  ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_NAME_MAX_LENGTH,
+  type AttachmentContentType,
   activityEventKindSchema,
   activityEventRefSideSchema,
   apiTokenScopeSchema,
@@ -1053,6 +1057,8 @@ export const notification = pgTable(
     data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     /** Null while unread. */
     readAt: timestamp({ withTimezone: true }),
+    /** Hidden from the Inbox until then (#704). */
+    snoozedUntil: timestamp({ withTimezone: true }),
     /** When the email digest took it in. Server only. */
     emailedAt: timestamp({ withTimezone: true }),
     createdAt: writtenAt(),
@@ -1068,6 +1074,59 @@ export const notification = pgTable(
     index('notification_user_id_emailed_at_idx').on(t.userId, t.emailedAt).where(sql`${t.emailedAt} is not null`),
     check('notification_type_check', isOneOf(t.type, notificationTypeSchema.options)),
     check('notification_data_check', sql`jsonb_typeof(${t.data}) = 'object'`),
+  ],
+);
+
+/**
+ * A person's reminder on an issue (#704): `jobs/reminders.ts` turns a due one into a `reminder` notification and
+ * deletes the row. At most one per person and issue. In the user scope.
+ */
+export const issueReminder = pgTable(
+  'issue_reminder',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    remindAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('issue_reminder_user_id_issue_id_unique').on(t.userId, t.issueId),
+    index('issue_reminder_issue_id_idx').on(t.issueId),
+    // What the job reads every minute.
+    index('issue_reminder_remind_at_idx').on(t.remindAt),
+  ],
+);
+
+/**
+ * That a person was told about a due date (#704), so they are told once per issue, date and kind, whatever they do with
+ * the notification afterwards. Server only; the cleanup removes it after the notifications' own 90 days.
+ */
+export const dueNotice = pgTable(
+  'due_notice',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    dueDate: date({ mode: 'string' }).notNull(),
+    kind: text().$type<'soon' | 'overdue'>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('due_notice_issue_id_user_id_due_date_kind_unique').on(t.issueId, t.userId, t.dueDate, t.kind),
+    index('due_notice_created_at_idx').on(t.createdAt),
+    check('due_notice_kind_check', isOneOf(t.kind, ['soon', 'overdue'])),
   ],
 );
 
@@ -1488,6 +1547,71 @@ export const rateLimitCounter = pgTable(
 
 export type User = typeof user.$inferSelect;
 export type NewUser = typeof user.$inferInsert;
+/** Where a file's bytes are (#701). */
+export const ATTACHMENT_STORAGES = ['database', 's3'] as const;
+export type AttachmentStorageKind = (typeof ATTACHMENT_STORAGES)[number];
+
+/**
+ * A file attached to an issue or one of its comments (#701). Who may read it is who may see the issue; the text that
+ * links to it decides nothing. A file uploaded for an issue that isn't made yet has no issue, and only its uploader
+ * sees it, until `issue.create` claims it. The bytes are in the storage it names, under its id. Not synced.
+ *
+ * Deleting a row releases the bytes: a trigger (hand-written in the migration) deletes them from `attachment_blob`, or
+ * notes them in `attachment_trash` for the cleanup to remove from the bucket.
+ */
+export const attachment = pgTable(
+  'attachment',
+  {
+    id: uuid().primaryKey(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    issueId: uuid().references(() => issue.id, { onDelete: 'cascade' }),
+    uploaderId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    name: text().notNull(),
+    /** Told by the file's first bytes. */
+    contentType: text().$type<AttachmentContentType>().notNull(),
+    size: integer().notNull(),
+    storage: text().$type<AttachmentStorageKind>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('attachment_workspace_id_idx').on(t.workspaceId),
+    index('attachment_issue_id_idx').on(t.issueId),
+    index('attachment_unclaimed_idx').on(t.createdAt).where(sql`${t.issueId} is null`),
+    check('attachment_name_check', sql`char_length(${t.name}) between 1 and ${number(ATTACHMENT_NAME_MAX_LENGTH)}`),
+    check('attachment_content_type_check', isOneOf(t.contentType, ATTACHMENT_CONTENT_TYPES)),
+    check('attachment_size_check', sql`${t.size} between 1 and ${number(ATTACHMENT_MAX_BYTES)}`),
+    check('attachment_storage_check', isOneOf(t.storage, ATTACHMENT_STORAGES)),
+  ],
+);
+
+/** The bytes of a file kept in the database, under the attachment's id. No foreign key: they are written first. */
+export const attachmentBlob = pgTable(
+  'attachment_blob',
+  {
+    id: uuid().primaryKey(),
+    data: bytea().notNull(),
+  },
+  (t) => [check('attachment_blob_size_check', sql`octet_length(${t.data}) <= ${number(ATTACHMENT_MAX_BYTES)}`)],
+);
+
+/**
+ * Bytes the cleanup removes: those of a deleted file in a bucket, and those of an upload that never finished (noted
+ * before they are stored, and taken out in the transaction that records the file).
+ */
+export const attachmentTrash = pgTable(
+  'attachment_trash',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    storage: text().$type<AttachmentStorageKind>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [check('attachment_trash_storage_check', isOneOf(t.storage, ATTACHMENT_STORAGES))],
+);
+
 export type Workspace = typeof workspace.$inferSelect;
 export type NewWorkspace = typeof workspace.$inferInsert;
 export type WorkspaceMember = typeof workspaceMember.$inferSelect;
@@ -1823,6 +1947,8 @@ export type SavedView = typeof savedView.$inferSelect;
 export type NewSavedView = typeof savedView.$inferInsert;
 export type Notification = typeof notification.$inferSelect;
 export type NewNotification = typeof notification.$inferInsert;
+export type IssueReminder = typeof issueReminder.$inferSelect;
+export type NewIssueReminder = typeof issueReminder.$inferInsert;
 export type IssueSubscription = typeof issueSubscription.$inferSelect;
 export type NewIssueSubscription = typeof issueSubscription.$inferInsert;
 export type GroupCollapse = typeof groupCollapse.$inferSelect;
@@ -1846,6 +1972,7 @@ export type NewWebhookRow = typeof webhook.$inferInsert;
 export type WebhookDeliveryRow = typeof webhookDelivery.$inferSelect;
 export type IssueGitLink = typeof issueGitLink.$inferSelect;
 export type NewWebhookDeliveryRow = typeof webhookDelivery.$inferInsert;
+export type AttachmentRow = typeof attachment.$inferSelect;
 export type Favorite = typeof favorite.$inferSelect;
 export type IssueTemplate = typeof issueTemplate.$inferSelect;
 export type NewFavorite = typeof favorite.$inferInsert;

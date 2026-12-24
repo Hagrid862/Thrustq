@@ -7,10 +7,20 @@ import { z } from 'zod';
 /**
  * Why a notification exists (P7): `assigned` (the issue was assigned to you), `mentioned` (you were mentioned),
  * `commented` (a new comment on an issue you are subscribed to), `status_changed` (the status of an issue you are
- * subscribed to changed) and `reacted` (someone added a reaction to your comment, or to the description of an issue you
- * created, #695).
+ * subscribed to changed), `reacted` (someone added a reaction to your comment, or to the description of an issue you
+ * created, #695), `reminder` (a reminder you set on an issue came due, #704) and `due_soon` (the due date of an issue
+ * you follow is near or has passed, #704). The last two are made by a job, not by a person: their `actor_id` is the
+ * recipient, and nothing shows it.
  */
-export const notificationTypeSchema = z.enum(['assigned', 'mentioned', 'commented', 'status_changed', 'reacted']);
+export const notificationTypeSchema = z.enum([
+  'assigned',
+  'mentioned',
+  'commented',
+  'status_changed',
+  'reacted',
+  'reminder',
+  'due_soon',
+]);
 
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
 

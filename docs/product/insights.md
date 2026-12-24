@@ -1,0 +1,48 @@
+# Insights and dashboards
+
+> Issue: [#711](https://github.com/Hagrid862/Thrustq/issues/711), part of the Linear parity work ([#717](https://github.com/Hagrid862/Thrustq/issues/717)).
+
+Insights answers "how much, how fast and where is the work" with one chart at a time. A dashboard is a few of those charts side by side.
+
+**Everything is worked out on the device, from the local copy** ([sync](../architecture/sync-protocol.md)). There is no endpoint: it works offline, and a chart counts only the issues the person can see, so no number says anything about a private project they are not in.
+
+## A chart
+
+| Setting | Choices |
+| --- | --- |
+| Measure | Issue count, Estimate points, Cycle time, Lead time, Throughput, Burn-up |
+| Slice by | Status, Priority, Assignee, Creator, Label, Project, Team, Cycle, Milestone, Estimate |
+| Segment by | Nothing, or any of the same but the slice |
+| Range | Last 4 weeks, 12 weeks, 6 months, 12 months, All time |
+| Filters | The filters of every list ([filters](../design/components.md)) |
+
+All of it is in the address, so a chart can be reloaded and shared as a link.
+
+## What the numbers mean
+
+- **Which issues.** Every issue of the projects the person can see that passes the filters. Archived issues count. Deleted ones do not. The filters read issues as they are now, also for the past.
+- **Dates** are whole days in UTC, as for [cycles](cycles.md). Weeks start on Monday.
+- **Issue count.** All statuses, Canceled too (filter or segment by status to set them apart). The range is about the day the issue was made.
+- **Estimate points.** The sum of the estimates; issues without one are left out and counted under the chart. Teams with different [scales](estimates.md) add up their raw numbers (a T-shirt size counts as the number it is stored as). While a team has estimates off, its issues have none here. The Estimate slice names each value as its team reads it ("M", "3 points").
+- **Finished** means Done now. The moment is the last change to Done in the issue's Activity. An issue made as Done was finished when it was made; a change not sent yet counts from the issue's last update. Canceled is not finished.
+- **Cycle time** is from the first time the issue was In Progress or In Review (or from when it was made that way) to when it was finished. Finished issues that never were are left out and counted under the chart. A reopened issue counts from its first start to its last finish.
+- **Lead time** is from when the issue was made to when it was finished.
+- A bar of cycle or lead time is the **median**; the figures above add the average and the 75th percentile. The range is about the day of finishing.
+- **Throughput** is how many issues were finished each week, or each month for 12 months and All time. Every column is a whole week or month, so the range reaches back to the start of its first one; the last column is the current one. The average leaves the current one out.
+- **Burn-up** is, at the end of each day, the scope (issues made by then and not Canceled), the started ones and the Done ones, as on a [cycle](cycles.md). All time goes back at most 1,100 days.
+- **Labels.** An issue with several labels counts under each; the total counts it once, and in a bar segmented by label the segments share the length of that total.
+- **Imported issues** are made on the day of the import and come with no history of their status: one imported as Done reads as finished that day, with a lead time of zero and no cycle time.
+- **Colours.** Status and priority wear their own. Other segments have four colours for the largest ones; the rest is "Other". "Show numbers" lists every segment.
+
+## Dashboard
+
+The dashboard is a view of the Insights page (`/{workspace}/insights?view=dashboard`). "Add to dashboard" keeps the chart's address. A new dashboard holds four charts: count by status, throughput, cycle time by project and burn-up. It takes at most 12.
+
+The dashboard is **personal and kept in the browser**, per account and workspace: it does not follow the person to another device and it is not shared with a team. It holds names of settings and the IDs of filters, never numbers or titles.
+
+## Not built
+
+- Dashboards shared with a team or following a person between devices (needs a synced entity).
+- Opening the issues behind a bar.
+- Time in triage, issue age, scatter plots and export of a chart.
+- Time per status.

@@ -29,6 +29,7 @@ import {
   createIssueGitLink,
   createIssueLabel,
   createIssueRelation,
+  createIssueReminder,
   createIssueSubscription,
   createIssueTemplate,
   createLabel,
@@ -137,6 +138,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const view = await createSavedView(db, { userId: member.userId, workspaceId });
       const theNotification = await createNotification(db, { issueId: theIssue.id, userId: member.userId });
       const subscription = await createIssueSubscription(db, { issueId: theIssue.id, userId: member.userId });
+      const reminder = await createIssueReminder(db, { issueId: theIssue.id, userId: member.userId });
       const preference = await createNotificationPreference(db, { userId: member.userId, workspaceId });
       const collapse = await createGroupCollapse(db, { userId: member.userId, workspaceId });
       const kept = await createFavorite(db, { userId: member.userId, workspaceId, targetId: theIssue.id });
@@ -173,6 +175,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         view,
         notification: theNotification,
         subscription,
+        reminder,
         preference,
         collapse,
         kept,
@@ -350,6 +353,11 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
           scope({ projectId: f.project.id, userId: f.member.userId }),
         );
       },
+      issue_reminder: async () => {
+        expect(await upserted('issue_reminder', f.reminder.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id, userId: f.member.userId }),
+        );
+      },
       issue_subscription: async () => {
         expect(await upserted('issue_subscription', f.subscription.id, f.workspaceId)).toMatchObject(
           scope({ projectId: f.project.id, userId: f.member.userId }),
@@ -459,6 +467,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       expect(byScope('user')).toEqual([
         'assignment_marker',
         'notification',
+        'issue_reminder',
         'issue_subscription',
         'notification_preference',
         'group_collapse',

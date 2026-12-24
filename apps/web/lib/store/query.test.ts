@@ -161,6 +161,9 @@ describe('selectors', () => {
       workspace_id: id('1'),
       name,
       color: 'red',
+      description: '',
+      parent_id: null,
+      is_group: false,
       created_at: '2026-12-08T09:00:00.000Z',
       updated_at: '2026-12-08T09:00:00.000Z',
     });
@@ -180,6 +183,9 @@ describe('selectors', () => {
       workspace_id: id('1'),
       name,
       color: 'green',
+      description: '',
+      parent_id: null,
+      is_group: false,
       created_at: '2026-12-08T09:00:00.000Z',
       updated_at: '2026-12-08T09:00:00.000Z',
     });

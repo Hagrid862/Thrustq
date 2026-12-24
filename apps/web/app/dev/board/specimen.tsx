@@ -53,6 +53,9 @@ export function boardStore(count: number): Store {
   const labels: SyncRow<'label'>[] = LABELS.map((label, index) => ({
     id: uuid(6, index + 1),
     workspace_id: workspace.id,
+    description: '',
+    parent_id: null,
+    is_group: false,
     ...label,
     created_at: at,
     updated_at: at,

@@ -99,6 +99,10 @@ export const exportedLabelSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   color: labelColorSchema,
+  /** A file made before label groups has none of the three. */
+  description: z.string().default(''),
+  parentId: z.uuid().nullable().default(null),
+  isGroup: z.boolean().default(false),
   createdAt: timestamp,
 });
 

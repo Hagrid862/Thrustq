@@ -46,6 +46,7 @@ import {
   statusChangeText,
 } from '../lib/issue/change-announcement';
 import { issueKey } from '../lib/issue/issue-key';
+import { withLabel } from '../lib/issue/label-groups';
 import { useIssueArchived } from '../lib/issue/use-archived';
 import { type IssueCopy, useIssueCopy } from '../lib/issue/use-issue-copy';
 import { type IssueLifecycle, useIssueLifecycle } from '../lib/issue/use-issue-lifecycle';
@@ -286,7 +287,7 @@ export function issueCommands({
   }
 
   // A workspace with no label has nothing to pick: the picker's "Create label" isn't offered here.
-  if (labels.length > 0) {
+  if (labels.some((label) => !label.is_group)) {
     const onIssue = new Set(applied.map((label) => label.id));
     result.push({
       id: 'issue-actions:labels',
@@ -311,9 +312,11 @@ export function issueCommands({
             checked: onIssue.has(item.value),
             run: (menu: CommandRunContext) => {
               menu.close();
-              const names = labels
-                .filter((label) => onIssue.has(label.id) !== (label.id === item.value))
-                .map((label) => label.name);
+              const current = [...onIssue];
+              const next = onIssue.has(item.value)
+                ? current.filter((id) => id !== item.value)
+                : withLabel(labels, current, item.value);
+              const names = labels.filter((label) => next.includes(label.id)).map((label) => label.name);
               send(
                 onIssue.has(item.value) ? 'issue.remove_label' : 'issue.add_label',
                 { issue_id: issue.id, label_id: item.value },

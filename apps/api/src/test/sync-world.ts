@@ -625,6 +625,9 @@ export function checkActivity(before: World, after: World, actorIds: readonly st
   };
   const labelsBefore = labelsOf(before);
   const labelsAfter = labelsOf(after);
+  // Deleting or merging a label changes many issues and writes no entry: it is a change of the workspace's labels.
+  const stillThere = new Set(after.rows.label.map((row) => row.id));
+  const gone = new Set(before.rows.label.map((row) => row.id).filter((id) => !stillThere.has(id)));
   for (const issue of after.rows.issue) {
     const old = issuesBefore.get(issue.id);
     if (!old) {
@@ -649,12 +652,13 @@ export function checkActivity(before: World, after: World, actorIds: readonly st
     }
     const was = labelsBefore.get(issue.id) ?? new Set<string>();
     const is = labelsAfter.get(issue.id) ?? new Set<string>();
+    const merged = [...was].some((labelId) => gone.has(labelId));
     for (const labelId of is) {
-      if (!was.has(labelId))
+      if (!was.has(labelId) && !merged)
         expect(issue.id, 'label_added', `label ${labelId} added`, (data) => (data as Row)?.label_id === labelId);
     }
     for (const labelId of was) {
-      if (!is.has(labelId))
+      if (!is.has(labelId) && !gone.has(labelId))
         expect(issue.id, 'label_removed', `label ${labelId} removed`, (data) => (data as Row)?.label_id === labelId);
     }
   }
@@ -706,6 +710,22 @@ export function checkRules(world: World, workspaceId: string): string[] {
   }
   const current = new Set(members.filter((row) => row.removed_at === null).map((row) => row.user_id));
   const projects = byId(rows.project);
+  // Label groups (#697): a group is on no issue and in no group, and an issue has one label of a group.
+  const labels = byId(rows.label);
+  for (const row of rows.label) {
+    if (row.parent_id === null) continue;
+    const group = labels.get(row.parent_id);
+    if (!group?.is_group || row.is_group) problems.push(`label ${row.id} is not in a proper group`);
+  }
+  const slots = new Set<string>();
+  for (const row of rows.issue_label) {
+    const applied = labels.get(row.label_id);
+    if (applied?.is_group) problems.push(`group ${applied.id} is on issue ${row.issue_id}`);
+    if (!applied?.parent_id) continue;
+    const slot = `${row.issue_id}#${applied.parent_id}`;
+    if (slots.has(slot)) problems.push(`issue ${row.issue_id} has two labels of group ${applied.parent_id}`);
+    slots.add(slot);
+  }
   const teamMembers = new Set(rows.team_member.map((row) => `${row.team_id}#${row.user_id}`));
   for (const row of rows.team_member) {
     const team = rows.team.find((candidate) => candidate.id === row.team_id);

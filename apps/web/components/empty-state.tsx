@@ -22,7 +22,7 @@ type Props = { className?: string } & (
   /** A saved view with no issue in it: its project was lost, or nothing matches yet (F19). No action. */
   | { kind: 'view-empty' }
   /** The Inbox with nothing in it (#436): "You're all caught up.", no action. Not in Figma. */
-  | { kind: 'my-issues' | 'no-team' | 'inbox' | 'cycles' | 'archive' | 'trash' }
+  | { kind: 'my-issues' | 'no-team' | 'inbox' | 'cycles' | 'archive' | 'trash' | 'labels' }
 );
 
 const sentences: Record<Props['kind'], string> = {
@@ -35,6 +35,7 @@ const sentences: Record<Props['kind'], string> = {
   inbox: "You're all caught up.",
   archive: 'Nothing is archived.',
   trash: 'The trash is empty.',
+  labels: 'No labels yet.',
   'no-results': 'No issues match these filters.',
   'no-team': "You're not in a team yet. Ask an owner to add you.",
   offline: "You're offline. This opens when you're back online.",

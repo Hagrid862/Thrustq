@@ -1086,6 +1086,12 @@ export interface components {
                     name: string;
                     /** @enum {string} */
                     color: "red" | "blue" | "purple" | "orange" | "green";
+                    /** @default  */
+                    description: string;
+                    /** @default null */
+                    parent_id: string | null;
+                    /** @default false */
+                    is_group: boolean;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -2218,7 +2224,7 @@ export interface components {
                 /** @enum {string} */
                 status: "rejected";
                 /** @enum {string} */
-                code: "unknown_mutation" | "validation_failed" | "not_found" | "forbidden" | "archived" | "description_conflict" | "comment_deleted" | "assignee_no_access" | "id_conflict" | "invalid_parent" | "invalid_cycle" | "label_name_taken" | "prefix_taken" | "last_owner" | "triage_project" | "membership_invalid";
+                code: "unknown_mutation" | "validation_failed" | "not_found" | "forbidden" | "archived" | "description_conflict" | "comment_deleted" | "assignee_no_access" | "id_conflict" | "invalid_parent" | "invalid_cycle" | "invalid_label" | "label_name_taken" | "prefix_taken" | "last_owner" | "triage_project" | "membership_invalid";
                 message: string;
                 details?: {
                     issues?: {
@@ -2396,8 +2402,29 @@ export interface components {
             name: string;
             /** @enum {string} */
             color: "red" | "blue" | "purple" | "orange" | "green";
+            description?: string;
+            parent_id?: string | null;
+            is_group?: boolean;
         };
         "SyncMutationResult.label.create": Record<string, never>;
+        "SyncMutationArgs.label.update": {
+            label_id: string;
+            name?: string;
+            /** @enum {string} */
+            color?: "red" | "blue" | "purple" | "orange" | "green";
+            description?: string;
+            parent_id?: string | null;
+        };
+        "SyncMutationResult.label.update": Record<string, never>;
+        "SyncMutationArgs.label.delete": {
+            label_id: string;
+        };
+        "SyncMutationResult.label.delete": Record<string, never>;
+        "SyncMutationArgs.label.merge": {
+            label_id: string;
+            into_label_id: string;
+        };
+        "SyncMutationResult.label.merge": Record<string, never>;
         "SyncMutationArgs.assignment.mark_seen": {
             issue_id: string;
         };
@@ -7314,6 +7341,10 @@ export interface operations {
                             name: string;
                             /** @enum {string} */
                             color: "red" | "blue" | "purple" | "orange" | "green";
+                            description: string;
+                            /** Format: uuid */
+                            parent_id: string | null;
+                            is_group: boolean;
                         }[];
                     };
                 };
@@ -8460,9 +8491,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    label_id: string;
-                };
+                "application/json": components["schemas"]["SyncMutationArgs.label.delete"];
             };
         };
         responses: {

@@ -5,6 +5,7 @@ import { isAnyUuid } from '../../database/database.js';
 import {
   activityEventRef,
   assignmentMarker,
+  change,
   cycle,
   issue,
   issueAlias,
@@ -29,6 +30,58 @@ async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, iss
   const current = await permissions.assertCanSeeIssue(tx, actor, issueId);
   await assertProjectNotArchived(tx, current.projectId);
   return current;
+}
+
+/** The labels a new issue asks for, in the order asked, each found in the workspace and held against being moved. */
+async function lockNewLabels(
+  { tx, actor }: Pick<MutationContext, 'tx' | 'actor'>,
+  labelIds: readonly string[],
+): Promise<{ id: string; parentId: string | null; isGroup: boolean }[]> {
+  const ids = [...new Set(labelIds)];
+  if (ids.length === 0) return [];
+  const columns = { id: label.id, parentId: label.parentId, isGroup: label.isGroup };
+  const inWorkspace = (wanted: string[]) =>
+    tx
+      .select(columns)
+      .from(label)
+      .where(and(eq(label.workspaceId, actor.workspaceId), isAnyUuid(label.id, wanted)))
+      .orderBy(label.id)
+      .for('share');
+  const found = await inWorkspace(ids);
+  if (found.length !== ids.length) {
+    // A label deleted or merged since an offline create was written is left out: the issue is still made. An id the
+    // workspace never had is refused.
+    const gone = ids.filter((id) => !found.some((row) => row.id === id));
+    const deleted = await tx
+      .selectDistinct({ id: change.entityId })
+      .from(change)
+      .where(
+        and(
+          eq(change.workspaceId, actor.workspaceId),
+          eq(change.entity, 'label'),
+          eq(change.op, 'delete'),
+          isAnyUuid(change.entityId, gone),
+        ),
+      );
+    if (deleted.length !== gone.length) throw new MutationRejection('not_found', 'Not found');
+  }
+  const groups = [...new Set(found.flatMap((row) => (row.parentId ? [row.parentId] : [])))];
+  if (groups.length > 0) await inWorkspace(groups);
+  const byId = new Map(found.map((row) => [row.id, row]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+/**
+ * A group is left out: only a client that doesn't know groups asks for one, and its issue is still made. Of two labels
+ * of one group the later one asked for stays, as an add would.
+ */
+function oneOfEachGroup(labels: readonly { id: string; parentId: string | null; isGroup: boolean }[]): string[] {
+  const slots = new Map<string, string>();
+  for (const found of labels) {
+    if (found.isGroup) continue;
+    slots.set(found.parentId ?? found.id, found.id);
+  }
+  return [...slots.values()].sort();
 }
 
 /**
@@ -67,14 +120,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   // The issue can't be its own parent. It has no row yet, so the parent lookup below would say not found.
   if (parentId === id) throw new MutationRejection('invalid_parent', "An issue can't be its own parent");
   const parent = parentId === null ? null : await lockVisibleParent(context, parentId);
-  const labelIds = [...new Set(args.label_ids ?? [])].sort();
-  if (labelIds.length > 0) {
-    const found = await tx
-      .select({ id: label.id })
-      .from(label)
-      .where(and(eq(label.workspaceId, actor.workspaceId), isAnyUuid(label.id, labelIds)));
-    if (found.length !== labelIds.length) throw new MutationRejection('not_found', 'Not found');
-  }
+  const wantedLabels = await lockNewLabels(context, args.label_ids ?? []);
   if (cycleRow) await permissions.assertCanSeeTeam(tx, actor, cycleRow.teamId);
   await assertProjectNotArchived(tx, projectId);
 
@@ -87,6 +133,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
     throw new MutationRejection('invalid_parent', "Can't make this a sub-issue");
   }
   if (cycleRow) assertCycleInTeam(cycleRow, inProject.teamId);
+  const labelIds = oneOfEachGroup(wantedLabels);
 
   // The counter is not synced data: `updated_at` stays, so the project's row on the wire doesn't change.
   const [counter] = await tx

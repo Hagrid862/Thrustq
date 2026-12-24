@@ -13,6 +13,7 @@ import {
   IconSquareRounded,
   IconStack2,
   IconStar,
+  IconTag,
   IconTrash,
   IconUserCircle,
   IconUsers,
@@ -194,6 +195,14 @@ export function navigationCommands(options: NavigationOptions): Command[] {
       icon: IconTrash,
       keywords: ['deleted', 'restore'],
       run: open(routes.trash(workspace)),
+    },
+    {
+      id: 'go:labels',
+      title: 'Go to Labels',
+      group: 'navigation',
+      icon: IconTag,
+      keywords: ['tags', 'label groups'],
+      run: open(routes.labels(workspace)),
     },
   ];
   if (targets.teams.length > 0) {

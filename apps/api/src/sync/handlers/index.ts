@@ -21,7 +21,7 @@ import {
 import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
 import { issueArchive, issueDelete, issueRestore, issueUnarchive } from './issue-lifecycle.js';
 import { issueRelationAdd, issueRelationRemove } from './issue-relation.js';
-import { labelCreate } from './label.js';
+import { labelCreate, labelDelete, labelMerge, labelUpdate } from './label.js';
 import { milestoneCreate, milestoneDelete, milestoneUpdate } from './milestone.js';
 import {
   issueSubscribe,
@@ -87,6 +87,9 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'reaction.add': reactionAdd,
   'reaction.remove': reactionRemove,
   'label.create': labelCreate,
+  'label.update': labelUpdate,
+  'label.delete': labelDelete,
+  'label.merge': labelMerge,
   'saved_view.create': savedViewCreate,
   'saved_view.update': savedViewUpdate,
   'saved_view.delete': savedViewDelete,

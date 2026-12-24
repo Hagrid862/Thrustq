@@ -93,6 +93,10 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'reaction.remove': (query, args) =>
     `Removal of a reaction ${text(args.emoji) ?? ''} on ${issueName(query, args.issue_id)}`,
   'label.create': (_, args) => `New label${named(text(args.name))}`,
+  'label.update': (query, args) => `Changes to the label${label(query, args.label_id)}`,
+  'label.delete': (query, args) => `Delete the label${label(query, args.label_id)}`,
+  'label.merge': (query, args) =>
+    `Merge the label${label(query, args.label_id)} into${label(query, args.into_label_id) || ' another one'}`,
   'assignment.mark_seen': (query, args) => `“New” marker of ${issueName(query, args.issue_id)}`,
   'assignment.mark_all_seen': () => 'All “New” markers marked as seen',
   'saved_view.create': (_, args) => `New saved view${named(text(args.name))}`,

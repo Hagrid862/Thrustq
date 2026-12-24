@@ -60,6 +60,12 @@ export const syncRowSchemas = {
     workspace_id: uuidSchema,
     name: z.string(),
     color: labelColorSchema,
+    // Label management (#697). A row without these, from before them, is a plain label in no group.
+    description: z.string().default(''),
+    /** The group the label is in; `null` for a label in none. */
+    parent_id: uuidSchema.nullable().default(null),
+    /** A group holds labels and is never put on an issue. */
+    is_group: z.boolean().default(false),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),

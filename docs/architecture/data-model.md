@@ -333,9 +333,12 @@ Workspace-wide (D14). Anyone can create one (D22).
 | `workspace_id` | `uuid` | FK `workspace` |
 | `name` | `text` | |
 | `color` | `text` | `red`, `blue`, `purple`, `orange`, `green`: the `label/*` tokens ([tokens](../design/tokens.md)) |
+| `description` | `text` | Default `''`, at most 255 characters |
+| `parent_id` | `uuid` | FK `label`, `ON DELETE SET NULL`: the group it is in, or `null` |
+| `is_group` | `boolean` | A group holds labels and is on no issue. `CHECK`: a group has no parent. Never changes |
 | `created_at`, `updated_at` | `timestamptz` | |
 
-U `(workspace_id, lower(name))`. Creating a label is online-only (ADR 0002), so this constraint catches two people creating the same label.
+U `(workspace_id, lower(name))`. Creating and renaming a label are online-only (ADR 0002), so this constraint catches two people taking the same name. Index `(parent_id)`. An issue has at most one label of a group ([labels](../product/labels.md)): the mutations keep that, not a constraint.
 
 #### `issue_label`
 
@@ -903,7 +906,7 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | Cycle | Row deleted only when it has not started and has no issue, by turning cycles off. A cycle that started is kept |
 | Comment | Row deleted, with its reactions and its `comment_search` row. Its replies stay. `activity_event.comment_id` keeps the ID |
 | Reaction | Row deleted by `reaction.remove`, or with its comment |
-| Label | Not deleted in the MVP. If added later, `issue_label` rows cascade |
+| Label | `label.delete` or `label.merge` (owners): the row and its `issue_label` rows are deleted; the labels of a deleted group stay, in no group |
 | Issue label | Row deleted by `issue.remove_label` |
 | Issue relation | Row deleted by `issue_relation.remove` |
 | Assignment marker | Deleted on unassign |
@@ -1061,7 +1064,7 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `issue.set_status` | `issue_id`, `status` | yes | |
 | `issue.set_priority` | `issue_id`, `priority` | yes | |
 | `issue.set_assignee` | `issue_id`, `assignee_id` or null | yes | Rejected if the assignee can't see the project. Updates `assignment_marker` |
-| `issue.add_label` | `issue_id`, `label_id` | yes | No-op if present |
+| `issue.add_label` | `issue_id`, `label_id` | yes | No-op if present. A second label of a group replaces the first; a group is refused |
 | `issue.remove_label` | `issue_id`, `label_id` | yes | No-op if absent |
 | `issue.set_due_date` | `issue_id`, `due_date` or null | yes | Should |
 | `issue.set_parent` | `issue_id`, `parent_id` or null | yes | Should. Same project, one level: `invalid_parent` for a parent in another project, the issue itself, a sub-issue, or an issue that has sub-issues (so no cycle). `parent_changed` with `{ from, to }`. No-op for the parent it has |
@@ -1077,6 +1080,9 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `reaction.add` | `id`, `issue_id`, `comment_id?`, `emoji` | yes | Own reaction. No Activity |
 | `reaction.remove` | `issue_id`, `comment_id?`, `emoji` | yes | Own reaction. No Activity |
 | `label.create` | `id`, `name`, `color` | **online** | Anyone (D22). Unique name per workspace |
+| `label.update` | `label_id`, any of `name`, `color`, `description`, `parent_id` | **online** | Any member ([labels](../product/labels.md)) |
+| `label.delete` | `label_id` | **online** | Owners |
+| `label.merge` | `label_id`, `into_label_id` | **online** | Owners |
 | `assignment.mark_seen` | `issue_id` | yes | Own marker only |
 | `assignment.mark_all_seen` | none | yes | All own markers. Writes one change per marker |
 

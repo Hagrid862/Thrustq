@@ -62,6 +62,7 @@ describe('WorkspaceCommands in the command menu', () => {
       'Go to My issuesGM',
       'Go to Archive',
       'Go to Trash',
+      'Go to Labels',
       'Go to team…OT',
       'Go to project…OP',
       'Go to Projects',

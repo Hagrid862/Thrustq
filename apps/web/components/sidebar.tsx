@@ -22,6 +22,7 @@ import {
   IconSettings,
   IconStack2,
   IconSunMoon,
+  IconTag,
   IconUserCircle,
   IconUserEdit,
   IconUserPlus,
@@ -118,6 +119,7 @@ function WorkspaceMenu({
       id: 'pages',
       items: [
         { id: 'members', label: 'Members', icon: IconUsers, onSelect: open(routes.members(workspace)) },
+        { id: 'labels', label: 'Labels', icon: IconTag, onSelect: open(routes.labels(workspace)) },
         ...(owner
           ? [
               { id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) },

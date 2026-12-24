@@ -181,6 +181,15 @@ function labelRows(view: SyncView, issueId: string, labelId: string): SyncRow<'i
 
 function addLabel(view: SyncView, issueId: string, labelId: string, mutationId: string, at: string): void {
   if (labelRows(view, issueId, labelId).length > 0) return;
+  const added = view.get('label', labelId);
+  // A group is never on an issue: the server refuses it.
+  if (added?.is_group) return;
+  // An issue has one label of a group: the new one takes the other's place, as on the server.
+  const group = added?.parent_id;
+  if (group) {
+    const others = [...view.issueLabels(issueId)].filter((row) => view.get('label', row.label_id)?.parent_id === group);
+    for (const row of others) view.delete('issue_label', row.id);
+  }
   view.put('issue_label', {
     id: optimisticIssueLabelId(mutationId, labelId),
     issue_id: issueId,

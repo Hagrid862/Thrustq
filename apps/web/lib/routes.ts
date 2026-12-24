@@ -58,6 +58,8 @@ export const routes = {
   /** The archived issues, and the deleted ones that can still be restored (#697). */
   archive: (workspace: string) => `/${segment(workspace)}/archive`,
   trash: (workspace: string) => `/${segment(workspace)}/trash`,
+  /** The workspace's labels and label groups (#697): every member has the page. */
+  labels: (workspace: string) => `/${segment(workspace)}/labels`,
   team: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}`,
   teamSettings: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/settings`,
   /** A team's cycle by its number (P1, #427): its issues, list or board, with dates and progress. */
@@ -113,6 +115,7 @@ export const routePatterns: Record<RouteName, string> = {
   myIssues: '/[workspace]/my-issues',
   archive: '/[workspace]/archive',
   trash: '/[workspace]/trash',
+  labels: '/[workspace]/labels',
   team: '/[workspace]/team/[teamId]',
   teamSettings: '/[workspace]/team/[teamId]/settings',
   cycle: '/[workspace]/team/[teamId]/cycle/[number]',

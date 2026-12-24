@@ -17,7 +17,7 @@ export const mutationActivityKinds = {
   'issue.set_status': ['status_changed', 'unarchived'],
   'issue.set_priority': ['priority_changed'],
   'issue.set_assignee': ['assignee_changed'],
-  'issue.add_label': ['label_added'],
+  'issue.add_label': ['label_added', 'label_removed'],
   'issue.remove_label': ['label_removed'],
   'issue.set_due_date': ['due_date_changed'],
   'issue.set_parent': ['parent_changed'],
@@ -37,6 +37,11 @@ export const mutationActivityKinds = {
   'reaction.add': [],
   'reaction.remove': [],
   'label.create': [],
+  'label.update': [],
+  // Changing the workspace's labels is nothing a person did to one issue: no entry, so no webhook and no new activity
+  // for auto-close to count.
+  'label.delete': [],
+  'label.merge': [],
   'assignment.mark_seen': [],
   'assignment.mark_all_seen': [],
   'saved_view.create': [],

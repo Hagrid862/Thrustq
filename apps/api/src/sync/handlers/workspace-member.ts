@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { and, count, eq, isNull, ne, type SQL, sql } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import {
+  initiative,
   issue,
   type ProjectMember,
   project,
@@ -223,6 +224,19 @@ async function takeOut({ tx, actor }: MutationContext, userId: string): Promise<
   if (removed.teamMembers.length > 0) await changes.delete(tx, 'team_member', [...removed.teamMembers]);
   if (removed.projectMembers.length > 0) await changes.delete(tx, 'project_member', [...removed.projectMembers]);
   if (leadless.length > 0) await changes.upsert(tx, 'project', leadless);
+  // Someone outside the workspace owns no initiative (#709). Initiatives of a demoted owner stay theirs.
+  const ownerless = await tx
+    .update(initiative)
+    .set({ ownerId: null })
+    .where(and(eq(initiative.workspaceId, actor.workspaceId), eq(initiative.ownerId, userId)))
+    .returning({ id: initiative.id });
+  if (ownerless.length > 0) {
+    await changes.upsert(
+      tx,
+      'initiative',
+      ownerless.map((row) => row.id),
+    );
+  }
   await writeLostAccessChanges(tx, lost);
 }
 

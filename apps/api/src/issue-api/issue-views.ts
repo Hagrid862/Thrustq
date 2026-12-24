@@ -6,7 +6,7 @@ import {
   type ReactionSummary,
   utcDate,
 } from '@thrustq/shared';
-import { and, asc, eq, inArray, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import { type Client, isAnyUuid } from '../database/database.js';
 import { cycle, issue, issueLabel, label, project, reaction } from '../database/schema.js';
 import { PermissionService } from '../permission/permission.service.js';
@@ -87,7 +87,13 @@ export async function reactionSummaries(
 }
 
 /** The summaries of `ids`, in that order. An id that is not an issue of the workspace is left out. */
-export async function summaries(client: Client, workspaceId: string, ids: readonly string[]): Promise<IssueSummary[]> {
+export async function summaries(
+  client: Client,
+  workspaceId: string,
+  ids: readonly string[],
+  // Only the trash asks for issues that are in it.
+  { deleted = false }: { deleted?: boolean } = {},
+): Promise<IssueSummary[]> {
   if (ids.length === 0) return [];
   const rows = await client
     .select({
@@ -99,6 +105,7 @@ export async function summaries(client: Client, workspaceId: string, ids: readon
       assigneeId: issue.assigneeId,
       parentId: issue.parentId,
       dueDate: issue.dueDate,
+      issueArchivedAt: issue.archivedAt,
       createdAt: issue.createdAt,
       updatedAt: issue.updatedAt,
       projectId: project.id,
@@ -118,7 +125,13 @@ export async function summaries(client: Client, workspaceId: string, ids: readon
     // its project (only a team's members and the owners see its projects), and P2 keeps the cycle in that team, which
     // the join says again so that a cycle left over from another team is never shown.
     .leftJoin(cycle, and(eq(cycle.id, issue.cycleId), eq(cycle.teamId, project.teamId)))
-    .where(and(isAnyUuid(issue.id, ids), eq(project.workspaceId, workspaceId)));
+    .where(
+      and(
+        isAnyUuid(issue.id, ids),
+        eq(project.workspaceId, workspaceId),
+        deleted ? isNotNull(issue.deletedAt) : isNull(issue.deletedAt),
+      ),
+    );
   const labelRows = await client
     .select({ issueId: issueLabel.issueId, id: label.id, name: label.name, color: label.color })
     .from(issueLabel)
@@ -185,6 +198,7 @@ export async function summaries(client: Client, workspaceId: string, ids: readon
             )
           : null,
       due_date: row.dueDate,
+      archived_at: row.issueArchivedAt?.toISOString() ?? null,
       created_at: row.createdAt.toISOString(),
       updated_at: row.updatedAt.toISOString(),
     });

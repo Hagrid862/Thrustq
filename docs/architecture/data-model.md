@@ -27,7 +27,7 @@ Every table of the MVP, the one permission rule as SQL, the read paths that must
 - **Enums** are `text` with a `CHECK (col IN (...))` constraint. Values are the glossary's code names, and the shared zod enums in `packages/shared` are the source the check is written from (like `issueStatusSchema`). Text instead of a PostgreSQL enum type, because a check is easy to change in an expand, then contract migration (ADR 0002).
 - **Emails** are stored trimmed and lowercased. Every lookup lowercases first.
 - **Secrets are never stored.** Tokens are stored as a SHA-256 hash, the sign-in code as an HMAC with a server secret (ADR 0003). Both are `bytea`.
-- **Foreign keys** are `ON DELETE RESTRICT` unless the table says otherwise. In the MVP almost nothing is deleted: issues are Canceled, projects archived, people removed from a scope. [Deletion](#deletion) lists what is.
+- **Foreign keys** are `ON DELETE RESTRICT` unless the table says otherwise. Almost nothing is deleted: a deleted issue goes to the [trash](../product/issue-lifecycle.md) first, projects are archived, people removed from a scope. [Deletion](#deletion) lists what is.
 - **Length limits** are checked twice: by the shared zod schema and by a `CHECK` on the column. Names (workspace, team, project, label, saved view, person): 1–80 characters after trimming. Issue title: 1–255. Description and comment body: up to 100,000.
 
 ## Diagram
@@ -169,6 +169,8 @@ Who is in a workspace, and their role (D3).
 | `cycle_length_weeks` | `smallint` | Default `2`. 1 to 4 (check). Applies from the next cycle that has not started; a change made on a day between two cycles leaves the planned ones as they are ([cycles](../product/cycles.md)) |
 | `cycle_start_weekday` | `smallint` | Default `1` (Monday). 0 (Sunday) to 6 (Saturday) (check), as `extract(dow …)` |
 | `cycle_settings_by` | `uuid` | Null until the settings are first changed. FK `user`. The owner who last changed the cycle settings: the person named by the Activity entry of a rollover (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)) |
+| `auto_close_months`, `auto_archive_months` | `integer` | Null (off). 1, 3, 6, 9 or 12 (checks). The team's [automations](../product/issue-lifecycle.md#auto-close-and-auto-archive) |
+| `lifecycle_settings_by` | `uuid` | Null until first set. FK `user`. The owner named by the automations' Activity entries |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 - U `(id, workspace_id)`, the target of the composite foreign key from `project` and from `cycle`.
@@ -293,13 +295,16 @@ Index `(project_id)`. A project's health is the health of its newest update.
 | `due_date` | `date` | Null. Should. A date without time zone |
 | `cycle_id` | `uuid` | Null. FK `cycle`, `ON DELETE RESTRICT`. The issue's cycle, in the team that owns its project (P2). The column exists from [#419](https://github.com/Hagrid862/Thrustq/issues/419). `issue.set_cycle` sets it and it is in the `issue` row of the [sync protocol](sync-protocol.md#rows-on-the-wire) from [#421](https://github.com/Hagrid862/Thrustq/issues/421) on. Index `(cycle_id) WHERE cycle_id IS NOT NULL` |
 | `milestone_id` | `uuid` | Null. A milestone of the issue's own project: FK `(milestone_id, project_id)` → `milestone (id, project_id)`, `ON DELETE RESTRICT`. Index `(milestone_id) WHERE milestone_id IS NOT NULL` |
+| `archived_at` | `timestamptz` | Null. Set while the issue is archived ([issue lifecycle](../product/issue-lifecycle.md), #697) |
+| `deleted_at`, `deleted_by` | `timestamptz`, `uuid` | Null. Set while the issue is in the trash; FK `user`. Not sent to clients |
+| `detached_parent_id` | `uuid` | Null. The parent a sub-issue had before that parent was deleted, so a restore can link them again. No foreign key; the purge clears it. Not sent to clients |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 - U `(project_id, number)`. U `(id, project_id)` for the parent foreign key.
-- Indexes: `(project_id, status)` for lists and boards, `(assignee_id) WHERE assignee_id IS NOT NULL` for My issues, `(parent_id) WHERE parent_id IS NOT NULL`, `(cycle_id) WHERE cycle_id IS NOT NULL`. One per sort of the API's issue list, its page order (#608): `(updated_at, id)`, `(created_at, id)`, `(array_position(<priorities>, priority), id)`, `(coalesce(due_date, 'infinity'), id)` and, for the due date descending, `(coalesce(due_date, '-infinity'), id)`.
+- Indexes: `(project_id, status)` for lists and boards, `(assignee_id) WHERE assignee_id IS NOT NULL` for My issues, `(parent_id) WHERE parent_id IS NOT NULL`, `(cycle_id) WHERE cycle_id IS NOT NULL`, `(deleted_at, id)` and `(detached_parent_id)` where set (the trash and the restore). One per sort of the API's issue list, its page order (#608): `(updated_at, id)`, `(created_at, id)`, `(array_position(<priorities>, priority), id)`, `(coalesce(due_date, 'infinity'), id)` and, for the due date descending, `(coalesce(due_date, '-infinity'), id)`.
 - The issue ID (`WEB-42`) is not stored. It's `project.prefix || '-' || issue.number`.
 - One level of sub-issues: a parent can't have a parent. The mutation checks it.
-- Issues are never deleted in the MVP. Canceled replaces deleting.
+- Deleting is soft: `deleted_at`. Every reader leaves such an issue out, and the [lifecycle job](../guides/setup.md#the-lifecycle-job) removes it, with every row under it, 30 days later.
 
 #### `issue_alias`
 
@@ -328,9 +333,12 @@ Workspace-wide (D14). Anyone can create one (D22).
 | `workspace_id` | `uuid` | FK `workspace` |
 | `name` | `text` | |
 | `color` | `text` | `red`, `blue`, `purple`, `orange`, `green`: the `label/*` tokens ([tokens](../design/tokens.md)) |
+| `description` | `text` | Default `''`, at most 255 characters |
+| `parent_id` | `uuid` | FK `label`, `ON DELETE SET NULL`: the group it is in, or `null` |
+| `is_group` | `boolean` | A group holds labels and is on no issue. `CHECK`: a group has no parent. Never changes |
 | `created_at`, `updated_at` | `timestamptz` | |
 
-U `(workspace_id, lower(name))`. Creating a label is online-only (ADR 0002), so this constraint catches two people creating the same label.
+U `(workspace_id, lower(name))`. Creating and renaming a label are online-only (ADR 0002), so this constraint catches two people taking the same name. Index `(parent_id)`. An issue has at most one label of a group ([labels](../product/labels.md)): the mutations keep that, not a constraint.
 
 #### `issue_label`
 
@@ -436,6 +444,7 @@ Index `(issue_id, created_at)`, and `(comment_id)` where it isn't null: a delete
 | `cycle_changed` | `{ from, to }`: cycle IDs or null. When a move to a project of another team clears the cycle: `{ from: null, to: null, reason: 'moved' }`, with no cycle ID, because its readers are the new team's and cycle rows are team data |
 | `milestone_changed` | `{ from, to }`: milestone IDs or null. With `reason: 'deleted'` when `milestone.delete` took the issue out, and `{ from: null, to: null, reason: 'moved' }` when a move to another project cleared it |
 | `cycle_rollover` | `{ from, to }`: cycle IDs, the ended cycle and the running cycle the issue moved to. Written by the cycle job (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)), not by a mutation; `actor_id` is `team.cycle_settings_by`. Read as "Moved to Cycle 5 (rollover)", not as that person's change |
+| `archived`, `unarchived`, `deleted`, `restored` | `{}`; `archived` by the lifecycle job is `{ reason: "auto" }`, and its `status_changed` to `canceled` carries the same `reason` |
 | `relation_added`, `relation_removed` | `{ type }`: how **this** issue reads the relation, `blocks`, `blocked_by`, `related`, `duplicate_of` or `duplicated_by`. The other issue is not in `data` (it may be one the viewer can't see): it is in `activity_event_ref` with side `other`. One entry on each issue |
 | `moved` | `{}`; the projects are in `activity_event_ref` |
 | `comment_created`, `comment_edited`, `comment_deleted` | `{}`; the comment is `comment_id` |
@@ -887,7 +896,8 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 
 | What | How |
 | --- | --- |
-| User, team, project, issue | Not deleted on their own. Projects are archived, issues are Canceled. They go only with their workspace |
+| User, team, project | Not deleted on their own. Projects are archived. They go only with their workspace |
+| Issue | `deleted_at` set ([trash](../product/issue-lifecycle.md)). The row and every row under it are deleted 30 days later by the lifecycle job; the project's number counter keeps its ID from being given out again |
 | Workspace (#700) | `workspace.delete` sets `delete_after`, 14 days ahead (`WORKSPACE_DELETION_GRACE_DAYS`). Until then it works as before, every member sees the date, and any owner can take it back (`workspace.restore`). After it, the cleanup job deletes the workspace and every row in it in one transaction: issues and what hangs off them, projects, teams, cycles, labels, milestones, project updates, reactions, memberships, invitations, webhooks, the GitHub integration with its settings and links, saved views, notifications, its change log and counter, and its logo. Accounts, sessions, avatars and API tokens stay. There is no way back after that |
 | Workspace member | `removed_at` set. Their `team_member` and `project_member` rows are deleted |
 | Team member, project member | Row deleted. A team removal also deletes the person's `project_member` rows in that team |
@@ -896,7 +906,7 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | Cycle | Row deleted only when it has not started and has no issue, by turning cycles off. A cycle that started is kept |
 | Comment | Row deleted, with its reactions and its `comment_search` row. Its replies stay. `activity_event.comment_id` keeps the ID |
 | Reaction | Row deleted by `reaction.remove`, or with its comment |
-| Label | Not deleted in the MVP. If added later, `issue_label` rows cascade |
+| Label | `label.delete` or `label.merge` (owners): the row and its `issue_label` rows are deleted; the labels of a deleted group stay, in no group |
 | Issue label | Row deleted by `issue.remove_label` |
 | Issue relation | Row deleted by `issue_relation.remove` |
 | Assignment marker | Deleted on unassign |
@@ -1054,7 +1064,7 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `issue.set_status` | `issue_id`, `status` | yes | |
 | `issue.set_priority` | `issue_id`, `priority` | yes | |
 | `issue.set_assignee` | `issue_id`, `assignee_id` or null | yes | Rejected if the assignee can't see the project. Updates `assignment_marker` |
-| `issue.add_label` | `issue_id`, `label_id` | yes | No-op if present |
+| `issue.add_label` | `issue_id`, `label_id` | yes | No-op if present. A second label of a group replaces the first; a group is refused |
 | `issue.remove_label` | `issue_id`, `label_id` | yes | No-op if absent |
 | `issue.set_due_date` | `issue_id`, `due_date` or null | yes | Should |
 | `issue.set_parent` | `issue_id`, `parent_id` or null | yes | Should. Same project, one level: `invalid_parent` for a parent in another project, the issue itself, a sub-issue, or an issue that has sub-issues (so no cycle). `parent_changed` with `{ from, to }`. No-op for the parent it has |
@@ -1070,6 +1080,9 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `reaction.add` | `id`, `issue_id`, `comment_id?`, `emoji` | yes | Own reaction. No Activity |
 | `reaction.remove` | `issue_id`, `comment_id?`, `emoji` | yes | Own reaction. No Activity |
 | `label.create` | `id`, `name`, `color` | **online** | Anyone (D22). Unique name per workspace |
+| `label.update` | `label_id`, any of `name`, `color`, `description`, `parent_id` | **online** | Any member ([labels](../product/labels.md)) |
+| `label.delete` | `label_id` | **online** | Owners |
+| `label.merge` | `label_id`, `into_label_id` | **online** | Owners |
 | `assignment.mark_seen` | `issue_id` | yes | Own marker only |
 | `assignment.mark_all_seen` | none | yes | All own markers. Writes one change per marker |
 

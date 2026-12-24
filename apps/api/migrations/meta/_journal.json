@@ -309,6 +309,20 @@
       "when": 1798070234539,
       "tag": "0043_add-favorites",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798074266377,
+      "tag": "0044_issue-lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798074851629,
+      "tag": "0045_label-management",
+      "breakpoints": true
     }
   ]
 }

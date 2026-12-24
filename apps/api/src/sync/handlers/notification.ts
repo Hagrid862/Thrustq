@@ -98,6 +98,7 @@ export const notificationMarkAllRead: MutationHandler<'notification.mark_all_rea
         eq(notification.userId, actor.userId),
         eq(notification.workspaceId, actor.workspaceId),
         isNull(notification.readAt),
+        isNull(issue.deletedAt),
         hidden.length > 0 ? notInArray(notification.type, hidden) : undefined,
         projectVisibleTo(actor.userId, issue.projectId),
       ),

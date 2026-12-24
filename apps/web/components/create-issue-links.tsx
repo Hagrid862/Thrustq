@@ -45,6 +45,8 @@ function useIssuePicker(accept: Accept, open: boolean) {
     const found: SyncRow<'issue'>[] = [];
     for (const issue of query.rows('issue')) {
       const project = query.row('project', issue.project_id);
+      // An archived issue is in no list (#697): only a typed search finds it, as `⌘K` does.
+      if (issue.archived_at) continue;
       if (project && project.archived_at === null && canSeeProject(query, project, userId, role)) found.push(issue);
     }
     return found.sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map((issue) => issue.id);

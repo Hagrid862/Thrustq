@@ -574,6 +574,7 @@ describe('Sidebar', () => {
           .map((item) => item.textContent),
       ).toEqual([
         'Members',
+        'Labels',
         'Settings',
         'Webhooks',
         'GitHub',
@@ -602,6 +603,7 @@ describe('Sidebar', () => {
           .map((item) => item.textContent),
       ).toEqual([
         'Members',
+        'Labels',
         'Profile',
         'Notifications',
         'Sessions',
@@ -732,6 +734,7 @@ describe('Sidebar', () => {
         'Project settings of Security',
         'Website',
         'Project settings of Website',
+        'Archive',
         'Invite people',
       ]);
     });
@@ -745,7 +748,7 @@ describe('Sidebar', () => {
       await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
       expect(document.activeElement?.textContent).toBe('Members');
       await user.keyboard('{ArrowDown}');
-      expect(document.activeElement?.textContent).toBe('Settings');
+      expect(document.activeElement?.textContent).toBe('Labels');
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
       expect(document.activeElement).toBe(trigger);

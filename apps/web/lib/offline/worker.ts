@@ -30,6 +30,10 @@ type WorkerCache = {
 type WorkerEvent = { waitUntil(promise: Promise<unknown>): void };
 type FetchEvent = WorkerEvent & { request: Request; respondWith(response: Promise<Response> | Response): void };
 type MessageEvent = WorkerEvent & { data: unknown };
+type PushEvent = WorkerEvent & { data: { json(): unknown } | null };
+type NotificationClickEvent = WorkerEvent & { notification: { data: unknown; close(): void } };
+type OpenWindow = { url: string; focus(): Promise<unknown> };
+type Shown = { body?: string; tag?: string; icon?: string; data?: unknown };
 
 /** What the worker uses of `ServiceWorkerGlobalScope`. */
 export type WorkerScope = {
@@ -39,12 +43,19 @@ export type WorkerScope = {
     keys(): Promise<string[]>;
     delete(name: string): Promise<boolean>;
   };
-  clients: { claim(): Promise<void> };
+  clients: {
+    claim(): Promise<void>;
+    matchAll(options: { type: 'window'; includeUncontrolled: boolean }): Promise<readonly OpenWindow[]>;
+    openWindow(url: string): Promise<unknown>;
+  };
+  registration: { showNotification(title: string, options: Shown): Promise<void> };
   skipWaiting(): Promise<void>;
   fetch(input: string | Request, init?: RequestInit): Promise<Response>;
   addEventListener(type: 'install' | 'activate', listener: (event: WorkerEvent) => void): void;
   addEventListener(type: 'fetch', listener: (event: FetchEvent) => void): void;
   addEventListener(type: 'message', listener: (event: MessageEvent) => void): void;
+  addEventListener(type: 'push', listener: (event: PushEvent) => void): void;
+  addEventListener(type: 'notificationclick', listener: (event: NotificationClickEvent) => void): void;
 };
 
 /**
@@ -61,6 +72,8 @@ export type InstalledWorker = {
   onActivate(event: WorkerEvent): void;
   onFetch(event: FetchEvent): void;
   onMessage(event: MessageEvent): void;
+  onPush(event: PushEvent): void;
+  onNotificationClick(event: NotificationClickEvent): void;
 };
 
 export function installWorker(scope: WorkerScope, config: ShellConfig): InstalledWorker {
@@ -382,6 +395,47 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     if (isWarmMessage(event.data)) event.waitUntil(warm(event.data).catch(() => {}));
   }
 
+  /**
+   * A web push (#704): `{ title, body, url, tag }` from the API (`apps/api/src/push`). Something is shown whatever
+   * arrived, as a browser may take the permission from a site whose push shows nothing.
+   */
+  function onPush(event: PushEvent) {
+    let message: Record<string, unknown> = {};
+    try {
+      message = (event.data?.json() ?? {}) as Record<string, unknown>;
+    } catch {
+      // Not JSON: the plain notification below.
+    }
+    const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
+    event.waitUntil(
+      scope.registration.showNotification(text(message.title) ?? 'Thrustq', {
+        body: text(message.body),
+        tag: text(message.tag),
+        icon: '/icon-192.png',
+        data: { url: text(message.url) },
+      }),
+    );
+  }
+
+  /**
+   * A window that shows the place already is brought forward. Otherwise a new one opens, so that nothing a person has
+   * half typed in an open one is left behind.
+   */
+  async function openAt(url: string) {
+    const windows = await scope.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const there = windows.find((window) => window.url === url);
+    if (there) await there.focus();
+    else await scope.clients.openWindow(url);
+  }
+
+  function onNotificationClick(event: NotificationClickEvent) {
+    event.notification.close();
+    const path = (event.notification.data as { url?: unknown } | null)?.url;
+    // A page of this app and nowhere else, whatever a message holds.
+    const target = new URL(typeof path === 'string' ? path : '/', scope.location.origin);
+    event.waitUntil(openAt(sameOrigin(target) ? target.href : `${scope.location.origin}/`));
+  }
+
   // A new worker takes over at once: its network-first pages are the same as the old one's, and its cache is the new build's.
   function onInstall(event: WorkerEvent) {
     event.waitUntil(scope.skipWaiting());
@@ -396,7 +450,9 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
   scope.addEventListener('activate', onActivate);
   scope.addEventListener('fetch', onFetch);
   scope.addEventListener('message', onMessage);
-  return { cacheName, isShellPage, onInstall, onActivate, onFetch, onMessage };
+  scope.addEventListener('push', onPush);
+  scope.addEventListener('notificationclick', onNotificationClick);
+  return { cacheName, isShellPage, onInstall, onActivate, onFetch, onMessage, onPush, onNotificationClick };
 }
 
 /** The text of the worker file: `installWorker` run on the worker's own scope. */

@@ -77,11 +77,10 @@ export class PushDelivery implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    this.jobs.register(
-      pushJob,
-      async (_payload, { signal }) => void (await this.run(undefined, signal)),
-      { cron: PUSH_CRON, timeZone: 'UTC' },
-    );
+    this.jobs.register(pushJob, async (_payload, { signal }) => void (await this.run(undefined, signal)), {
+      cron: PUSH_CRON,
+      timeZone: 'UTC',
+    });
   }
 
   /** One run, as of `asOf`. Returns how many messages the push services took. */

@@ -5,6 +5,7 @@ import { type DisplayGroupsInput, groupDefaults, selectDisplayGroups, selectGrou
 import { notificationWhat } from '../inbox/describe';
 import { statusRequests } from '../issue/bulk';
 import { createArgs, emptyDraft } from '../issue/create-issue';
+import { duplicateArgs } from '../issue/lifecycle';
 import { BEN, id, rows, TEAM, WEB } from '../local-db/testing';
 import { issueRows } from '../store/issue-fixture';
 import { Query } from '../store/query';
@@ -121,6 +122,12 @@ describe('a team’s statuses elsewhere (#714)', () => {
       status: 'in_review',
       status_id: QA,
     });
+  });
+
+  it('duplicates an issue on the status it has', () => {
+    const [copy] =
+      duplicateArgs(new Query(makeStore()), inQa.id, { withSubIssues: false, newId: () => id('99') }) ?? [];
+    expect(copy).toMatchObject({ status: 'in_review', status_id: QA });
   });
 
   it('says the team’s name in a notification', () => {

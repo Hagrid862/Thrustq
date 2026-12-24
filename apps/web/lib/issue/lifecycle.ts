@@ -51,6 +51,8 @@ function copyArgs(query: Query, issue: Issue, id: string, parentId: string | nul
     title: issue.title,
     ...(issue.description === '' ? {} : { description: issue.description }),
     ...(issue.status === 'backlog' ? {} : { status: issue.status }),
+    // The copy is in the same project, so the team's status goes with it (#714).
+    ...(issue.status_id ? { status_id: issue.status_id } : {}),
     ...(issue.priority === 'none' ? {} : { priority: issue.priority }),
     ...(issue.assignee_id === null ? {} : { assignee_id: issue.assignee_id }),
     ...(labelIds.length === 0 ? {} : { label_ids: labelIds }),

@@ -2149,7 +2149,7 @@ export const apiToken = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     /**
-     * The one workspace the token reaches (#716). Null: it reaches none, ever. Migration 0058 gave every older token its
+     * The one workspace the token reaches (#716). Null: it reaches none, ever. Migration 0062 gave every older token its
      * owner's workspace; an owner in none got null (`auth/api-token.service.ts`).
      */
     workspaceId: uuid().references(() => workspace.id, { onDelete: 'cascade' }),

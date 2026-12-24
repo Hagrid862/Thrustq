@@ -10,6 +10,7 @@ import { emojiSchema } from './reaction.js';
 import {
   bodySchema,
   dateSchema,
+  labelDescriptionSchema,
   syncNameSchema,
   textSchema,
   timestampSchema,
@@ -116,6 +117,16 @@ export const issueSummarySchema = z.object({
   due_date: dateSchema.nullable(),
   /** The issue's size on its team's estimate scale (`estimate_scale` of `GET …/teams`). */
   estimate: z.int().positive().nullable(),
+  // A missing key reads as `null`, so a newer MCP server still reads an older API.
+  /** The milestone of its project the issue is in. */
+  milestone_id: z.uuid().nullable().default(null),
+  /** Out of its team's triage queue until then. */
+  snoozed_until: timestampSchema.nullable().default(null),
+  /** The SLA clock, when the team has a rule for the issue's priority: since when, due when, and when it was met. */
+  sla_started_at: timestampSchema.nullable().default(null),
+  sla_breaches_at: timestampSchema.nullable().default(null),
+  sla_completed_at: timestampSchema.nullable().default(null),
+  completed_at: timestampSchema.nullable().default(null),
   /** When the issue was archived, else `null`. */
   archived_at: timestampSchema.nullable(),
   created_at: timestampSchema,
@@ -299,6 +310,7 @@ export type MemberList = z.infer<typeof memberListSchema>;
 
 export const cycleItemSchema = cycleRefSchema.extend({
   team_id: z.uuid(),
+  description: z.string().default(''),
   created_at: timestampSchema,
 });
 export type CycleItem = z.infer<typeof cycleItemSchema>;
@@ -449,6 +461,8 @@ export const issueListQuerySchema = z.strictObject({
   include_archived: z.enum(['true', 'false']).optional(),
   /** Words in the title or the description; every word has to be in one of them. */
   q: searchText.optional(),
+  /** A saved view of yours or of your team: its scope and filters are joined with the other filters by AND. */
+  view_id: uuidSchema.optional(),
   sort: issueSortSchema.optional(),
   order: z.enum(['asc', 'desc']).optional(),
   limit: limitSchema.optional(),
@@ -530,6 +544,8 @@ export const createIssueBodySchema = z
     cycle_id: uuidSchema.nullable().optional(),
     /** A value of the team's estimate scale: 1, 2, 4, 8, 16 (exponential), and so on. */
     estimate: estimateSchema.nullable().optional(),
+    /** A milestone of the project. */
+    milestone_id: uuidSchema.nullable().optional(),
   })
   .refine((body) => !(body.status !== undefined && body.status_id !== undefined), {
     message: 'Name the status or the status_id, not both',
@@ -548,7 +564,8 @@ export type CreateIssueBody = z.infer<typeof createIssueBodySchema>;
 /**
  * `PATCH /api/issues/{idOrKey}`: the fields to change, each one mutation of the registry (`issue.set_title`,
  * `issue.set_description`, `issue.set_status`, `issue.set_priority`, `issue.set_assignee`, `issue.set_due_date`,
- * `issue.set_parent`, `issue.set_cycle`, `issue.set_estimate`), run in that order. `assignee_id: null` unassigns and `cycle_id: null` takes the
+ * `issue.set_parent`, `issue.set_cycle`, `issue.set_estimate`, `issue.set_milestone`, `issue.snooze`), run in that
+ * order. `assignee_id: null` unassigns and `cycle_id: null` takes the
  * issue out of its cycle. A description is written against a version, so
  * a change made since is a `409` and nobody's text is lost.
  */
@@ -567,6 +584,9 @@ export const updateIssueBodySchema = z
     parent_id: uuidSchema.nullable().optional(),
     cycle_id: uuidSchema.nullable().optional(),
     estimate: estimateSchema.nullable().optional(),
+    milestone_id: uuidSchema.nullable().optional(),
+    /** For an issue in triage: out of the queue until then, `null` brings it back. */
+    snoozed_until: timestampSchema.nullable().optional(),
   })
   .refine((body) => !(body.status !== undefined && body.status_id !== undefined), {
     message: 'Name the status or the status_id, not both',
@@ -622,7 +642,17 @@ export const addIssueRelationBodySchema = z.strictObject({
 export type AddIssueRelationBody = z.infer<typeof addIssueRelationBodySchema>;
 
 /** `POST /api/workspaces/{workspaceId}/labels` is `label.create`. A name used already, ignoring case, is a `409`. */
-export const createLabelBodySchema = z.strictObject({ name: syncNameSchema, color: labelColorSchema });
+export const createLabelBodySchema = z
+  .strictObject({
+    name: syncNameSchema,
+    color: labelColorSchema,
+    description: labelDescriptionSchema.optional(),
+    /** The group to make the label in. */
+    parent_id: uuidSchema.nullable().optional(),
+    /** `true` makes a group of labels instead of a label. */
+    is_group: z.boolean().optional(),
+  })
+  .refine((body) => !body.is_group || !body.parent_id, { message: 'A group is in no group', path: ['parent_id'] });
 export type CreateLabelBody = z.infer<typeof createLabelBodySchema>;
 
 /** `POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses` (#776): owners only, as in the team's settings. */

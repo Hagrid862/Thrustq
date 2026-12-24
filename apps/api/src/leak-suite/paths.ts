@@ -39,6 +39,7 @@ export interface RouteEntry {
     | 'access-loss.spec.ts'
     | 'token-reach.spec.ts'
     | 'issue-api-paths.spec.ts'
+    | 'resource-api-paths.spec.ts'
     | 'workspaces.spec.ts'
     | null;
 }
@@ -64,7 +65,7 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'DELETE /api/tokens/{tokenId}': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },
   'POST /api/sync/pull': { reach: 'cookie', kind: 'read', testedIn: 'pull-paths.spec.ts' },
   'POST /api/sync/push': { reach: 'cookie', kind: 'write', testedIn: 'owner-actions.spec.ts' },
-  'GET /api/workspaces/{workspaceId}/trash': { reach: 'cookie', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
+  'GET /api/workspaces/{workspaceId}/trash': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   // Emptying the trash early (#776): owners only.
   'POST /api/workspaces/{workspaceId}/trash/purge': {
     reach: 'cookie',
@@ -77,27 +78,35 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'PUT /api/workspaces/{workspaceId}/logo': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
   'DELETE /api/workspaces/{workspaceId}/logo': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
   'GET /api/pictures/{pictureId}': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
-  // Attached files (#701).
-  'POST /api/issues/{issueId}/attachments': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
-  'POST /api/workspaces/{workspaceId}/attachments': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
+  // Attached files (#701). Open to tokens since #713.
+  'POST /api/issues/{issueId}/attachments': { reach: 'read_write', kind: 'write', testedIn: 'rest-paths.spec.ts' },
+  'POST /api/workspaces/{workspaceId}/attachments': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'rest-paths.spec.ts',
+  },
   // The owner's list of files (#776).
   'GET /api/workspaces/{workspaceId}/attachments': {
     reach: 'cookie',
     kind: 'owner',
     testedIn: 'owner-actions.spec.ts',
   },
-  'GET /api/attachments/{attachmentId}': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
-  'DELETE /api/attachments/{attachmentId}': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
+  'GET /api/attachments/{attachmentId}': { reach: 'read', kind: 'read', testedIn: 'rest-paths.spec.ts' },
+  'DELETE /api/attachments/{attachmentId}': { reach: 'read_write', kind: 'write', testedIn: 'rest-paths.spec.ts' },
   // Documents (#710): their files, history and trash. Everything else of them is sync.
-  'POST /api/documents/{documentId}/attachments': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
-  'GET /api/documents/{documentId}/versions': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
+  'POST /api/documents/{documentId}/attachments': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'rest-paths.spec.ts',
+  },
+  'GET /api/documents/{documentId}/versions': { reach: 'read', kind: 'read', testedIn: 'rest-paths.spec.ts' },
   'GET /api/documents/{documentId}/versions/{versionId}': {
-    reach: 'cookie',
+    reach: 'read',
     kind: 'read',
     testedIn: 'rest-paths.spec.ts',
   },
   'GET /api/workspaces/{workspaceId}/documents/trash': {
-    reach: 'cookie',
+    reach: 'read',
     kind: 'read',
     testedIn: 'rest-paths.spec.ts',
   },
@@ -248,6 +257,304 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'GET /api/notifications/unread': { reach: 'cookie', kind: 'read', testedIn: 'workspaces.spec.ts' },
   'GET /api/examples/{id}': { reach: 'cookie', kind: 'scaffold', testedIn: null },
   'POST /api/examples': { reach: 'cookie', kind: 'scaffold', testedIn: null },
+  // Everything around issues (#713): each is its mutation's rule for writes and the pull's filter for reads.
+  'DELETE /api/issues/{idOrKey}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'GET /api/workspaces/{workspaceId}/documents': {
+    reach: 'read',
+    kind: 'read',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'POST /api/workspaces/{workspaceId}/documents': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/documents/{documentId}': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'PATCH /api/documents/{documentId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'DELETE /api/documents/{documentId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'PUT /api/documents/{documentId}/location': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'POST /api/documents/{documentId}/restore': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PUT /api/documents/{documentId}/reactions/{emoji}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/documents/{documentId}/reactions/{emoji}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/documents/{documentId}/comments': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'POST /api/documents/{documentId}/comments': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PATCH /api/document-comments/{commentId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/document-comments/{commentId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PUT /api/document-comments/{commentId}/resolution': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/document-comments/{commentId}/resolution': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PUT /api/document-comments/{commentId}/reactions/{emoji}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/document-comments/{commentId}/reactions/{emoji}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/workspaces/{workspaceId}/initiatives': {
+    reach: 'read',
+    kind: 'read',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'POST /api/workspaces/{workspaceId}/initiatives': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/initiatives/{initiativeId}': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'PATCH /api/initiatives/{initiativeId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/initiatives/{initiativeId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PUT /api/initiatives/{initiativeId}/projects/{projectId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/initiatives/{initiativeId}/projects/{projectId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/initiatives/{initiativeId}/updates': {
+    reach: 'read',
+    kind: 'read',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'POST /api/initiatives/{initiativeId}/updates': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PATCH /api/initiative-updates/{updateId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/initiative-updates/{updateId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'POST /api/issues/{idOrKey}/restore': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'PUT /api/issues/{idOrKey}/archive': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'DELETE /api/issues/{idOrKey}/archive': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'POST /api/issues/{idOrKey}/duplicate': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PUT /api/issues/{idOrKey}/duplicate-of': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PATCH /api/issues/{idOrKey}/comments/{commentId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/issues/{idOrKey}/comments/{commentId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PUT /api/issues/{idOrKey}/reminder': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'DELETE /api/issues/{idOrKey}/reminder': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PUT /api/issues/{idOrKey}/subscription': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/issues/{idOrKey}/subscription': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/issues/{idOrKey}/attachments': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'GET /api/documents/{documentId}/attachments': {
+    reach: 'read',
+    kind: 'read',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/issues/{idOrKey}/git-links': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'PUT /api/notifications/{notificationId}/snooze': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/notifications/{notificationId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/projects/{projectId}': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'PATCH /api/projects/{projectId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'GET /api/projects/{projectId}/milestones': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'POST /api/projects/{projectId}/milestones': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PATCH /api/milestones/{milestoneId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'DELETE /api/milestones/{milestoneId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/projects/{projectId}/updates': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'POST /api/projects/{projectId}/updates': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PATCH /api/project-updates/{updateId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/project-updates/{updateId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/project-updates/{updateId}/comments': {
+    reach: 'read',
+    kind: 'read',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'POST /api/project-updates/{updateId}/comments': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PATCH /api/project-update-comments/{commentId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/project-update-comments/{commentId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/project-updates/{updateId}/reactions': {
+    reach: 'read',
+    kind: 'read',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PUT /api/project-updates/{updateId}/reactions/{emoji}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/project-updates/{updateId}/reactions/{emoji}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/workspaces/{workspaceId}/teams/{teamId}': {
+    reach: 'read',
+    kind: 'read',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PATCH /api/workspaces/{workspaceId}/teams/{teamId}/settings': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PATCH /api/workspaces/{workspaceId}/teams/{teamId}/statuses/{statusId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/workspaces/{workspaceId}/teams/{teamId}/statuses/{statusId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PUT /api/workspaces/{workspaceId}/teams/{teamId}/statuses/order': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/cycles/{cycleId}': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'PATCH /api/cycles/{cycleId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'POST /api/cycles/{cycleId}/end': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'PATCH /api/labels/{labelId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'GET /api/workspaces/{workspaceId}/templates': {
+    reach: 'read',
+    kind: 'read',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'POST /api/workspaces/{workspaceId}/templates': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/templates/{templateId}': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'PATCH /api/templates/{templateId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'DELETE /api/templates/{templateId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'GET /api/workspaces/{workspaceId}/views': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'POST /api/workspaces/{workspaceId}/views': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/views/{viewId}': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'PATCH /api/views/{viewId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'DELETE /api/views/{viewId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
 };
 
 /**

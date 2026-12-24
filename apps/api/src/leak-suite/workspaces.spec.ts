@@ -14,11 +14,15 @@ import {
 } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createDocumentComment,
   createIssue,
+  createIssueTemplate,
   createLabel,
   createMilestone,
   createNotification,
   createProject,
+  createProjectUpdate,
+  createProjectUpdateComment,
   createSavedView,
   createWorkspaceMember,
 } from '../test/factories.js';
@@ -363,6 +367,62 @@ describe.runIf(hasTestDatabase)('several workspaces per person', () => {
           .set(bearer())
           .send(body);
         expect(response.status, path).toBe(404);
+      }
+      expect(await lastSeq(W)).toBe(before);
+    });
+
+    it('reaches no row of W by its ID alone, though the person can (#713)', async () => {
+      const { db } = database;
+      const { ids } = world;
+      const view = await createSavedView(db, { userId: dual, workspaceId: W });
+      const template = await createIssueTemplate(db, { workspaceId: W, createdBy: dual });
+      const milestone = await createMilestone(db, { projectId: ids.projectP });
+      const update = await createProjectUpdate(db, { projectId: ids.projectP, authorId: dual });
+      const updateComment = await createProjectUpdateComment(db, { projectUpdateId: update.id });
+      const comment_ = await createDocumentComment(db, { documentId: ids.documentP, authorId: dual });
+      const reads = [
+        `projects/${ids.projectP}`,
+        `projects/${ids.projectP}/milestones`,
+        `projects/${ids.projectP}/updates`,
+        `project-updates/${update.id}/comments`,
+        `project-updates/${update.id}/reactions`,
+        `cycles/${ids.cycleT}`,
+        `documents/${ids.documentP}`,
+        `documents/${ids.documentP}/comments`,
+        `documents/${ids.documentP}/versions`,
+        `documents/${ids.documentP}/attachments`,
+        `views/${view.id}`,
+        `templates/${template.id}`,
+        `issues/${ids.issueP}/attachments`,
+        `issues/${ids.issueP}/git-links`,
+      ];
+      const before = await lastSeq(W);
+      for (const path of reads) {
+        // The person sees it, so it is the token's workspace that refuses.
+        expect((await as(app, dual).get(`/api/${path}`)).status, path).toBe(200);
+        expect((await get(`/api/${path}`)).status, path).toBe(404);
+      }
+      const writes = [
+        ['delete', `milestones/${milestone.id}`],
+        ['delete', `project-updates/${update.id}`],
+        ['delete', `project-update-comments/${updateComment.id}`],
+        ['put', `project-updates/${update.id}/reactions/${encodeURIComponent('👍')}`],
+        ['post', `cycles/${ids.cycleT}/end`],
+        ['delete', `documents/${ids.documentP}`],
+        ['put', `documents/${ids.documentP}/reactions/${encodeURIComponent('👍')}`],
+        ['delete', `document-comments/${comment_.id}`],
+        ['put', `document-comments/${comment_.id}/resolution`],
+        ['delete', `views/${view.id}`],
+        ['delete', `templates/${template.id}`],
+        ['delete', `notifications/${other.notification}`],
+        ['delete', `initiatives/${ids.initiativeId}`],
+        ['delete', `issues/${ids.issueP}`],
+        ['put', `issues/${ids.issueP}/archive`],
+        ['put', `issues/${ids.issueP}/subscription`],
+      ] as const;
+      for (const [method, path] of writes) {
+        const response = await request(app.getHttpServer())[method](`/api/${path}`).set(bearer());
+        expect(response.status, `${method} ${path}`).toBe(404);
       }
       expect(await lastSeq(W)).toBe(before);
     });

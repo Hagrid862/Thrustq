@@ -30,9 +30,12 @@ import {
   workspaceFilePageSchema,
 } from '@thrustq/shared';
 import type { Request, Response } from 'express';
-import { SignedIn } from '../actor/actor.guard.js';
+import { AllowApiToken, SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';
-import { AttachmentService } from './attachment.service.js';
+import { API_WRITE_LIMIT } from '../issue-api/issue-writer.service.js';
+import { RateLimiter } from '../rate-limit/rate-limiter.js';
+import { assertReaches } from '../resource-api/reach.js';
+import { type Admit, AttachmentService } from './attachment.service.js';
 import { DownloadGate } from './download-gate.js';
 import { contentDisposition } from './read-file.js';
 
@@ -47,16 +50,18 @@ const NAME = {
 /** What a browser may do with a served file, whatever it holds: show nothing but itself, run nothing. */
 const FILE_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
 
-/** Attached files (#701). Browser session only: no API token reaches these. */
+/** Attached files (#701): for a browser session, and for API tokens (#713), which read with `read`. */
 @Controller()
 export class AttachmentController {
   constructor(
     private readonly attachments: AttachmentService,
     private readonly downloads: DownloadGate,
+    private readonly limiter: RateLimiter,
   ) {}
 
   /** Adds a file to an issue, for its description or a comment. */
   @Post('issues/:issueId/attachments')
+  @AllowApiToken('read_write')
   @Header('Cache-Control', 'no-store')
   @ApiConsumes('application/octet-stream')
   @ApiBody({ description: FILE_BODY, ...binary })
@@ -71,11 +76,12 @@ export class AttachmentController {
     @Headers(ATTACHMENT_NAME_HEADER) name: string | undefined,
     @Req() request: Request,
   ): Promise<Attachment> {
-    return this.attachments.upload(signedIn.userId, params, name, request);
+    return this.attachments.upload(signedIn.userId, params, name, request, this.writing(signedIn));
   }
 
   /** Adds a file to a document, for its content or a comment. */
   @Post('documents/:documentId/attachments')
+  @AllowApiToken('read_write')
   @Header('Cache-Control', 'no-store')
   @ApiConsumes('application/octet-stream')
   @ApiBody({ description: FILE_BODY, ...binary })
@@ -90,7 +96,7 @@ export class AttachmentController {
     @Headers(ATTACHMENT_NAME_HEADER) name: string | undefined,
     @Req() request: Request,
   ): Promise<Attachment> {
-    return this.attachments.upload(signedIn.userId, params, name, request);
+    return this.attachments.upload(signedIn.userId, params, name, request, this.writing(signedIn));
   }
 
   /**
@@ -98,6 +104,7 @@ export class AttachmentController {
    * description links to it is created; one that no issue takes is removed after a week.
    */
   @Post('workspaces/:workspaceId/attachments')
+  @AllowApiToken('read_write')
   @Header('Cache-Control', 'no-store')
   @ApiConsumes('application/octet-stream')
   @ApiBody({ description: FILE_BODY, ...binary })
@@ -111,7 +118,7 @@ export class AttachmentController {
     @Headers(ATTACHMENT_NAME_HEADER) name: string | undefined,
     @Req() request: Request,
   ): Promise<Attachment> {
-    return this.attachments.upload(signedIn.userId, params, name, request);
+    return this.attachments.upload(signedIn.userId, params, name, request, this.writing(signedIn));
   }
 
   /** The workspace's files, for an owner: what takes up the room, and what no text links to any more. */
@@ -133,6 +140,7 @@ export class AttachmentController {
    * An image of a known type is shown; every other file is a download of `application/octet-stream`.
    */
   @Get('attachments/:attachmentId')
+  @AllowApiToken('read')
   @ApiProduces('image/*', 'application/octet-stream')
   @ApiOkResponse({ description: 'The file', content: { 'application/octet-stream': binary } })
   @ApiNotFoundResponse({ description: 'No such file, or the person may not see it' })
@@ -143,7 +151,9 @@ export class AttachmentController {
     @Headers('if-none-match') known: string | undefined,
     @Res() response: Response,
   ): Promise<void> {
-    const row = await this.attachments.find(signedIn.userId, params.attachmentId);
+    const row = await this.attachments.find(signedIn.userId, params.attachmentId, (workspaceId) =>
+      Promise.resolve(assertReaches(signedIn, workspaceId)),
+    );
     // A file never changes under its id, so the id is its tag.
     const tag = `"${row.id}"`;
     const unchanged = known === tag;
@@ -164,15 +174,32 @@ export class AttachmentController {
 
   /** Deletes a file. The text that links to it stays; its link stops working. */
   @Delete('attachments/:attachmentId')
+  @AllowApiToken('read_write')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: attachmentSchema, description: 'The file that is gone' })
   @ApiForbiddenResponse({ description: 'The person neither added the file nor is an owner or admin' })
   @ApiNotFoundResponse({ description: 'No such file, or the person may not see it' })
   @ApiConflictResponse({ description: 'The project is archived' })
-  remove(
+  async remove(
     @SignedIn() signedIn: RequestUser,
     @Param({ schema: attachmentParamsSchema }) params: AttachmentParams,
   ): Promise<Attachment> {
-    return this.attachments.remove(signedIn.userId, params.attachmentId);
+    // Counted here: the service checks the workspace inside its transaction, where nothing else should wait.
+    await this.countWrite(signedIn);
+    return this.attachments.remove(signedIn.userId, params.attachmentId, (workspaceId) =>
+      Promise.resolve(assertReaches(signedIn, workspaceId)),
+    );
+  }
+
+  /** A token writes within its workspace, and at the rate its other writes have. */
+  private writing(user: RequestUser): Admit {
+    return async (workspaceId) => {
+      assertReaches(user, workspaceId);
+      await this.countWrite(user);
+    };
+  }
+
+  private async countWrite(user: RequestUser): Promise<void> {
+    if (user.credential?.kind === 'api_token') await this.limiter.enforce(API_WRITE_LIMIT, user.credential.id);
   }
 }

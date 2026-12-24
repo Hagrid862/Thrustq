@@ -1059,7 +1059,7 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
   });
 
   describe('GET /api/workspaces/{workspaceId}/trash', () => {
-    // The trash is for a session, not for a token. Every issue goes to it for these tests, and comes back after them.
+    // Every issue goes to the trash for these tests, and comes back after them.
     beforeAll(async () => {
       await database.db.update(issue).set({ deletedAt: new Date(), deletedBy: world.people.owner });
     });
@@ -1084,14 +1084,23 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
       }
     });
 
-    it('is 404 to a former member, another workspace’s member and a stranger, 401 without a session, 403 with a token', async () => {
+    it('is 404 to a former member, another workspace’s member and a stranger, 401 without a session', async () => {
       for (const viewer of OUTSIDE) {
         const response = await trash(viewer);
         expect(response.status, label(viewer)).toBe(404);
         expectNothingHidden(viewer, response.text, 'the trash');
       }
       expect((await trash(null)).status).toBe(401);
-      expect((await get('owner', `${base()}/trash`)).status).toBe(403);
+    });
+
+    it('lists to a token what it lists to the person’s session, and is 404 to a token from outside', async () => {
+      for (const viewer of CURRENT) {
+        const session = await trash(viewer);
+        const token = await get(viewer, `${base()}/trash?limit=100`);
+        expect(token.status, label(viewer)).toBe(200);
+        expect(token.body, label(viewer)).toEqual(session.body);
+      }
+      for (const viewer of OUTSIDE) expect((await get(viewer, `${base()}/trash`)).status, label(viewer)).toBe(404);
     });
   });
 

@@ -363,7 +363,7 @@ export interface paths {
         get: operations["IssueApiController_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["IssueActionsController_remove"];
         options?: never;
         head?: never;
         patch: operations["IssueApiController_update"];
@@ -671,6 +671,742 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DocumentApiController_list"];
+        put?: never;
+        post: operations["DocumentApiController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DocumentApiController_get"];
+        put?: never;
+        post?: never;
+        delete: operations["DocumentApiController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["DocumentApiController_update"];
+        trace?: never;
+    };
+    "/api/documents/{documentId}/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["DocumentApiController_move"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{documentId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DocumentApiController_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{documentId}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["DocumentApiController_addReaction"];
+        post?: never;
+        delete: operations["DocumentApiController_removeReaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{documentId}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DocumentApiController_comments"];
+        put?: never;
+        post: operations["DocumentApiController_comment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/document-comments/{commentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["DocumentApiController_deleteComment"];
+        options?: never;
+        head?: never;
+        patch: operations["DocumentApiController_editComment"];
+        trace?: never;
+    };
+    "/api/document-comments/{commentId}/resolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["DocumentApiController_resolve"];
+        post?: never;
+        delete: operations["DocumentApiController_reopen"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/document-comments/{commentId}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["DocumentApiController_addCommentReaction"];
+        post?: never;
+        delete: operations["DocumentApiController_removeCommentReaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/initiatives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InitiativeController_list"];
+        put?: never;
+        post: operations["InitiativeController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/initiatives/{initiativeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InitiativeController_get"];
+        put?: never;
+        post?: never;
+        delete: operations["InitiativeController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["InitiativeController_update"];
+        trace?: never;
+    };
+    "/api/initiatives/{initiativeId}/projects/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["InitiativeController_addProject"];
+        post?: never;
+        delete: operations["InitiativeController_removeProject"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/initiatives/{initiativeId}/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InitiativeController_updates"];
+        put?: never;
+        post: operations["InitiativeController_createUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/initiative-updates/{updateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["InitiativeController_deleteUpdate"];
+        options?: never;
+        head?: never;
+        patch: operations["InitiativeController_editUpdate"];
+        trace?: never;
+    };
+    "/api/issues/{idOrKey}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IssueActionsController_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/issues/{idOrKey}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["IssueActionsController_archive"];
+        post?: never;
+        delete: operations["IssueActionsController_unarchive"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/issues/{idOrKey}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IssueActionsController_duplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/issues/{idOrKey}/duplicate-of": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["IssueActionsController_duplicateOf"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/issues/{idOrKey}/comments/{commentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["IssueActionsController_deleteComment"];
+        options?: never;
+        head?: never;
+        patch: operations["IssueActionsController_editComment"];
+        trace?: never;
+    };
+    "/api/issues/{idOrKey}/reminder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["IssueActionsController_remind"];
+        post?: never;
+        delete: operations["IssueActionsController_forget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/issues/{idOrKey}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["IssueActionsController_subscribe"];
+        post?: never;
+        delete: operations["IssueActionsController_unsubscribe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/issues/{idOrKey}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IssueActionsController_attachments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{documentId}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IssueActionsController_documentAttachments"];
+        put?: never;
+        post: operations["AttachmentController_addToDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/issues/{idOrKey}/git-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IssueActionsController_gitLinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/{notificationId}/snooze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["NotificationActionsController_snooze"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/{notificationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["NotificationActionsController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlanningController_project"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["PlanningController_setOverview"];
+        trace?: never;
+    };
+    "/api/projects/{projectId}/milestones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlanningController_milestones"];
+        put?: never;
+        post: operations["PlanningController_createMilestone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/milestones/{milestoneId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["PlanningController_deleteMilestone"];
+        options?: never;
+        head?: never;
+        patch: operations["PlanningController_updateMilestone"];
+        trace?: never;
+    };
+    "/api/projects/{projectId}/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlanningController_updates"];
+        put?: never;
+        post: operations["PlanningController_createUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project-updates/{updateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["PlanningController_deleteUpdate"];
+        options?: never;
+        head?: never;
+        patch: operations["PlanningController_editUpdate"];
+        trace?: never;
+    };
+    "/api/project-updates/{updateId}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlanningController_comments"];
+        put?: never;
+        post: operations["PlanningController_comment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project-update-comments/{commentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["PlanningController_deleteComment"];
+        options?: never;
+        head?: never;
+        patch: operations["PlanningController_editComment"];
+        trace?: never;
+    };
+    "/api/project-updates/{updateId}/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlanningController_reactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project-updates/{updateId}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PlanningController_addReaction"];
+        post?: never;
+        delete: operations["PlanningController_removeReaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/teams/{teamId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TeamApiController_team"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/teams/{teamId}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["TeamApiController_settings"];
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/teams/{teamId}/statuses/{statusId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["TeamApiController_deleteStatus"];
+        options?: never;
+        head?: never;
+        patch: operations["TeamApiController_updateStatus"];
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/teams/{teamId}/statuses/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["TeamApiController_reorderStatuses"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cycles/{cycleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TeamApiController_cycle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["TeamApiController_updateCycle"];
+        trace?: never;
+    };
+    "/api/cycles/{cycleId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TeamApiController_endCycle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labels/{labelId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["TeamApiController_updateLabel"];
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TemplateViewController_templates"];
+        put?: never;
+        post: operations["TemplateViewController_createTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/templates/{templateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TemplateViewController_template"];
+        put?: never;
+        post?: never;
+        delete: operations["TemplateViewController_deleteTemplate"];
+        options?: never;
+        head?: never;
+        patch: operations["TemplateViewController_updateTemplate"];
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TemplateViewController_views"];
+        put?: never;
+        post: operations["TemplateViewController_createView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/views/{viewId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TemplateViewController_view"];
+        put?: never;
+        post?: never;
+        delete: operations["TemplateViewController_deleteView"];
+        options?: never;
+        head?: never;
+        patch: operations["TemplateViewController_updateView"];
         trace?: never;
     };
     "/api/invitations/lookup": {
@@ -1083,22 +1819,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["AttachmentController_addToIssue"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/documents/{documentId}/attachments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["AttachmentController_addToDocument"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8762,6 +9482,7 @@ export interface operations {
                 time_zone?: string;
                 include_archived?: "true" | "false";
                 q?: string;
+                view_id?: string;
                 sort?: "updated_at" | "created_at" | "priority" | "due_date";
                 order?: "asc" | "desc";
                 limit?: string;
@@ -8840,6 +9561,36 @@ export interface operations {
                             /** Format: date */
                             due_date: string | null;
                             estimate: number | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            milestone_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            snoozed_until: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_started_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_breaches_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_completed_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            completed_at: string | null;
                             /** Format: date-time */
                             archived_at: string | null;
                             /** Format: date-time */
@@ -8940,6 +9691,7 @@ export interface operations {
                     parent_id?: string | null;
                     cycle_id?: string | null;
                     estimate?: number | null;
+                    milestone_id?: string | null;
                 };
             };
         };
@@ -9010,6 +9762,36 @@ export interface operations {
                         /** Format: date */
                         due_date: string | null;
                         estimate: number | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        milestone_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        snoozed_until: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_started_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_breaches_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_completed_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        completed_at: string | null;
                         /** Format: date-time */
                         archived_at: string | null;
                         /** Format: date-time */
@@ -9082,6 +9864,36 @@ export interface operations {
                             /** Format: date */
                             due_date: string | null;
                             estimate: number | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            milestone_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            snoozed_until: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_started_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_breaches_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_completed_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            completed_at: string | null;
                             /** Format: date-time */
                             archived_at: string | null;
                             /** Format: date-time */
@@ -9298,6 +10110,9 @@ export interface operations {
                     name: string;
                     /** @enum {string} */
                     color: "red" | "blue" | "purple" | "orange" | "green";
+                    description?: string;
+                    parent_id?: string | null;
+                    is_group?: boolean;
                 };
             };
         };
@@ -9610,6 +10425,36 @@ export interface operations {
                         /** Format: date */
                         due_date: string | null;
                         estimate: number | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        milestone_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        snoozed_until: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_started_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_breaches_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_completed_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        completed_at: string | null;
                         /** Format: date-time */
                         archived_at: string | null;
                         /** Format: date-time */
@@ -9682,6 +10527,36 @@ export interface operations {
                             /** Format: date */
                             due_date: string | null;
                             estimate: number | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            milestone_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            snoozed_until: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_started_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_breaches_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_completed_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            completed_at: string | null;
                             /** Format: date-time */
                             archived_at: string | null;
                             /** Format: date-time */
@@ -9847,6 +10722,130 @@ export interface operations {
             };
         };
     };
+    IssueActionsController_remove: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {boolean} */
+                        deleted: true;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     IssueApiController_update: {
         parameters: {
             query?: {
@@ -9878,6 +10877,9 @@ export interface operations {
                     parent_id?: string | null;
                     cycle_id?: string | null;
                     estimate?: number | null;
+                    milestone_id?: string | null;
+                    /** Format: date-time */
+                    snoozed_until?: string | null;
                 };
             };
         };
@@ -9948,6 +10950,36 @@ export interface operations {
                         /** Format: date */
                         due_date: string | null;
                         estimate: number | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        milestone_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        snoozed_until: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_started_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_breaches_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_completed_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        completed_at: string | null;
                         /** Format: date-time */
                         archived_at: string | null;
                         /** Format: date-time */
@@ -10020,6 +11052,36 @@ export interface operations {
                             /** Format: date */
                             due_date: string | null;
                             estimate: number | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            milestone_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            snoozed_until: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_started_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_breaches_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_completed_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            completed_at: string | null;
                             /** Format: date-time */
                             archived_at: string | null;
                             /** Format: date-time */
@@ -10606,6 +11668,36 @@ export interface operations {
                         /** Format: date */
                         due_date: string | null;
                         estimate: number | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        milestone_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        snoozed_until: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_started_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_breaches_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_completed_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        completed_at: string | null;
                         /** Format: date-time */
                         archived_at: string | null;
                         /** Format: date-time */
@@ -10678,6 +11770,36 @@ export interface operations {
                             /** Format: date */
                             due_date: string | null;
                             estimate: number | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            milestone_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            snoozed_until: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_started_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_breaches_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_completed_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            completed_at: string | null;
                             /** Format: date-time */
                             archived_at: string | null;
                             /** Format: date-time */
@@ -10879,6 +12001,36 @@ export interface operations {
                         /** Format: date */
                         due_date: string | null;
                         estimate: number | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        milestone_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        snoozed_until: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_started_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_breaches_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_completed_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        completed_at: string | null;
                         /** Format: date-time */
                         archived_at: string | null;
                         /** Format: date-time */
@@ -10951,6 +12103,36 @@ export interface operations {
                             /** Format: date */
                             due_date: string | null;
                             estimate: number | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            milestone_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            snoozed_until: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_started_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_breaches_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_completed_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            completed_at: string | null;
                             /** Format: date-time */
                             archived_at: string | null;
                             /** Format: date-time */
@@ -11159,6 +12341,36 @@ export interface operations {
                         /** Format: date */
                         due_date: string | null;
                         estimate: number | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        milestone_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        snoozed_until: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_started_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_breaches_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_completed_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        completed_at: string | null;
                         /** Format: date-time */
                         archived_at: string | null;
                         /** Format: date-time */
@@ -11231,6 +12443,36 @@ export interface operations {
                             /** Format: date */
                             due_date: string | null;
                             estimate: number | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            milestone_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            snoozed_until: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_started_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_breaches_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_completed_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            completed_at: string | null;
                             /** Format: date-time */
                             archived_at: string | null;
                             /** Format: date-time */
@@ -11432,6 +12674,36 @@ export interface operations {
                         /** Format: date */
                         due_date: string | null;
                         estimate: number | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        milestone_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        snoozed_until: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_started_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_breaches_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_completed_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        completed_at: string | null;
                         /** Format: date-time */
                         archived_at: string | null;
                         /** Format: date-time */
@@ -11504,6 +12776,36 @@ export interface operations {
                             /** Format: date */
                             due_date: string | null;
                             estimate: number | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            milestone_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            snoozed_until: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_started_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_breaches_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_completed_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            completed_at: string | null;
                             /** Format: date-time */
                             archived_at: string | null;
                             /** Format: date-time */
@@ -12250,6 +13552,36 @@ export interface operations {
                             /** Format: date */
                             due_date: string | null;
                             estimate: number | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            milestone_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            snoozed_until: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_started_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_breaches_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_completed_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            completed_at: string | null;
                             /** Format: date-time */
                             archived_at: string | null;
                             /** Format: date-time */
@@ -12605,6 +13937,8 @@ export interface operations {
                             current: boolean;
                             /** Format: uuid */
                             team_id: string;
+                            /** @default  */
+                            description: string;
                             /** Format: date-time */
                             created_at: string;
                         }[];
@@ -12908,6 +14242,36 @@ export interface operations {
                                 /** Format: date */
                                 due_date: string | null;
                                 estimate: number | null;
+                                /**
+                                 * Format: uuid
+                                 * @default null
+                                 */
+                                milestone_id: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @default null
+                                 */
+                                snoozed_until: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @default null
+                                 */
+                                sla_started_at: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @default null
+                                 */
+                                sla_breaches_at: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @default null
+                                 */
+                                sla_completed_at: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @default null
+                                 */
+                                completed_at: string | null;
                                 /** Format: date-time */
                                 archived_at: string | null;
                                 /** Format: date-time */
@@ -13211,6 +14575,15989 @@ export interface operations {
                 headers: {
                     /** @description Seconds to wait before the next try */
                     "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_list: {
+        parameters: {
+            query?: {
+                team_id?: string;
+                project_id?: string;
+                parent_id?: string;
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            workspace_id: string;
+                            team_id: string | null;
+                            project_id: string | null;
+                            parent_id: string | null;
+                            title: string;
+                            content_version: number;
+                            creator_id: string;
+                            updated_by: string;
+                            icon: string | null;
+                            /** @enum {string|null} */
+                            color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                            reactions: {
+                                emoji: string;
+                                user_id: string;
+                            }[];
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    content?: string;
+                    team_id?: string | null;
+                    project_id?: string | null;
+                    parent_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string | null;
+                        project_id: string | null;
+                        parent_id: string | null;
+                        title: string;
+                        content: string;
+                        content_version: number;
+                        creator_id: string;
+                        updated_by: string;
+                        icon: string | null;
+                        /** @enum {string|null} */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        reactions: {
+                            emoji: string;
+                            user_id: string;
+                        }[];
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string | null;
+                        project_id: string | null;
+                        parent_id: string | null;
+                        title: string;
+                        content: string;
+                        content_version: number;
+                        creator_id: string;
+                        updated_by: string;
+                        icon: string | null;
+                        /** @enum {string|null} */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        reactions: {
+                            emoji: string;
+                            user_id: string;
+                        }[];
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_remove: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {boolean} */
+                        deleted: true;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    content?: string;
+                    content_version?: number;
+                    /** @enum {string|null} */
+                    icon?: "folder" | "rocket" | "target" | "flag" | "star" | "bolt" | "bulb" | "bug" | "code" | "database" | "globe" | "device-mobile" | "shield" | "tool" | "chart-bar" | "users" | null;
+                    /** @enum {string|null} */
+                    color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string | null;
+                        project_id: string | null;
+                        parent_id: string | null;
+                        title: string;
+                        content: string;
+                        content_version: number;
+                        creator_id: string;
+                        updated_by: string;
+                        icon: string | null;
+                        /** @enum {string|null} */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        reactions: {
+                            emoji: string;
+                            user_id: string;
+                        }[];
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_move: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default null */
+                    team_id?: string | null;
+                    /** @default null */
+                    project_id?: string | null;
+                    /** @default null */
+                    parent_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string | null;
+                        project_id: string | null;
+                        parent_id: string | null;
+                        title: string;
+                        content: string;
+                        content_version: number;
+                        creator_id: string;
+                        updated_by: string;
+                        icon: string | null;
+                        /** @enum {string|null} */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        reactions: {
+                            emoji: string;
+                            user_id: string;
+                        }[];
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_restore: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string | null;
+                        project_id: string | null;
+                        parent_id: string | null;
+                        title: string;
+                        content: string;
+                        content_version: number;
+                        creator_id: string;
+                        updated_by: string;
+                        icon: string | null;
+                        /** @enum {string|null} */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        reactions: {
+                            emoji: string;
+                            user_id: string;
+                        }[];
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_addReaction: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                documentId: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string | null;
+                        project_id: string | null;
+                        parent_id: string | null;
+                        title: string;
+                        content: string;
+                        content_version: number;
+                        creator_id: string;
+                        updated_by: string;
+                        icon: string | null;
+                        /** @enum {string|null} */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        reactions: {
+                            emoji: string;
+                            user_id: string;
+                        }[];
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_removeReaction: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                documentId: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string | null;
+                        project_id: string | null;
+                        parent_id: string | null;
+                        title: string;
+                        content: string;
+                        content_version: number;
+                        creator_id: string;
+                        updated_by: string;
+                        icon: string | null;
+                        /** @enum {string|null} */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        reactions: {
+                            emoji: string;
+                            user_id: string;
+                        }[];
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_comments: {
+        parameters: {
+            query?: {
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            workspace_id: string;
+                            document_id: string;
+                            parent_id: string | null;
+                            author_id: string;
+                            body: string;
+                            reactions: {
+                                emoji: string;
+                                user_id: string;
+                            }[];
+                            /** Format: date-time */
+                            edited_at: string | null;
+                            /** Format: date-time */
+                            resolved_at: string | null;
+                            resolved_by: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_comment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                    parent_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        document_id: string;
+                        parent_id: string | null;
+                        author_id: string;
+                        body: string;
+                        reactions: {
+                            emoji: string;
+                            user_id: string;
+                        }[];
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /** Format: date-time */
+                        resolved_at: string | null;
+                        resolved_by: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_deleteComment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {boolean} */
+                        deleted: true;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_editComment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        document_id: string;
+                        parent_id: string | null;
+                        author_id: string;
+                        body: string;
+                        reactions: {
+                            emoji: string;
+                            user_id: string;
+                        }[];
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /** Format: date-time */
+                        resolved_at: string | null;
+                        resolved_by: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_resolve: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        document_id: string;
+                        parent_id: string | null;
+                        author_id: string;
+                        body: string;
+                        reactions: {
+                            emoji: string;
+                            user_id: string;
+                        }[];
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /** Format: date-time */
+                        resolved_at: string | null;
+                        resolved_by: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_reopen: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        document_id: string;
+                        parent_id: string | null;
+                        author_id: string;
+                        body: string;
+                        reactions: {
+                            emoji: string;
+                            user_id: string;
+                        }[];
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /** Format: date-time */
+                        resolved_at: string | null;
+                        resolved_by: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_addCommentReaction: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                commentId: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        document_id: string;
+                        parent_id: string | null;
+                        author_id: string;
+                        body: string;
+                        reactions: {
+                            emoji: string;
+                            user_id: string;
+                        }[];
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /** Format: date-time */
+                        resolved_at: string | null;
+                        resolved_by: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DocumentApiController_removeCommentReaction: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                commentId: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        document_id: string;
+                        parent_id: string | null;
+                        author_id: string;
+                        body: string;
+                        reactions: {
+                            emoji: string;
+                            user_id: string;
+                        }[];
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /** Format: date-time */
+                        resolved_at: string | null;
+                        resolved_by: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    InitiativeController_list: {
+        parameters: {
+            query?: {
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            workspace_id: string;
+                            name: string;
+                            description: string;
+                            icon: string | null;
+                            /** @enum {string|null} */
+                            color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                            /** @enum {string} */
+                            status: "planned" | "active" | "completed";
+                            owner_id: string | null;
+                            creator_id: string;
+                            /** Format: date */
+                            target_date: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    InitiativeController_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    description?: string;
+                    /** @enum {string|null} */
+                    icon?: "folder" | "rocket" | "target" | "flag" | "star" | "bolt" | "bulb" | "bug" | "code" | "database" | "globe" | "device-mobile" | "shield" | "tool" | "chart-bar" | "users" | null;
+                    /** @enum {string|null} */
+                    color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+                    /** @enum {string} */
+                    status?: "planned" | "active" | "completed";
+                    owner_id?: string | null;
+                    /** Format: date */
+                    target_date?: string | null;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        name: string;
+                        description: string;
+                        icon: string | null;
+                        /** @enum {string|null} */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        /** @enum {string} */
+                        status: "planned" | "active" | "completed";
+                        owner_id: string | null;
+                        creator_id: string;
+                        /** Format: date */
+                        target_date: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    InitiativeController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                initiativeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        name: string;
+                        description: string;
+                        icon: string | null;
+                        /** @enum {string|null} */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        /** @enum {string} */
+                        status: "planned" | "active" | "completed";
+                        owner_id: string | null;
+                        creator_id: string;
+                        /** Format: date */
+                        target_date: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                        project_ids: string[];
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    InitiativeController_remove: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                initiativeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {boolean} */
+                        deleted: true;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    InitiativeController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                initiativeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    description?: string;
+                    /** @enum {string|null} */
+                    icon?: "folder" | "rocket" | "target" | "flag" | "star" | "bolt" | "bulb" | "bug" | "code" | "database" | "globe" | "device-mobile" | "shield" | "tool" | "chart-bar" | "users" | null;
+                    /** @enum {string|null} */
+                    color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+                    /** @enum {string} */
+                    status?: "planned" | "active" | "completed";
+                    owner_id?: string | null;
+                    /** Format: date */
+                    target_date?: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        name: string;
+                        description: string;
+                        icon: string | null;
+                        /** @enum {string|null} */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        /** @enum {string} */
+                        status: "planned" | "active" | "completed";
+                        owner_id: string | null;
+                        creator_id: string;
+                        /** Format: date */
+                        target_date: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                        project_ids: string[];
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    InitiativeController_addProject: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                initiativeId: string;
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        name: string;
+                        description: string;
+                        icon: string | null;
+                        /** @enum {string|null} */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        /** @enum {string} */
+                        status: "planned" | "active" | "completed";
+                        owner_id: string | null;
+                        creator_id: string;
+                        /** Format: date */
+                        target_date: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                        project_ids: string[];
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    InitiativeController_removeProject: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                initiativeId: string;
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        name: string;
+                        description: string;
+                        icon: string | null;
+                        /** @enum {string|null} */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        /** @enum {string} */
+                        status: "planned" | "active" | "completed";
+                        owner_id: string | null;
+                        creator_id: string;
+                        /** Format: date */
+                        target_date: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                        project_ids: string[];
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    InitiativeController_updates: {
+        parameters: {
+            query?: {
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                initiativeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            workspace_id: string;
+                            initiative_id: string;
+                            author_id: string;
+                            /** @enum {string} */
+                            health: "on_track" | "at_risk" | "off_track";
+                            body: string;
+                            /** Format: date-time */
+                            edited_at: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    InitiativeController_createUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                initiativeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    health: "on_track" | "at_risk" | "off_track";
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        initiative_id: string;
+                        author_id: string;
+                        /** @enum {string} */
+                        health: "on_track" | "at_risk" | "off_track";
+                        body: string;
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    InitiativeController_deleteUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                updateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {boolean} */
+                        deleted: true;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    InitiativeController_editUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                updateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    health?: "on_track" | "at_risk" | "off_track";
+                    body?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        initiative_id: string;
+                        author_id: string;
+                        /** @enum {string} */
+                        health: "on_track" | "at_risk" | "off_track";
+                        body: string;
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueActionsController_restore: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        number: number;
+                        /** Format: uuid */
+                        workspace_id: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        status_id: string | null;
+                        /** @default null */
+                        status_name: string | null;
+                        /** @enum {string} */
+                        priority: "urgent" | "high" | "medium" | "low" | "none";
+                        assignee: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        } | null;
+                        labels: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            /** @enum {string} */
+                            color: "red" | "blue" | "purple" | "orange" | "green";
+                        }[];
+                        project: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            prefix: string;
+                            /** Format: uuid */
+                            team_id: string;
+                            archived: boolean;
+                        };
+                        parent: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                        } | null;
+                        cycle: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            name: string | null;
+                            /** Format: date */
+                            starts_on: string;
+                            /** Format: date */
+                            ends_on: string;
+                            current: boolean;
+                        } | null;
+                        /** Format: date */
+                        due_date: string | null;
+                        estimate: number | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        milestone_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        snoozed_until: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_started_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_breaches_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_completed_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        completed_at: string | null;
+                        /** Format: date-time */
+                        archived_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                        creator: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        };
+                        description: string;
+                        description_version: number;
+                        sub_issues: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            number: number;
+                            /** Format: uuid */
+                            workspace_id: string;
+                            title: string;
+                            /** @enum {string} */
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            status_id: string | null;
+                            /** @default null */
+                            status_name: string | null;
+                            /** @enum {string} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none";
+                            assignee: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            } | null;
+                            labels: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** @enum {string} */
+                                color: "red" | "blue" | "purple" | "orange" | "green";
+                            }[];
+                            project: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                prefix: string;
+                                /** Format: uuid */
+                                team_id: string;
+                                archived: boolean;
+                            };
+                            parent: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                            } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
+                            } | null;
+                            /** Format: date */
+                            due_date: string | null;
+                            estimate: number | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            milestone_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            snoozed_until: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_started_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_breaches_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_completed_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            completed_at: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                        relations: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            type: "blocks" | "blocked_by" | "related" | "duplicate_of" | "duplicated_by";
+                            issue: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                title: string;
+                                /** @enum {string} */
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            };
+                        }[];
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueActionsController_archive: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        number: number;
+                        /** Format: uuid */
+                        workspace_id: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        status_id: string | null;
+                        /** @default null */
+                        status_name: string | null;
+                        /** @enum {string} */
+                        priority: "urgent" | "high" | "medium" | "low" | "none";
+                        assignee: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        } | null;
+                        labels: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            /** @enum {string} */
+                            color: "red" | "blue" | "purple" | "orange" | "green";
+                        }[];
+                        project: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            prefix: string;
+                            /** Format: uuid */
+                            team_id: string;
+                            archived: boolean;
+                        };
+                        parent: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                        } | null;
+                        cycle: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            name: string | null;
+                            /** Format: date */
+                            starts_on: string;
+                            /** Format: date */
+                            ends_on: string;
+                            current: boolean;
+                        } | null;
+                        /** Format: date */
+                        due_date: string | null;
+                        estimate: number | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        milestone_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        snoozed_until: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_started_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_breaches_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_completed_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        completed_at: string | null;
+                        /** Format: date-time */
+                        archived_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                        creator: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        };
+                        description: string;
+                        description_version: number;
+                        sub_issues: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            number: number;
+                            /** Format: uuid */
+                            workspace_id: string;
+                            title: string;
+                            /** @enum {string} */
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            status_id: string | null;
+                            /** @default null */
+                            status_name: string | null;
+                            /** @enum {string} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none";
+                            assignee: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            } | null;
+                            labels: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** @enum {string} */
+                                color: "red" | "blue" | "purple" | "orange" | "green";
+                            }[];
+                            project: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                prefix: string;
+                                /** Format: uuid */
+                                team_id: string;
+                                archived: boolean;
+                            };
+                            parent: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                            } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
+                            } | null;
+                            /** Format: date */
+                            due_date: string | null;
+                            estimate: number | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            milestone_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            snoozed_until: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_started_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_breaches_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_completed_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            completed_at: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                        relations: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            type: "blocks" | "blocked_by" | "related" | "duplicate_of" | "duplicated_by";
+                            issue: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                title: string;
+                                /** @enum {string} */
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            };
+                        }[];
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueActionsController_unarchive: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        number: number;
+                        /** Format: uuid */
+                        workspace_id: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        status_id: string | null;
+                        /** @default null */
+                        status_name: string | null;
+                        /** @enum {string} */
+                        priority: "urgent" | "high" | "medium" | "low" | "none";
+                        assignee: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        } | null;
+                        labels: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            /** @enum {string} */
+                            color: "red" | "blue" | "purple" | "orange" | "green";
+                        }[];
+                        project: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            prefix: string;
+                            /** Format: uuid */
+                            team_id: string;
+                            archived: boolean;
+                        };
+                        parent: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                        } | null;
+                        cycle: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            name: string | null;
+                            /** Format: date */
+                            starts_on: string;
+                            /** Format: date */
+                            ends_on: string;
+                            current: boolean;
+                        } | null;
+                        /** Format: date */
+                        due_date: string | null;
+                        estimate: number | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        milestone_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        snoozed_until: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_started_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_breaches_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_completed_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        completed_at: string | null;
+                        /** Format: date-time */
+                        archived_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                        creator: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        };
+                        description: string;
+                        description_version: number;
+                        sub_issues: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            number: number;
+                            /** Format: uuid */
+                            workspace_id: string;
+                            title: string;
+                            /** @enum {string} */
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            status_id: string | null;
+                            /** @default null */
+                            status_name: string | null;
+                            /** @enum {string} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none";
+                            assignee: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            } | null;
+                            labels: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** @enum {string} */
+                                color: "red" | "blue" | "purple" | "orange" | "green";
+                            }[];
+                            project: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                prefix: string;
+                                /** Format: uuid */
+                                team_id: string;
+                                archived: boolean;
+                            };
+                            parent: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                            } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
+                            } | null;
+                            /** Format: date */
+                            due_date: string | null;
+                            estimate: number | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            milestone_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            snoozed_until: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_started_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_breaches_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_completed_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            completed_at: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                        relations: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            type: "blocks" | "blocked_by" | "related" | "duplicate_of" | "duplicated_by";
+                            issue: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                title: string;
+                                /** @enum {string} */
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            };
+                        }[];
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueActionsController_duplicate: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    with_sub_issues?: boolean;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        number: number;
+                        /** Format: uuid */
+                        workspace_id: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        status_id: string | null;
+                        /** @default null */
+                        status_name: string | null;
+                        /** @enum {string} */
+                        priority: "urgent" | "high" | "medium" | "low" | "none";
+                        assignee: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        } | null;
+                        labels: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            /** @enum {string} */
+                            color: "red" | "blue" | "purple" | "orange" | "green";
+                        }[];
+                        project: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            prefix: string;
+                            /** Format: uuid */
+                            team_id: string;
+                            archived: boolean;
+                        };
+                        parent: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                        } | null;
+                        cycle: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            name: string | null;
+                            /** Format: date */
+                            starts_on: string;
+                            /** Format: date */
+                            ends_on: string;
+                            current: boolean;
+                        } | null;
+                        /** Format: date */
+                        due_date: string | null;
+                        estimate: number | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        milestone_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        snoozed_until: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_started_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_breaches_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_completed_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        completed_at: string | null;
+                        /** Format: date-time */
+                        archived_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                        creator: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        };
+                        description: string;
+                        description_version: number;
+                        sub_issues: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            number: number;
+                            /** Format: uuid */
+                            workspace_id: string;
+                            title: string;
+                            /** @enum {string} */
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            status_id: string | null;
+                            /** @default null */
+                            status_name: string | null;
+                            /** @enum {string} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none";
+                            assignee: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            } | null;
+                            labels: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** @enum {string} */
+                                color: "red" | "blue" | "purple" | "orange" | "green";
+                            }[];
+                            project: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                prefix: string;
+                                /** Format: uuid */
+                                team_id: string;
+                                archived: boolean;
+                            };
+                            parent: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                            } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
+                            } | null;
+                            /** Format: date */
+                            due_date: string | null;
+                            estimate: number | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            milestone_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            snoozed_until: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_started_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_breaches_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_completed_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            completed_at: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                        relations: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            type: "blocks" | "blocked_by" | "related" | "duplicate_of" | "duplicated_by";
+                            issue: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                title: string;
+                                /** @enum {string} */
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            };
+                        }[];
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueActionsController_duplicateOf: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    issue: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        number: number;
+                        /** Format: uuid */
+                        workspace_id: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        status_id: string | null;
+                        /** @default null */
+                        status_name: string | null;
+                        /** @enum {string} */
+                        priority: "urgent" | "high" | "medium" | "low" | "none";
+                        assignee: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        } | null;
+                        labels: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            /** @enum {string} */
+                            color: "red" | "blue" | "purple" | "orange" | "green";
+                        }[];
+                        project: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            prefix: string;
+                            /** Format: uuid */
+                            team_id: string;
+                            archived: boolean;
+                        };
+                        parent: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                        } | null;
+                        cycle: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            name: string | null;
+                            /** Format: date */
+                            starts_on: string;
+                            /** Format: date */
+                            ends_on: string;
+                            current: boolean;
+                        } | null;
+                        /** Format: date */
+                        due_date: string | null;
+                        estimate: number | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        milestone_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        snoozed_until: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_started_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_breaches_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        sla_completed_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        completed_at: string | null;
+                        /** Format: date-time */
+                        archived_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                        creator: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        };
+                        description: string;
+                        description_version: number;
+                        sub_issues: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            number: number;
+                            /** Format: uuid */
+                            workspace_id: string;
+                            title: string;
+                            /** @enum {string} */
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            status_id: string | null;
+                            /** @default null */
+                            status_name: string | null;
+                            /** @enum {string} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none";
+                            assignee: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            } | null;
+                            labels: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** @enum {string} */
+                                color: "red" | "blue" | "purple" | "orange" | "green";
+                            }[];
+                            project: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                prefix: string;
+                                /** Format: uuid */
+                                team_id: string;
+                                archived: boolean;
+                            };
+                            parent: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                            } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
+                            } | null;
+                            /** Format: date */
+                            due_date: string | null;
+                            estimate: number | null;
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            milestone_id: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            snoozed_until: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_started_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_breaches_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            sla_completed_at: string | null;
+                            /**
+                             * Format: date-time
+                             * @default null
+                             */
+                            completed_at: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                        relations: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            type: "blocks" | "blocked_by" | "related" | "duplicate_of" | "duplicated_by";
+                            issue: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                title: string;
+                                /** @enum {string} */
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            };
+                        }[];
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueActionsController_deleteComment: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {boolean} */
+                        deleted: true;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueActionsController_editComment: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        issue_id: string;
+                        author: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        };
+                        body: string;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        parent_id: string | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        resolved_at: string | null;
+                        /** @default null */
+                        resolved_by: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        } | null;
+                        /** @default [] */
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            users: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueActionsController_remind: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    remind_at: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        issue_id: string;
+                        /** Format: date-time */
+                        remind_at: string | null;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueActionsController_forget: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        issue_id: string;
+                        /** Format: date-time */
+                        remind_at: string | null;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueActionsController_subscribe: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        issue_id: string;
+                        subscribed: boolean;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueActionsController_unsubscribe: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        issue_id: string;
+                        subscribed: boolean;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueActionsController_attachments: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: never;
+            path: {
+                idOrKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            name: string;
+                            /** @enum {string} */
+                            contentType: "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "application/octet-stream";
+                            size: number;
+                            /** Format: date-time */
+                            created_at: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueActionsController_documentAttachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            name: string;
+                            /** @enum {string} */
+                            contentType: "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "application/octet-stream";
+                            size: number;
+                            /** Format: date-time */
+                            created_at: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    AttachmentController_addToDocument: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The file’s name, percent-encoded */
+                "x-file-name"?: string;
+            };
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        /** @description The file’s bytes as the body, `application/octet-stream`, 10 MB at most */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        name: string;
+                        /** @enum {string} */
+                        contentType: "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "application/octet-stream";
+                        size: number;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such document, or the person may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many uploads at once. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueActionsController_gitLinks: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: never;
+            path: {
+                idOrKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            workspace_id: string;
+                            issue_id: string;
+                            /** @enum {string} */
+                            kind: "pull_request" | "commit";
+                            /** @enum {string} */
+                            relation: "closes" | "contributes" | "related";
+                            repository: string;
+                            number: number | null;
+                            sha: string | null;
+                            title: string;
+                            url: string;
+                            /** @enum {string} */
+                            state: "draft" | "open" | "in_review" | "merged" | "closed" | "pushed";
+                            author: string | null;
+                            branch: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    NotificationActionsController_snooze: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    until: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    NotificationActionsController_remove: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {boolean} */
+                        deleted: true;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string;
+                        name: string;
+                        prefix: string;
+                        /** @enum {string} */
+                        access: "public" | "private";
+                        /** Format: date-time */
+                        archived_at: string | null;
+                        /** @default  */
+                        description: string;
+                        /** @default null */
+                        icon: string | null;
+                        /**
+                         * @default null
+                         * @enum {string|null}
+                         */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        /**
+                         * @default backlog
+                         * @enum {string}
+                         */
+                        status: "backlog" | "planned" | "in_progress" | "paused" | "completed" | "canceled";
+                        /**
+                         * @default none
+                         * @enum {string}
+                         */
+                        priority: "urgent" | "high" | "medium" | "low" | "none";
+                        /** @default null */
+                        lead_id: string | null;
+                        /**
+                         * Format: date
+                         * @default null
+                         */
+                        start_date: string | null;
+                        /**
+                         * Format: date
+                         * @default null
+                         */
+                        target_date: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_setOverview: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    description?: string;
+                    /** @enum {string|null} */
+                    icon?: "folder" | "rocket" | "target" | "flag" | "star" | "bolt" | "bulb" | "bug" | "code" | "database" | "globe" | "device-mobile" | "shield" | "tool" | "chart-bar" | "users" | null;
+                    /** @enum {string|null} */
+                    color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+                    /** @enum {string} */
+                    status?: "backlog" | "planned" | "in_progress" | "paused" | "completed" | "canceled";
+                    /** @enum {string} */
+                    priority?: "urgent" | "high" | "medium" | "low" | "none";
+                    lead_id?: string | null;
+                    /** Format: date */
+                    start_date?: string | null;
+                    /** Format: date */
+                    target_date?: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string;
+                        name: string;
+                        prefix: string;
+                        /** @enum {string} */
+                        access: "public" | "private";
+                        /** Format: date-time */
+                        archived_at: string | null;
+                        /** @default  */
+                        description: string;
+                        /** @default null */
+                        icon: string | null;
+                        /**
+                         * @default null
+                         * @enum {string|null}
+                         */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        /**
+                         * @default backlog
+                         * @enum {string}
+                         */
+                        status: "backlog" | "planned" | "in_progress" | "paused" | "completed" | "canceled";
+                        /**
+                         * @default none
+                         * @enum {string}
+                         */
+                        priority: "urgent" | "high" | "medium" | "low" | "none";
+                        /** @default null */
+                        lead_id: string | null;
+                        /**
+                         * Format: date
+                         * @default null
+                         */
+                        start_date: string | null;
+                        /**
+                         * Format: date
+                         * @default null
+                         */
+                        target_date: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_milestones: {
+        parameters: {
+            query?: {
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            workspace_id: string;
+                            project_id: string;
+                            name: string;
+                            /** @default  */
+                            description: string;
+                            /** Format: date */
+                            target_date: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_createMilestone: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    description?: string;
+                    /** Format: date */
+                    target_date?: string | null;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        project_id: string;
+                        name: string;
+                        /** @default  */
+                        description: string;
+                        /** Format: date */
+                        target_date: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_deleteMilestone: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                milestoneId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {boolean} */
+                        deleted: true;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_updateMilestone: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                milestoneId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    description?: string;
+                    /** Format: date */
+                    target_date?: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        project_id: string;
+                        name: string;
+                        /** @default  */
+                        description: string;
+                        /** Format: date */
+                        target_date: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_updates: {
+        parameters: {
+            query?: {
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            workspace_id: string;
+                            project_id: string;
+                            author_id: string;
+                            /** @enum {string} */
+                            health: "on_track" | "at_risk" | "off_track";
+                            body: string;
+                            /** Format: date-time */
+                            edited_at: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_createUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    health: "on_track" | "at_risk" | "off_track";
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        project_id: string;
+                        author_id: string;
+                        /** @enum {string} */
+                        health: "on_track" | "at_risk" | "off_track";
+                        body: string;
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_deleteUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                updateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {boolean} */
+                        deleted: true;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_editUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                updateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    health?: "on_track" | "at_risk" | "off_track";
+                    body?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        project_id: string;
+                        author_id: string;
+                        /** @enum {string} */
+                        health: "on_track" | "at_risk" | "off_track";
+                        body: string;
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_comments: {
+        parameters: {
+            query?: {
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                updateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            workspace_id: string;
+                            project_id: string;
+                            project_update_id: string;
+                            author_id: string;
+                            body: string;
+                            /** Format: date-time */
+                            edited_at: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_comment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                updateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        project_id: string;
+                        project_update_id: string;
+                        author_id: string;
+                        body: string;
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_deleteComment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {boolean} */
+                        deleted: true;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_editComment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        project_id: string;
+                        project_update_id: string;
+                        author_id: string;
+                        body: string;
+                        /** Format: date-time */
+                        edited_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_reactions: {
+        parameters: {
+            query?: {
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                updateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            workspace_id: string;
+                            project_id: string;
+                            project_update_id: string;
+                            comment_id: string | null;
+                            user_id: string;
+                            emoji: string;
+                            /** Format: date-time */
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_addReaction: {
+        parameters: {
+            query?: {
+                comment_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                updateId: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            workspace_id: string;
+                            project_id: string;
+                            project_update_id: string;
+                            comment_id: string | null;
+                            user_id: string;
+                            emoji: string;
+                            /** Format: date-time */
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PlanningController_removeReaction: {
+        parameters: {
+            query?: {
+                comment_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                updateId: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            workspace_id: string;
+                            project_id: string;
+                            project_update_id: string;
+                            comment_id: string | null;
+                            user_id: string;
+                            emoji: string;
+                            /** Format: date-time */
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TeamApiController_team: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        name: string;
+                        default_project_id: string;
+                        /**
+                         * @default private
+                         * @enum {string}
+                         */
+                        access: "public" | "private";
+                        /** @default null */
+                        parent_id: string | null;
+                        cycles_enabled: boolean;
+                        cycle_length_weeks: number;
+                        cycle_start_weekday: number;
+                        cycle_settings_by: string | null;
+                        /** @default 0 */
+                        cycle_cooldown_weeks: number;
+                        /** @default false */
+                        cycle_auto_add: boolean;
+                        /**
+                         * @default none
+                         * @enum {string}
+                         */
+                        estimate_scale: "none" | "exponential" | "fibonacci" | "linear" | "tshirt";
+                        /** @default false */
+                        triage_enabled: boolean;
+                        /** @default null */
+                        sla_urgent_hours: number | null;
+                        /** @default null */
+                        sla_high_hours: number | null;
+                        /** @default null */
+                        sla_medium_hours: number | null;
+                        /** @default null */
+                        sla_low_hours: number | null;
+                        /** @default null */
+                        auto_close_months: (1 | 3 | 6 | 9 | 12) | null;
+                        /** @default null */
+                        auto_archive_months: (1 | 3 | 6 | 9 | 12) | null;
+                        /** @default null */
+                        lifecycle_settings_by: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TeamApiController_settings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                workspaceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    estimate_scale?: "none" | "exponential" | "fibonacci" | "linear" | "tshirt";
+                    triage_enabled?: boolean;
+                    sla_urgent_hours?: number | null;
+                    sla_high_hours?: number | null;
+                    sla_medium_hours?: number | null;
+                    sla_low_hours?: number | null;
+                    cycles_enabled?: boolean;
+                    cycle_length_weeks?: number;
+                    cycle_start_weekday?: number;
+                    cycle_cooldown_weeks?: number;
+                    cycle_auto_add?: boolean;
+                    auto_close_months?: (1 | 3 | 6 | 9 | 12) | null;
+                    auto_archive_months?: (1 | 3 | 6 | 9 | 12) | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        name: string;
+                        default_project_id: string;
+                        /**
+                         * @default private
+                         * @enum {string}
+                         */
+                        access: "public" | "private";
+                        /** @default null */
+                        parent_id: string | null;
+                        cycles_enabled: boolean;
+                        cycle_length_weeks: number;
+                        cycle_start_weekday: number;
+                        cycle_settings_by: string | null;
+                        /** @default 0 */
+                        cycle_cooldown_weeks: number;
+                        /** @default false */
+                        cycle_auto_add: boolean;
+                        /**
+                         * @default none
+                         * @enum {string}
+                         */
+                        estimate_scale: "none" | "exponential" | "fibonacci" | "linear" | "tshirt";
+                        /** @default false */
+                        triage_enabled: boolean;
+                        /** @default null */
+                        sla_urgent_hours: number | null;
+                        /** @default null */
+                        sla_high_hours: number | null;
+                        /** @default null */
+                        sla_medium_hours: number | null;
+                        /** @default null */
+                        sla_low_hours: number | null;
+                        /** @default null */
+                        auto_close_months: (1 | 3 | 6 | 9 | 12) | null;
+                        /** @default null */
+                        auto_archive_months: (1 | 3 | 6 | 9 | 12) | null;
+                        /** @default null */
+                        lifecycle_settings_by: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TeamApiController_deleteStatus: {
+        parameters: {
+            query?: {
+                move_to_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                workspaceId: string;
+                teamId: string;
+                statusId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {boolean} */
+                        deleted: true;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TeamApiController_updateStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                workspaceId: string;
+                teamId: string;
+                statusId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    /** @enum {string|null} */
+                    color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string;
+                        /** @enum {string} */
+                        category: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                        name: string;
+                        /** @enum {string|null} */
+                        color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        position: number;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TeamApiController_reorderStatuses: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                workspaceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    category: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        statuses: {
+                            id: string;
+                            workspace_id: string;
+                            team_id: string;
+                            /** @enum {string} */
+                            category: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            name: string;
+                            /** @enum {string|null} */
+                            color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                            position: number;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TeamApiController_cycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cycleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string;
+                        number: number;
+                        name: string | null;
+                        /** Format: date */
+                        starts_on: string;
+                        /** Format: date */
+                        ends_on: string;
+                        /** @default  */
+                        description: string;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TeamApiController_updateCycle: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                cycleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string | null;
+                    description?: string;
+                    /** Format: date */
+                    starts_on?: string;
+                    /** Format: date */
+                    ends_on?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string;
+                        number: number;
+                        name: string | null;
+                        /** Format: date */
+                        starts_on: string;
+                        /** Format: date */
+                        ends_on: string;
+                        /** @default  */
+                        description: string;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TeamApiController_endCycle: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                cycleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string;
+                        number: number;
+                        name: string | null;
+                        /** Format: date */
+                        starts_on: string;
+                        /** Format: date */
+                        ends_on: string;
+                        /** @default  */
+                        description: string;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TeamApiController_updateLabel: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                labelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    /** @enum {string} */
+                    color?: "red" | "blue" | "purple" | "orange" | "green";
+                    description?: string;
+                    parent_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        name: string;
+                        /** @enum {string} */
+                        color: "red" | "blue" | "purple" | "orange" | "green";
+                        /** @default  */
+                        description: string;
+                        /** @default null */
+                        parent_id: string | null;
+                        /** @default false */
+                        is_group: boolean;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TemplateViewController_templates: {
+        parameters: {
+            query?: {
+                team_id?: string;
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            workspace_id: string;
+                            team_id: string | null;
+                            name: string;
+                            title: string;
+                            description: string;
+                            /** @enum {string|null} */
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate" | null;
+                            /** @default null */
+                            status_id: string | null;
+                            /** @enum {string|null} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                            assignee_id: string | null;
+                            label_ids: string[];
+                            project_id: string | null;
+                            due_in_days: number | null;
+                            estimate: number | null;
+                            sub_issues: {
+                                title: string;
+                                description: string;
+                                /** @enum {string|null} */
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate" | null;
+                                status_id?: string | null;
+                                /** @enum {string|null} */
+                                priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                                estimate: number | null;
+                                assignee_id: string | null;
+                                label_ids: string[];
+                            }[];
+                            /** @enum {string|null} */
+                            repeat_unit: "day" | "week" | "month" | "year" | null;
+                            repeat_every: number | null;
+                            /** Format: date */
+                            repeat_from: string | null;
+                            /** Format: date */
+                            repeat_next: string | null;
+                            /** Format: date */
+                            repeat_last: string | null;
+                            repeat_by: string | null;
+                            created_by: string;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TemplateViewController_createTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    team_id?: string | null;
+                    title?: string;
+                    description?: string;
+                    /** @enum {string|null} */
+                    status?: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | null;
+                    status_id?: string | null;
+                    /** @enum {string|null} */
+                    priority?: "urgent" | "high" | "medium" | "low" | "none" | null;
+                    estimate?: number | null;
+                    assignee_id?: string | null;
+                    label_ids?: string[];
+                    project_id?: string | null;
+                    due_in_days?: number | null;
+                    sub_issues?: {
+                        title: string;
+                        description: string;
+                        /** @enum {string|null} */
+                        status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | null;
+                        status_id?: string | null;
+                        /** @enum {string|null} */
+                        priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                        estimate: number | null;
+                        assignee_id: string | null;
+                        label_ids: string[];
+                    }[];
+                    repeat?: {
+                        /** @enum {string} */
+                        unit: "day" | "week" | "month" | "year";
+                        every: number;
+                        /** Format: date */
+                        from: string;
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string | null;
+                        name: string;
+                        title: string;
+                        description: string;
+                        /** @enum {string|null} */
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate" | null;
+                        /** @default null */
+                        status_id: string | null;
+                        /** @enum {string|null} */
+                        priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                        assignee_id: string | null;
+                        label_ids: string[];
+                        project_id: string | null;
+                        due_in_days: number | null;
+                        estimate: number | null;
+                        sub_issues: {
+                            title: string;
+                            description: string;
+                            /** @enum {string|null} */
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate" | null;
+                            status_id?: string | null;
+                            /** @enum {string|null} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                            estimate: number | null;
+                            assignee_id: string | null;
+                            label_ids: string[];
+                        }[];
+                        /** @enum {string|null} */
+                        repeat_unit: "day" | "week" | "month" | "year" | null;
+                        repeat_every: number | null;
+                        /** Format: date */
+                        repeat_from: string | null;
+                        /** Format: date */
+                        repeat_next: string | null;
+                        /** Format: date */
+                        repeat_last: string | null;
+                        repeat_by: string | null;
+                        created_by: string;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TemplateViewController_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string | null;
+                        name: string;
+                        title: string;
+                        description: string;
+                        /** @enum {string|null} */
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate" | null;
+                        /** @default null */
+                        status_id: string | null;
+                        /** @enum {string|null} */
+                        priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                        assignee_id: string | null;
+                        label_ids: string[];
+                        project_id: string | null;
+                        due_in_days: number | null;
+                        estimate: number | null;
+                        sub_issues: {
+                            title: string;
+                            description: string;
+                            /** @enum {string|null} */
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate" | null;
+                            status_id?: string | null;
+                            /** @enum {string|null} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                            estimate: number | null;
+                            assignee_id: string | null;
+                            label_ids: string[];
+                        }[];
+                        /** @enum {string|null} */
+                        repeat_unit: "day" | "week" | "month" | "year" | null;
+                        repeat_every: number | null;
+                        /** Format: date */
+                        repeat_from: string | null;
+                        /** Format: date */
+                        repeat_next: string | null;
+                        /** Format: date */
+                        repeat_last: string | null;
+                        repeat_by: string | null;
+                        created_by: string;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TemplateViewController_deleteTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {boolean} */
+                        deleted: true;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TemplateViewController_updateTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    title?: string;
+                    description?: string;
+                    /** @enum {string|null} */
+                    status?: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | null;
+                    status_id?: string | null;
+                    /** @enum {string|null} */
+                    priority?: "urgent" | "high" | "medium" | "low" | "none" | null;
+                    estimate?: number | null;
+                    assignee_id?: string | null;
+                    label_ids?: string[];
+                    project_id?: string | null;
+                    due_in_days?: number | null;
+                    sub_issues?: {
+                        title: string;
+                        description: string;
+                        /** @enum {string|null} */
+                        status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | null;
+                        status_id?: string | null;
+                        /** @enum {string|null} */
+                        priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                        estimate: number | null;
+                        assignee_id: string | null;
+                        label_ids: string[];
+                    }[];
+                    repeat?: {
+                        /** @enum {string} */
+                        unit: "day" | "week" | "month" | "year";
+                        every: number;
+                        /** Format: date */
+                        from: string;
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        workspace_id: string;
+                        team_id: string | null;
+                        name: string;
+                        title: string;
+                        description: string;
+                        /** @enum {string|null} */
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate" | null;
+                        /** @default null */
+                        status_id: string | null;
+                        /** @enum {string|null} */
+                        priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                        assignee_id: string | null;
+                        label_ids: string[];
+                        project_id: string | null;
+                        due_in_days: number | null;
+                        estimate: number | null;
+                        sub_issues: {
+                            title: string;
+                            description: string;
+                            /** @enum {string|null} */
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate" | null;
+                            status_id?: string | null;
+                            /** @enum {string|null} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                            estimate: number | null;
+                            assignee_id: string | null;
+                            label_ids: string[];
+                        }[];
+                        /** @enum {string|null} */
+                        repeat_unit: "day" | "week" | "month" | "year" | null;
+                        repeat_every: number | null;
+                        /** Format: date */
+                        repeat_from: string | null;
+                        /** Format: date */
+                        repeat_next: string | null;
+                        /** Format: date */
+                        repeat_last: string | null;
+                        repeat_by: string | null;
+                        created_by: string;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TemplateViewController_views: {
+        parameters: {
+            query?: {
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            user_id: string;
+                            workspace_id: string;
+                            name: string;
+                            /** @enum {string} */
+                            scope: "project" | "team" | "my_issues";
+                            project_id: string | null;
+                            team_id: string | null;
+                            /** @default null */
+                            shared_with_team_id: string | null;
+                            filters: ({
+                                /** @enum {number} */
+                                version: 2;
+                                /** @enum {string} */
+                                match: "all" | "any";
+                                conditions: ({
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (string | null)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("current" | "upcoming") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("overdue" | "due_this_week")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                                })[];
+                            } | {
+                                /** @enum {number} */
+                                version: 3;
+                                /** @enum {string} */
+                                match: "all" | "any";
+                                conditions: ({
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (string | null)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("current" | "upcoming") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("overdue" | "due_this_week") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "milestone";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "milestone";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "parent";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "parent";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "relation";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "relation";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team_status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team_status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "estimate";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "estimate";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "subscriber";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: "me"[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "subscriber";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "content";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "content";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                })[];
+                                groups?: {
+                                    /** @enum {string} */
+                                    match: "all" | "any";
+                                    conditions: ({
+                                        /** @enum {string} */
+                                        field: "status";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "status";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "priority";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "priority";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "label";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "label";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "assignee";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (string | null)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "assignee";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "creator";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "creator";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "project";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "project";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "cycle";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("current" | "upcoming") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "cycle";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "due_date";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "created";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "updated";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "due_date";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("overdue" | "due_this_week") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "created";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "updated";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "milestone";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "milestone";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "parent";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "parent";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "relation";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "relation";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team_status";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team_status";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "estimate";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "estimate";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "subscriber";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: "me"[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "subscriber";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "content";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "content";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "completed";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "completed";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    })[];
+                                    groups?: {
+                                        /** @enum {string} */
+                                        match: "all" | "any";
+                                        conditions: ({
+                                            /** @enum {string} */
+                                            field: "status";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "status";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "priority";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "priority";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "label";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: string[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "label";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "assignee";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: (string | null)[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "assignee";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "creator";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: string[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "creator";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "project";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: string[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "project";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "cycle";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: (("current" | "upcoming") | string)[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "cycle";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "due_date";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "created";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "updated";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "due_date";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: (("overdue" | "due_this_week") | string)[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "created";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "updated";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "team";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: string[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "team";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "milestone";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: string[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "milestone";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "parent";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: string[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "parent";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "relation";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "relation";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "team_status";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: string[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "team_status";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "estimate";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: string[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "estimate";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "subscriber";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: "me"[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "subscriber";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "content";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: string[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "content";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "completed";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "completed";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        })[];
+                                    }[];
+                                }[];
+                            }) | {
+                                status?: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                                priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
+                                label_ids?: string[];
+                                assignee_ids?: (string | null)[];
+                                project_ids?: string[];
+                            };
+                            /** @enum {string} */
+                            layout: "list" | "board";
+                            /** @default null */
+                            display: {
+                                /** @enum {number} */
+                                version: 1;
+                                /** @enum {string} */
+                                group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "estimate" | "none";
+                                /** @enum {string} */
+                                order_by: "priority" | "created" | "updated" | "due_date" | "sla" | "title" | "estimate";
+                                reverse: boolean;
+                                show_completed: boolean;
+                                show_empty_groups: boolean | null;
+                                properties: {
+                                    [key: string]: boolean;
+                                };
+                                hidden_columns: string[];
+                            } | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TemplateViewController_createView: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @enum {string} */
+                    scope: "project" | "team" | "my_issues";
+                    project_id?: string;
+                    team_id?: string;
+                    filters: {
+                        /** @enum {number} */
+                        version: 2;
+                        /** @enum {string} */
+                        match: "all" | "any";
+                        conditions: ({
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (string | null)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("current" | "upcoming") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("overdue" | "due_this_week")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("last_24h" | "last_7d" | "last_30d")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("last_24h" | "last_7d" | "last_30d")[];
+                        })[];
+                    } | {
+                        /** @enum {number} */
+                        version: 3;
+                        /** @enum {string} */
+                        match: "all" | "any";
+                        conditions: ({
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (string | null)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("current" | "upcoming") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("overdue" | "due_this_week") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "milestone";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "milestone";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "parent";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "parent";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "relation";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "relation";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "team_status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team_status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "estimate";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "estimate";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "subscriber";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: "me"[];
+                        } | {
+                            /** @enum {string} */
+                            field: "subscriber";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "content";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "content";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "completed";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "completed";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        })[];
+                        groups?: {
+                            /** @enum {string} */
+                            match: "all" | "any";
+                            conditions: ({
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (string | null)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("current" | "upcoming") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("overdue" | "due_this_week") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "milestone";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "milestone";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "parent";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "parent";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "relation";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "relation";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "team_status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team_status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "estimate";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "estimate";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "subscriber";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: "me"[];
+                            } | {
+                                /** @enum {string} */
+                                field: "subscriber";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "content";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "content";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "completed";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "completed";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            })[];
+                            groups?: {
+                                /** @enum {string} */
+                                match: "all" | "any";
+                                conditions: ({
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (string | null)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("current" | "upcoming") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("overdue" | "due_this_week") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "milestone";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "milestone";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "parent";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "parent";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "relation";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "relation";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team_status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team_status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "estimate";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "estimate";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "subscriber";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: "me"[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "subscriber";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "content";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "content";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                })[];
+                            }[];
+                        }[];
+                    };
+                    /** @enum {string} */
+                    layout?: "list" | "board";
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        user_id: string;
+                        workspace_id: string;
+                        name: string;
+                        /** @enum {string} */
+                        scope: "project" | "team" | "my_issues";
+                        project_id: string | null;
+                        team_id: string | null;
+                        /** @default null */
+                        shared_with_team_id: string | null;
+                        filters: ({
+                            /** @enum {number} */
+                            version: 2;
+                            /** @enum {string} */
+                            match: "all" | "any";
+                            conditions: ({
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (string | null)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("current" | "upcoming") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("overdue" | "due_this_week")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("last_24h" | "last_7d" | "last_30d")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("last_24h" | "last_7d" | "last_30d")[];
+                            })[];
+                        } | {
+                            /** @enum {number} */
+                            version: 3;
+                            /** @enum {string} */
+                            match: "all" | "any";
+                            conditions: ({
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (string | null)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("current" | "upcoming") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("overdue" | "due_this_week") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "milestone";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "milestone";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "parent";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "parent";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "relation";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "relation";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "team_status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team_status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "estimate";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "estimate";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "subscriber";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: "me"[];
+                            } | {
+                                /** @enum {string} */
+                                field: "subscriber";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "content";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "content";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "completed";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "completed";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            })[];
+                            groups?: {
+                                /** @enum {string} */
+                                match: "all" | "any";
+                                conditions: ({
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (string | null)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("current" | "upcoming") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("overdue" | "due_this_week") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "milestone";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "milestone";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "parent";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "parent";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "relation";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "relation";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team_status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team_status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "estimate";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "estimate";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "subscriber";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: "me"[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "subscriber";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "content";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "content";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                })[];
+                                groups?: {
+                                    /** @enum {string} */
+                                    match: "all" | "any";
+                                    conditions: ({
+                                        /** @enum {string} */
+                                        field: "status";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "status";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "priority";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "priority";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "label";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "label";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "assignee";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (string | null)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "assignee";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "creator";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "creator";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "project";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "project";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "cycle";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("current" | "upcoming") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "cycle";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "due_date";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "created";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "updated";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "due_date";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("overdue" | "due_this_week") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "created";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "updated";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "milestone";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "milestone";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "parent";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "parent";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "relation";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "relation";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team_status";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team_status";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "estimate";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "estimate";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "subscriber";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: "me"[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "subscriber";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "content";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "content";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "completed";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "completed";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    })[];
+                                }[];
+                            }[];
+                        }) | {
+                            status?: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                            priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
+                            label_ids?: string[];
+                            assignee_ids?: (string | null)[];
+                            project_ids?: string[];
+                        };
+                        /** @enum {string} */
+                        layout: "list" | "board";
+                        /** @default null */
+                        display: {
+                            /** @enum {number} */
+                            version: 1;
+                            /** @enum {string} */
+                            group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "estimate" | "none";
+                            /** @enum {string} */
+                            order_by: "priority" | "created" | "updated" | "due_date" | "sla" | "title" | "estimate";
+                            reverse: boolean;
+                            show_completed: boolean;
+                            show_empty_groups: boolean | null;
+                            properties: {
+                                [key: string]: boolean;
+                            };
+                            hidden_columns: string[];
+                        } | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TemplateViewController_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        user_id: string;
+                        workspace_id: string;
+                        name: string;
+                        /** @enum {string} */
+                        scope: "project" | "team" | "my_issues";
+                        project_id: string | null;
+                        team_id: string | null;
+                        /** @default null */
+                        shared_with_team_id: string | null;
+                        filters: ({
+                            /** @enum {number} */
+                            version: 2;
+                            /** @enum {string} */
+                            match: "all" | "any";
+                            conditions: ({
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (string | null)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("current" | "upcoming") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("overdue" | "due_this_week")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("last_24h" | "last_7d" | "last_30d")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("last_24h" | "last_7d" | "last_30d")[];
+                            })[];
+                        } | {
+                            /** @enum {number} */
+                            version: 3;
+                            /** @enum {string} */
+                            match: "all" | "any";
+                            conditions: ({
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (string | null)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("current" | "upcoming") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("overdue" | "due_this_week") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "milestone";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "milestone";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "parent";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "parent";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "relation";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "relation";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "team_status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team_status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "estimate";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "estimate";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "subscriber";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: "me"[];
+                            } | {
+                                /** @enum {string} */
+                                field: "subscriber";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "content";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "content";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "completed";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "completed";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            })[];
+                            groups?: {
+                                /** @enum {string} */
+                                match: "all" | "any";
+                                conditions: ({
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (string | null)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("current" | "upcoming") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("overdue" | "due_this_week") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "milestone";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "milestone";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "parent";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "parent";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "relation";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "relation";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team_status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team_status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "estimate";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "estimate";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "subscriber";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: "me"[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "subscriber";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "content";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "content";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                })[];
+                                groups?: {
+                                    /** @enum {string} */
+                                    match: "all" | "any";
+                                    conditions: ({
+                                        /** @enum {string} */
+                                        field: "status";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "status";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "priority";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "priority";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "label";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "label";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "assignee";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (string | null)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "assignee";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "creator";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "creator";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "project";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "project";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "cycle";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("current" | "upcoming") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "cycle";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "due_date";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "created";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "updated";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "due_date";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("overdue" | "due_this_week") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "created";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "updated";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "milestone";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "milestone";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "parent";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "parent";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "relation";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "relation";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team_status";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team_status";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "estimate";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "estimate";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "subscriber";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: "me"[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "subscriber";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "content";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "content";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "completed";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "completed";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    })[];
+                                }[];
+                            }[];
+                        }) | {
+                            status?: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                            priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
+                            label_ids?: string[];
+                            assignee_ids?: (string | null)[];
+                            project_ids?: string[];
+                        };
+                        /** @enum {string} */
+                        layout: "list" | "board";
+                        /** @default null */
+                        display: {
+                            /** @enum {number} */
+                            version: 1;
+                            /** @enum {string} */
+                            group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "estimate" | "none";
+                            /** @enum {string} */
+                            order_by: "priority" | "created" | "updated" | "due_date" | "sla" | "title" | "estimate";
+                            reverse: boolean;
+                            show_completed: boolean;
+                            show_empty_groups: boolean | null;
+                            properties: {
+                                [key: string]: boolean;
+                            };
+                            hidden_columns: string[];
+                        } | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TemplateViewController_deleteView: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                viewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {boolean} */
+                        deleted: true;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TemplateViewController_updateView: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                viewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    filters?: {
+                        /** @enum {number} */
+                        version: 2;
+                        /** @enum {string} */
+                        match: "all" | "any";
+                        conditions: ({
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (string | null)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("current" | "upcoming") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("overdue" | "due_this_week")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("last_24h" | "last_7d" | "last_30d")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("last_24h" | "last_7d" | "last_30d")[];
+                        })[];
+                    } | {
+                        /** @enum {number} */
+                        version: 3;
+                        /** @enum {string} */
+                        match: "all" | "any";
+                        conditions: ({
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (string | null)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("current" | "upcoming") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("overdue" | "due_this_week") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "milestone";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "milestone";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "parent";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "parent";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "relation";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "relation";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "team_status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team_status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "estimate";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "estimate";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "subscriber";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: "me"[];
+                        } | {
+                            /** @enum {string} */
+                            field: "subscriber";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "content";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "content";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "completed";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "completed";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        })[];
+                        groups?: {
+                            /** @enum {string} */
+                            match: "all" | "any";
+                            conditions: ({
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (string | null)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("current" | "upcoming") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("overdue" | "due_this_week") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "milestone";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "milestone";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "parent";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "parent";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "relation";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "relation";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "team_status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team_status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "estimate";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "estimate";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "subscriber";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: "me"[];
+                            } | {
+                                /** @enum {string} */
+                                field: "subscriber";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "content";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "content";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "completed";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "completed";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            })[];
+                            groups?: {
+                                /** @enum {string} */
+                                match: "all" | "any";
+                                conditions: ({
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (string | null)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("current" | "upcoming") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("overdue" | "due_this_week") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "milestone";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "milestone";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "parent";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "parent";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "relation";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "relation";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team_status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team_status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "estimate";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "estimate";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "subscriber";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: "me"[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "subscriber";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "content";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "content";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                })[];
+                            }[];
+                        }[];
+                    };
+                    /** @enum {string} */
+                    layout?: "list" | "board";
+                    display?: {
+                        /** @enum {number} */
+                        version: 1;
+                        /** @enum {string} */
+                        group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "estimate" | "none";
+                        /** @enum {string} */
+                        order_by: "priority" | "created" | "updated" | "due_date" | "sla" | "title" | "estimate";
+                        reverse: boolean;
+                        show_completed: boolean;
+                        show_empty_groups: boolean | null;
+                        properties: {
+                            [key: string]: boolean;
+                        };
+                        hidden_columns: string[];
+                    } | null;
+                    shared_with_team_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        user_id: string;
+                        workspace_id: string;
+                        name: string;
+                        /** @enum {string} */
+                        scope: "project" | "team" | "my_issues";
+                        project_id: string | null;
+                        team_id: string | null;
+                        /** @default null */
+                        shared_with_team_id: string | null;
+                        filters: ({
+                            /** @enum {number} */
+                            version: 2;
+                            /** @enum {string} */
+                            match: "all" | "any";
+                            conditions: ({
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (string | null)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("current" | "upcoming") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("overdue" | "due_this_week")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("last_24h" | "last_7d" | "last_30d")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("last_24h" | "last_7d" | "last_30d")[];
+                            })[];
+                        } | {
+                            /** @enum {number} */
+                            version: 3;
+                            /** @enum {string} */
+                            match: "all" | "any";
+                            conditions: ({
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (string | null)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("current" | "upcoming") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("overdue" | "due_this_week") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "milestone";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "milestone";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "parent";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "parent";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "relation";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "relation";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "team_status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team_status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "estimate";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "estimate";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "subscriber";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: "me"[];
+                            } | {
+                                /** @enum {string} */
+                                field: "subscriber";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "content";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "content";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "completed";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "completed";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            })[];
+                            groups?: {
+                                /** @enum {string} */
+                                match: "all" | "any";
+                                conditions: ({
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (string | null)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("current" | "upcoming") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("overdue" | "due_this_week") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "milestone";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "milestone";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "parent";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "parent";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "relation";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "relation";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team_status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team_status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "estimate";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "estimate";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "subscriber";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: "me"[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "subscriber";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "content";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "content";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                })[];
+                                groups?: {
+                                    /** @enum {string} */
+                                    match: "all" | "any";
+                                    conditions: ({
+                                        /** @enum {string} */
+                                        field: "status";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "status";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "priority";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "priority";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "label";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "label";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "assignee";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (string | null)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "assignee";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "creator";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "creator";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "project";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "project";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "cycle";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("current" | "upcoming") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "cycle";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "due_date";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "created";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "updated";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "due_date";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("overdue" | "due_this_week") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "created";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "updated";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "milestone";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "milestone";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "parent";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "parent";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "relation";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "relation";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team_status";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "team_status";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "estimate";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "estimate";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "subscriber";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: "me"[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "subscriber";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "content";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: string[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "content";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "completed";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "completed";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    })[];
+                                }[];
+                            }[];
+                        }) | {
+                            status?: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
+                            priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
+                            label_ids?: string[];
+                            assignee_ids?: (string | null)[];
+                            project_ids?: string[];
+                        };
+                        /** @enum {string} */
+                        layout: "list" | "board";
+                        /** @default null */
+                        display: {
+                            /** @enum {number} */
+                            version: 1;
+                            /** @enum {string} */
+                            group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "estimate" | "none";
+                            /** @enum {string} */
+                            order_by: "priority" | "created" | "updated" | "due_date" | "sla" | "title" | "estimate";
+                            reverse: boolean;
+                            show_completed: boolean;
+                            show_empty_groups: boolean | null;
+                            properties: {
+                                [key: string]: boolean;
+                            };
+                            hidden_columns: string[];
+                        } | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {
@@ -16508,106 +33855,6 @@ export interface operations {
                 };
             };
             /** @description No such issue, or the person may not see it */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The project is archived */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Too many requests by this person. `Retry-After` says when. */
-            429: {
-                headers: {
-                    /** @description Seconds to wait before the next try */
-                    "Retry-After"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Too many uploads at once. `Retry-After` says when. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Error. Every error has this body. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    AttachmentController_addToDocument: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The file’s name, percent-encoded */
-                "x-file-name"?: string;
-            };
-            path: {
-                documentId: string;
-            };
-            cookie?: never;
-        };
-        /** @description The file’s bytes as the body, `application/octet-stream`, 10 MB at most */
-        requestBody: {
-            content: {
-                "application/octet-stream": string;
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        id: string;
-                        name: string;
-                        /** @enum {string} */
-                        contentType: "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "application/octet-stream";
-                        size: number;
-                    };
-                };
-            };
-            /** @description The request is not valid */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Not signed in, or the token is unknown, revoked or expired */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No such document, or the person may not see it */
             404: {
                 headers: {
                     [name: string]: unknown;

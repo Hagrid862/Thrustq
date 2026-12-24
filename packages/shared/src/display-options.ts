@@ -21,7 +21,7 @@ export const DISPLAY_GROUPINGS = [
 export type DisplayGrouping = (typeof DISPLAY_GROUPINGS)[number];
 
 /** What orders the issues inside a group. */
-export const DISPLAY_ORDERINGS = ['priority', 'created', 'updated', 'due_date', 'title', 'estimate'] as const;
+export const DISPLAY_ORDERINGS = ['priority', 'created', 'updated', 'due_date', 'sla', 'title', 'estimate'] as const;
 export type DisplayOrdering = (typeof DISPLAY_ORDERINGS)[number];
 
 /** What a row or a card can show besides the title, in the order the display menu lists them. */
@@ -58,8 +58,8 @@ export const displayOptionsSchema = z.strictObject({
   group_by: z.enum(DISPLAY_GROUPINGS),
   order_by: z.enum(DISPLAY_ORDERINGS),
   /**
-   * `false` is each ordering's own direction: most urgent, newest created, newest updated, earliest due date (no date
-   * stays last), A to Z and largest estimate (none stays last). `true` turns it around.
+   * `false` is each ordering's own direction: most urgent, newest created, newest updated, earliest due date, nearest SLA
+   * deadline (issues without one stay last), A to Z and largest estimate (none stays last). `true` turns it around.
    */
   reverse: z.boolean(),
   /** Whether Done and Canceled issues show. */

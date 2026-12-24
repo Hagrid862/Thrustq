@@ -5,7 +5,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { useMemo } from 'react';
 import type { Command, CommandRunContext, CommandStep } from '../lib/command-menu/commands';
 import { useIssueEditing } from '../lib/issue/use-archived';
-import { dayLabel } from '../lib/project/overview';
+import { dayLabel } from '../lib/project/format';
 import { useIssue, useMilestonesOf } from '../lib/store';
 import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';

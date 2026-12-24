@@ -19,19 +19,19 @@ import { ReactionList } from './reactions';
 type Rights = {
   /** The project is archived: comments and reactions are read, not changed. */
   readOnly: boolean;
-  /** An owner deletes anyone's comment. */
-  owner: boolean;
+  /** A workspace owner or admin deletes anyone's comment. */
+  manages: boolean;
 };
 
 /**
  * The reactions and comments under a project update (#775). Anyone who sees the project reacts and comments; a comment's
- * author edits it; its author or an owner deletes it. All of it needs a connection (`project_update_*` are online).
+ * author edits it; its author, an owner or an admin deletes it. All of it needs a connection (`project_update_*` are online).
  */
 export function ProjectUpdateComments({
   updateId,
   authorName,
   readOnly,
-  owner,
+  manages,
 }: Rights & { updateId: string; authorName: string }) {
   const comments = useUpdateCommentIds(updateId);
   const { unavailable } = useConnectionGuard();
@@ -45,7 +45,7 @@ export function ProjectUpdateComments({
           className="flex flex-col gap-12 border-border-default border-t pt-12"
         >
           {comments.map((id) => (
-            <CommentRow key={id} commentId={id} readOnly={readOnly} owner={owner} />
+            <CommentRow key={id} commentId={id} readOnly={readOnly} manages={manages} />
           ))}
         </ul>
       )}
@@ -99,12 +99,12 @@ function UpdateReactions({
   );
 }
 
-function CommentRow({ commentId, readOnly, owner }: Rights & { commentId: string }) {
+function CommentRow({ commentId, readOnly, manages }: Rights & { commentId: string }) {
   const comment = useRow('project_update_comment', commentId);
-  return comment ? <CommentEntry comment={comment} readOnly={readOnly} owner={owner} /> : null;
+  return comment ? <CommentEntry comment={comment} readOnly={readOnly} manages={manages} /> : null;
 }
 
-function CommentEntry({ comment, readOnly, owner }: Rights & { comment: SyncRow<'project_update_comment'> }) {
+function CommentEntry({ comment, readOnly, manages }: Rights & { comment: SyncRow<'project_update_comment'> }) {
   const engine = useSyncEngine();
   const me = useSyncIdentity()?.userId;
   const { unavailable } = useConnectionGuard();
@@ -145,7 +145,7 @@ function CommentEntry({ comment, readOnly, owner }: Rights & { comment: SyncRow<
             Edit
           </Button>
         )}
-        {!readOnly && (mine || owner) && (
+        {!readOnly && (mine || manages) && (
           <ConfirmDialog
             title="Delete this comment?"
             confirmLabel="Delete comment"

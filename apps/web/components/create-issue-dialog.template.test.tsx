@@ -149,6 +149,14 @@ describe('the create form with a template', () => {
     expect(tag).toMatchObject({ parent_id: parent?.id, title: 'Tag it', estimate: 5 });
   });
 
+  it('sends a template’s Backlog, so it is not triaged, and drops it with the template (#708)', async () => {
+    const backlog = rows.template(id('e3'), { name: 'Chore', title: 'Tidy up', status: 'backlog' });
+    const { user, mutate } = setup({ issue_template: [backlog] });
+    await pick(user, /Chore/);
+    await user.click(chip(/^Create issue/));
+    expect(mutate.mock.calls[0]?.[1]).toMatchObject({ title: 'Tidy up', status: 'backlog' });
+  });
+
   it('moves to the team of a team template, and brings nothing once the template is taken off', async () => {
     const mobile = rows.template(id('e2'), { name: 'Mobile bug', team_id: OTHER_TEAM, sub_issues: [sub('Repro')] });
     const { user, mutate } = setup({ issue_template: [mobile] });

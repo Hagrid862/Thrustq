@@ -80,7 +80,7 @@ describe('team settings: the estimate scale', () => {
     const { user } = setup(store('linear'), settings, refused);
     await user.click(screen.getByRole('button', { name: 'Estimate scale: Linear' }));
     await pick(user, 'Estimate scale', 't-shirt');
-    expect((await screen.findByRole('alert')).textContent).toBe('Only owners can change estimates.');
+    expect((await screen.findByRole('alert')).textContent).toBe('Only owners and admins can change estimates.');
     expect(screen.getByRole('button', { name: 'Estimate scale: Linear' })).toBeTruthy();
   });
 

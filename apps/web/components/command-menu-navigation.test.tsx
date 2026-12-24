@@ -55,6 +55,7 @@ describe('WorkspaceCommands in the command menu', () => {
     await open(user);
     expect(titles()).toEqual([
       'Create issueC',
+      'Create initiativeNeeds a connection',
       'Change theme…',
       'Sign out',
       'Go to InboxGI',
@@ -69,7 +70,10 @@ describe('WorkspaceCommands in the command menu', () => {
       'Go to team…OT',
       'Go to project…OP',
       'Go to Projects',
+      'Go to Initiatives',
+      'Go to Timeline',
       'Go to Members',
+      'Go to Teams',
     ]);
   });
 
@@ -127,11 +131,12 @@ describe('WorkspaceCommands in the command menu', () => {
   it('offers an owner creating a project and a team, and a member neither', async () => {
     const owner = setup(ANA, fakeEngine().engine);
     await open(owner);
-    expect(titles().slice(0, 6)).toEqual([
+    expect(titles().slice(0, 7)).toEqual([
       'Create issueC',
       'Create project',
       'Create team',
       'Invite people',
+      'Create initiative',
       'Change theme…',
       'Sign out',
     ]);
@@ -139,11 +144,12 @@ describe('WorkspaceCommands in the command menu', () => {
     const member = setup(BEN, fakeEngine().engine);
     await open(member);
     await member.keyboard('create');
-    expect(titles()).toEqual(['Create issueC']);
+    expect(titles()).toEqual(['Create issueC', 'Create initiative']);
   });
 
   it.each([
     ['create team', 'Create team'],
+    ['create initiative', 'New initiative'],
     ['create project', 'Create project'],
     ['invite', /^Invite people/],
   ])('opens the dialog of "%s" once the menu has closed', async (typed, name) => {

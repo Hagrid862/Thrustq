@@ -6,7 +6,7 @@ import {
   WORKSPACE_EXPORT_VERSION,
   type WorkspaceExport,
 } from '@thrustq/shared';
-import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { RateLimitedException } from '../common/errors.js';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
@@ -15,6 +15,11 @@ import {
   activityEventRef,
   comment,
   cycle,
+  document,
+  documentComment,
+  initiative,
+  initiativeProject,
+  initiativeUpdate,
   issue,
   issueAlias,
   issueLabel,
@@ -63,7 +68,7 @@ const iso = (date: Date) => date.toISOString();
 
 /**
  * The owner's export of a workspace (#133, docs/guides/workspace-export.md): one JSON file with the people, teams,
- * projects, labels and, for every issue, its comments and Activity.
+ * projects, labels, for every issue its comments and Activity, and the documents with their comments.
  *
  * It is read in one repeatable-read, read-only transaction, so the file is one consistent moment even while people
  * keep working, and it is **streamed**: the small parts first, then the issues a project at a time in batches, each
@@ -159,6 +164,21 @@ export class WorkspaceExportService {
       .from(projectUpdate)
       .where(and(eq(projectUpdate.workspaceId, workspaceId), projectVisibleTo(userId, projectUpdate.projectId)))
       .orderBy(asc(projectUpdate.createdAt), asc(projectUpdate.id));
+    const initiatives = await tx
+      .select()
+      .from(initiative)
+      .where(eq(initiative.workspaceId, workspaceId))
+      .orderBy(asc(initiative.createdAt), asc(initiative.id));
+    const initiativeLinks = await tx
+      .select()
+      .from(initiativeProject)
+      .where(and(eq(initiativeProject.workspaceId, workspaceId), projectVisibleTo(userId, initiativeProject.projectId)))
+      .orderBy(asc(initiativeProject.createdAt), asc(initiativeProject.id));
+    const initiativeUpdates = await tx
+      .select()
+      .from(initiativeUpdate)
+      .where(eq(initiativeUpdate.workspaceId, workspaceId))
+      .orderBy(asc(initiativeUpdate.createdAt), asc(initiativeUpdate.id));
     // Of the same projects, through the same view. Oldest first, as the reactions of an issue.
     const updateComments = await tx
       .select()
@@ -228,6 +248,8 @@ export class WorkspaceExportService {
             id: row.id,
             name: row.name,
             defaultProjectId: row.defaultProjectId,
+            access: row.access,
+            parentId: row.parentId,
             memberIds: teamMembers.get(row.id) ?? [],
             cyclesEnabled: row.cyclesEnabled,
             cycleLengthWeeks: row.cycleLengthWeeks,
@@ -235,6 +257,13 @@ export class WorkspaceExportService {
             cycleCooldownWeeks: row.cycleCooldownWeeks,
             cycleAutoAdd: row.cycleAutoAdd,
             estimateScale: row.estimateScale,
+            triageEnabled: row.triageEnabled,
+            slaRules: {
+              urgent: row.slaUrgentHours,
+              high: row.slaHighHours,
+              medium: row.slaMediumHours,
+              low: row.slaLowHours,
+            },
             statuses: statuses
               .filter((status) => status.teamId === row.id)
               .map(({ id, category, name, color }) => ({ id, category, name, color })),
@@ -303,6 +332,32 @@ export class WorkspaceExportService {
             body: row.body,
             createdAt: iso(row.createdAt),
             editedAt: row.editedAt ? iso(row.editedAt) : null,
+          })),
+        )}\n  ],`,
+        `\n  "initiatives": [${lines(
+          initiatives.map((row) => ({
+            id: row.id,
+            name: row.name,
+            description: row.description,
+            icon: row.icon,
+            color: row.color,
+            status: row.status,
+            ownerId: row.ownerId,
+            creatorId: row.creatorId,
+            targetDate: row.targetDate,
+            projectIds: initiativeLinks.filter((link) => link.initiativeId === row.id).map((link) => link.projectId),
+            createdAt: iso(row.createdAt),
+          })),
+        )}\n  ],`,
+        `\n  "initiativeUpdates": [${lines(
+          initiativeUpdates.map((row) => ({
+            id: row.id,
+            initiativeId: row.initiativeId,
+            authorId: row.authorId,
+            health: row.health,
+            body: row.body,
+            createdAt: iso(row.createdAt),
+            editedAt: row.editedAt ? iso(row.editedAt) : null,
             comments: updateComments
               .filter((comment) => comment.projectUpdateId === row.id)
               .map((comment) => ({
@@ -346,7 +401,85 @@ export class WorkspaceExportService {
     }
     await write('\n  ],\n  "relations": [');
     await this.writeRelations(tx, actor, write, batchSize);
+    await write('\n  ],\n  "documents": [');
+    await this.writeDocuments(tx, actor, write, batchSize);
     await write('\n  ]\n}\n');
+  }
+
+  /** The documents (#710) in batches by id, with their comments; through the same views as their places. */
+  private async writeDocuments(
+    tx: Transaction,
+    { userId, workspaceId }: Actor,
+    write: ExportSink['write'],
+    batchSize: number,
+  ): Promise<void> {
+    let after: string | null = null;
+    let wrote = false;
+    for (;;) {
+      const rows: (typeof document.$inferSelect)[] = await tx
+        .select()
+        .from(document)
+        .where(
+          and(
+            eq(document.workspaceId, workspaceId),
+            isNull(document.deletedAt),
+            or(
+              and(isNull(document.teamId), isNull(document.projectId)),
+              teamVisibleTo(userId, document.teamId),
+              projectVisibleTo(userId, document.projectId),
+            ),
+            after === null ? undefined : gt(document.id, after),
+          ),
+        )
+        .orderBy(asc(document.id))
+        .limit(batchSize);
+      if (rows.length === 0) break;
+      after = rows[rows.length - 1]?.id ?? after;
+      const comments = await tx
+        .select()
+        .from(documentComment)
+        .where(
+          and(
+            isAnyUuid(
+              documentComment.documentId,
+              rows.map((row) => row.id),
+            ),
+            isNull(documentComment.deletedAt),
+          ),
+        )
+        .orderBy(asc(documentComment.createdAt), asc(documentComment.id));
+      const items: WorkspaceExport['documents'] = rows.map((row) => ({
+        id: row.id,
+        teamId: row.teamId,
+        projectId: row.projectId,
+        parentId: row.parentId,
+        title: row.title,
+        content: row.content,
+        icon: row.icon,
+        color: row.color,
+        creatorId: row.creatorId,
+        updatedById: row.updatedBy,
+        createdAt: iso(row.createdAt),
+        updatedAt: iso(row.updatedAt),
+        reactions: row.reactions.map((reaction) => ({ userId: reaction.user_id, emoji: reaction.emoji })),
+        comments: comments
+          .filter((item) => item.documentId === row.id)
+          .map((item) => ({
+            id: item.id,
+            authorId: item.authorId,
+            body: item.body,
+            parentId: item.parentId,
+            createdAt: iso(item.createdAt),
+            editedAt: item.editedAt ? iso(item.editedAt) : null,
+            resolvedAt: item.resolvedAt ? iso(item.resolvedAt) : null,
+            resolvedById: item.resolvedBy,
+            reactions: item.reactions.map((reaction) => ({ userId: reaction.user_id, emoji: reaction.emoji })),
+          })),
+      }));
+      await write(`${wrote ? ',' : ''}${items.map((item) => `\n    ${JSON.stringify(item)}`).join(',')}`);
+      wrote = true;
+      if (rows.length < batchSize) break;
+    }
   }
 
   /**
@@ -489,6 +622,9 @@ export class WorkspaceExportService {
         milestoneId: row.milestoneId,
         estimate: row.estimate,
         completedAt: row.completedAt ? iso(row.completedAt) : null,
+        slaStartedAt: row.slaStartedAt ? iso(row.slaStartedAt) : null,
+        slaBreachesAt: row.slaBreachesAt ? iso(row.slaBreachesAt) : null,
+        slaCompletedAt: row.slaCompletedAt ? iso(row.slaCompletedAt) : null,
         archivedAt: row.archivedAt ? iso(row.archivedAt) : null,
         createdAt: iso(row.createdAt),
         updatedAt: iso(row.updatedAt),

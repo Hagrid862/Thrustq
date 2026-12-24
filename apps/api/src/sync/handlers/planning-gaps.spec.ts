@@ -112,6 +112,32 @@ describe.runIf(hasTestDatabase)('planning gaps (#775)', () => {
     rejected(await run(w, w.author, 'project_update_comment.edit', { comment_id: first, body: 'x' }), 'not_found');
   });
 
+  it('lets a guest of the team comment and react, and an admin delete another person’s comment (#715)', async () => {
+    const w = await world();
+    const person = async (role: 'admin' | 'guest') => {
+      const { userId } = await createWorkspaceMember(database.db, { workspaceId: w.workspaceId, role });
+      await createTeamMember(database.db, { teamId: w.teamId, userId });
+      return userId;
+    };
+    const [admin, guest] = [await person('admin'), await person('guest')];
+    const id = uuid7();
+    const create = { id, project_update_id: w.updateId, body: 'From outside' };
+    applied(await run(w, guest, 'project_update_comment.create', create));
+    applied(
+      await run(w, guest, 'project_update_reaction.add', { id: uuid7(), project_update_id: w.updateId, emoji: '👍' }),
+    );
+    rejected(await run(w, admin, 'project_update_comment.edit', { comment_id: id, body: 'No' }), 'forbidden');
+    applied(await run(w, admin, 'project_update_comment.delete', { comment_id: id }));
+    expect(await commentOf(id)).toBeUndefined();
+
+    // A guest of no team of the project does not learn that the update is there.
+    const { userId: stranger } = await createWorkspaceMember(database.db, {
+      workspaceId: w.workspaceId,
+      role: 'guest',
+    });
+    rejected(await run(w, stranger, 'project_update_comment.create', { ...create, id: uuid7() }), 'not_found');
+  });
+
   it('keeps one reaction per person, emoji and target, and takes them along with the update', async () => {
     const w = await world();
     const comment = await createProjectUpdateComment(database.db, { projectUpdateId: w.updateId });

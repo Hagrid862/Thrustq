@@ -29,6 +29,7 @@ import { LabelsPicker } from './labels-picker';
 import { MilestonePicker } from './milestone-picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { PriorityPicker } from './priority-picker';
+import { SlaBadge } from './sla-badge';
 import { StatusPicker } from './status-picker';
 
 type PickerName = 'status' | 'priority' | 'assignee' | 'labels' | 'estimate' | 'cycle' | 'milestone';
@@ -135,6 +136,13 @@ export function IssueProperties({ issue, workspace, className }: Props) {
         <CycleRow issue={issue} {...picker('cycle')} />
         <MilestoneRow issue={issue} {...picker('milestone')} />
         <DueDate issueId={issue.id} value={issue.due_date} />
+        {issue.sla_breaches_at && (
+          <Row name="SLA">
+            <span className="flex h-menu-item items-center px-8 max-md:h-44">
+              <SlaBadge times={issue} />
+            </span>
+          </Row>
+        )}
       </dl>
       <ChangeAnnouncer issue={issue} />
     </section>

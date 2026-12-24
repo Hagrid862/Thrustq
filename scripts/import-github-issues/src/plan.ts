@@ -30,10 +30,11 @@ import type { Mapping } from '../../import-core/src/index.ts';
 
 export type { IssueStatus };
 
-/** open is Todo, closed as "not planned" (or as a duplicate) is Canceled, any other closed issue is Done. */
+/** open is Todo, closed as "not planned" is Canceled, as a duplicate is Duplicate, any other closed issue is Done. */
 export function importStatus(issue: Pick<GhIssue, 'state' | 'stateReason'>): IssueStatus {
   if (issue.state === 'open') return 'todo';
-  return issue.stateReason === 'not_planned' || issue.stateReason === 'duplicate' ? 'canceled' : 'done';
+  if (issue.stateReason === 'duplicate') return 'duplicate';
+  return issue.stateReason === 'not_planned' ? 'canceled' : 'done';
 }
 
 /** The line the importer finds its own issues by. */

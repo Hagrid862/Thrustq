@@ -1,4 +1,4 @@
-import { type IssueStatus, TEAM_STATUSES_MAX } from '@thrustq/shared';
+import { type IssueStatus, TEAM_STATUSES_MAX, workflowStatusSchema } from '@thrustq/shared';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import { issue, teamStatus } from '../../database/schema.js';
@@ -58,7 +58,8 @@ export const teamStatusCreate: MutationHandler<'team_status.create'> = async (ar
     .select({ category: teamStatus.category, position: teamStatus.position })
     .from(teamStatus)
     .where(eq(teamStatus.teamId, teamId));
-  if (all.length >= TEAM_STATUSES_MAX) {
+  // Without the `triage` and `duplicate` statuses, which every team has beside its own.
+  if (all.filter((row) => workflowStatusSchema.safeParse(row.category).success).length >= TEAM_STATUSES_MAX) {
     throw new MutationRejection('validation_failed', `A team has at most ${TEAM_STATUSES_MAX} statuses`);
   }
   const position = Math.max(-1, ...all.filter((row) => row.category === category).map((row) => row.position)) + 1;

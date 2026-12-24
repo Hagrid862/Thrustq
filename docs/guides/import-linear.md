@@ -56,8 +56,9 @@ The counts to check the dry run against: in Linear, the issue count of each team
 | State of type unstarted | Todo |
 | State of type started | In Progress; **In Review** when the state's name has "review" in it (`In Review`, `Code review`) |
 | State of type completed | Done |
-| State of type canceled or duplicate (`Canceled`, `Duplicate`) | Canceled |
-| State of type triage | Backlog, and counted in the report ([open point](#open-points)) |
+| State of type canceled (`Canceled`) | Canceled |
+| State of type duplicate (`Duplicate`) | Duplicate |
+| State of type triage | Triage (the team's [triage queue](../product/triage.md)) |
 | Priority 1, 2, 3, 4 | Urgent, High, Medium, Low |
 | Priority 0 (no priority) | No priority |
 | Labels | The workspace's labels, with the same **name** (ignoring case). Missing ones are created, with the colour closest to the Linear colour (red, orange, green, blue, purple). Labels of different teams with the same name become one label |
@@ -139,7 +140,6 @@ Linear data Thrustq has no place for (kept in the description header where it sa
   Issues in a cycle: 1. In the header, the cycles of Linear are not recreated
   Similar-issue suggestions (each is on both issues): 2. In the header as text, Thrustq has no such relation
   Issues with a due date: 1. In the header, Thrustq has no due dates
-  Issues in a Triage state (or one this script does not know): 1. Imported as Backlog
   Comments that are replies in a thread: 1. Imported as ordinary comments, oldest first
   Labels in a label group: 2. Imported by their own name, the group is dropped
   Parent links that need a second level of sub-issues: 1. The parent is in the header only
@@ -200,7 +200,7 @@ THRUSTQ_URL=http://127.0.0.1:3407 node scripts/import-linear/src/main.ts --dry-r
 
 Decided here because the issue and the roadmap do not say; say so if one should differ:
 
-1. **Triage state** (Linear's inbox state, type `triage`) is not in the list of the issue: it is imported as **Backlog**, and counted in the report.
+1. **Triage state** (Linear's inbox state, type `triage`) is imported as **Triage** (#708): it shows in the team's triage queue, also while the queue is off for that team.
 2. **Relations are both Thrustq relations and header text** ([#526](https://github.com/Hagrid862/Thrustq/issues/526)). The header keeps what the source said, also for an issue that is not imported and for `similar`, and a description of an earlier import stays as it was.
 3. **Archived issues are imported** (Linear leaves them out of its list unless asked): an import that skipped them would lose closed work. They come with their state (Done or Canceled) and a header line `Archived in Linear <date>`.
 4. **One Thrustq project per Linear project or team**, project first. The issue says "team or project"; where an issue's project and team are both in the file, the project wins.

@@ -54,6 +54,6 @@ export async function lockVisibleTeam({ tx, actor, permissions }: MutationContex
     .where(and(eq(team.id, teamId), eq(team.workspaceId, actor.workspaceId)))
     .for('no key update');
   const current = await permissions.assertCanSeeTeam(tx, actor, teamId);
-  await permissions.assertOwner(tx, actor);
+  await permissions.assertAdmin(tx, actor);
   return current;
 }

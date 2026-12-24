@@ -44,6 +44,7 @@ const INLINE_CODES = new Set<RejectionCode>([
   'last_owner',
   'triage_project',
   'membership_invalid',
+  'invalid_team',
 ]);
 
 /** Codes that mean a bug on our side: reported to the error tracker. */

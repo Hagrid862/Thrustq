@@ -34,6 +34,7 @@ import { BoardColumn } from './board-column';
 import { dragPluginsFor, dragSensors } from './board-drag';
 import { useKeyboardDrag } from './board-keyboard-drag';
 import { BulkBar } from './bulk-bar';
+import { BulkBarActions } from './bulk-bar-actions';
 import { BulkIssueCommands } from './bulk-commands';
 import { type CreateIssueOptions, useCreateIssue } from './create-issue-provider';
 import { GroupIcon } from './group-icon';
@@ -287,7 +288,11 @@ export function IssueBoard({
           )}
         </div>
       </CardContextMenu>
-      <BulkBar count={markedIssueIds.length} onClear={selection.clearMarks} />
+      <BulkBar
+        count={markedIssueIds.length}
+        onClear={selection.clearMarks}
+        actions={<BulkBarActions issueIds={markedIssueIds} />}
+      />
       {/* What the keyboard drag does, step by step (accessibility.md, Board). The pointer's has the library's own. */}
       <div role="status" aria-live="polite" data-keyboard-drag-status className="sr-only">
         {announcement}

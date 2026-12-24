@@ -1,9 +1,10 @@
 'use client';
 
 import { IconArrowDown, IconArrowUp } from '@tabler/icons-react';
-import { issuePrioritySchema, type SyncRow } from '@thrustq/shared';
+import { issuePrioritySchema, isWorkspaceAdmin, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { dayLabel, progressSentence } from '../lib/project/format';
 import { healthNames } from '../lib/project/health';
 import {
   filterProjects,
@@ -18,14 +19,7 @@ import {
   readProjectsView,
   writeProjectsView,
 } from '../lib/project/list-preference';
-import {
-  dayLabel,
-  PROJECT_HEALTHS,
-  PROJECT_STATUSES,
-  progressSentence,
-  projectStatusNames,
-  sendOverviewMutation,
-} from '../lib/project/overview';
+import { PROJECT_HEALTHS, PROJECT_STATUSES, projectStatusNames, sendOverviewMutation } from '../lib/project/overview';
 import { routes } from '../lib/routes';
 import { type ProjectListRow, useProjectList, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
@@ -57,15 +51,15 @@ const columns: readonly { key: ProjectSortKey; label: string }[] = [
 
 /**
  * Every project the person can see (#696), `/{workspace}/projects`: a table sorted by a column and narrowed by status,
- * health, team and lead. Archived projects are left out until asked for; an owner unarchives one from its row. It reads
- * the local copy, so it works offline. The sort and filters are remembered.
+ * health, team and lead. Archived projects are left out until asked for; an owner or admin unarchives one from its row.
+ * It reads the local copy, so it works offline. The sort and filters are remembered.
  */
 export function ProjectsPage({ workspace }: { workspace: string }) {
   const identity = useSyncIdentity();
   const status = useStoreStatus();
   const sync = useSyncStatus();
   const rows = useProjectList(identity?.userId);
-  const owner = useWorkspaceRole(identity?.userId) === 'owner';
+  const manages = isWorkspaceAdmin(useWorkspaceRole(identity?.userId));
   // Remembered per browser and workspace (#775): what was stored, until something is changed here.
   const workspaceId = identity?.workspaceId;
   const stored = useMemo(() => (workspaceId ? readProjectsView(workspaceId) : DEFAULT_PROJECTS_VIEW), [workspaceId]);
@@ -196,7 +190,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
                 </thead>
                 <tbody>
                   {shown.map((row) => (
-                    <ProjectTableRow key={row.project.id} workspace={workspace} row={row} owner={owner} />
+                    <ProjectTableRow key={row.project.id} workspace={workspace} row={row} manages={manages} />
                   ))}
                 </tbody>
               </table>
@@ -210,7 +204,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
 
 const cell = 'whitespace-nowrap px-8 py-6 text-text-secondary';
 
-function ProjectTableRow({ workspace, row, owner }: { workspace: string; row: ProjectListRow; owner: boolean }) {
+function ProjectTableRow({ workspace, row, manages }: { workspace: string; row: ProjectListRow; manages: boolean }) {
   const { project, health } = row;
   return (
     <tr className="border-border-default border-b hover:bg-surface-hover">
@@ -227,7 +221,7 @@ function ProjectTableRow({ workspace, row, owner }: { workspace: string; row: Pr
           {project.archived_at !== null && (
             <>
               <span className="text-small text-text-tertiary">Archived</span>
-              {owner && <Unarchive project={project} />}
+              {manages && <Unarchive project={project} />}
             </>
           )}
         </span>

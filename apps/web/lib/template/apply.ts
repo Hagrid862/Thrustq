@@ -51,6 +51,7 @@ const fieldsOfDraft = (draft: Draft): TemplateFields => ({
   description: draft.description,
   status: draft.status,
   statusId: draft.statusId ?? null,
+  statusPicked: draft.statusPicked,
   priority: draft.priority,
   estimate: draft.estimate,
   assigneeId: draft.assigneeId,
@@ -71,8 +72,12 @@ export function removeTemplate(query: Query, draft: Draft): Draft {
   const projectId = kept('projectId');
   // A cycle, a milestone and a parent are of the project: they come back with it only.
   const back = projectId === before.projectId;
-  // A status of a team is inside its category: the two go back together, or a change of one keeps both.
-  const statusKept = rest.status === after.status && (rest.statusId ?? null) === after.statusId;
+  // A status of a team is inside its category, and picking either is picking a status: they go back together, or a
+  // change of one keeps them all.
+  const statusKept =
+    rest.status === after.status &&
+    (rest.statusId ?? null) === after.statusId &&
+    rest.statusPicked === after.statusPicked;
   return {
     ...rest,
     projectId,
@@ -80,6 +85,7 @@ export function removeTemplate(query: Query, draft: Draft): Draft {
     description: kept('description'),
     status: statusKept ? before.status : rest.status,
     statusId: statusKept ? before.statusId : rest.statusId,
+    statusPicked: statusKept ? before.statusPicked : rest.statusPicked,
     priority: kept('priority'),
     estimate: onScale(scaleOf(query, projectId), kept('estimate')),
     assigneeId: assigneeAfterMove(query, projectId, kept('assigneeId')),
@@ -109,6 +115,8 @@ export function applyTemplate(query: Query, userId: string, draft: Draft, templa
     status: template.status ?? base.status,
     // The create form leaves out a status of another team than the project's.
     statusId: template.status ? (template.status_id ?? null) : base.statusId,
+    // Sent even when it is Backlog, so an outsider's issue gets the template's status, not triage (#708).
+    statusPicked: template.status ? true : base.statusPicked,
     priority: template.priority ?? base.priority,
     estimate: onScale(scale, template.estimate) ?? onScale(scale, base.estimate),
     // Only someone who can see the project can be given its issue (F6).

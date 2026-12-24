@@ -14,7 +14,7 @@ import {
   selectMilestonesOf,
   selectProjectViewers,
   selectSidebarProjects,
-  selectSidebarTeams,
+  selectVisibleTeams,
   useQuery,
 } from '../store';
 
@@ -119,7 +119,7 @@ function scopeProjects(query: Query, scope: FilterScope, userId: string | undefi
     const teamId = query.row('cycle', scope.cycleId)?.team_id;
     return teamId ? selectSidebarProjects(query, teamId, userId) : [];
   }
-  return selectSidebarTeams(query, userId).flatMap((team) => selectSidebarProjects(query, team.id, userId));
+  return selectVisibleTeams(query, userId).flatMap((team) => selectSidebarProjects(query, team.id, userId));
 }
 
 /** The teams of some projects, by name. */

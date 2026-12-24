@@ -71,8 +71,9 @@ export const labelCreate: MutationHandler<'label.create'> = async (
   { id, name, color, description = '', parent_id = null, is_group = false },
   context,
 ) => {
-  const { tx, actor } = context;
+  const { tx, actor, permissions } = context;
   if (parent_id !== null) await lockGroup(context, parent_id, 'share');
+  await permissions.assertNotGuest(tx, actor);
   const [taken] = await tx.select({ id: label.id }).from(label).where(eq(label.id, id));
   if (taken) throw new MutationRejection('id_conflict', 'This id is already in use');
 
@@ -126,7 +127,7 @@ async function wouldHaveTwo(tx: Transaction, labelId: string, groupId: string): 
 }
 
 /**
- * `label.update` (online, any member): name, color, description and the group. A key left out keeps its value; nothing
+ * `label.update` (online, any member but a guest): name, color, description and the group. A key left out keeps its value; nothing
  * that changes is a no-op. Moving a label into a group is refused while some issue would then have two labels of it.
  */
 export const labelUpdate: MutationHandler<'label.update'> = async (
@@ -138,6 +139,7 @@ export const labelUpdate: MutationHandler<'label.update'> = async (
   const current = await lockLabel(context, label_id, 'update');
   if (!current) throw notFound();
   const group = parent_id ? await lockGroup(context, parent_id, 'update') : null;
+  await context.permissions.assertNotGuest(tx, actor);
 
   const changed: Partial<typeof label.$inferInsert> = {};
   if (name !== undefined && name !== current.name) {
@@ -188,14 +190,14 @@ async function lockIssuesWith(tx: Transaction, labelId: string): Promise<void> {
     .for('update');
 }
 
-/** The label of an owner-only change: it exists here (`not_found`), then the person is an owner (`forbidden`). */
-async function assertOwnerOf({ tx, actor, permissions }: MutationContext, ...labelIds: string[]): Promise<void> {
+/** The label of a change for admins: it exists here (`not_found`), then the person is one, or an owner (`forbidden`). */
+async function assertAdminOf({ tx, actor, permissions }: MutationContext, ...labelIds: string[]): Promise<void> {
   const found = await tx
     .select({ id: label.id })
     .from(label)
     .where(and(eq(label.workspaceId, actor.workspaceId), isAnyUuid(label.id, labelIds)));
   if (found.length !== new Set(labelIds).size) throw notFound();
-  await permissions.assertOwner(tx, actor);
+  await permissions.assertAdmin(tx, actor);
 }
 
 /**
@@ -204,7 +206,7 @@ async function assertOwnerOf({ tx, actor, permissions }: MutationContext, ...lab
  */
 export const labelDelete: MutationHandler<'label.delete'> = async ({ label_id }, context) => {
   const { tx } = context;
-  await assertOwnerOf(context, label_id);
+  await assertAdminOf(context, label_id);
   await lockIssuesWith(tx, label_id);
   await lockTemplatesWith(context, label_id);
   // Children before their group, the order an add takes the two in.
@@ -238,7 +240,7 @@ export const labelDelete: MutationHandler<'label.delete'> = async ({ label_id },
  */
 export const labelMerge: MutationHandler<'label.merge'> = async ({ label_id, into_label_id }, context) => {
   const { tx } = context;
-  await assertOwnerOf(context, label_id, into_label_id);
+  await assertAdminOf(context, label_id, into_label_id);
   if (label_id === into_label_id) throw invalidLabel('A label can’t be merged into itself');
   await lockIssuesWith(tx, label_id);
   await lockTemplatesWith(context, label_id);

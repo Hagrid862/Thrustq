@@ -24,12 +24,19 @@ import { cycleToJoin } from './cycle-layout.js';
 import { unassignLostAccess } from './lost-access.js';
 import { notifyMentions, recordMentions } from './mention.js';
 import { createNotifications, recordNotifications } from './notify.js';
+import { recordReferences, relateReferences } from './references.js';
 import { chosenStatus, forgetStatusNames, statusChangeNames } from './status.js';
+import { createdStatus, slaClock } from './triage.js';
 
 /** Locks the issue row, then checks visibility (step 3) and `archived` (step 5). Returns the issue as it is now. */
-async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, issueId: string) {
+async function lockVisibleIssue(context: MutationContext, issueId: string) {
+  const { tx, actor, permissions } = context;
   // Lock first, then check: a concurrent move or edit has committed by the time the checks read the row.
-  await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, issueId)).for('update');
+  await tx
+    .select({ id: issue.id, at: slaClock(context) })
+    .from(issue)
+    .where(eq(issue.id, issueId))
+    .for('update');
   const current = await permissions.assertCanSeeIssue(tx, actor, issueId);
   await assertProjectNotArchived(tx, current.projectId);
   return current;
@@ -128,11 +135,12 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   const { id, project_id: projectId, title } = args;
   const cycleId = args.cycle_id ?? null;
   // Locks only a row of this workspace; whether the person may see it is checked below.
-  await tx
-    .select({ id: project.id })
+  const [locked] = await tx
+    .select({ id: project.id, triage: team.triageEnabled, at: slaClock(context) })
     .from(project)
+    .innerJoin(team, eq(team.id, project.teamId))
     .where(and(eq(project.id, projectId), eq(project.workspaceId, actor.workspaceId)))
-    .for('no key update');
+    .for('no key update', { of: project });
   const inProject = await permissions.assertCanSeeProject(tx, actor, projectId);
   // The project row first, then the cycle's team row: the order of the README's "One lock order" (see `lockCycle`).
   const cycleRow = cycleId === null ? null : await lockCycle(context, cycleId);
@@ -182,7 +190,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
     }
   }
   const chosen = await chosenStatus(context, projectId, args.status_id);
-  const status = chosen?.category ?? args.status ?? 'backlog';
+  const status =
+    chosen?.category ?? args.status ?? (await createdStatus(context, inProject.teamId, locked?.triage ?? false));
   // Without a cycle of its own, an issue created as started joins the running one, where the team asks for that.
   const joins = cycleId ?? (await cycleToJoin(context, projectId, null, status));
   const labelIds = oneOfEachGroup(wantedLabels);
@@ -213,6 +222,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
       creatorId: actor.userId,
       parentId,
       dueDate: args.due_date ?? null,
+      // An import's issues keep the day they were written (#776); nothing is dated after now.
+      ...(args.created_at !== undefined && { createdAt: earlier(new Date(args.created_at), context.now) }),
       cycleId: joins,
       estimate: estimateDropped ? null : estimate,
       milestoneId: milestoneDropped ? null : milestoneId,
@@ -260,6 +271,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
           type: 'assigned',
           to: { userId: assigneeId },
         });
+  const written = args.references === false ? '' : (args.description ?? '');
+  const referenced = await relateReferences(context, id, '', written);
   const mentioned = await notifyMentions(context, {
     issueId: id,
     projectId,
@@ -280,6 +293,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   await changes.upsert(tx, 'activity_event', eventId);
   await recordNotifications(tx, notified);
   await recordMentions(tx, mentioned);
+  await recordReferences(tx, referenced);
   return {
     number,
     ...(estimateDropped && { estimate_dropped: true as const }),
@@ -314,6 +328,9 @@ function assertCycleInTeam(cycleRow: { teamId: string }, teamId: string): void {
     throw new MutationRejection('invalid_cycle', "The cycle belongs to another team than the issue's project");
   }
 }
+
+/** `at`, unless it is after `now`. A year before 1970 is nobody's issue either: PostgreSQL has no year 0. */
+const earlier = (at: Date, now: Date) => (at < now && at.getTime() >= 0 ? at : now);
 
 /** The parent of a new issue, locked `for share` so a move or an edit of it commits first. Not visible is not found. */
 async function lockVisibleParent({ tx, actor, permissions }: MutationContext, parentId: string) {
@@ -381,6 +398,24 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async (args, 
 };
 
 /**
+ * `issue.snooze`: out of the triage queue until a time, or back in it with `null`. Only an issue in triage is snoozed,
+ * so one accepted meanwhile is left as it is. No Activity: nothing about the issue changed, only when to look at it.
+ */
+export const issueSnooze: MutationHandler<'issue.snooze'> = async ({ issue_id, until }, context) => {
+  const current = await lockVisibleIssue(context, issue_id);
+  const snoozedUntil = until === null ? null : new Date(until);
+  if (current.status !== 'triage' || (current.snoozedUntil?.getTime() ?? null) === (snoozedUntil?.getTime() ?? null))
+    return {};
+
+  await context.tx
+    .update(issue)
+    .set({ snoozedUntil, snoozedBy: until === null ? null : context.actor.userId, updatedAt: sql`${issue.updatedAt}` })
+    .where(eq(issue.id, issue_id));
+  await changes.upsert(context.tx, 'issue', issue_id);
+  return {};
+};
+
+/**
  * `issue.set_description` (ADR 0002, Conflicts): the one field that is not last write wins. It carries the
  * `description_version` the text was written against and is rejected `description_conflict` (with the current version,
  * and nothing written) when the issue has moved on, so a person's text is never silently replaced by another's.
@@ -408,6 +443,7 @@ export const issueSetDescription: MutationHandler<'issue.set_description'> = asy
   const version = current.descriptionVersion + 1;
   await context.tx.update(issue).set({ description, descriptionVersion: version }).where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'description_changed', { version });
+  const referenced = await relateReferences(context, issue_id, current.description, description);
   const mentioned = await notifyMentions(context, {
     issueId: issue_id,
     projectId: current.projectId,
@@ -417,6 +453,7 @@ export const issueSetDescription: MutationHandler<'issue.set_description'> = asy
   await changes.upsert(context.tx, 'issue', issue_id);
   await changes.upsert(context.tx, 'activity_event', eventId);
   await recordMentions(context.tx, mentioned);
+  await recordReferences(context.tx, referenced);
   return { description_version: version };
 };
 

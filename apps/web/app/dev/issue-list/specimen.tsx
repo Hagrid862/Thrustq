@@ -73,6 +73,10 @@ export function demoStore(count: number): Store {
       estimate: null,
       completed_at: null,
       archived_at: null,
+      sla_started_at: null,
+      sla_breaches_at: null,
+      sla_completed_at: null,
+      snoozed_until: null,
       created_at: new Date(Date.UTC(2026, 11, 1) - index * 3_600_000).toISOString(),
       updated_at: at,
     });

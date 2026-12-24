@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCollapsedForTests } from '../lib/filters/panel-sections';
@@ -169,5 +169,82 @@ describe('the dashboard', () => {
     const user = open('dashboard');
     await user.click(screen.getByRole('button', { name: 'Restore the default charts' }));
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(4);
+  });
+});
+
+describe('the issues behind a chart (#777)', () => {
+  const dialog = async () => within(await screen.findByRole('dialog'));
+  const issuesIn = async () =>
+    within((await dialog()).getByRole('list', { name: 'Issues' }))
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+
+  it('opens them from a bar, and closes again', async () => {
+    const user = open();
+    await user.click(screen.getByRole('button', { name: 'Show the issues of Todo' }));
+    expect((await dialog()).getByRole('heading', { name: 'Todo' })).toBeTruthy();
+    expect(await issuesIn()).toHaveLength(3);
+    await user.click((await dialog()).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('opens one segment from the numbers', async () => {
+    const user = open('insights', '?slice=assignee&segment=status');
+    await user.click(screen.getByText('Show numbers'));
+    const ben = within(await screen.findByRole('table'))
+      .getByRole('rowheader', { name: 'Ben' })
+      .closest('tr') as HTMLTableRowElement;
+    await user.click(within(ben).getByRole('button', { name: '1' }));
+    expect((await dialog()).getByRole('heading', { name: 'Ben · In Progress' })).toBeTruthy();
+    expect(await issuesIn()).toHaveLength(1);
+  });
+
+  it('draws issue age as a scatter plot whose issues the keyboard walks', async () => {
+    const user = open('insights', '?measure=age');
+    await choose(user, 'Chart', 'scatter');
+    expect(window.location.search).toBe('?measure=age&chart=scatter');
+    expect(screen.queryByRole('combobox', { name: 'Slice by' })).toBeNull();
+    const plot = await screen.findByRole('slider', { name: 'Scatter plot, issue by issue' });
+    const latest = Number(plot.getAttribute('aria-valuenow'));
+    expect(latest).toBeGreaterThan(0);
+    plot.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(plot.getAttribute('aria-valuenow')).toBe(String(latest - 1));
+    expect(screen.getByRole('link', { name: /^WEB-|^[A-Z]+-\d/ })).toBeTruthy();
+  });
+
+  it('holds a clicked dot, so the pointer can go to its link', async () => {
+    // Made a month apart, so each dot has a place of its own.
+    const issue = listRows.issue.map((each, n) => ({ ...each, created_at: `2026-0${(n % 9) + 1}-01T09:00:00.000Z` }));
+    const user = open('insights', '?measure=age&chart=scatter', listStore({ issue }));
+    const plot = await screen.findByRole('slider', { name: 'Scatter plot, issue by issue' });
+    vi.spyOn(plot, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      bottom: 100,
+      width: 100,
+      height: 100,
+    } as DOMRect);
+    const now = () => plot.getAttribute('aria-valuenow');
+    const latest = now();
+    // The oldest is in the top left corner, the latest in the bottom right one.
+    const oldest = { target: plot, coords: { clientX: 0, clientY: 0 } };
+    const newest = { target: plot, coords: { clientX: 100, clientY: 100 } };
+    const click = { keys: '[MouseLeft]', target: plot };
+    await user.pointer([oldest, click]);
+    expect(now()).not.toBe(latest);
+    const held = now();
+    await user.pointer(newest);
+    expect(now()).toBe(held);
+    // A second click on the held dot lets it go.
+    await user.pointer([oldest, click]);
+    await user.pointer(newest);
+    expect(now()).toBe(latest);
+  });
+
+  it('asks which status for time in status', async () => {
+    const user = open('insights', '?measure=status_time');
+    await choose(user, 'Status', 'todo');
+    expect(window.location.search).toBe('?measure=status_time&in=todo');
+    expect(screen.getByRole('heading', { name: 'Time in Todo by status, last 12 weeks' })).toBeTruthy();
   });
 });

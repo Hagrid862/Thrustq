@@ -2,7 +2,15 @@
 // colours, the mapping file, and the header that is the identity of an imported issue. Nothing here reads or writes.
 
 /** The values of the issue API (`packages/shared`). */
-export type IssueStatus = 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'canceled';
+export type IssueStatus =
+  | 'triage'
+  | 'backlog'
+  | 'todo'
+  | 'in_progress'
+  | 'in_review'
+  | 'done'
+  | 'canceled'
+  | 'duplicate';
 export type IssuePriority = 'urgent' | 'high' | 'medium' | 'low' | 'none';
 export type LabelColor = 'red' | 'blue' | 'purple' | 'orange' | 'green';
 /** How one issue reads a relation to another. The other end reads it turned around. */

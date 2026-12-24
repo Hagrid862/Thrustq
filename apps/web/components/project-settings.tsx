@@ -1,6 +1,7 @@
 'use client';
 
 import type { SyncRow } from '@thrustq/shared';
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { useParams, useRouter } from 'next/navigation';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { sendOverviewMutation } from '../lib/project/overview';
@@ -72,7 +73,7 @@ export function ProjectSettings({ prefix }: Props) {
   const project = useProjectByPrefix(prefix, identity?.userId);
 
   if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
-  if (role === 'owner') {
+  if (isWorkspaceAdmin(role)) {
     if (project) return <ProjectSettingsPage key={project.id} workspaceId={identity.workspaceId} project={project} />;
     return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} />;
   }
@@ -406,7 +407,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
                 )}
               </div>
               <p className="text-small text-text-tertiary">
-                Hides the project from navigation and makes it read-only. Only an owner can archive it.
+                Hides the project from navigation and makes it read-only. Only an owner or admin can archive it.
               </p>
             </div>
           )}
@@ -452,7 +453,8 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
             if (!open) setFlow(null);
           }}
         >
-          It’s hidden from navigation and becomes read-only. Issues keep their status. An owner can unarchive it.
+          It’s hidden from navigation and becomes read-only. Issues keep their status. An owner or admin can unarchive
+          it.
         </ConfirmDialog>
       )}
       {removing && (

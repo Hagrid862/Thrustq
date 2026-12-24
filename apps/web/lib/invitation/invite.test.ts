@@ -111,7 +111,9 @@ describe('scope', () => {
   });
 
   it('explains what joining shows, by the rules of F2 step 3', () => {
-    expect(scopeExplanation(workspace, 'Acme')).toBe('They join Acme and see nothing until you add them to a team.');
+    expect(scopeExplanation(workspace, 'Acme')).toBe(
+      'They join Acme and see only its public teams until you add them to a team.',
+    );
     expect(scopeExplanation(team, 'Acme')).toBe('They join Acme and Web, and see the team’s public projects.');
     expect(scopeExplanation(project, 'Acme')).toBe(
       'They join Acme, Web and Website. They see Website and the team’s public projects.',
@@ -166,7 +168,7 @@ describe('words', () => {
 
   it.each([
     [{ kind: 'offline' }, 'Needs a connection'],
-    [{ kind: 'forbidden' }, 'Only owners can invite people.'],
+    [{ kind: 'forbidden' }, 'Only owners and admins can invite people.'],
     [{ kind: 'not-found' }, 'Couldn’t send: the team or project is no longer there.'],
     [{ kind: 'failed' }, 'Couldn’t send. Try again.'],
     [

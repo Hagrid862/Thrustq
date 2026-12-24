@@ -97,7 +97,7 @@ export const CLEANUP_TARGETS = {
   },
   unclaimedAttachments: {
     table: attachment,
-    expired: sql`${attachment.issueId} is null and ${attachment.createdAt} <= now() - make_interval(days => ${UNCLAIMED_ATTACHMENT_RETENTION_DAYS})`,
+    expired: sql`${attachment.issueId} is null and ${attachment.documentId} is null and ${attachment.createdAt} <= now() - make_interval(days => ${UNCLAIMED_ATTACHMENT_RETENTION_DAYS})`,
   },
 } satisfies Record<string, { table: PgTable; expired: SQL }>;
 

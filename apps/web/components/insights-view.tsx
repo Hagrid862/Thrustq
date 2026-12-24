@@ -1,5 +1,6 @@
 'use client';
 
+import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback } from 'react';
@@ -12,10 +13,11 @@ import {
   DIMENSIONS,
   dashboardHref,
   defaultRange,
+  hasScatter,
   hasSegment,
-  hasSlice,
   type InsightConfig,
   insightTitle,
+  isSliced,
   MEASURE_NAMES,
   MEASURES,
   type Measure,
@@ -23,10 +25,13 @@ import {
   RANGE_LABELS,
   RANGE_NAMES,
   RANGES,
+  WAITING_STATUSES,
   writeInsight,
 } from '../lib/insights/model';
 import { useInsight } from '../lib/insights/use-insight';
-import { useStoreStatus } from '../lib/store';
+import { issueKey } from '../lib/issue/issue-key';
+import { safeReportError } from '../lib/report-error';
+import { Query, useStore, useStoreStatus } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Button } from './button';
@@ -40,6 +45,7 @@ import { Select } from './select';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { SkeletonList } from './skeleton-list';
+import { statusNames } from './status-icon';
 
 /** The panel offers the values of every issue the person sees. */
 const EVERYTHING = { everything: true } as const;
@@ -92,6 +98,30 @@ export function InsightsView({ workspace }: { workspace: string }) {
   const panel = useFiltersPanel();
   const result = useInsight(config, filterState.filters);
   const title = insightTitle(config);
+  const sliced = isSliced(config);
+  const sliceName = sliced ? DIMENSION_NAMES[config.slice] : 'Period';
+  const store = useStore();
+
+  const save = async (kind: 'csv' | 'png') => {
+    if (result.kind === 'loading') return;
+    try {
+      const { downloadChartCsv, downloadChartPng } = await import('../lib/insights/export');
+      if (kind === 'png') await downloadChartPng(result, title);
+      else {
+        const query = new Query(store);
+        downloadChartCsv(result, title, sliceName, (id) => {
+          const issue = query.row('issue', id);
+          const project = issue && query.row('project', issue.project_id);
+          if (!issue || !project) return null;
+          // An issue made offline has no number yet: no ID, as in the list export.
+          return { key: hasIssueNumber(issue) ? issueKey(project.prefix, issue) : '', title: issue.title };
+        });
+      }
+    } catch (error) {
+      safeReportError(error);
+      toast('Couldn’t export. Check your connection and try again.');
+    }
+  };
 
   const pin = () => {
     if (!identity) return;
@@ -145,7 +175,26 @@ export function InsightsView({ workspace }: { workspace: string }) {
             options={MEASURES.map((measure) => [measure, MEASURE_NAMES[measure]])}
             onChange={(measure) => measure && update({ measure })}
           />
-          {hasSlice(config.measure) && (
+          {config.measure === 'status_time' && (
+            <Choice
+              label="Status"
+              value={config.status}
+              options={WAITING_STATUSES.map((status) => [status, statusNames[status]])}
+              onChange={(status) => status && update({ status })}
+            />
+          )}
+          {hasScatter(config.measure) && (
+            <Choice
+              label="Chart"
+              value={config.scatter ? 'scatter' : 'bars'}
+              options={[
+                ['bars', 'Bars'],
+                ['scatter', 'Scatter plot'],
+              ]}
+              onChange={(chart) => chart && update({ scatter: chart === 'scatter' })}
+            />
+          )}
+          {sliced && (
             <Choice
               label="Slice by"
               value={config.slice}
@@ -159,7 +208,7 @@ export function InsightsView({ workspace }: { workspace: string }) {
               value={config.segment ?? ''}
               options={[
                 ['', 'Nothing'],
-                ...DIMENSIONS.filter((dimension) => !hasSlice(config.measure) || dimension !== config.slice).map(
+                ...DIMENSIONS.filter((dimension) => !sliced || dimension !== config.slice).map(
                   (dimension) => [dimension, DIMENSION_NAMES[dimension]] as const,
                 ),
               ]}
@@ -180,15 +229,19 @@ export function InsightsView({ workspace }: { workspace: string }) {
           <section aria-label={title} className="flex flex-col gap-16 p-12">
             <div className="flex flex-wrap items-center justify-between gap-8">
               <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
-              <Button variant="secondary" size="small" onClick={pin}>
-                Add to dashboard
-              </Button>
+              <div className="flex flex-wrap gap-8">
+                <Button variant="text" size="small" onClick={() => void save('csv')}>
+                  Export CSV
+                </Button>
+                <Button variant="text" size="small" onClick={() => void save('png')}>
+                  Export image
+                </Button>
+                <Button variant="secondary" size="small" onClick={pin}>
+                  Add to dashboard
+                </Button>
+              </div>
             </div>
-            <InsightChart
-              result={result}
-              slice={hasSlice(config.measure) ? DIMENSION_NAMES[config.slice] : 'Period'}
-              title={title}
-            />
+            <InsightChart result={result} workspace={workspace} slice={sliceName} title={title} />
           </section>
         )}
       </ShellContent>

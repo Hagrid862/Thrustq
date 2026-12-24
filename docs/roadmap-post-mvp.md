@@ -96,7 +96,7 @@ Decided by the owner on 2026-12-22 ([#527](https://github.com/Hagrid862/Thrustq/
 
 ### Relations and bulk edit
 
-- **P15.** Relations: **blocks** (shown as "blocked by" on the other side), **related**, **duplicate of**. Allowed across projects and teams. A relation shows only to people who can see both issues. "Mark as duplicate of" also cancels the issue. Relations join Copy prompt (D26), the export, Activity, the issue API and the MCP.
+- **P15.** Relations: **blocks** (shown as "blocked by" on the other side), **related**, **duplicate of**. Allowed across projects and teams. A relation shows only to people who can see both issues. "Mark as duplicate of" also cancels the issue (since #708 it gives it the status Duplicate, [triage](product/triage.md#duplicate)). Relations join Copy prompt (D26), the export, Activity, the issue API and the MCP.
 - **P16.** Bulk edit: several issues can be selected in a list or board (`X`, `Shift+J/K`, `Shift+click`, `⌘A`) and changed at once with the usual keys and commands; each change is the normal mutation per issue, so offline and permissions work as for one issue. No undo. [#702](https://github.com/Hagrid862/Thrustq/issues/702) adds the due date, cycle, parent and subscription to the commands of the marked issues; they have no keys.
 
 ### Import

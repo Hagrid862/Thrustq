@@ -7,7 +7,7 @@ import { useFreshIndexedDb, WEB } from '../lib/local-db/testing';
 import { BUG, issueRows } from '../lib/store/issue-fixture';
 import { clearToasts, getToasts } from '../lib/toast';
 import { closeEngines, issue, openBulk } from './bulk-testing';
-import { ProjectCsvMenu } from './project-csv-menu';
+import { ListCsvMenu, ProjectCsvMenu } from './project-csv-menu';
 
 vi.mock('next/navigation', () => ({
   useParams: () => ({ workspace: 'acme' }),
@@ -89,6 +89,35 @@ describe('the project’s CSV menu', () => {
       true,
     );
     expect(toasts()).toContain('Imported 1 issue');
+  });
+
+  it('skips a row that is an issue of the project already, unless asked for', async () => {
+    const { user } = await open();
+    await choose(user, 'Import CSV');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Import CSV' }));
+    await user.upload(dialog.getByLabelText('CSV file'), new File(['Title\nTask 1'], 'x.csv', { type: 'text/csv' }));
+    expect(await dialog.findByText('1 row is in this project already and skipped.')).toBeDefined();
+    expect(dialog.getByRole('button', { name: 'Import' }).getAttribute('aria-disabled')).toBe('true');
+    await user.click(dialog.getByRole('checkbox', { name: 'Import them again' }));
+    expect(dialog.getByRole('button', { name: 'Import 1 issue' }).getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('only exports on a list that is no one project’s (#776)', async () => {
+    const { user } = await openBulk(
+      [issue(1)],
+      <ListCsvMenu
+        name="my-issues"
+        view={{
+          scope: { projectId: WEB },
+          options: DEFAULT_DISPLAY_OPTIONS,
+          filters: { match: 'all', conditions: [] } as never,
+        }}
+      />,
+      { online: true },
+    );
+    await user.click(screen.getByRole('button', { name: 'Page menu' }));
+    expect(await screen.findByRole('menuitem', { name: 'Export as CSV' })).toBeDefined();
+    expect(screen.queryByRole('menuitem', { name: 'Import CSV' })).toBeNull();
   });
 
   it('says why a file cannot be read, and makes nothing', async () => {

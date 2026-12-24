@@ -1,4 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { projectUpdate, projectUpdateComment, projectUpdateReaction } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
@@ -6,7 +7,7 @@ import { type MutationContext, type MutationHandler, MutationRejection } from '.
 import { assertProjectNotArchived, lockVisibleProject } from './checks.js';
 
 // Comments and reactions on project updates (#775; online). Anyone who can see the project comments and reacts; a
-// comment is edited by its author and deleted by its author or an owner. None of them is Activity or notifies anybody.
+// comment is edited by its author and deleted by its author, an owner or an admin. None of them is Activity or notifies anybody.
 //
 // The project row is locked first, as for the update itself, so they can't run beside the delete of the update, an
 // archive or a change that takes access away.
@@ -26,7 +27,7 @@ async function lockTarget(context: MutationContext, updateId: string) {
 }
 
 /**
- * A comment with its project locked and visible (step 3), then the role (the author, or an owner where `ownerToo`),
+ * A comment with its project locked and visible (step 3), then the role (the author, or an owner or admin where `ownerToo`),
  * then the project not archived.
  */
 async function lockComment(context: MutationContext, commentId: string, { ownerToo }: { ownerToo: boolean }) {
@@ -45,8 +46,8 @@ async function lockComment(context: MutationContext, commentId: string, { ownerT
   const [current] = await tx.select().from(projectUpdateComment).where(ofThisWorkspace).for('update');
   if (!current) throw new NotFoundException();
   if (current.authorId !== actor.userId) {
-    const owner = ownerToo && (await permissions.assertMember(tx, actor)).role === 'owner';
-    if (!owner) throw new ForbiddenException();
+    const admin = ownerToo && isWorkspaceAdmin((await permissions.assertMember(tx, actor)).role);
+    if (!admin) throw new ForbiddenException();
   }
   await assertProjectNotArchived(tx, current.projectId);
   return current;

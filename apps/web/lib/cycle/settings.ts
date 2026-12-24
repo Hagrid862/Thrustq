@@ -106,7 +106,7 @@ export function cycleFailureText(outcome: CycleSettingsOutcome, what: keyof type
     case 'elsewhere':
       return null;
     case 'not-owner':
-      return 'Only owners can change cycles.';
+      return 'Only owners and admins can change cycles.';
     case 'invalid':
       return INVALID[what] ?? FAILED[what];
     default:

@@ -163,3 +163,40 @@ describe('the labels page', () => {
     expect(mutate).not.toHaveBeenCalled();
   });
 });
+
+describe('the labels page by role (#715)', () => {
+  const showAs = (role: 'admin' | 'guest') => {
+    const { engine } = fakeEngine();
+    const store = new Store();
+    store.batch((tx) => {
+      tx.replaceConfirmed({
+        ...issueRows,
+        workspace_member: issueRows.workspace_member.map((row) => (row.user_id === BEN ? { ...row, role } : row)),
+      });
+      tx.setStatus('ready');
+    });
+    render(
+      <StoreProvider store={store}>
+        <SyncIdentityProvider value={{ userId: BEN, workspaceId: id('1') }}>
+          <SyncEngineProvider value={engine}>
+            <LabelsView />
+          </SyncEngineProvider>
+        </SyncIdentityProvider>
+      </StoreProvider>,
+    );
+    return userEvent.setup();
+  };
+
+  it('lets an admin merge and delete', async () => {
+    const user = showAs('admin');
+    const [first] = screen.getAllByRole('button', { name: /^Actions for/ });
+    await user.click(first as HTMLElement);
+    expect(itemNames(await screen.findByRole('menu'))).toEqual(['Edit…', 'Merge into…', 'Delete…']);
+  });
+
+  it('gives a guest the list and nothing to change it with', () => {
+    showAs('guest');
+    expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New label' })).toBeNull();
+  });
+});

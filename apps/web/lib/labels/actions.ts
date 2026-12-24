@@ -18,7 +18,7 @@ export async function sendLabelChange<N extends LabelMutation>(
     if (outcome.status === 'applied' || outcome.status === 'elsewhere') return null;
     if (outcome.status !== 'rejected') return failed;
     if (outcome.code === 'label_name_taken') return 'A label or group with this name already exists.';
-    if (outcome.code === 'forbidden') return 'Only owners can do this.';
+    if (outcome.code === 'forbidden') return 'Only owners and admins can do this.';
     if (outcome.code === 'invalid_label') {
       return name === 'label.update'
         ? 'Some issues already have a label of that group, possibly ones you can’t see or deleted ones.'

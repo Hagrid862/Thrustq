@@ -126,6 +126,7 @@ describe('the filters panel beside the list', () => {
       'In Review',
       'Done',
       'Canceled',
+      'Duplicate',
     ]);
     const label = within(screen.getByRole('group', { name: 'Label' }));
     expect(label.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual([
@@ -222,7 +223,7 @@ describe('the filters panel beside the list', () => {
     await user.click(toggle());
     expect(document.activeElement).toBe(header('Status'));
     const order: string[] = [];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 10; i++) {
       await user.tab();
       const el = document.activeElement as HTMLElement;
       order.push(el.textContent || (el as HTMLInputElement).labels?.[0]?.textContent || '');
@@ -236,6 +237,7 @@ describe('the filters panel beside the list', () => {
       'In Review',
       'Done',
       'Canceled',
+      'Duplicate',
       'Priority',
       'Label',
     ]);

@@ -262,7 +262,7 @@ describe('TeamCycleSettings', () => {
   it('puts the control back and says why when the server refuses', async () => {
     const { user } = setup({ on: false, answer: rejected('forbidden') });
     await user.click(toggle());
-    expect((await within(section()).findByRole('alert')).textContent).toBe('Only owners can change cycles.');
+    expect((await within(section()).findByRole('alert')).textContent).toBe('Only owners and admins can change cycles.');
     expect(toggle().checked).toBe(false);
   });
 

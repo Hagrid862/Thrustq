@@ -1,6 +1,7 @@
 'use client';
 
 import { IconDownload } from '@tabler/icons-react';
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { useEffect, useId, useState } from 'react';
 import { useStoreStatus, useWorkspace, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
@@ -30,8 +31,8 @@ type Props = {
 };
 
 /**
- * Workspace settings (#224, #133): the logo, the name, the export of the workspace's data and its deletion (#700), owners only. Reached from the workspace menu, whose Settings item only owners
- * see; the page checks the role again, so a member who opens the address gets the same Not found as for a page that
+ * Workspace settings (#224, #133): the logo, the name, the export of the workspace's data and its deletion (#700), for owners and admins; the export and the deletion are for owners only. Reached from the
+ * workspace menu, whose Settings item only owners and admins see; the page checks the role again, so a member who opens the address gets the same Not found as for a page that
  * doesn't exist (D3), after the local copy has answered who they are. Until then, the skeleton: a missing role is not
  * yet "not an owner".
  */
@@ -43,9 +44,10 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
   const workspace = useWorkspace(identity?.workspaceId ?? '');
 
   if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
-  if (role === 'owner') {
+  if (isWorkspaceAdmin(role)) {
     return (
       <WorkspaceSettingsPage
+        owner={role === 'owner'}
         workspaceId={identity.workspaceId}
         name={workspace?.name ?? ''}
         logoId={workspace?.logo_id}
@@ -62,6 +64,8 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
 }
 
 type PageProps = {
+  /** The export and the deletion are the owners' alone. */
+  owner: boolean;
   workspaceId: string;
   name: string;
   logoId: string | null | undefined;
@@ -70,7 +74,7 @@ type PageProps = {
   exportData: typeof startExport;
 };
 
-function WorkspaceSettingsPage({ workspaceId, name, logoId, deleteAfter, rename, exportData }: PageProps) {
+function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, rename, exportData }: PageProps) {
   return (
     <>
       <ShellHeader title={TITLE} />
@@ -84,8 +88,8 @@ function WorkspaceSettingsPage({ workspaceId, name, logoId, deleteAfter, rename,
           pictureId={logoId}
         />
         <WorkspaceRenameForm name={name} rename={rename} />
-        <ExportData workspaceId={workspaceId} exportData={exportData} />
-        <DeleteWorkspace name={name} deleteAfter={deleteAfter} />
+        {owner && <ExportData workspaceId={workspaceId} exportData={exportData} />}
+        {owner && <DeleteWorkspace name={name} deleteAfter={deleteAfter} />}
       </ShellContent>
     </>
   );

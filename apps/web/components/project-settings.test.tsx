@@ -340,7 +340,7 @@ describe('ProjectSettings', () => {
       await user.click(archiveButton());
       const dialog = await screen.findByRole('dialog', { name: 'Archive Website?' });
       expect(dialog.textContent).toContain(
-        'It’s hidden from navigation and becomes read-only. Issues keep their status. An owner can unarchive it.',
+        'It’s hidden from navigation and becomes read-only. Issues keep their status. An owner or admin can unarchive it.',
       );
       expect(mutate).not.toHaveBeenCalled();
       await user.click(within(dialog).getByRole('button', { name: 'Archive project' }));
@@ -365,7 +365,7 @@ describe('ProjectSettings', () => {
       await user.click(archiveButton());
       const dialog = await screen.findByRole('dialog', { name: 'Archive Website?' });
       await user.click(within(dialog).getByRole('button', { name: 'Archive project' }));
-      await waitFor(() => expect(toast).toHaveBeenCalledWith('Only owners can change a project.'));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('Only owners and admins can change a project.'));
       expect(screen.getByRole('dialog', { name: 'Archive Website?' })).toBeTruthy();
       expect(push).not.toHaveBeenCalled();
     });

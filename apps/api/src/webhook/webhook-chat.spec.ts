@@ -23,6 +23,21 @@ describe('chatBody', () => {
     expect(body.content).toContain('\\[x\\]\\(https://evil.test\\)');
   });
 
+  it('leaves a bare address whole, and escapes what is around it', () => {
+    const address = 'https://x.test/my_repo/a_(b)#c*d';
+    const titled = { ...event, issue: { ...issue, title: `see (${address}). _now_` } };
+    expect(JSON.parse(chatBody('discord', titled)).content).toContain(`see \\(${address}\\). \\_now\\_`);
+    const trick = { ...event, issue: { ...issue, title: 'http://a.test\\[evil](http://b.test)' } };
+    expect(JSON.parse(chatBody('discord', trick)).content).toContain('http://a.test\\\\\\[evil\\]\\(http://b.test\\)');
+  });
+
+  it('says a thread was resolved without quoting it again', () => {
+    const resolved = { ...event, type: 'comment.updated' as const, comment: 'the text', thread: 'resolved' as const };
+    const { text } = JSON.parse(chatBody('slack', resolved));
+    expect(text).toContain('Kim resolved a thread on');
+    expect(text).not.toContain('the text');
+  });
+
   it('sends Teams an Adaptive Card with a button to the issue', () => {
     const body = JSON.parse(chatBody('teams', event));
     const card = body.attachments[0].content;

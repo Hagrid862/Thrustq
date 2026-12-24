@@ -298,7 +298,7 @@ function WebhookForm({
             !chat
               ? 'The address that receives the requests. https only, with no username or password.'
               : editing
-                ? `Leave empty to keep the address that ends in ${webhook.url.slice(-4)}.`
+                ? 'Leave empty to keep the current address.'
                 : CHAT_URL_HINTS[format]
           }
         >

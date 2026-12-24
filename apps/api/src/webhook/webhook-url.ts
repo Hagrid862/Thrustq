@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { WEBHOOK_URL_MAX_LENGTH, type WebhookFormat } from '@thrustq/shared';
 
 /**
@@ -23,11 +24,15 @@ export function webhookUrlProblem(value: string, production: boolean): string | 
 
 /**
  * The address as the API shows it. A chat service's incoming webhook address is itself the secret (anyone who has it can
- * post to the channel), so only the server and the last 4 characters are ever answered.
+ * post to the channel), so only the server, the last 4 characters and a fingerprint of the whole are ever answered. The
+ * last 4 alone can be chosen (in a query), and two addresses must not read alike: the confirmation of a former owner's
+ * address compares what is shown. 64 bits of a hash tell them apart and say nothing of a secret this long. The space
+ * keeps a masked address that is no longer the current one from being taken as a new address.
  */
 export function shownWebhookUrl(url: string, format: WebhookFormat): string {
   if (format === 'json') return url;
-  return `${URL.parse(url)?.origin ?? ''}/…${url.slice(-4)}`;
+  const fingerprint = createHash('sha256').update(url).digest('hex').slice(0, 16);
+  return `${URL.parse(url)?.origin ?? ''}/…${url.slice(-4)} (${fingerprint})`;
 }
 
 function hasLenientCharacter(value: string): boolean {

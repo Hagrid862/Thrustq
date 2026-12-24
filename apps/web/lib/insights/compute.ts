@@ -7,7 +7,7 @@ import { addDays, daysBetween, type IssueStatus, onOrBeforeWeekday, type SyncRow
 import type { CycleDay } from '../cycle/history';
 import type { Range } from './model';
 
-type IssueNow = Pick<SyncRow<'issue'>, 'status' | 'created_at' | 'updated_at'>;
+type IssueNow = Pick<SyncRow<'issue'>, 'status' | 'created_at' | 'updated_at'> & { archived_at?: string | null };
 
 export type StatusStep = { at: string; from: string; to: string };
 
@@ -65,6 +65,40 @@ export function elapsedDays(from: string, to: string): number {
   return Math.max(0, (Date.parse(to) - Date.parse(from)) / DAY_MS);
 }
 
+/** A stretch of time an issue spent in one status; the last one runs to `now`. */
+export type Stay = { status: string; from: string; to: string };
+
+/**
+ * The stays of an issue, oldest first. A change still queued counts from the issue's last update, as `completedAt`. An
+ * archived issue is not waiting any more: its last stay ends when it was archived.
+ */
+export function statusStays({ issue, confirmed, steps }: TimedIssue, now: string): Stay[] {
+  const stays: Stay[] = [];
+  let status = steps[0]?.from ?? confirmed;
+  let from = issue.created_at;
+  const change = (to: string, at: string) => {
+    stays.push({ status, from, to: at });
+    status = to;
+    from = at;
+  };
+  for (const step of steps) change(step.to, step.at);
+  if (issue.status !== status) change(issue.status, issue.updated_at);
+  stays.push({ status, from, to: issue.archived_at ?? now });
+  return stays;
+}
+
+/** All the days an issue was in `status`, and when it last was; `null` when it never was. */
+export function timeInStatus(timed: TimedIssue, status: string, now: string): { days: number; last: string } | null {
+  let days = 0;
+  let last: string | null = null;
+  for (const stay of statusStays(timed, now)) {
+    if (stay.status !== status) continue;
+    days += elapsedDays(stay.from, stay.to);
+    last = stay.to;
+  }
+  return last === null ? null : { days, last };
+}
+
 /** The first day of a range that ends on `today`; `null` for all time. */
 export function rangeStart(range: Range, today: string): string | null {
   const days = { '4w': 28, '12w': 84, '6m': 182, '12m': 365, all: null }[range];
@@ -102,6 +136,27 @@ export function durationStats(values: readonly number[]): DurationStats {
 
 /** One thing a chart adds up: the groups it counts in and what it brings (1, its points, or its days). */
 export type Record_ = { slices: readonly string[]; segments: readonly string[]; value: number };
+
+/** The record of one issue, and the day the range is about for it: where it is on a scatter plot. */
+export type IssueRecord = Record_ & { id: string; date: string };
+
+/**
+ * The issues behind a part of a chart: those of one bar (`slice`), of one of its segments (`segments`, any of them), or
+ * of the whole chart (neither). Each once, the largest value first, then the latest.
+ */
+export function recordsBehind(
+  records: readonly IssueRecord[],
+  slice: string | null,
+  segments: readonly string[] | null,
+): IssueRecord[] {
+  return records
+    .filter(
+      (record) =>
+        (slice === null || record.slices.includes(slice)) &&
+        (segments === null || record.segments.some((segment) => segments.includes(segment))),
+    )
+    .sort((a, b) => b.value - a.value || b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+}
 
 export type Group = { values: number[]; segments: Map<string, number[]> };
 

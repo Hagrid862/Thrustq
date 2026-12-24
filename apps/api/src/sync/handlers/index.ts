@@ -13,6 +13,16 @@ import {
 import { favoriteAdd, favoriteMove, favoriteRemove } from './favorite.js';
 import { preferenceSetGroupCollapsed } from './group-collapse.js';
 import {
+  initiativeAddProject,
+  initiativeCreate,
+  initiativeDelete,
+  initiativeEdit,
+  initiativeRemoveProject,
+  initiativeUpdateCreate,
+  initiativeUpdateDelete,
+  initiativeUpdateEdit,
+} from './initiative.js';
+import {
   issueCreate,
   issueMove,
   issueSetAssignee,
@@ -59,11 +69,15 @@ import {
 } from './saved-view.js';
 import {
   teamCreate,
+  teamJoin,
+  teamLeave,
   teamMemberAdd,
   teamMemberRemove,
   teamRename,
+  teamSetAccess,
   teamSetEstimateScale,
   teamSetLifecycleSettings,
+  teamSetParent,
   teamSetSlaRules,
   teamSetTriage,
 } from './team.js';
@@ -150,6 +164,10 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'workspace_member.set_role': workspaceMemberSetRole,
   'workspace_member.remove': workspaceMemberRemove,
   'team.create': teamCreate,
+  'team.set_access': teamSetAccess,
+  'team.set_parent': teamSetParent,
+  'team.join': teamJoin,
+  'team.leave': teamLeave,
   'team.rename': teamRename,
   'team_member.add': teamMemberAdd,
   'team_member.remove': teamMemberRemove,
@@ -175,6 +193,14 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'project_update.create': projectUpdateCreate,
   'project_update.edit': projectUpdateEdit,
   'project_update.delete': projectUpdateDelete,
+  'initiative.create': initiativeCreate,
+  'initiative.update': initiativeEdit,
+  'initiative.delete': initiativeDelete,
+  'initiative.add_project': initiativeAddProject,
+  'initiative.remove_project': initiativeRemoveProject,
+  'initiative_update.create': initiativeUpdateCreate,
+  'initiative_update.edit': initiativeUpdateEdit,
+  'initiative_update.delete': initiativeUpdateDelete,
   'issue_template.create': issueTemplateCreate,
   'issue_template.update': issueTemplateUpdate,
   'issue_template.delete': issueTemplateDelete,

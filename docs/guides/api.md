@@ -54,7 +54,7 @@ All need a token of either scope.
 | `GET /api/issues/{idOrKey}` | One issue with its description, sub-issues, [relations](#relations), and the first page of its comments and Activity |
 | `GET /api/issues/{idOrKey}/comments` | The comments, oldest first, paged, with their [threads and reactions](#threads-and-reactions) |
 | `GET /api/issues/{idOrKey}/activity` | The Activity, oldest first, paged. A `moved` entry has `moved: { from, to }`: the keys, and `null` for a project you may not see. A `cycle_rollover` entry has `rollover: { from, to, text }` ([cycles](#cycles)) |
-| `GET /api/workspaces/{workspaceId}/teams` | The teams you may see (an owner sees all, a member their own), each with its `estimate_scale` ([estimates](../product/estimates.md): `none`, `exponential`, `fibonacci`, `linear` or `tshirt`). Every issue has `estimate`, a number or `null` |
+| `GET /api/workspaces/{workspaceId}/teams` | The teams you may see (an owner sees all, a guest their own, everyone else their own and the public ones: [permissions](../architecture/permissions.md)), each with `access`, `parent_id` and its `estimate_scale` ([estimates](../product/estimates.md): `none`, `exponential`, `fibonacci`, `linear` or `tshirt`). Every issue has `estimate`, a number or `null` |
 | `GET /api/workspaces/{workspaceId}/projects` | The projects you may see, archived ones too. `?team_id=` narrows it |
 | `GET /api/workspaces/{workspaceId}/cycles` | The [cycles](#cycles) of the teams you may see, newest first within a team. `?team_id=` (one or more ids) and `?current=true\|false` narrow it |
 | `GET /api/workspaces/{workspaceId}/members` | The current members, with `user_id`, name, address and role |

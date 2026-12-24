@@ -42,8 +42,8 @@ const running = (yes: boolean, today: string) => {
 /**
  * The lists a client needs to name things in a write: the teams, projects, people and labels of a workspace, and the
  * fixed statuses and priorities. Teams and projects are filtered by `teamVisibleTo` and `projectVisibleTo`, the sync
- * pull's own filters; the people and labels of a workspace are what every current member receives in a pull. 404 when
- * the caller is not a current member of the workspace.
+ * pull's own filters; the people and labels of a workspace are what the caller receives in a pull (a guest, only the
+ * people of their teams). 404 when the caller is not a current member of the workspace.
  */
 @Injectable()
 export class WorkspaceCatalog {
@@ -60,6 +60,8 @@ export class WorkspaceCatalog {
           id: team.id,
           name: team.name,
           defaultProjectId: team.defaultProjectId,
+          access: team.access,
+          parentId: team.parentId,
           estimateScale: team.estimateScale,
           createdAt: team.createdAt,
         })
@@ -71,6 +73,8 @@ export class WorkspaceCatalog {
           id: row.id,
           name: row.name,
           default_project_id: row.defaultProjectId,
+          access: row.access,
+          parent_id: row.parentId,
           estimate_scale: row.estimateScale,
           created_at: row.createdAt.toISOString(),
         })),
@@ -162,12 +166,13 @@ export class WorkspaceCatalog {
   members(userId: string, workspaceId: string): Promise<MemberList> {
     return this.database.snapshot(async (tx) => {
       const actor: Actor = { userId, workspaceId };
-      await this.permissions.assertMember(tx, actor);
+      // `null` unless the caller is a guest, who knows only the people of their teams.
+      const known = await this.permissions.visiblePeople(tx, actor);
       // Current members only: someone who has left is not listed, and keeps no name or address in the answer.
       const people = await this.permissions.listMembers(tx, workspaceId);
       return {
         members: people
-          .filter((person) => person.removedAt === null)
+          .filter((person) => person.removedAt === null && (known === null || known.has(person.userId)))
           .map((person) => ({ user_id: person.userId, name: person.name, email: person.email, role: person.role })),
       };
     });

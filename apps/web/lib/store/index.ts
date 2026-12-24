@@ -129,6 +129,7 @@ export {
   selectTeamViews,
   selectTriageIssues,
   selectUser,
+  selectVisibleTeams,
   selectWorkspace,
   selectWorkspaceMembers,
   selectWorkspaceRole,

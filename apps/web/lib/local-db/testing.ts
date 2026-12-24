@@ -83,6 +83,8 @@ export const rows = {
     workspace_id: WORKSPACE,
     name: 'Web',
     default_project_id: WEB,
+    access: 'private',
+    parent_id: null,
     estimate_scale: 'none',
     cycles_enabled: false,
     cycle_length_weeks: 2,

@@ -94,6 +94,23 @@ describe('the dangling rule', () => {
     expect(lost).toEqual(['2:issue', '3:comment']);
   });
 
+  it('reads the parent of a team as a team, not as an issue', () => {
+    const queue = [
+      entry('1', 'team.create', { id: 't', parent_id: 'parent', default_project: { id: 'dp', prefix: 'X' } }),
+      entry('2', 'team.set_parent', { team_id: 't', parent_id: 'parent' }),
+    ];
+    const lost: string[] = [];
+    const exists = ({ entity, id }: { entity: string; id: string }) => entity === 'team' && id === 'parent';
+    expect(findDangling(queue, exists)).toEqual([]);
+    findDangling(
+      queue,
+      () => false,
+      () => false,
+      (e, anchor) => lost.push(`${e.id}:${anchor.entity}`),
+    );
+    expect(lost).toEqual(['1:team', '2:team']);
+  });
+
   it('never drops kept (applied) entries, but counts what they create', () => {
     const queue = [
       entry('1', 'issue.create', { id: NEW_ISSUE, project_id: 'gone' }, true),

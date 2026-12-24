@@ -46,12 +46,14 @@ The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/e
   "cycles": [ /* … */ ],
   "milestones": [ /* … */ ],
   "projectUpdates": [ /* … */ ],
+  "initiatives": [ /* … */ ],
+  "initiativeUpdates": [ /* … */ ],
   "issues": [ /* … */ ],
   "relations": [ /* … */ ]
 }
 ```
 
-The file starts with the small lists (`members`, `teams`, `projects`, `labels`, `cycles`, `milestones`, `projectUpdates`) and ends with `issues`, the large one, and `relations`, which can be long too. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
+The file starts with the small lists (`members`, `teams`, `projects`, `labels`, `cycles`, `milestones`, `projectUpdates`, `initiatives`, `initiativeUpdates`) and ends with `issues`, the large one, and `relations`, which can be long too. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
 
 All ids are UUIDs. All timestamps are UTC, ISO 8601 with milliseconds. A reference to a person or a row is its `id`.
 
@@ -70,7 +72,7 @@ Everyone who has been in the workspace, in the order they joined, former members
 | `userId` | uuid | What `assigneeId`, `creatorId`, `authorId` and `actorId` refer to |
 | `email` | string | |
 | `name` | string or null | |
-| `role` | `owner` or `member` | The role they have, or had when they left |
+| `role` | `owner`, `admin`, `member` or `guest` | The role they have, or had when they left |
 | `joinedAt` | timestamp | |
 | `removedAt` | timestamp or null | Set for a former member |
 
@@ -89,6 +91,8 @@ Everyone who has been in the workspace, in the order they joined, former members
 | `estimateScale` | string | `none`, `exponential`, `fibonacci`, `linear` or `tshirt` ([estimates](../product/estimates.md)). A file without it was written before estimates: `none` |
 | `triageEnabled` | boolean | The team's [triage queue](../product/triage.md) is on. A file without it: `false` |
 | `slaRules` | object | `urgent`, `high`, `medium`, `low`: the hours an issue of that priority has, or `null`. A file without it: no rules |
+| `access` | string | `private` or `public`. A file without it was written before public teams: `private` |
+| `parentId` | uuid or null | The team this is a sub-team of. A file without it: `null` |
 
 ### `projects`
 
@@ -116,6 +120,14 @@ Every milestone of every project: `id`, `projectId`, `name`, `targetDate` (`YYYY
 ### `projectUpdates`
 
 Every status report, oldest first: `id`, `projectId`, `authorId`, `health` (`on_track`, `at_risk`, `off_track`), `body` (Markdown), `createdAt`, `editedAt`.
+
+### `initiatives`
+
+Every [initiative](../product/initiatives.md), oldest first: `id`, `name`, `description` (Markdown), `icon`, `color`, `status` (`planned`, `active`, `completed`), `ownerId` (a `userId` or null), `creatorId`, `targetDate` (`YYYY-MM-DD` or null), `projectIds` (the `id`s of the entries of `projects` in it), `createdAt`.
+
+### `initiativeUpdates`
+
+Every status report on an initiative, oldest first: `id`, `initiativeId`, `authorId`, `health`, `body` (Markdown), `createdAt`, `editedAt`.
 
 ### `labels`
 

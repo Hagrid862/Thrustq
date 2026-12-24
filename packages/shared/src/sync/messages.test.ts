@@ -69,7 +69,7 @@ describe('the examples of the sync protocol spec', () => {
     const codes = examples
       .filter((example) => 'mutation' in example)
       .map((example) => (example as unknown as { result: { code: string } }).result.code);
-    expect(new Set(codes).size).toBe(16);
+    expect(new Set(codes).size).toBe(17);
   });
 });
 

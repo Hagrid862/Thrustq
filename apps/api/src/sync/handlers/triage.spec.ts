@@ -2,14 +2,14 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { type MutationEnvelope, type MutationResultEntry, pushResponseSchema } from '@thrustq/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
 import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
-import { activityEvent, issue, issueRelation, team } from '../../database/schema.js';
+import { activityEvent, issue, issueRelation, team, workspaceMember } from '../../database/schema.js';
 import { PermissionService } from '../../permission/permission.service.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import { createIssue } from '../../test/factories.js';
@@ -165,7 +165,7 @@ describe.runIf(hasTestDatabase)('triage and SLA', () => {
     ).toMatchObject({ status: 'rejected', code: 'validation_failed' });
   });
 
-  it('lets only an owner turn the queue on and set the rules', async () => {
+  it('lets an owner or an admin turn the queue on and set the rules, and no member', async () => {
     await rules({ triageEnabled: false, slaUrgentHours: null });
     const teamId = fixture.team.id;
     for (const [name, args] of [
@@ -185,6 +185,68 @@ describe.runIf(hasTestDatabase)('triage and SLA', () => {
       status: 'rejected',
       code: 'validation_failed',
     });
+  });
+
+  /** Runs `body` with the person in that workspace role and the fixture's team as given, then puts both back. */
+  const as = async (userId: string, role: 'admin' | 'guest', body: () => Promise<void>) => {
+    const theirs = and(eq(workspaceMember.workspaceId, fixture.workspace.id), eq(workspaceMember.userId, userId));
+    await database.db.update(workspaceMember).set({ role }).where(theirs);
+    try {
+      await body();
+    } finally {
+      await database.db.update(workspaceMember).set({ role: 'member' }).where(theirs);
+    }
+  };
+  const nonMember = () => fixture.viewers.nonMember.actor.userId;
+  const settings = () =>
+    [
+      ['team.set_triage', { team_id: fixture.team.id, enabled: true }],
+      ['team.set_sla_rules', { team_id: fixture.team.id, urgent: 24 }],
+    ] as const;
+
+  it('gives the settings to an admin only on a team they see, and never to a guest', async () => {
+    await rules({ triageEnabled: false, slaUrgentHours: null });
+    await as(nonMember(), 'admin', async () => {
+      for (const [name, args] of settings()) {
+        expect(await run(nonMember(), name, args)).toMatchObject({ status: 'rejected', code: 'not_found' });
+      }
+    });
+    await as(teamMember(), 'guest', async () => {
+      for (const [name, args] of settings()) {
+        expect(await run(teamMember(), name, args)).toMatchObject({ status: 'rejected', code: 'forbidden' });
+      }
+    });
+    await as(teamMember(), 'admin', async () => {
+      for (const [name, args] of settings()) {
+        expect(await run(teamMember(), name, args)).toMatchObject({ status: 'applied' });
+      }
+    });
+  });
+
+  it('lets a guest of the team triage, and a guest outside it nothing, even where the team is public', async () => {
+    await rules({ triageEnabled: true, access: 'public' });
+    const original = await createIssue(database.db, { projectId: projectId() });
+    const waiting = await inTriage();
+    const actions = [
+      ['issue.snooze', { issue_id: waiting.id, until: '2099-01-05T09:00:00.000Z' }],
+      ['issue.mark_duplicate', { issue_id: waiting.id, duplicate_of_id: original.id }],
+    ] as const;
+    try {
+      await as(nonMember(), 'guest', async () => {
+        for (const [name, args] of actions) {
+          expect(await run(nonMember(), name, args)).toMatchObject({ status: 'rejected', code: 'not_found' });
+        }
+      });
+      await as(teamMember(), 'guest', async () => {
+        for (const [name, args] of actions) {
+          expect(await run(teamMember(), name, args)).toMatchObject({ status: 'applied' });
+        }
+      });
+      // A public team: someone of the workspace who is not in it may work in it, and their new issue waits in triage.
+      expect((await create(nonMember())).status).toBe('triage');
+    } finally {
+      await rules({ access: 'private' });
+    }
   });
 
   it('counts the SLA of a change made offline from when it was made', async () => {

@@ -76,6 +76,11 @@ export const mutationActivityKinds = {
   'workspace_member.set_role': ['assignee_changed'],
   'workspace_member.remove': ['assignee_changed'],
   'team.create': [],
+  // Making a team private can take access away.
+  'team.set_access': ['assignee_changed'],
+  'team.set_parent': [],
+  'team.join': [],
+  'team.leave': ['assignee_changed'],
   'team.rename': [],
   'team_member.add': [],
   'team_member.remove': ['assignee_changed'],
@@ -111,6 +116,14 @@ export const mutationActivityKinds = {
   'project_update.create': [],
   'project_update.edit': [],
   'project_update.delete': [],
+  'initiative.create': [],
+  'initiative.update': [],
+  'initiative.delete': [],
+  'initiative.add_project': [],
+  'initiative.remove_project': [],
+  'initiative_update.create': [],
+  'initiative_update.edit': [],
+  'initiative_update.delete': [],
 } as const satisfies Record<MutationName, readonly ActivityEventKind[]>;
 
 /**

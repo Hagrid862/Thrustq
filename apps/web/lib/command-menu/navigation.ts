@@ -16,7 +16,9 @@ import {
   IconStack2,
   IconStar,
   IconTag,
+  IconTarget,
   IconTemplate,
+  IconTimeline,
   IconTrash,
   IconUserCircle,
   IconUsers,
@@ -25,7 +27,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { type FavoriteEntry, selectFavorites } from '../favorite/select';
 import { dashboardHref } from '../insights/model';
 import { routes } from '../routes';
-import { type Query, selectSavedViews, selectSidebarProjects, selectSidebarTeams, selectTeamViews } from '../store';
+import { type Query, selectSavedViews, selectSidebarProjects, selectTeamViews, selectVisibleTeams } from '../store';
 import type { Command, CommandRunContext, CommandStep } from './commands';
 
 export type NavigationView = { id: string; name: string; teamName?: string };
@@ -40,7 +42,7 @@ export type NavigationTargets = {
 
 /** The teams, projects, views and favorites the sidebar lists for a person. */
 export function selectNavigationTargets(query: Query, userId: string, workspace: string): NavigationTargets {
-  const teams = selectSidebarTeams(query, userId);
+  const teams = selectVisibleTeams(query, userId);
   const views = [
     ...selectSavedViews(query, userId).map(({ id, name }) => ({ id, name })),
     ...selectTeamViews(query, userId).map(({ view, team }) => ({ id: view.id, name: view.name, teamName: team.name })),
@@ -286,6 +288,24 @@ export function navigationCommands(options: NavigationOptions): Command[] {
     keywords: ['roadmap'],
     run: open(routes.projects(workspace)),
   });
+  commands.push(
+    {
+      id: 'go:initiatives',
+      title: 'Go to Initiatives',
+      group: 'navigation',
+      icon: IconTarget,
+      keywords: ['goals', 'roadmap'],
+      run: open(routes.initiatives(workspace)),
+    },
+    {
+      id: 'go:timeline',
+      title: 'Go to Timeline',
+      group: 'navigation',
+      icon: IconTimeline,
+      keywords: ['roadmap', 'gantt', 'milestones'],
+      run: open(routes.timeline(workspace)),
+    },
+  );
   commands.push({
     id: 'go:members',
     title: 'Go to Members',

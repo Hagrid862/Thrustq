@@ -71,7 +71,7 @@ export class PictureService {
   /** The membership is locked, so a demotion or removal waits for the upload. */
   private async assertLogoOwner(tx: Transaction, userId: string, workspaceId: string): Promise<void> {
     await this.permissions.lockCurrentMembers(tx, workspaceId, [userId]);
-    await this.permissions.assertOwner(tx, { userId, workspaceId });
+    await this.permissions.assertAdmin(tx, { userId, workspaceId });
   }
 
   private async replaceAvatar(tx: Transaction, userId: string, file: UploadedFile | null): Promise<CurrentPicture> {

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "protocol_version": 1,
-  "name": "40-triage-sla",
+  "name": "42-triage-sla",
   "title": "Triage and SLA: who starts in triage, snooze, accept, mark as duplicate, and the SLA times a client works out offline",
   "source": "docs/product/triage.md (#708)",
   "today": "2026-12-09",

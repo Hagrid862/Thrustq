@@ -1,4 +1,4 @@
-// Triage and SLA (#708) in the database: the `issue_triage_sla` trigger of `0055_triage-sla` says what `slaAfter` of
+// Triage and SLA (#708) in the database: the `issue_triage_sla` trigger of `0057_triage-sla` says what `slaAfter` of
 // the shared package says, so the server and an offline client show one SLA, for every writer of an issue.
 import {
   type IssuePriority,

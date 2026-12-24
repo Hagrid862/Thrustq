@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   change,
@@ -8,6 +8,8 @@ import {
   issueSubscription,
   notification,
   project,
+  team,
+  workspaceMember,
 } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
@@ -124,6 +126,27 @@ describe.runIf(hasTestDatabase)('inbox notices', () => {
       expect(await noticeSlas(database.db, later)).toBe(1);
       expect(await noticeSlas(database.db, later)).toBe(0);
       expect((await states()).sort()).toEqual(['at_risk', 'breached']);
+    });
+
+    it('tells a person of the workspace outside a public team, unless they are a guest', async () => {
+      const bob = fixture.viewers.nonMember.actor.userId;
+      const theirs = and(eq(workspaceMember.workspaceId, fixture.workspace.id), eq(workspaceMember.userId, bob));
+      await database.db.update(team).set({ access: 'public' }).where(eq(team.id, fixture.team.id));
+      await createIssueSubscription(database.db, { issueId: fixture.public.issue.id, userId: bob });
+      try {
+        await database.db.update(workspaceMember).set({ role: 'guest' }).where(theirs);
+        await running(1);
+        await noticeSlas(database.db, now);
+        expect(await told()).not.toContain(bob);
+
+        await database.db.update(workspaceMember).set({ role: 'member' }).where(theirs);
+        await running(-1);
+        await noticeSlas(database.db, now);
+        expect(await told()).toContain(bob);
+      } finally {
+        await database.db.update(workspaceMember).set({ role: 'member' }).where(theirs);
+        await database.db.update(team).set({ access: 'private' }).where(eq(team.id, fixture.team.id));
+      }
     });
 
     it('tells nothing of one that is done', async () => {

@@ -218,12 +218,14 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
 
 /**
  * - `member`: any member who can see the project the mutation names (issues, comments, labels, a project's overview,
- *   milestones and updates, a team's issue templates): a hidden project is
+ *   milestones and updates, the projects of an initiative, a team's issue templates; an initiative and its updates are
+ *   every member's): a hidden project is
  *   `not_found`, tested in `owner-actions.spec.ts` ("writes under a hidden project").
  * - `own`: only the person's own rows (saved views, which a team that a person shares one with may name but not change, markers, notifications, subscriptions, preferences). Another person's saved view is `not_found`; another
  *   person's marker is a no-op that writes nothing, so nobody learns whom an issue is assigned to. An issue they
  *   can't see is `not_found` for `assignment.mark_seen`.
- * - `owner`: owners only, in the matrix of `owner-cases.ts`.
+ * - `owner`: not for plain members or guests, in the matrix of `owner-cases.ts`. Which of them admins may do too is
+ *   in docs/architecture/permissions.md and tested in `roles.spec.ts`.
  * - `not_built`: registered, no handler yet (push answers `unknown_mutation`); it must be classified when it ships.
  */
 export type MutationKind = 'member' | 'own' | 'owner' | 'not_built';
@@ -254,6 +256,14 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'project_update.create': 'member',
   'project_update.edit': 'member',
   'project_update.delete': 'member',
+  'initiative.create': 'member',
+  'initiative.update': 'member',
+  'initiative.delete': 'member',
+  'initiative.add_project': 'member',
+  'initiative.remove_project': 'member',
+  'initiative_update.create': 'member',
+  'initiative_update.edit': 'member',
+  'initiative_update.delete': 'member',
   'issue_template.create': 'member',
   'issue_template.update': 'member',
   'issue_template.delete': 'member',
@@ -302,6 +312,10 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'workspace_member.remove': 'owner',
   'team.create': 'owner',
   'team.rename': 'owner',
+  'team.set_access': 'owner',
+  'team.set_parent': 'owner',
+  'team.join': 'own',
+  'team.leave': 'own',
   'team_member.add': 'owner',
   'team_member.remove': 'owner',
   'team.set_cycle_settings': 'owner',

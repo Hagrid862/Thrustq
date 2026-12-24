@@ -8,11 +8,11 @@ The queue is not the team's **Triage project** (the default project every team s
 
 ## The queue
 
-Each team has a Triage status and a Duplicate status, always: they can be renamed and colored, not deleted or added to. The queue is **off** until an owner turns it on in team settings.
+Each team has a Triage status and a Duplicate status, always: they can be renamed and colored, not deleted or added to. The queue is **off** until an owner turns it on in team settings (the API lets an admin who sees the team do it too).
 
 With the queue on, a new issue that names **no status** goes to Triage when:
 
-- its creator is not a member of the team (a workspace owner need not be one, also over the API or MCP), or
+- its creator is not a member of the team (a workspace owner, an admin, or anyone in a public team need not be one, also over the API or MCP), or
 - an integration makes it (a Sentry alert).
 
 Otherwise it goes to Backlog, as before:
@@ -34,7 +34,7 @@ Turning the queue off moves nothing: issues already in Triage stay, and the side
 | **Decline** | Status Canceled, with an optional reason posted as a comment | `3` |
 | **Snooze** | Hidden from the queue and its count until a time (`issue.snooze`). A new comment brings it back, and so does leaving Triage | `H` |
 
-`J` / `K` or the arrows move along the rows. All actions work offline, for any member who can see the issue. They are also on the issue page of an issue in Triage.
+`J` / `K` or the arrows move along the rows. All actions work offline, for anyone who can see the issue, a guest of the team too; outside their teams a guest sees no queue ([permissions](../architecture/permissions.md)). They are also on the issue page of an issue in Triage.
 
 The queue page is at `/{workspace}/team/{team}/triage`, with its link and count in the sidebar. It lists the nearest SLA deadline first, then the longest waiting. Snoozed issues are hidden unless "Show snoozed" is on. Team, project and cycle lists and boards leave Triage issues out, and progress does not count them. My issues keeps them.
 
@@ -48,7 +48,7 @@ Duplicate is a closed status beside Canceled: a duplicate blocks nothing, is lef
 
 ## SLA rules
 
-An owner sets, per team and per priority (Urgent, High, Medium, Low), how many hours an issue has: 1 to 8,760, or none. An issue with no priority has no SLA. Hours are clock hours: weekends count.
+An owner or admin sets, per team and per priority (Urgent, High, Medium, Low), how many hours an issue has: 1 to 8,760, or none. An issue with no priority has no SLA. Hours are clock hours: weekends count.
 
 | When | The SLA |
 | --- | --- |
@@ -72,7 +72,7 @@ The clock of a change made offline is the time it was made, not the time it reac
 | A running SLA becomes at risk | the issue's subscribers | "SLA at risk", a `due_soon` |
 | It is breached | the issue's subscribers | "SLA breached", a `due_soon` |
 
-The switches of Reminders and Due dates apply to them, in the app and by email. Each is sent once, by a job that runs every minute; a priority change that moves the deadline may tell again. A comment or a decision ends a snooze early and sends no "Back in triage".
+Only a person who can see the issue at that moment is told. The switches of Reminders and Due dates apply to them, in the app and by email. Each is sent once, by a job that runs every minute; a priority change that moves the deadline may tell again. A comment or a decision ends a snooze early and sends no "Back in triage".
 
 Lists and boards can be **ordered by SLA** (display options): the nearest running deadline first, issues without one last.
 

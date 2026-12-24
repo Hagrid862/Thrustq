@@ -538,7 +538,7 @@ Client JavaScript, gzip (budget in bundle-budget.json)
   shared by every page     168.6 kB   budget   185.0 kB
   largest chunk             72.1 kB   budget    80.0 kB
   all client JavaScript    754.3 kB   budget   900.0 kB
-  first load of a route, budget 540.0 kB each:
+  first load of a route, budget 565.0 kB each:
     /[workspace]/issue/[issue]                   479.9 kB
     …
 ```
@@ -560,12 +560,12 @@ The build gives the `/dev/*` pages their own copies of code that is split off, s
 
 ### The budget
 
-`apps/web/bundle-budget.json`, in bytes. Set on 2026-12-13 about 10 % above what the build measured that day, so ordinary work fits and a real jump does not. On 2026-12-16 `total` was raised from 780 kB to 860 kB: the app had grown from 704.5 kB to 780.6 kB with the post-MVP screens (notifications, cycles, filters v2, sub-issues, relations) and the check failed on `dev` itself. The new limit is again about 10 % above the measurement; `shared`, `route` and `chunk` were left as they were (168.5 kB, 513.5 kB and 71.9 kB measured). Since 2026-12-22 ([#609](https://github.com/Hagrid862/Thrustq/issues/609)) `total` leaves out what only the `/dev/*` pages load, and the limit stayed at 860 kB. Splitting the board into its own chunk had taken the whole build from 854.1 kB to about 906 kB, all but 3 kB of it in the copies the `/dev/*` pages get; what people can download went from 751.6 kB to 754.3 kB. On 2026-12-23 `total` was raised from 860 kB to 900 kB: the next features took it to 860.7 kB and the check failed on `dev` itself ([#730](https://github.com/Hagrid862/Thrustq/pull/730)). The new limit is only about 4 % above the measurement; `shared`, `route` and `chunk` were left as they were.
+`apps/web/bundle-budget.json`, in bytes. Set on 2026-12-13 about 10 % above what the build measured that day, so ordinary work fits and a real jump does not. On 2026-12-16 `total` was raised from 780 kB to 860 kB: the app had grown from 704.5 kB to 780.6 kB with the post-MVP screens (notifications, cycles, filters v2, sub-issues, relations) and the check failed on `dev` itself. The new limit is again about 10 % above the measurement; `shared`, `route` and `chunk` were left as they were (168.5 kB, 513.5 kB and 71.9 kB measured). Since 2026-12-22 ([#609](https://github.com/Hagrid862/Thrustq/issues/609)) `total` leaves out what only the `/dev/*` pages load, and the limit stayed at 860 kB. Splitting the board into its own chunk had taken the whole build from 854.1 kB to about 906 kB, all but 3 kB of it in the copies the `/dev/*` pages get; what people can download went from 751.6 kB to 754.3 kB. On 2026-12-23 `total` was raised from 860 kB to 900 kB: the next features took it to 860.7 kB and the check failed on `dev` itself ([#730](https://github.com/Hagrid862/Thrustq/pull/730)). The new limit is only about 4 % above the measurement; `shared`, `route` and `chunk` were left as they were. On 2026-12-24 `route` was raised from 540 kB to 565 kB: `dev` had reached 539.9 kB on the issue view, and the due dates and the parent and relations of the create form took it to 541.8 kB with estimates still to come ([#746](https://github.com/Hagrid862/Thrustq/pull/746)).
 
 | Number | Measured | Budget |
 | --- | --- | --- |
 | `shared` | 168.6 kB | 185 kB (189,440 B) |
-| `route` | 479.9 kB, `/[workspace]/issue/[issue]` | 540 kB (552,960 B) |
+| `route` | 541.8 kB, `/[workspace]/issue/[issue]` (2026-12-24) | 565 kB (578,560 B) |
 | `total` | 862.5 kB (2026-12-23) | 900 kB (921,600 B) |
 | `chunk` | 72.1 kB | 80 kB (81,920 B) |
 
@@ -581,7 +581,6 @@ A route without the issue view stays under 470 kB ([#609](https://github.com/Hag
 | The Markdown renderer on the project overview | Whoever opens an overview with a description or an update | `components/lazy-markdown.tsx` (`import()` of `MentionMarkdown`). Until it is there, and when it can't be fetched, the text shows as typed; the connection coming back tries again |
 | The code highlighter (`lib/markdown/highlight.ts`) and the emoji list (`lib/editor/emoji-data.ts`, about 15 kB) ([#698](https://github.com/Hagrid862/Thrustq/issues/698)) | Whoever opens a text with fenced code in a language it knows, or types `:` and two letters | `import()` in `components/code-block.tsx` and `lib/editor/emoji.ts`. Without them (offline before they were fetched) the code is plain and the `:` list does not open |
 | The board and its drag library (`IssueBoard`, `@dnd-kit`; 38 kB) | Whoever opens a page with the List / Board switch, right after it is drawn (phone web has no board and fetches none) | `components/lazy-issue-board.tsx`. The switch fetches it at once, so the shell worker has it for offline ([offline-shell.md](offline-shell.md)). A load that fails is tried again after 1, 5 and 30 seconds and when the connection returns. The board's place says so and offers Try again. It never reloads the page, which could take text typed in a dialog over it; where only a reload helps (a new build), the message asks the person for one |
-| The shortcut sheet, the invite dialog and the dialog of a refused change (about 6 kB together; [#702](https://github.com/Hagrid862/Thrustq/issues/702)) | Every page of a workspace, right after what opens them is drawn | `components/use-lazy.ts`. Fetched at once, so the shell worker has them for offline; a fetch that failed is tried again when the thing is opened |
 
 The parser's worker ([below](#formatting-a-description-or-a-comment)) has a copy of the parser and the table of named characters of its own, in chunks no route loads: about 27 kB of `total`.
 

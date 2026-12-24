@@ -15,7 +15,7 @@ import { useRegisterCommands } from './command-menu-provider';
 import { useCreateIssue } from './create-issue-provider';
 import { CreateProjectDialog } from './create-project-dialog';
 import { CreateTeamDialog } from './create-team-dialog';
-import { LazyInviteDialog } from './lazy-invite-dialog';
+import { InviteDialog } from './invite-dialog';
 import { themeCommand } from './theme-command';
 import { useSignOut } from './use-sign-out';
 
@@ -120,7 +120,7 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
     <>
       <CreateProjectDialog open={dialog === 'project'} onOpenChange={close} teamId={pageTeamId} onCreated={created} />
       <CreateTeamDialog open={dialog === 'team'} onOpenChange={close} onCreated={created} />
-      <LazyInviteDialog open={dialog === 'invite'} onOpenChange={close} scope={scope} />
+      <InviteDialog open={dialog === 'invite'} onOpenChange={close} scope={scope} />
       {signOutDialog}
     </>
   );

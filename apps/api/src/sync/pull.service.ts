@@ -342,7 +342,8 @@ export class PullService {
    *
    * - A row that was deleted. One removed while its issue was in a project the person can't see has only invisible
    *   changes, and if the issue came back within the window, no `delete` of the issue takes it along.
-   * - A saved view, the one row whose scope changes in place: a personal view shared with a team they lost since.
+   * - A saved view or an issue template, the rows whose scope changes in place: a personal view shared with a team
+   *   they lost since, a template that names a project they can't see now.
    *
    * Any other row the person can no longer see goes with the `delete` of its issue or with a purge.
    */
@@ -355,7 +356,7 @@ export class PullService {
   ): Promise<SyncChange[]> {
     if (after >= lastSeq) return [];
     const held = alias(change, 'held_change');
-    // The newest change of each row in the window, and beside it, for a delete or a saved view, the row's newest change
+    // The newest change of each row in the window, and beside it, for a delete, a saved view or an issue template, the row's newest change
     // at the cursor (one index lookup each). The pull filter is applied once, to both.
     const columns = (table: typeof change | typeof held) => sql`
       ${table.entity} as entity, ${table.entityId} as entity_id, ${table.seq} as seq, ${table.op} as op,
@@ -396,7 +397,7 @@ export class PullService {
           order by ${held.seq} desc
           limit 1
         ) as at_cursor
-        where in_window.newest = 1 and (in_window.op = 'delete' or in_window.entity = 'saved_view')
+        where in_window.newest = 1 and (in_window.op = 'delete' or in_window.entity in ('saved_view', 'issue_template'))
       )
       select entity, entity_id, seq, op, project_id, ref_project_id, team_id, user_id, visible
       from (

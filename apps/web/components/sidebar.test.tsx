@@ -575,6 +575,7 @@ describe('Sidebar', () => {
       ).toEqual([
         'Members',
         'Labels',
+        'Templates',
         'Settings',
         'Webhooks',
         'GitHub',
@@ -604,6 +605,7 @@ describe('Sidebar', () => {
       ).toEqual([
         'Members',
         'Labels',
+        'Templates',
         'Profile',
         'Notifications',
         'Sessions',

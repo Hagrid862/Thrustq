@@ -25,6 +25,7 @@ import {
   type IssueRelation,
   type IssueReminder,
   type IssueSubscription,
+  type IssueTemplate,
   invitation,
   issue,
   issueAlias,
@@ -33,6 +34,7 @@ import {
   issueRelation,
   issueReminder,
   issueSubscription,
+  issueTemplate,
   type Label,
   label,
   type Milestone,
@@ -648,6 +650,27 @@ export async function createFavorite(
     await db
       .insert(favorite)
       .values({ kind: 'issue', position: 1, ...overrides })
+      .returning(),
+  );
+}
+
+/** A workspace template with nothing preset, unless overridden. */
+export async function createIssueTemplate(
+  db: Client,
+  overrides: Partial<typeof issueTemplate.$inferInsert> &
+    Pick<typeof issueTemplate.$inferInsert, 'workspaceId' | 'createdBy'>,
+): Promise<IssueTemplate> {
+  return one(
+    await db
+      .insert(issueTemplate)
+      .values({
+        name: `Template ${nextSequence()}`,
+        title: '',
+        description: '',
+        labelIds: [],
+        subIssues: [],
+        ...overrides,
+      })
       .returning(),
   );
 }

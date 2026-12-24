@@ -1,0 +1,70 @@
+# CSV export and import
+
+> Issue: [#712](https://github.com/Hagrid862/Thrustq/issues/712). The whole workspace as JSON is the [owner's export](workspace-export.md); the importers that read a system's API are for [GitHub](import-github.md), [Linear](import-linear.md) and [Jira](import-jira.md).
+
+Both work in the web app, on the local copy, so they also work offline. There is no new API route and no new mutation.
+
+## Export
+
+- A project's header: the **⋯** menu → **Export as CSV**, or `⌘K` → "Export as CSV".
+- A saved view's header: the **⋯** menu → **Export as CSV**.
+- My issues, a team's page and a cycle have no export of their own: **Save view** there, then export the view.
+
+The file holds the issues the page lists at that moment: its filters and its display options (with "show completed" off, no Done and no Canceled issues), in the order of the list, closed groups included. An issue shown under two labels is one line. "Find in view" does not narrow it, and archived and deleted issues are not in it.
+
+**Who sees what.** The file is made from the person's synced copy, which holds only what they may see ([the permission rule](../architecture/data-model.md#the-permission-rule)). There is no server request that could say more.
+
+| Column | What it holds |
+| --- | --- |
+| ID | `WEB-42` |
+| Title, Description | The text, Markdown as written |
+| Status, Priority | The names the app shows (`In Progress`, `No priority`) |
+| Assignee | The name, or the email address of a person without one |
+| Labels | Names, separated by `, ` |
+| Project | The project's name |
+| Parent | The ID of the parent issue |
+| Due date | `YYYY-MM-DD` |
+| Estimate | As the team's scale reads (`M`, `5`) |
+| Cycle, Milestone | Their names |
+| Created, Updated | UTC timestamps |
+
+Comments, relations, reactions and the Activity are not in it.
+
+The file is UTF-8 with a byte order mark (so Excel reads accents), every cell quoted, lines ended with CRLF.
+
+**Formula injection.** A spreadsheet runs a cell that starts with `=`, `+`, `-`, `@`, a tab or a return (and the full-width forms) as a formula, and an issue's text is written by anyone in the workspace. Such a cell gets a `'` in front. A spreadsheet set to `;` as its separator also splits inside the quoted text, so the same goes after a `;`, a tab or a line break for `=` and `@`, and for `+` and `-` when the line has a `(`, `|` or `!` (a Markdown list is left alone). The import takes these quotes off again.
+
+## Import
+
+A project's header: **⋯** → **Import CSV**, or `⌘K` → "Import CSV". Any person who sees the project may, as they may create an issue. An archived project takes none.
+
+1. Choose a file: separated by `,`, `;` or tabs, the first line naming the columns.
+2. Check which column is what. The columns of Thrustq, Asana and Trello exports are found by name; any file with a title column works.
+3. Check what each value of the status column means (offered for up to 30 different values).
+4. Read the summary, which says what will be left out, and press **Import**.
+
+| Field | Found by | How it is read |
+| --- | --- | --- |
+| Title (needed) | Title, Card Name, Name, Summary, Task Name, Subject | Cut at 255 characters. A row without one is skipped |
+| Description | Description, Card Description, Notes, Body | Cut at 100,000 characters |
+| Status | Status, Section/Column, List Name, State, Section, List | Known names (`Doing`, `Code review`, `Complete`, ...), else what you choose, else Backlog |
+| Priority | Priority | Urgent, Highest, P0; High; Medium, Normal; Low, Lowest; else No priority |
+| Assignee | Assignee Email, Assignee, Members, Assigned To | By email address, or by a name only one person has, among those who see the project. With several names, the first one found |
+| Labels | Labels, Tags, Label | Split at commas. Existing labels by name (ignoring case); missing ones are made, at most 50. Trello's `Bug (red)` keeps its colour. An issue gets one label of a [group](../product/labels.md) |
+| Due date | Due Date, Due, Due On, Deadline | `2026-05-04`, `May 4, 2026`, `4 May 2026`, `25/12/2026`. A slashed date that could be two days (`3/4/2026`) is left empty |
+| Estimate | Estimate, Story Points, Points | A value of the project team's scale, else left empty |
+| Parent issue | Parent, Parent task, Parent issue, Parent ID | The other row with that ID or that title. One level: a parent has no parent |
+
+Two more columns are read without being offered: **Completed At** (Asana: the issue is Done) and **Archived** (Trello: the row is skipped).
+
+Comments, attachments, checklists, start dates and created dates are not imported. **Importing a file twice makes its issues twice.** Assignees and mentioned people are notified as for any new issue.
+
+### Limits
+
+A file of at most **2 MB**, **500 rows** and 100 columns. Split a bigger export into parts, each with the header line. A parent and its sub-issues belong in the same part.
+
+The issues are made as ordinary `issue.create` and `label.create` mutations ([sync protocol](../architecture/sync-protocol.md)), so the server checks each like one made by hand. Refused ones are rolled back, with one notice for the import.
+
+## Code
+
+`apps/web/lib/csv/` (`csv.ts`, `export-issues.ts`, `import-issues.ts`), `components/project-csv-menu.tsx` and `components/import-csv-dialog.tsx`. The export and import code is loaded when it is asked for, so it is in no page's first load.

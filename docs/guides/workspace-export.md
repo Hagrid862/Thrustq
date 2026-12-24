@@ -2,7 +2,7 @@
 
 > Issue: [#133](https://github.com/Hagrid862/Thrustq/issues/133). Scope: [MVP scope](../product/mvp-scope.md) ("Export, owner only"). The rule it follows: [data model](../architecture/data-model.md#the-permission-rule) ("Export: owners see everything, through the same view").
 
-An owner can download everything in their workspace as one JSON file, so their data is never trapped. There is no import in the MVP.
+An owner can download everything in their workspace as one JSON file, so their data is never trapped. There is no import in the MVP. The issues of one view or project can also be saved as [CSV](csv.md), by anyone who sees them.
 
 ## How to get it
 

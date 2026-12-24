@@ -102,4 +102,11 @@ describe('the filters of the Inbox (#704)', () => {
       ['notification.delete_all', { read_only: true, before: '2026-12-12T09:00:00.000Z' }],
     ]);
   });
+
+  it('marks all read from the actions menu too, for phones with no room for the button', async () => {
+    const user = open();
+    await user.click(screen.getByRole('button', { name: 'Inbox actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Mark all as read' }));
+    expect(user.calls()).toEqual([['notification.mark_all_read', {}]]);
+  });
 });

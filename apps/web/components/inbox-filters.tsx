@@ -78,7 +78,8 @@ export function InboxFilterMenu({ filters, options, onChange }: Props) {
   ];
   return (
     <DropdownMenu
-      trigger={<IconButton icon={IconFilter} label="Filter notifications" size="small" />}
+      // A real 44 px on phones: the 44 px hit area of a smaller button at the header's edge scrolls the page sideways.
+      trigger={<IconButton icon={IconFilter} label="Filter notifications" size="small" className="max-md:size-44" />}
       align="end"
       items={sections}
     />

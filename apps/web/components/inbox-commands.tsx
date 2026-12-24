@@ -1,6 +1,6 @@
 'use client';
 
-import { IconAlarm, IconDots, IconTrash, IconTrashX } from '@tabler/icons-react';
+import { IconAlarm, IconChecks, IconDots, IconTrash, IconTrashX } from '@tabler/icons-react';
 import { useMemo, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
 import { useRegisterCommands } from './command-menu-provider';
@@ -18,13 +18,15 @@ type Props = {
   snooze: (notificationId: string) => void;
   remove: (notificationId: string) => void;
   removeAll: (readOnly: boolean) => void;
+  /** Only while something is unread. */
+  markAllRead?: () => void;
 };
 
 /**
  * What the Inbox adds beyond reading (#704): the header's "⋯" with "Delete all read" and "Delete all…" (which asks
  * first), and the same with "Snooze" and "Delete" of the selected row in `⌘K`.
  */
-export function InboxActionsMenu({ visible, anyRead, selectedId, snooze, remove, removeAll }: Props) {
+export function InboxActionsMenu({ visible, anyRead, selectedId, snooze, remove, removeAll, markAllRead }: Props) {
   const [asking, setAsking] = useState(false);
 
   const source = useMemo<CommandSource | null>(() => {
@@ -93,9 +95,13 @@ export function InboxActionsMenu({ visible, anyRead, selectedId, snooze, remove,
     <>
       {visible && (
         <DropdownMenu
-          trigger={<IconButton icon={IconDots} label="Inbox actions" size="small" />}
+          trigger={<IconButton icon={IconDots} label="Inbox actions" size="small" className="max-md:size-44" />}
           align="end"
           items={[
+            // The header's button is not there on the narrowest phones.
+            ...(markAllRead
+              ? [{ id: 'mark-all-read', label: 'Mark all as read', icon: IconChecks, onSelect: markAllRead }]
+              : []),
             {
               id: 'delete-read',
               label: 'Delete all read',

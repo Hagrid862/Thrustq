@@ -229,8 +229,12 @@ describe.runIf(hasTestDatabase)('the lifecycle of an issue', () => {
     await on('delete', kept.id);
     await database.db.update(projectTable).set({ archivedAt: new Date() }).where(eq(projectTable.id, frozen.id));
 
+    // A deleted issue of another workspace: neither naming it nor emptying this trash reaches it.
+    const elsewhere = await createIssue(database.db, { projectId: (await createProject(database.db)).id });
+    await database.db.update(issue).set({ deletedAt: new Date() }).where(eq(issue.id, elsewhere.id));
+
     await purge(member(), { issue_ids: [first.id] }).expect(403);
-    const one = await purge(owner(), { issue_ids: [first.id, live.id, kept.id] }).expect(200);
+    const one = await purge(owner(), { issue_ids: [first.id, live.id, kept.id, elsewhere.id] }).expect(200);
     expect(one.body).toEqual({ purged: [first.id], more: false });
 
     const rest = await purge(owner(), {}).expect(200);
@@ -238,7 +242,7 @@ describe.runIf(hasTestDatabase)('the lifecycle of an issue', () => {
     expect(rest.body.purged).not.toContain(kept.id);
     const left = await database.db.select({ id: issue.id }).from(issue);
     const ids = left.map((found) => found.id);
-    expect(ids).toEqual(expect.arrayContaining([live.id, kept.id]));
+    expect(ids).toEqual(expect.arrayContaining([live.id, kept.id, elsewhere.id]));
     expect(ids).not.toContain(first.id);
     expect(ids).not.toContain(second.id);
   });

@@ -112,19 +112,29 @@ export function TrashView({ workspace }: { workspace: string }) {
 
   const purge = async (target: Purging) => {
     if (!workspaceId) return;
+    const named = target === 'all' ? null : target.ids;
     let removed = 0;
-    for (;;) {
-      const result = await purgeTrash(workspaceId, target === 'all' ? undefined : target.ids.slice(0, TRASH_PURGE_MAX));
+    let failed = false;
+    // Named issues go `TRASH_PURGE_MAX` a request; everything goes until the server says nothing is left.
+    for (let from = 0; ; from += TRASH_PURGE_MAX) {
+      const result = await purgeTrash(workspaceId, named?.slice(from, from + TRASH_PURGE_MAX));
       if (!result.ok) {
+        failed = true;
         toast('Couldn’t empty the trash. Try again.');
         break;
       }
       removed += result.purged.length;
       drop(new Set(result.purged));
-      if (!result.more || result.purged.length === 0) break;
+      const more = named ? from + TRASH_PURGE_MAX < named.length : result.more && result.purged.length > 0;
+      if (!more) break;
     }
-    if (removed > 0) {
-      const text = `${issuesText(removed)} removed for good.`;
+    const stayed = named && !failed ? named.length - removed : 0;
+    const said = [
+      removed > 0 ? `${issuesText(removed)} removed for good.` : null,
+      stayed > 0 ? `${issuesText(stayed)} not removed: the project is archived, or the trash changed.` : null,
+    ].filter((text) => text !== null);
+    if (said.length > 0) {
+      const text = said.join(' ');
       announce(text);
       toast(text);
     }

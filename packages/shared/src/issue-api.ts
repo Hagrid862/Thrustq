@@ -237,7 +237,7 @@ export const TRASH_PURGE_MAX = 200;
  * With `issue_ids` only those; without them everything in the trash, up to `TRASH_PURGE_MAX` a request.
  */
 export const trashPurgeBodySchema = z.strictObject({
-  issue_ids: uniqueList(uuidSchema).min(1).max(TRASH_PURGE_MAX).optional(),
+  issue_ids: uniqueList(uuidSchema, TRASH_PURGE_MAX).min(1).optional(),
 });
 export type TrashPurgeBody = z.infer<typeof trashPurgeBodySchema>;
 

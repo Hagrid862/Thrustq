@@ -12,6 +12,7 @@ import { ANA } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
 import { ArchiveView } from './archive-view';
 import { fakeEngine, OFFLINE } from './issue-picker-testing';
 import { TeamLifecycleSettings } from './team-lifecycle-settings';
@@ -133,6 +134,32 @@ describe('the Trash', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete for good' }));
     await waitFor(() => expect(purgeTrash).toHaveBeenCalledWith(id('1'), [ISSUE]));
   });
+
+  it('sends more than a request holds in several, and says what stayed', async () => {
+    const many = Array.from({ length: 201 }, (_, index) => ({
+      ...deleted,
+      id: id(`f${index}`),
+      key: `WEB-${100 + index}`,
+      title: `Issue ${index}`,
+    }));
+    fetchTrash.mockResolvedValue({ ok: true, page: { items: many, next_cursor: null } });
+    // The last one is of an archived project: the server leaves it.
+    purgeTrash
+      .mockResolvedValueOnce({ ok: true, purged: many.slice(0, 200).map((issue) => issue.id), more: false })
+      .mockResolvedValueOnce({ ok: true, purged: [], more: false });
+    const user = show(<TrashView workspace="acme" />);
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all' }));
+    await user.click(screen.getByRole('button', { name: 'Delete for good' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete 201 issues for good?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete for good' }));
+    await waitFor(() => expect(purgeTrash).toHaveBeenCalledTimes(2));
+    expect(purgeTrash.mock.calls.map(([, ids]) => ids.length)).toEqual([200, 1]);
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        '200 issues removed for good. 1 issue not removed: the project is archived, or the trash changed.',
+      ),
+    );
+  }, 30_000);
 
   it('cannot restore without a connection', async () => {
     const { engine, mutate } = fakeEngine(undefined, OFFLINE);

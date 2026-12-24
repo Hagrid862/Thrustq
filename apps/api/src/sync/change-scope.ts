@@ -26,6 +26,8 @@ import {
   project,
   projectMember,
   projectUpdate,
+  projectUpdateComment,
+  projectUpdateReaction,
   reaction,
   savedView,
   team,
@@ -105,6 +107,8 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   project_member: 'project',
   milestone: 'project',
   project_update: 'project',
+  project_update_comment: 'project',
+  project_update_reaction: 'project',
   issue: 'project',
   issue_alias: 'project',
   issue_label: 'project',
@@ -185,6 +189,8 @@ export interface ScopeRows {
   project_member: { id: string; projectId: string };
   milestone: { id: string; workspaceId: string; projectId: string };
   project_update: { id: string; workspaceId: string; projectId: string };
+  project_update_comment: { id: string; workspaceId: string; projectId: string };
+  project_update_reaction: { id: string; workspaceId: string; projectId: string };
   /** `projectId` is the issue's project: the current one for an upsert, the old one for a move's delete. */
   issue: { id: string; projectId: string; deletedAt?: Date | null };
   /** `projectId` is the alias's project, not necessarily the issue's. */
@@ -477,6 +483,30 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         })
         .from(projectUpdate)
         .where(isAnyUuid(projectUpdate.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.projectId })),
+  },
+  project_update_comment: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: projectUpdateComment.id,
+          workspaceId: projectUpdateComment.workspaceId,
+          projectId: projectUpdateComment.projectId,
+        })
+        .from(projectUpdateComment)
+        .where(isAnyUuid(projectUpdateComment.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.projectId })),
+  },
+  project_update_reaction: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: projectUpdateReaction.id,
+          workspaceId: projectUpdateReaction.workspaceId,
+          projectId: projectUpdateReaction.projectId,
+        })
+        .from(projectUpdateReaction)
+        .where(isAnyUuid(projectUpdateReaction.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.projectId })),
   },
   issue: {
@@ -795,6 +825,10 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
     sql`${scopeColumns(milestone.id, milestone.workspaceId, { projectId: milestone.projectId })} from ${milestone}`,
   project_update: () =>
     sql`${scopeColumns(projectUpdate.id, projectUpdate.workspaceId, { projectId: projectUpdate.projectId })} from ${projectUpdate}`,
+  project_update_comment: () =>
+    sql`${scopeColumns(projectUpdateComment.id, projectUpdateComment.workspaceId, { projectId: projectUpdateComment.projectId })} from ${projectUpdateComment}`,
+  project_update_reaction: () =>
+    sql`${scopeColumns(projectUpdateReaction.id, projectUpdateReaction.workspaceId, { projectId: projectUpdateReaction.projectId })} from ${projectUpdateReaction}`,
   issue: (also) =>
     sql`${scopeColumns(issue.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} from ${issue} join ${project} on ${project.id} = ${issue.projectId}`,
   issue_alias: (also) =>

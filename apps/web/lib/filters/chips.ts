@@ -25,6 +25,11 @@ export const FIELD_NAMES: Record<FilterField, string> = {
   milestone: 'Milestone',
   parent: 'Parent issue',
   relation: 'Relation',
+  team_status: 'Team status',
+  estimate: 'Estimate',
+  subscriber: 'Subscriber',
+  content: 'Content',
+  completed: 'Completed',
 };
 
 /** What the filters say for the issues that have no assignee, no label, no cycle and no due date. */

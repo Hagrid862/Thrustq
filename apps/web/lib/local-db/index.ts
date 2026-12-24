@@ -58,6 +58,7 @@ export {
   type LocalDatabase,
   localDatabaseName,
   type PushHold,
+  parseLocalDatabaseName,
   type QueuedMutation,
   type QueueEntry,
   type QueueEntryState,

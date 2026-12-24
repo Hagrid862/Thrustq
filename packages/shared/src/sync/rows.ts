@@ -151,6 +151,8 @@ export const syncRowSchemas = {
     workspace_id: uuidSchema,
     project_id: uuidSchema,
     name: z.string(),
+    /** Markdown. A row without it, from a server before it, has none. */
+    description: z.string().default(''),
     target_date: dateSchema.nullable(),
     created_at: timestampSchema,
     updated_at: timestampSchema,
@@ -164,6 +166,28 @@ export const syncRowSchemas = {
     health: projectHealthSchema,
     body: z.string(),
     edited_at: timestampSchema.nullable(),
+    created_at: timestampSchema,
+  }),
+  /** A comment on a project update (#775), flat: in the project of the update. */
+  project_update_comment: z.object({
+    id,
+    workspace_id: uuidSchema,
+    project_id: uuidSchema,
+    project_update_id: uuidSchema,
+    author_id: uuidSchema,
+    body: z.string(),
+    edited_at: timestampSchema.nullable(),
+    created_at: timestampSchema,
+  }),
+  /** One person's one emoji on a project update, or, with `comment_id`, on a comment of it (#775). */
+  project_update_reaction: z.object({
+    id,
+    workspace_id: uuidSchema,
+    project_id: uuidSchema,
+    project_update_id: uuidSchema,
+    comment_id: uuidSchema.nullable(),
+    user_id: uuidSchema,
+    emoji: z.string(),
     created_at: timestampSchema,
   }),
   issue: z.object({
@@ -187,6 +211,8 @@ export const syncRowSchemas = {
     milestone_id: uuidSchema.nullable().default(null),
     /** The issue's size, on its team's `estimate_scale`. */
     estimate: z.int().positive().nullable().default(null),
+    /** When the issue was last set to Done; `null` while it is in any other status. Written by the database. */
+    completed_at: timestampSchema.nullable().default(null),
     /** Set while the issue is archived (#697). A row without the key reads as not archived. */
     archived_at: timestampSchema.nullable().default(null),
     created_at: timestampSchema,
@@ -390,6 +416,8 @@ export const syncRowSchemas = {
     title: z.string(),
     description: z.string(),
     status: issueStatusSchema.nullable(),
+    /** The team's status inside `status` (#775). A row from a server before it has none. */
+    status_id: uuidSchema.nullable().default(null),
     priority: issuePrioritySchema.nullable(),
     assignee_id: uuidSchema.nullable(),
     label_ids: z.array(uuidSchema),

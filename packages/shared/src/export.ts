@@ -91,9 +91,25 @@ export const exportedMilestoneSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid(),
   name: z.string(),
+  /** Markdown. Empty in a file made before milestones had one. */
+  description: z.string().default(''),
   /** `YYYY-MM-DD`. */
   targetDate: z.string().nullable(),
   createdAt: timestamp,
+});
+
+/** One person's reaction (#695), oldest first. */
+export const exportedReactionSchema = z.object({ userId: z.uuid(), emoji: z.string(), createdAt: timestamp });
+
+/** A comment on a project update (#775), oldest first. */
+export const exportedProjectUpdateCommentSchema = z.object({
+  id: z.uuid(),
+  authorId: z.uuid(),
+  /** Markdown. */
+  body: z.string(),
+  createdAt: timestamp,
+  editedAt: timestamp.nullable(),
+  reactions: z.array(exportedReactionSchema),
 });
 
 export const exportedProjectUpdateSchema = z.object({
@@ -105,6 +121,9 @@ export const exportedProjectUpdateSchema = z.object({
   body: z.string(),
   createdAt: timestamp,
   editedAt: timestamp.nullable(),
+  /** The comments and reactions (#775). A file made before them has none. */
+  comments: z.array(exportedProjectUpdateCommentSchema).default([]),
+  reactions: z.array(exportedReactionSchema).default([]),
 });
 
 export const exportedLabelSchema = z.object({
@@ -133,9 +152,6 @@ export const exportedCycleSchema = z.object({
   description: z.string().default(''),
   createdAt: timestamp,
 });
-
-/** One person's reaction (#695), oldest first. */
-export const exportedReactionSchema = z.object({ userId: z.uuid(), emoji: z.string(), createdAt: timestamp });
 
 export const exportedCommentSchema = z.object({
   id: z.uuid(),
@@ -202,6 +218,8 @@ export const exportedIssueSchema = z.object({
   milestoneId: z.uuid().nullable().default(null),
   /** The issue's size, on its team's `estimateScale`. */
   estimate: z.number().int().nullable().default(null),
+  /** When the issue was last set to Done. A file made before it has none: null, which there means "not carried". */
+  completedAt: timestamp.nullable().default(null),
   /** When the issue was archived. A file made before archiving has none: null. Issues in the trash are not exported. */
   archivedAt: timestamp.nullable().default(null),
   createdAt: timestamp,

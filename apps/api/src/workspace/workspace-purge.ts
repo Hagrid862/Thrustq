@@ -35,6 +35,8 @@ export const PURGED_TABLES = [
   'issue',
   'label',
   'cycle',
+  'project_update_reaction',
+  'project_update_comment',
   'project_update',
   'milestone',
   'project',
@@ -79,6 +81,8 @@ async function removeRows(tx: Transaction, workspaceId: string, logoId: string |
   await run(sql`delete from label where workspace_id = ${workspaceId}`);
   await run(sql`delete from cycle where workspace_id = ${workspaceId}`);
   // After the issues, which name their milestone.
+  await run(sql`delete from project_update_reaction where workspace_id = ${workspaceId}`);
+  await run(sql`delete from project_update_comment where workspace_id = ${workspaceId}`);
   await run(sql`delete from project_update where workspace_id = ${workspaceId}`);
   await run(sql`delete from milestone where workspace_id = ${workspaceId}`);
   // After the issues, which name their status.

@@ -106,6 +106,11 @@ export const mutationActivityKinds = {
   'project_update.create': [],
   'project_update.edit': [],
   'project_update.delete': [],
+  'project_update_comment.create': [],
+  'project_update_comment.edit': [],
+  'project_update_comment.delete': [],
+  'project_update_reaction.add': [],
+  'project_update_reaction.remove': [],
 } as const satisfies Record<MutationName, readonly ActivityEventKind[]>;
 
 /**

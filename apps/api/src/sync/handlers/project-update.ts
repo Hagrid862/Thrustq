@@ -1,12 +1,12 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
-import { projectUpdate } from '../../database/schema.js';
+import { projectUpdate, projectUpdateComment, projectUpdateReaction } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { assertProjectNotArchived, lockVisibleProject } from './checks.js';
 
 // `project_update.create`, `.edit` and `.delete` (online): anyone who can see the project posts an update; its author
-// edits it; its author or an owner deletes it.
+// edits it; its author or an owner deletes it, with the comments and reactions on it.
 
 /**
  * The update, with its project locked and visible (step 3), then the role (step 4: the author, or an owner where
@@ -65,7 +65,17 @@ export const projectUpdateEdit: MutationHandler<'project_update.edit'> = async (
 export const projectUpdateDelete: MutationHandler<'project_update.delete'> = async ({ project_update_id }, context) => {
   const { tx } = context;
   const current = await lockUpdate(context, project_update_id, { ownerToo: true });
+  const reactions = await tx
+    .delete(projectUpdateReaction)
+    .where(eq(projectUpdateReaction.projectUpdateId, current.id))
+    .returning();
+  const comments = await tx
+    .delete(projectUpdateComment)
+    .where(eq(projectUpdateComment.projectUpdateId, current.id))
+    .returning();
   await tx.delete(projectUpdate).where(eq(projectUpdate.id, current.id));
+  if (reactions.length > 0) await changes.delete(tx, 'project_update_reaction', reactions);
+  if (comments.length > 0) await changes.delete(tx, 'project_update_comment', comments);
   await changes.delete(tx, 'project_update', [current]);
   return {};
 };

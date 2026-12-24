@@ -60,6 +60,8 @@ import {
   type NewProject,
   type NewProjectMember,
   type NewProjectUpdate,
+  type NewProjectUpdateComment,
+  type NewProjectUpdateReaction,
   type NewSavedView,
   type NewTeam,
   type NewTeamMember,
@@ -72,10 +74,14 @@ import {
   notificationPreference,
   type Project,
   type ProjectMember,
+  type ProjectUpdateCommentRow,
+  type ProjectUpdateReactionRow,
   type ProjectUpdateRow,
   project,
   projectMember,
   projectUpdate,
+  projectUpdateComment,
+  projectUpdateReaction,
   type SavedView,
   savedView,
   type Team,
@@ -263,6 +269,52 @@ export async function createProjectUpdate(
     await db
       .insert(projectUpdate)
       .values({ health: 'on_track', body: `Update ${nextSequence()}`, ...overrides, projectId, workspaceId, authorId })
+      .returning(),
+  );
+}
+
+/** A comment on a project update; without `projectUpdateId`, on a new one. In the update's project. */
+export async function createProjectUpdateComment(
+  db: Client,
+  overrides: Partial<NewProjectUpdateComment> = {},
+): Promise<ProjectUpdateCommentRow> {
+  const updateId = overrides.projectUpdateId ?? (await createProjectUpdate(db)).id;
+  const update = one(await db.select().from(projectUpdate).where(eq(projectUpdate.id, updateId)));
+  const { workspaceId, projectId } = update;
+  return one(
+    await db
+      .insert(projectUpdateComment)
+      .values({
+        body: `Comment ${nextSequence()}`,
+        authorId: update.authorId,
+        ...overrides,
+        projectUpdateId: updateId,
+        workspaceId,
+        projectId,
+      })
+      .returning(),
+  );
+}
+
+/** A reaction on a project update, or with `commentId` on a comment of it; without `projectUpdateId`, on a new one. */
+export async function createProjectUpdateReaction(
+  db: Client,
+  overrides: Partial<NewProjectUpdateReaction> = {},
+): Promise<ProjectUpdateReactionRow> {
+  const updateId = overrides.projectUpdateId ?? (await createProjectUpdate(db)).id;
+  const update = one(await db.select().from(projectUpdate).where(eq(projectUpdate.id, updateId)));
+  const { workspaceId, projectId } = update;
+  return one(
+    await db
+      .insert(projectUpdateReaction)
+      .values({
+        emoji: '👍',
+        userId: update.authorId,
+        ...overrides,
+        projectUpdateId: updateId,
+        workspaceId,
+        projectId,
+      })
       .returning(),
   );
 }

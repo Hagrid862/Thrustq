@@ -45,6 +45,8 @@ export const templateSubIssueSchema = z.strictObject({
   title: titleSchema,
   description: textSchema,
   status: issueStatusSchema.nullable(),
+  /** A status of the template's team inside `status`. Left out by a client from before it. */
+  status_id: uuidSchema.nullable().optional(),
   priority: issuePrioritySchema.nullable(),
   estimate: estimateSchema.nullable(),
   assignee_id: uuidSchema.nullable(),
@@ -57,6 +59,7 @@ export const templateSubIssueRowSchema = z.object({
   title: z.string(),
   description: z.string(),
   status: issueStatusSchema.nullable(),
+  status_id: uuidSchema.nullable().optional(),
   priority: issuePrioritySchema.nullable(),
   estimate: z.int().nullable(),
   assignee_id: uuidSchema.nullable(),
@@ -73,6 +76,11 @@ const templateFields = {
   title: lengthBetween(z.string().trim(), 0, ISSUE_TITLE_MAX_LENGTH),
   description: textSchema,
   status: issueStatusSchema.nullable(),
+  /**
+   * A status of the team, whose category wins over `status`. A template of the workspace has no team, so none. A client
+   * from before it leaves the key out: the template keeps the status it has while `status` still names its category.
+   */
+  status_id: uuidSchema.nullable().optional(),
   priority: issuePrioritySchema.nullable(),
   estimate: estimateSchema.nullable(),
   assignee_id: uuidSchema.nullable(),

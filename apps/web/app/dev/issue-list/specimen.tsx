@@ -71,6 +71,7 @@ export function demoStore(count: number): Store {
       milestone_id: null,
       status_id: null,
       estimate: null,
+      completed_at: null,
       archived_at: null,
       created_at: new Date(Date.UTC(2026, 11, 1) - index * 3_600_000).toISOString(),
       updated_at: at,

@@ -93,6 +93,8 @@ export async function purgeScopes(db: LocalDatabase, purge: PullChanges['purge']
     await db.project_member.where('project_id').anyOf(projects).delete();
     await db.milestone.where('project_id').anyOf(projects).delete();
     await db.project_update.where('project_id').anyOf(projects).delete();
+    await db.project_update_comment.where('project_id').anyOf(projects).delete();
+    await db.project_update_reaction.where('project_id').anyOf(projects).delete();
     await db.project.bulkDelete(projects);
     // References from issues the person still sees (spike finding 1).
     await db.activity_event_ref.where('project_id').anyOf(projects).delete();

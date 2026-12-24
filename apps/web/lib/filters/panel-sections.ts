@@ -20,13 +20,28 @@ export const DEFAULT_COLLAPSED: readonly FilterField[] = [
   'milestone',
   'parent',
   'relation',
+  'team_status',
+  'estimate',
+  'subscriber',
+  'content',
+  'completed',
 ];
 
 /**
- * The sections of #706. A choice stored before them says nothing about them, so they stay collapsed until the person
- * opens one, which the stored text then lists under `open`.
+ * The sections of #706 and #775. A choice stored before them says nothing about them, so they stay collapsed until the
+ * person opens one, which the stored text then lists under `open`.
  */
-const ADDED_IN_706: readonly FilterField[] = ['team', 'milestone', 'parent', 'relation'];
+const ADDED_LATER: readonly FilterField[] = [
+  'team',
+  'milestone',
+  'parent',
+  'relation',
+  'team_status',
+  'estimate',
+  'subscriber',
+  'content',
+  'completed',
+];
 
 /** The sections there were before #433, whose choice a person may have stored as a plain list of collapsed fields. */
 const BEFORE_433: readonly FilterField[] = ['status', 'priority', 'label', 'assignee', 'project'];
@@ -51,7 +66,7 @@ export function parseCollapsed(raw: string | null | undefined): readonly FilterF
     if (typeof value !== 'object' || !Array.isArray(list)) return DEFAULT_COLLAPSED;
     const open = Array.isArray(stored?.open) ? stored.open : [];
     return FILTER_FIELDS.filter((field) =>
-      ADDED_IN_706.includes(field) ? !open.includes(field) : list.includes(field),
+      ADDED_LATER.includes(field) ? !open.includes(field) : list.includes(field),
     );
   } catch {
     return DEFAULT_COLLAPSED;
@@ -60,7 +75,7 @@ export function parseCollapsed(raw: string | null | undefined): readonly FilterF
 
 /** The text to store for these collapsed fields, in the panel's order. */
 export function serializeCollapsed(collapsed: readonly FilterField[]): string {
-  const open = ADDED_IN_706.filter((field) => !collapsed.includes(field));
+  const open = ADDED_LATER.filter((field) => !collapsed.includes(field));
   return JSON.stringify({
     collapsed: FILTER_FIELDS.filter((field) => collapsed.includes(field)),
     ...(open.length > 0 ? { open } : {}),

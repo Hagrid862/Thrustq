@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MutationOutcome } from '../sync';
-import { dayLabel, overviewFailureText, progressSentence, sendOverviewMutation } from './overview';
+import { dayLabel, progressSentence } from './format';
+import { overviewFailureText, sendOverviewMutation } from './overview';
 
 const rejected = (code: string) => ({ status: 'rejected', code, message: code }) as unknown as MutationOutcome;
 

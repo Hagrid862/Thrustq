@@ -30,7 +30,11 @@ The owner is a current member of the workspace; removing them leaves the initiat
 
 ## Timeline
 
-A time axis with one bar per project, from its start date to its target date, and a mark for each milestone with a date. The workspace's timeline groups the projects by initiative; an initiative's page shows its own. A project with one date only shows as a mark on it, one with none is listed as unscheduled. Dates are changed on the project.
+A time axis with one bar per project, from its start date to its target date, and a mark for each milestone with a date. The workspace's timeline groups the projects by initiative, with the projects in none last; an initiative's page shows its own. A project with one date only shows as a mark on it, one with none is listed as unscheduled, and an archived one is left out. Dates are changed on the project.
+
+## In the web app
+
+**Initiatives** in the sidebar (also "Go to Initiatives" in the command menu) lists them: active, then planned, then completed. **Timeline** is the tab beside the list ("Go to Timeline"). "New initiative" on the list, or "Create initiative" in the command menu, makes one. An initiative's page holds its properties, description, projects, timeline and updates. Reading works offline; every change needs a connection.
 
 ## Not built
 

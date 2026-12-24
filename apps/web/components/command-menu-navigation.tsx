@@ -1,6 +1,6 @@
 'use client';
 
-import { IconEdit, IconLogout, IconPlus, IconUserPlus } from '@tabler/icons-react';
+import { IconEdit, IconLogout, IconPlus, IconTarget, IconUserPlus } from '@tabler/icons-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
 import type { Command, CommandSource } from '../lib/command-menu/commands';
@@ -15,6 +15,7 @@ import { useRegisterCommands } from './command-menu-provider';
 import { useCreateIssue } from './create-issue-provider';
 import { CreateProjectDialog } from './create-project-dialog';
 import { CreateTeamDialog } from './create-team-dialog';
+import { LazyCreateInitiativeDialog } from './lazy-create-initiative-dialog';
 import { LazyInviteDialog } from './lazy-invite-dialog';
 import { themeCommand } from './theme-command';
 import { useSignOut } from './use-sign-out';
@@ -41,7 +42,7 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
   // Invite people is for the page being shown; Create project starts with that page's team, when it has one.
   const scope = useInviteScope();
   const pageTeamId = scope.kind === 'workspace' ? undefined : scope.teamId;
-  const [dialog, setDialog] = useState<'project' | 'team' | 'invite' | null>(null);
+  const [dialog, setDialog] = useState<'project' | 'team' | 'invite' | 'initiative' | null>(null);
   const { start, dialog: signOutDialog } = useSignOut();
   // `start` is new on every render: the commands read it from here, so they are not registered again each time.
   const signOut = useRef(start);
@@ -63,9 +64,9 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
         menu.afterClose(() => createIssue.open());
       },
     };
-    // What an owner makes needs the server, so offline the row says so and does nothing.
+    // These need the server, so offline the row says so and does nothing.
     const opens = (
-      kind: 'project' | 'team' | 'invite',
+      kind: 'project' | 'team' | 'invite' | 'initiative',
       command: Pick<Command, 'id' | 'title' | 'icon' | 'keywords'>,
     ): Command => ({
       ...command,
@@ -83,6 +84,13 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
       title: 'Invite people',
       icon: IconUserPlus,
       keywords: ['add member'],
+    });
+    // Every member of the workspace makes an initiative (#709).
+    const initiative = opens('initiative', {
+      id: 'create-initiative',
+      title: 'Create initiative',
+      icon: IconTarget,
+      keywords: ['new', 'add', 'goal'],
     });
     const signOutCommand: Command = {
       id: 'sign-out',
@@ -103,6 +111,7 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
       commands: [
         create,
         ...(owner ? [...(hasTeams ? [createOf('project')] : []), createOf('team'), invite] : []),
+        initiative,
         themeCommand(readThemeChoice),
         signOutCommand,
         ...navigationCommands({ workspace, owner, targets, go: (href) => router.push(href) }),
@@ -120,6 +129,11 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
     <>
       <CreateProjectDialog open={dialog === 'project'} onOpenChange={close} teamId={pageTeamId} onCreated={created} />
       <CreateTeamDialog open={dialog === 'team'} onOpenChange={close} onCreated={created} />
+      <LazyCreateInitiativeDialog
+        open={dialog === 'initiative'}
+        onOpenChange={close}
+        onCreated={(id) => router.push(routes.initiative(workspace, id))}
+      />
       <LazyInviteDialog open={dialog === 'invite'} onOpenChange={close} scope={scope} />
       {signOutDialog}
     </>

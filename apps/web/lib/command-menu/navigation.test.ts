@@ -35,6 +35,8 @@ describe('navigation commands', () => {
       'Go to team…',
       'Go to project…',
       'Go to Projects',
+      'Go to Initiatives',
+      'Go to Timeline',
       'Go to Members',
     ]);
     expect(resolveResults({ sources: source, query: 'secu' }).flat.map((entry) => entry.title)).toEqual([
@@ -76,6 +78,8 @@ describe('navigation commands', () => {
       'Go to Labels',
       'Go to Templates',
       'Go to Projects',
+      'Go to Initiatives',
+      'Go to Timeline',
       'Go to Members',
     ]);
     for (const entry of build(ANA, true).commands) {

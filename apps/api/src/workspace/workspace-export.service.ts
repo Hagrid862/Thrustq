@@ -6,19 +6,23 @@ import {
   WORKSPACE_EXPORT_VERSION,
   type WorkspaceExport,
 } from '@thrustq/shared';
-import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { AttachmentStorage } from '../attachment/attachment-storage.js';
 import { RateLimitedException } from '../common/errors.js';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import {
   activityEvent,
   activityEventRef,
+  attachment,
+  attachmentBlob,
   comment,
   cycle,
   issue,
   issueAlias,
   issueLabel,
   issueRelation,
+  issueTemplate,
   label,
   milestone,
   project,
@@ -61,7 +65,7 @@ const iso = (date: Date) => date.toISOString();
 
 /**
  * The owner's export of a workspace (#133, docs/guides/workspace-export.md): one JSON file with the people, teams,
- * projects, labels and, for every issue, its comments and Activity.
+ * projects, labels, templates, for every issue its comments and Activity, and the attached files.
  *
  * It is read in one repeatable-read, read-only transaction, so the file is one consistent moment even while people
  * keep working, and it is **streamed**: the small parts first, then the issues a project at a time in batches, each
@@ -78,6 +82,7 @@ export class WorkspaceExportService {
   constructor(
     private readonly database: Database,
     private readonly permissions: PermissionService,
+    private readonly storage: AttachmentStorage,
   ) {}
 
   /**
@@ -170,6 +175,19 @@ export class WorkspaceExportService {
       tx,
       projects.map((row) => row.id),
     );
+
+    // A template that names a project is only for those who see the project, as in the sync.
+    const templates = await tx
+      .select()
+      .from(issueTemplate)
+      .where(
+        and(
+          eq(issueTemplate.workspaceId, workspaceId),
+          or(isNull(issueTemplate.teamId), teamVisibleTo(userId, issueTemplate.teamId)),
+          or(isNull(issueTemplate.projectId), projectVisibleTo(userId, issueTemplate.projectId)),
+        ),
+      )
+      .orderBy(asc(issueTemplate.createdAt), asc(issueTemplate.id));
 
     sink.start({ filename: `${workspaceRow.slug}-export-${exportedAt.toISOString().slice(0, 10)}.json` });
     const { write } = sink;
@@ -277,6 +295,36 @@ export class WorkspaceExportService {
             editedAt: row.editedAt ? iso(row.editedAt) : null,
           })),
         )}\n  ],`,
+        `\n  "templates": [${lines(
+          templates.map((row) => ({
+            id: row.id,
+            teamId: row.teamId,
+            projectId: row.projectId,
+            name: row.name,
+            title: row.title,
+            description: row.description,
+            status: row.status,
+            priority: row.priority,
+            assigneeId: row.assigneeId,
+            labelIds: row.labelIds,
+            dueInDays: row.dueInDays,
+            estimate: row.estimate,
+            subIssues: row.subIssues,
+            repeat:
+              row.repeatUnit && row.repeatEvery && row.repeatFrom && row.repeatNext && row.repeatBy
+                ? {
+                    unit: row.repeatUnit,
+                    every: row.repeatEvery,
+                    from: row.repeatFrom,
+                    next: row.repeatNext,
+                    byId: row.repeatBy,
+                  }
+                : null,
+            createdBy: row.createdBy,
+            createdAt: iso(row.createdAt),
+            updatedAt: iso(row.updatedAt),
+          })),
+        )}\n  ],`,
         '\n  "issues": [',
       ].join(''),
     );
@@ -307,7 +355,71 @@ export class WorkspaceExportService {
     }
     await write('\n  ],\n  "relations": [');
     await this.writeRelations(tx, actor, write, batchSize);
+    await write('\n  ],\n  "attachments": [');
+    await this.writeAttachments(tx, actor, write, batchSize);
     await write('\n  ]\n}\n');
+  }
+
+  /**
+   * The files of the exported issues, one at a time, so memory holds one file however many there are. Uploads for an
+   * issue not made yet are their uploader's alone and are not exported.
+   */
+  private async writeAttachments(
+    tx: Transaction,
+    { userId, workspaceId }: Actor,
+    write: ExportSink['write'],
+    batchSize: number,
+  ): Promise<void> {
+    let after: string | null = null;
+    let wrote = false;
+    for (;;) {
+      const rows: (typeof attachment.$inferSelect)[] = await tx
+        .select({ file: attachment })
+        .from(attachment)
+        .innerJoin(issue, eq(issue.id, attachment.issueId))
+        .innerJoin(project, eq(project.id, issue.projectId))
+        .where(
+          and(
+            eq(attachment.workspaceId, workspaceId),
+            projectVisibleTo(userId, project.id),
+            isNull(issue.deletedAt),
+            after === null ? undefined : gt(attachment.id, after),
+          ),
+        )
+        .orderBy(asc(attachment.id))
+        .limit(batchSize)
+        .then((found) => found.map((row) => row.file));
+      for (const row of rows) {
+        const data = await this.bytes(tx, row);
+        const item = {
+          id: row.id,
+          issueId: row.issueId,
+          uploaderId: row.uploaderId,
+          name: row.name,
+          contentType: row.contentType,
+          size: row.size,
+          createdAt: iso(row.createdAt),
+          data: data?.toString('base64') ?? null,
+        };
+        await write(`${wrote ? ',' : ''}\n    ${JSON.stringify(item)}`);
+        wrote = true;
+      }
+      if (rows.length < batchSize) break;
+      after = rows[rows.length - 1]?.id ?? after;
+    }
+  }
+
+  /** A file's bytes: from the database through the export's own snapshot, from the bucket as they are. */
+  private async bytes(tx: Transaction, row: typeof attachment.$inferSelect): Promise<Buffer | null> {
+    const id = row.blobId ?? row.id;
+    if (row.storage === 'database') {
+      const [blob] = await tx
+        .select({ data: attachmentBlob.data })
+        .from(attachmentBlob)
+        .where(eq(attachmentBlob.id, id));
+      return blob?.data ?? null;
+    }
+    return (await this.storage.find(row.storage)?.get(id)) ?? null;
   }
 
   /**

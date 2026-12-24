@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
-import { ATTACHMENT_MAX_BYTES, apiErrorSchema, attachmentSchema } from '@thrustq/shared';
+import { ATTACHMENT_MAX_BYTES, apiErrorSchema, attachmentSchema, workspaceFilePageSchema } from '@thrustq/shared';
 import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -18,7 +18,7 @@ import {
   createWorkspace,
   createWorkspaceMember,
 } from '../test/factories.js';
-import { pngBytes } from '../test/pictures.js';
+import { jpegBytes, pngBytes } from '../test/pictures.js';
 import { setCounts } from '../test/rate-limit.js';
 import { purgeDueWorkspaces } from '../workspace/workspace-purge.js';
 import { ATTACHMENT_UPLOAD_LIMIT, UNCLAIMED_MAX_BYTES } from './attachment.service.js';
@@ -269,6 +269,127 @@ describe.runIf(hasTestDatabase)('attachments', () => {
     await createTeamMember(database.db, { teamId: team.id, userId });
     return team;
   }
+
+  const drop = async (issueId: string) => {
+    await database.db.execute(sql`delete from activity_event where issue_id = ${issueId}`);
+    await database.db.execute(sql`delete from issue_alias where issue_id = ${issueId}`);
+    await database.db.delete(issue).where(eq(issue.id, issueId));
+  };
+  const descriptionOf = async (issueId: string) =>
+    (await database.db.select({ text: issue.description }).from(issue).where(eq(issue.id, issueId)))[0]?.text;
+
+  it('stores a photo without what the camera wrote in it', async () => {
+    const { owner, issueId } = await setup();
+    const exif = Buffer.concat([Buffer.from([0xff, 0xe1, 0, 17]), Buffer.from('Exif\0\0GPS 50.06', 'latin1')]);
+    const photo = jpegBytes();
+    const file = await added(onIssue(issueId), owner, Buffer.concat([photo.subarray(0, 2), exif, photo.subarray(2)]));
+    const response = await get(file.id, owner).buffer(true).expect(200);
+    expect(Buffer.from(response.body).includes('GPS')).toBe(false);
+    expect(file.size).toBe(Buffer.from(response.body).length);
+  });
+
+  it('gives a duplicate files of its own, which stay when the original goes and go with the last issue', async () => {
+    const { workspaceId, owner, member, team, projectId } = await setup();
+    await createTeamMember(database.db, { teamId: team.id, userId: member });
+    const { id: original } = await createIssue(database.db, { projectId, creatorId: owner });
+    const source = await added(onIssue(original), owner, 'shared bytes');
+    const [copyId, secondId, copy, second] = [uuid7(), uuid7(), uuid7(), uuid7()];
+    const duplicate = (issueId: string, id: string, sourceId: string) => ({
+      name: 'issue.create',
+      args: {
+        id: issueId,
+        project_id: projectId,
+        title: 'Copy',
+        description: `[file](/api/attachments/${id})`,
+        attachment_copies: [{ id, source_id: sourceId }],
+      },
+    });
+    const results = await push(app, member, workspaceId, [
+      duplicate(copy, copyId, source.id),
+      duplicate(second, secondId, copyId),
+    ]);
+    expect(results).toMatchObject([{ status: 'applied' }, { status: 'applied' }]);
+    expect(await rows(copyId)).toMatchObject([{ issueId: copy, uploaderId: member, blobId: source.id }]);
+    expect(await rows(secondId)).toMatchObject([{ issueId: second, blobId: source.id }]);
+
+    await drop(original);
+    expect(await blobs(source.id)).toBe(1);
+    expect((await get(copyId, owner).expect(200)).body.toString()).toBe('shared bytes');
+    await database.db.delete(attachment).where(eq(attachment.id, copyId));
+    expect(await blobs(source.id)).toBe(1);
+    await drop(second);
+    expect(await blobs(source.id)).toBe(0);
+  });
+
+  it('copies no file its sender can’t read: the link stays on the source and gives nothing', async () => {
+    const { workspaceId, owner, member, issueId } = await setup();
+    const secret = await added(onIssue(issueId), owner, 'secret');
+    const own = await createProject(database.db, { workspaceId, teamId: (await setupTeamFor(workspaceId, member)).id });
+    const [id, stolen] = [uuid7(), uuid7()];
+    const results = await push(app, member, workspaceId, [
+      {
+        name: 'issue.create',
+        args: {
+          id,
+          project_id: own.id,
+          title: 'Copy',
+          description: `[x](/api/attachments/${stolen})`,
+          attachment_copies: [{ id: stolen, source_id: secret.id }],
+        },
+      },
+    ]);
+    expect(results).toMatchObject([{ status: 'applied' }]);
+    expect(await rows(stolen)).toEqual([]);
+    expect(await descriptionOf(id)).toBe(`[x](/api/attachments/${secret.id})`);
+    await get(secret.id, member).expect(404);
+  });
+
+  it('removes an upload no text ever linked after 30 days, and keeps one that was linked once', async () => {
+    const { owner, issueId } = await setup();
+    const forgotten = await added(onIssue(issueId), owner);
+    const linked = await added(onIssue(issueId), owner);
+    const set = (description: string) => database.db.update(issue).set({ description }).where(eq(issue.id, issueId));
+    await set(`![a](/api/attachments/${linked.id})`);
+    const recent = await added(onIssue(issueId), owner);
+    await database.db.execute(
+      sql`update attachment set created_at = now() - interval '31 days' where id in (${forgotten.id}, ${linked.id})`,
+    );
+    expect((await cleanUp(database.db)).unlinkedAttachments).toBe(1);
+    expect(await rows(forgotten.id)).toEqual([]);
+    expect(await blobs(forgotten.id)).toBe(0);
+    expect((await rows(linked.id))[0]?.linkedAt).not.toBeNull();
+    expect((await rows(recent.id))[0]?.linkedAt).toBeNull();
+
+    await set('');
+    await cleanUp(database.db);
+    expect(await rows(linked.id)).toHaveLength(1);
+  });
+
+  it('lists a workspace’s files to an owner, page by page, with which ones no text links to', async () => {
+    const { workspaceId, owner, member, issueId } = await setup();
+    const used = await added(onIssue(issueId), owner, 'used', 'used.txt');
+    const unused = await added(onIssue(issueId), owner, 'unused', 'unused.txt');
+    await added(inWorkspace(workspaceId), member);
+    await database.db
+      .update(issue)
+      .set({ description: `[f](/api/attachments/${used.id})` })
+      .where(eq(issue.id, issueId));
+    const list = (userId: string, query = '') =>
+      http()
+        .get(`${inWorkspace(workspaceId)}${query}`)
+        .set(TEST_USER_HEADER, userId);
+
+    await list(member).expect(403);
+    const page = workspaceFilePageSchema.parse((await list(owner).expect(200)).body);
+    expect(page.items.map((file) => [file.name, file.linked])).toEqual([
+      ['unused.txt', false],
+      ['used.txt', true],
+    ]);
+    expect(page.items[0]).toMatchObject({ id: unused.id, issue: { id: issueId }, uploader: { id: owner } });
+    expect(page.used_bytes).toBe('used'.length + 'unused'.length + 'hello'.length);
+    expect(page.next_cursor).toBeNull();
+    await list(owner, '?cursor=nonsense').expect(400);
+  });
 
   it('releases the bytes when the issue goes, and removes a file no issue took after a week', async () => {
     const { workspaceId, owner, projectId } = await setup();

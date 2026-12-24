@@ -33,6 +33,7 @@ import {
   createIssue,
   createIssueLabel,
   createIssueRelation,
+  createIssueTemplate,
   createLabel,
   createProject,
   createTeam,
@@ -168,6 +169,68 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
     for (const marker of [...leakMarkers(other.public), ...leakMarkers(other.private)]) {
       expect(answer.text).not.toContain(marker);
     }
+  });
+
+  it('carries templates and the files of the exported issues (#776)', async () => {
+    const owner = await createWorkspaceMember(database.db, { role: 'owner' });
+    const { workspaceId, userId } = owner;
+    const team = await createTeam(database.db, { workspaceId });
+    await createTeamMember(database.db, { teamId: team.id, userId });
+    const home = await createProject(database.db, { teamId: team.id, workspaceId });
+    const kept = await createIssue(database.db, { projectId: home.id, creatorId: userId });
+    const trashed = await createIssue(database.db, { projectId: home.id, creatorId: userId });
+    const subIssue = {
+      title: 'Numbers',
+      description: '',
+      status: null,
+      priority: null,
+      estimate: null,
+      assignee_id: null,
+      label_ids: [],
+    };
+    const template = await createIssueTemplate(database.db, {
+      workspaceId,
+      createdBy: userId,
+      teamId: team.id,
+      title: 'Weekly report',
+      subIssues: [subIssue],
+    });
+    const bytes = Buffer.from([0, 1, 2, 250, 251, 252]);
+    const upload = async (issueId: string, name: string) => {
+      const response = await request(app.getHttpServer())
+        .post(`/api/issues/${issueId}/attachments`)
+        .set(TEST_USER_HEADER, userId)
+        .set('Content-Type', 'application/octet-stream')
+        .set('X-File-Name', encodeURIComponent(name))
+        .send(bytes);
+      expect(response.status, response.text).toBe(201);
+      return response.body as { id: string };
+    };
+    const uploaded = await upload(kept.id, 'numbers.bin');
+    await upload(trashed.id, 'gone.bin');
+    await database.db.update(issue).set({ deletedAt: new Date() }).where(eq(issue.id, trashed.id));
+
+    const answer = await download(workspaceId, userId);
+    const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    expect(file.templates).toEqual([
+      expect.objectContaining({
+        id: template.id,
+        teamId: team.id,
+        title: 'Weekly report',
+        subIssues: [subIssue],
+        repeat: null,
+      }),
+    ]);
+    expect(file.attachments).toEqual([
+      expect.objectContaining({
+        id: uploaded.id,
+        issueId: kept.id,
+        uploaderId: userId,
+        name: 'numbers.bin',
+        size: bytes.length,
+        data: bytes.toString('base64'),
+      }),
+    ]);
   });
 
   it('carries comment threads and reactions (#695)', async () => {

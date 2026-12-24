@@ -1048,7 +1048,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["AttachmentController_list"];
         put?: never;
         post: operations["AttachmentController_addToWorkspace"];
         delete?: never;
@@ -2494,6 +2494,10 @@ export interface components {
             parent_id?: string | null;
             cycle_id?: string | null;
             estimate?: number | null;
+            attachment_copies?: {
+                id: string;
+                source_id: string;
+            }[];
         };
         "SyncMutationResult.issue.create": {
             number: number;
@@ -14755,6 +14759,108 @@ export interface operations {
             /** @description Too many uploads at once. `Retry-After` says when. */
             503: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    AttachmentController_list: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            name: string;
+                            /** @enum {string} */
+                            contentType: "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "application/octet-stream";
+                            size: number;
+                            /** Format: date-time */
+                            created_at: string;
+                            uploader: {
+                                id: string;
+                                name: string | null;
+                            };
+                            issue: {
+                                id: string;
+                                key: string;
+                                title: string;
+                            };
+                            linked: boolean;
+                        }[];
+                        next_cursor: string | null;
+                        used_bytes: number;
+                        limit_bytes: number;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only an owner may list the files */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such workspace, or the person is not a current member of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

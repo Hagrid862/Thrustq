@@ -82,6 +82,14 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
     }
 
     const cases: readonly EndpointCase[] = [
+      // The owner's list of files (#776).
+      {
+        route: 'GET /api/workspaces/{workspaceId}/attachments',
+        send: (who, w) => who.get(`/api/workspaces/${w.workspaceId}/attachments`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
       {
         route: 'POST /api/invitations',
         send: (who, w) =>

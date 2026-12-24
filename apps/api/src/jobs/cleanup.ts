@@ -4,6 +4,7 @@ import { and, asc, gt, inArray, type SQL, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { AttachmentStorage } from '../attachment/attachment-storage.js';
+import { sweepUnlinkedAttachments } from '../attachment/links.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { Database, type Db } from '../database/database.js';
 import {
@@ -65,6 +66,7 @@ export const cleanupJob = defineJob({
  * - records of sent due date notices older than 90 days (#704),
  * - workspaces whose deletion date has passed (#700), with everything in them (`workspace-purge.ts`),
  * - files uploaded over a week ago for an issue that was never made (#701),
+ * - files on an issue that no text has linked to for 30 days after their upload (#776, `attachment/links.ts`),
  * - the stored bytes of deleted files and of uploads that never finished (#701).
  * Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP.
  */
@@ -102,7 +104,7 @@ export const CLEANUP_TARGETS = {
 } satisfies Record<string, { table: PgTable; expired: SQL }>;
 
 export type CleanupResult = Record<
-  keyof typeof CLEANUP_TARGETS | 'notifications' | 'workspaces' | 'attachmentFiles',
+  keyof typeof CLEANUP_TARGETS | 'unlinkedAttachments' | 'notifications' | 'workspaces' | 'attachmentFiles',
   number
 >;
 
@@ -246,6 +248,7 @@ export async function cleanUp(db: Db, options: CleanupOptions = {}): Promise<Cle
   for (const [name, { table, expired }] of Object.entries(CLEANUP_TARGETS)) {
     result[name as keyof typeof CLEANUP_TARGETS] = await deleteInBatches(db, table, expired, options);
   }
+  result.unlinkedAttachments = await sweepUnlinkedAttachments(db);
   result.notifications = await deleteExpiredNotifications(db, options);
   result.workspaces = await purgeDueWorkspaces(db, options);
   // Last, so that what the steps above deleted goes in this run.

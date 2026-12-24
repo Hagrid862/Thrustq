@@ -4,6 +4,7 @@ import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema }
 import { issuePrioritySchema } from './issue-priority.js';
 import { issueRelationTypeSchema } from './issue-relation.js';
 import { issueStatusSchema } from './issue-status.js';
+import { repeatUnitSchema, templateSubIssueRowSchema } from './issue-template.js';
 import { projectAccessSchema, workspaceRoleSchema } from './organization.js';
 import { projectHealthSchema, projectStatusSchema } from './project.js';
 
@@ -225,6 +226,45 @@ export const exportedRelationSchema = z.object({
   createdAt: timestamp,
 });
 
+/** An issue template (#703), with its schedule when it repeats. */
+export const exportedTemplateSchema = z.object({
+  id: z.uuid(),
+  /** `null`: a template of the whole workspace. */
+  teamId: z.uuid().nullable(),
+  projectId: z.uuid().nullable(),
+  name: z.string(),
+  title: z.string(),
+  /** Markdown. */
+  description: z.string(),
+  status: issueStatusSchema.nullable(),
+  priority: issuePrioritySchema.nullable(),
+  assigneeId: z.uuid().nullable(),
+  labelIds: z.array(z.uuid()),
+  dueInDays: z.number().int().nullable(),
+  estimate: z.number().int().nullable(),
+  subIssues: z.array(templateSubIssueRowSchema),
+  /** `YYYY-MM-DD` days. `byId` is who the issues are made as. */
+  repeat: z
+    .object({ unit: repeatUnitSchema, every: z.number().int(), from: z.string(), next: z.string(), byId: z.uuid() })
+    .nullable(),
+  createdBy: z.uuid(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+
+/** A file attached to an issue of `issues` (#701), with its bytes. */
+export const exportedAttachmentSchema = z.object({
+  id: z.uuid(),
+  issueId: z.uuid(),
+  uploaderId: z.uuid(),
+  name: z.string(),
+  contentType: z.string(),
+  size: z.number().int(),
+  createdAt: timestamp,
+  /** Base64. `null` when the bytes can't be read any more (an unconfigured bucket, a lost object). */
+  data: z.string().nullable(),
+});
+
 /** The whole file. */
 export const workspaceExportSchema = z.object({
   format: z.literal(WORKSPACE_EXPORT_FORMAT),
@@ -241,9 +281,13 @@ export const workspaceExportSchema = z.object({
   /** Before `issues`, with the small lists. A file made before milestones has none. */
   milestones: z.array(exportedMilestoneSchema).default([]),
   projectUpdates: z.array(exportedProjectUpdateSchema).default([]),
+  /** Before `issues`, with the small lists. A file made before templates were exported has none. */
+  templates: z.array(exportedTemplateSchema).default([]),
   issues: z.array(exportedIssueSchema),
   /** After `issues`, the one list that can be as long. */
   relations: z.array(exportedRelationSchema).default([]),
+  /** Last: the files are the bulk of a big export. A file made before they were exported has none. */
+  attachments: z.array(exportedAttachmentSchema).default([]),
 });
 
 export type WorkspaceExport = z.infer<typeof workspaceExportSchema>;

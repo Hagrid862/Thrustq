@@ -159,6 +159,8 @@ Markdown never renders raw HTML, and renders only the images attached to this in
 
 Files attached to issues and comments ([data model](../architecture/data-model.md#attachment-attachment_blob-attachment_trash)) are at most 10 MB each. By default their bytes are in the database, so the database's backups hold them. With an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO) new files go to the bucket instead; files stored before stay in the database. The bucket stays **private**: files are only read through the API, which checks who asks. The database's [backup](backups.md) does not hold the bucket's files.
 
+The API takes EXIF and other metadata, the place a photo was taken included, out of JPEG, PNG, WebP and GIF files before storing them; other types, such as HEIC and video, are stored as sent. Files no text ever linked to are removed after 30 days by the cleanup job. Owners see the workspace's files, and delete them, in **Settings → Files**.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `ATTACHMENT_WORKSPACE_LIMIT_MB` | `1024` | The most one workspace keeps, in MB. |

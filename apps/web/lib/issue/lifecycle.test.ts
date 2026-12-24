@@ -87,6 +87,27 @@ describe('duplicate', () => {
     expect(copyOf('none', 8)).not.toHaveProperty('estimate');
   });
 
+  it('gives the copy’s files ids of their own, and says where their bytes are (#776)', () => {
+    const file = id('f1');
+    const store = new Store();
+    store.batch((tx) => {
+      tx.replaceConfirmed({
+        ...issueRows,
+        issue: issueRows.issue.map((issue) => ({
+          ...issue,
+          description: `![a](/api/attachments/${file}) and [again](/api/attachments/${file.toUpperCase()})`,
+        })),
+      });
+      tx.setStatus('ready');
+    });
+    const fresh = [id('f7'), id('f8')];
+    const [copy] =
+      duplicateArgs(new Query(store), ISSUE, { withSubIssues: false, newId: () => fresh.shift() as string }) ?? [];
+    // The first new id is the issue's.
+    expect(copy?.attachment_copies).toEqual([{ id: id('f8'), source_id: file }]);
+    expect(copy?.description).toBe(`![a](/api/attachments/${id('f8')}) and [again](/api/attachments/${id('f8')})`);
+  });
+
   it('takes the sub-issues that are not archived, under the copy', () => {
     const query = queryWithSubIssues();
     expect(duplicableSubIssues(query, ISSUE).map((issue) => issue.id)).toEqual([SUB]);

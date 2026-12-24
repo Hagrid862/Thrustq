@@ -1631,7 +1631,8 @@ export type AttachmentStorageKind = (typeof ATTACHMENT_STORAGES)[number];
  * sees it, until `issue.create` claims it. The bytes are in the storage it names, under its id. Not synced.
  *
  * Deleting a row releases the bytes: a trigger (hand-written in the migration) deletes them from `attachment_blob`, or
- * notes them in `attachment_trash` for the cleanup to remove from the bucket.
+ * notes them in `attachment_trash` for the cleanup to remove from the bucket. A duplicate of an issue gets rows of its
+ * own that name the same bytes (`blob_id`, #776); they go with the last row that names them.
  */
 export const attachment = pgTable(
   'attachment',
@@ -1649,10 +1650,16 @@ export const attachment = pgTable(
     contentType: text().$type<AttachmentContentType>().notNull(),
     size: integer().notNull(),
     storage: text().$type<AttachmentStorageKind>().notNull(),
+    /** The id the bytes are stored under, when it is another row's (a copy); `null` for the file's own. */
+    blobId: uuid(),
+    /** When the cleanup first saw a text link to the file (#776); `null` for one no text ever linked. */
+    linkedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
     index('attachment_workspace_id_idx').on(t.workspaceId),
+    index('attachment_blob_id_idx').on(t.blobId).where(sql`${t.blobId} is not null`),
+    index('attachment_unlinked_idx').on(t.createdAt).where(sql`${t.linkedAt} is null`),
     index('attachment_issue_id_idx').on(t.issueId),
     index('attachment_unclaimed_idx').on(t.createdAt).where(sql`${t.issueId} is null`),
     check('attachment_name_check', sql`char_length(${t.name}) between 1 and ${number(ATTACHMENT_NAME_MAX_LENGTH)}`),

@@ -1,6 +1,20 @@
-import { ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { ATTACHMENT_MAX_BYTES, type Attachment } from '@thrustq/shared';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_PAGE_SIZE,
+  type Attachment,
+  type AttachmentListQuery,
+  type WorkspaceFilePage,
+} from '@thrustq/shared';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { errorForLog } from '../common/error-for-log.js';
 import { CONFIG, type Config } from '../config/config.js';
@@ -12,11 +26,15 @@ import {
   attachmentTrash,
   issue,
   project,
+  user,
 } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
+import { projectVisibleTo } from '../permission/visibility.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { AttachmentStorage } from './attachment-storage.js';
+import { linkedAttachmentIds } from './links.js';
 import { contentTypeOf, fileName } from './read-file.js';
+import { stripMetadata } from './strip-metadata.js';
 import { readBody, refuseFile, UploadGate } from './upload-gate.js';
 
 /** Files one person may send in ten minutes. */
@@ -32,6 +50,27 @@ type NewFile = Pick<AttachmentRow, 'id' | 'name' | 'contentType' | 'size' | 'sto
 
 /** Where a new file goes: on an issue, or, for an issue that isn't made yet, only in a workspace. */
 export type UploadTarget = { issueId: string } | { workspaceId: string };
+
+/** What a workspace's files take up: bytes that several rows name (a duplicate's) count once. */
+export async function storedBytes(client: Client, workspaceId: string): Promise<number> {
+  const { rows } = await client.execute<{ bytes: string }>(sql`
+    select coalesce(sum(size), 0) as bytes from (
+      select distinct on (coalesce(${attachment.blobId}, ${attachment.id})) ${attachment.size} as size
+      from ${attachment} where ${attachment.workspaceId} = ${workspaceId}
+    ) as stored`);
+  return Number(rows[0]?.bytes ?? 0);
+}
+
+/** The place of the last file of a page: its time as the database wrote it, and its id. */
+const encodeCursor = (at: string, id: string) => Buffer.from(`${at}|${id}`).toString('base64url');
+const CURSOR =
+  /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?\+00)\|([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+
+function decodeCursor(cursor: string): { at: string; id: string } {
+  const [, at, id] = CURSOR.exec(Buffer.from(cursor, 'base64url').toString('utf8')) ?? [];
+  if (!at || !id) throw new BadRequestException('The cursor is not valid');
+  return { at, id };
+}
 
 /**
  * Attached files (#701; data-model.md, `attachment`). A file belongs to one issue: whoever may see the issue may read
@@ -63,7 +102,8 @@ export class AttachmentService {
     await this.assertMayAdd(this.database.db, userId, target);
     await this.rateLimiter.enforce(ATTACHMENT_UPLOAD_LIMIT, userId);
     return this.gate.run(userId, async () => {
-      const data = await readBody(request, ATTACHMENT_MAX_BYTES);
+      // Before anything is kept: what a camera wrote into a photo, the place included, is never stored (#776).
+      const data = stripMetadata(await readBody(request, ATTACHMENT_MAX_BYTES));
       const kind = this.storage.current;
       const [marker] = await this.database.db
         .insert(attachmentTrash)
@@ -90,11 +130,7 @@ export class AttachmentService {
       const { workspaceId, issueId } = await this.assertMayAdd(tx, userId, target, tx);
       // One upload of a workspace at a time from here to the commit, so two can't both fit in the last room.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`attachment:${workspaceId}`}, 0))`);
-      const [used] = await tx
-        .select({ bytes: sql<string>`coalesce(sum(${attachment.size}), 0)` })
-        .from(attachment)
-        .where(eq(attachment.workspaceId, workspaceId));
-      if (Number(used?.bytes ?? 0) + row.size > this.workspaceLimit) {
+      if ((await storedBytes(tx, workspaceId)) + row.size > this.workspaceLimit) {
         throw refuseFile('The workspace has no room for more files');
       }
       if (issueId === null) {
@@ -129,6 +165,63 @@ export class AttachmentService {
     await this.database.db.delete(attachmentTrash).where(eq(attachmentTrash.id, id));
   }
 
+  /**
+   * An owner's list of the workspace's files (#776), the newest first: the ones on issues the owner sees. Uploads for an
+   * issue not made yet are their uploader's alone, and go by themselves.
+   */
+  async list(userId: string, workspaceId: string, query: AttachmentListQuery): Promise<WorkspaceFilePage> {
+    const after = query.cursor === undefined ? null : decodeCursor(query.cursor);
+    return this.database.snapshot(async (tx) => {
+      await this.permissions.assertOwner(tx, { userId, workspaceId });
+      const rows = await tx
+        .select({
+          file: attachment,
+          at: sql<string>`${attachment.createdAt}::text`,
+          prefix: project.prefix,
+          number: issue.number,
+          title: issue.title,
+          uploaderName: user.name,
+        })
+        .from(attachment)
+        .innerJoin(issue, eq(issue.id, attachment.issueId))
+        .innerJoin(project, eq(project.id, issue.projectId))
+        .innerJoin(user, eq(user.id, attachment.uploaderId))
+        .where(
+          and(
+            eq(attachment.workspaceId, workspaceId),
+            projectVisibleTo(userId, project.id),
+            isNull(issue.deletedAt),
+            after === null
+              ? undefined
+              : sql`(${attachment.createdAt}, ${attachment.id}) < (${after.at}::timestamptz, ${after.id}::uuid)`,
+          ),
+        )
+        .orderBy(desc(attachment.createdAt), desc(attachment.id))
+        .limit(ATTACHMENT_PAGE_SIZE + 1);
+      const page = rows.slice(0, ATTACHMENT_PAGE_SIZE);
+      const linked = await linkedAttachmentIds(
+        tx,
+        page.map((row) => row.file.id),
+      );
+      const last = page.at(-1);
+      return {
+        items: page.map(({ file, prefix, number, title, uploaderName }) => ({
+          id: file.id,
+          name: file.name,
+          contentType: file.contentType,
+          size: file.size,
+          created_at: file.createdAt.toISOString(),
+          uploader: { id: file.uploaderId, name: uploaderName },
+          issue: { id: file.issueId as string, key: `${prefix}-${number}`, title },
+          linked: linked.has(file.id),
+        })),
+        next_cursor: rows.length > page.length && last ? encodeCursor(last.at, last.file.id) : null,
+        used_bytes: await storedBytes(tx, workspaceId),
+        limit_bytes: this.workspaceLimit,
+      };
+    });
+  }
+
   /** The file's row, for someone who may see it; otherwise not found, as for one that doesn't exist. */
   async find(userId: string, attachmentId: string): Promise<AttachmentRow> {
     return this.database.transaction((tx) => this.visible(tx, userId, attachmentId));
@@ -136,7 +229,7 @@ export class AttachmentService {
 
   /** The bytes of a row that `find` gave. */
   async bytes(row: AttachmentRow): Promise<Buffer> {
-    const data = await this.storage.store(row.storage).get(row.id);
+    const data = await this.storage.store(row.storage).get(row.blobId ?? row.id);
     if (!data) throw new NotFoundException();
     return data;
   }

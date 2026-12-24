@@ -93,7 +93,7 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
     <>
       <ShellHeader
         title={<ProjectBreadcrumb workspace={workspace} team={team} project={project} />}
-        views={<ProjectTabs workspace={workspace} prefix={project.prefix} current="overview" />}
+        pages={<ProjectTabs workspace={workspace} prefix={project.prefix} current="overview" />}
         actions={<ProjectActions projectId={project.id} filterable={false} />}
       />
       <ShellContent>

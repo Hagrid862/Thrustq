@@ -29,6 +29,23 @@ describe('ShellHeader', () => {
     expect(views.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('keeps the pages after the title, and gives them a second line on phones', () => {
+    render(
+      <ShellHeader
+        title="Website"
+        pages={<nav aria-label="Project pages" />}
+        actions={<button type="button">Filter</button>}
+      />,
+    );
+    const banner = screen.getByRole('banner');
+    const heading = screen.getByRole('heading', { level: 1 });
+    const pages = screen.getByRole('navigation', { name: 'Project pages' });
+    expect(heading.compareDocumentPosition(pages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A fixed 48 px header can't hold them: the header grows and wraps instead.
+    expect(banner.className).toContain('max-md:flex-wrap');
+    expect(banner.className).not.toContain('max-md:h-48');
+  });
+
   it('holds a breadcrumb as the banner, with no h1 (the issue title is the h1)', () => {
     render(<ShellHeader breadcrumb={<nav aria-label="Breadcrumb">Web / Triage</nav>} />);
     expect(screen.getByRole('banner')).toBeDefined();

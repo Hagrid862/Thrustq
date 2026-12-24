@@ -31,7 +31,8 @@ export function NewDocumentButton({ workspace, places, variant = 'primary' }: Pr
   const button = (onClick?: () => void) => (
     <Button variant={variant} size="small" aria-disabled={canEdit ? undefined : true} onClick={onClick}>
       <IconPlus aria-hidden size={14} />
-      New document
+      {/* In the page's header (the primary one) a phone has room for the icon only; the name stays. */}
+      <span className={variant === 'primary' ? 'max-md:sr-only' : undefined}>New document</span>
     </Button>
   );
   const [only] = open;

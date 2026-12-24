@@ -150,14 +150,8 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
     >
       <ShellHeader
         title={project ? <ProjectBreadcrumb workspace={workspace} team={team} project={project} /> : prefix}
-        views={
-          project && (
-            <>
-              <ProjectTabs workspace={workspace} prefix={project.prefix} current="issues" />
-              <ProjectViews layout={layout} onLayoutChange={setLayout} />
-            </>
-          )
-        }
+        pages={project && <ProjectTabs workspace={workspace} prefix={project.prefix} current="issues" />}
+        views={project && <ProjectViews layout={layout} onLayoutChange={setLayout} />}
         actions={
           project && (
             <ProjectActions

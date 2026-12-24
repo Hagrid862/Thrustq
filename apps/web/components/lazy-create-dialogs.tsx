@@ -18,6 +18,10 @@ const teamDialog = lazyDialog(() => import('./create-team-dialog').then((module)
   ahead: true,
 });
 
+/** For who must know a dialog can be drawn before giving it something to hold (`kept-dialogs.tsx`). */
+export const loadCreateProjectDialog = projectDialog.load;
+export const loadCreateTeamDialog = teamDialog.load;
+
 export function LazyCreateProjectDialog(props: ComponentProps<typeof CreateProjectDialog>) {
   const Loaded = useLazyDialog(projectDialog, props.open, props.onOpenChange);
   return Loaded ? <Loaded {...props} /> : null;

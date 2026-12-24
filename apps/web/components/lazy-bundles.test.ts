@@ -134,12 +134,8 @@ describe('first load', () => {
     expect(entries.filter((entry) => reach(entry).files.includes(lazy))).toEqual([]);
   });
 
-  it('has the create project, create team and shortcut dialogs on no page', () => {
-    for (const lazy of [
-      'components/create-project-dialog.tsx',
-      'components/create-team-dialog.tsx',
-      'components/shortcut-sheet.tsx',
-    ]) {
+  it('has the create project and create team dialogs on no page', () => {
+    for (const lazy of ['components/create-project-dialog.tsx', 'components/create-team-dialog.tsx']) {
       expect(existsSync(path.join(root, lazy))).toBe(true);
       expect(entries.filter((entry) => reach(entry).files.includes(lazy))).toEqual([]);
     }

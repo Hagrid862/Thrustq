@@ -59,7 +59,7 @@ describe('renameProject', () => {
 
   it('words each refusal without blame', () => {
     expect(renameProjectMessage({ kind: 'invalid-name', reason: 'empty' })).toBe('Enter a name for the project.');
-    expect(renameProjectMessage({ kind: 'not-owner' })).toBe('Only owners can rename a project.');
+    expect(renameProjectMessage({ kind: 'not-owner' })).toBe('Only owners and admins can rename a project.');
     expect(renameProjectMessage({ kind: 'failed' })).toBe("Couldn't rename the project. Try again.");
     expect(renameProjectMessage({ kind: 'renamed', name: 'x' })).toBeUndefined();
   });
@@ -156,7 +156,9 @@ describe('projectFailureText', () => {
   });
 
   it('words each refusal by what the person did', () => {
-    expect(projectFailureText(rejected('forbidden'), 'Web', 'access')).toBe('Only owners can change a project.');
+    expect(projectFailureText(rejected('forbidden'), 'Web', 'access')).toBe(
+      'Only owners and admins can change a project.',
+    );
     expect(projectFailureText(rejected('not_found'), 'Web', 'remove')).toBe(
       'This project no longer exists, or you can no longer see it.',
     );

@@ -22,7 +22,7 @@ import { Toggle } from './toggle';
 const PRIORITIES: readonly RuledPriority[] = ['urgent', 'high', 'medium', 'low'];
 
 /**
- * The "Triage and SLA" section of team settings (#708, docs/product/triage.md): the triage queue, off until an owner
+ * The "Triage and SLA" section of team settings (#708, docs/product/triage.md): the triage queue, off until an owner or admin
  * turns it on, and the SLA of each priority. Each change is one online mutation, so offline the controls are disabled
  * with "Needs a connection", and the values shown are the ones the pull has brought.
  */

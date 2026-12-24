@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  isWorkspaceAdmin,
   labelColorSchema,
   nameSchema,
   type ParsedMutationArgs,
@@ -73,7 +74,7 @@ function Initiative({
 }) {
   const engine = useSyncEngine();
   const { unavailable } = useConnectionGuard();
-  const owner = useWorkspaceRole(userId) === 'owner';
+  const manages = isWorkspaceAdmin(useWorkspaceRole(userId));
   const { id } = initiative;
   const health = useQuery(`initiative-health:${id}`, (query) => selectInitiativeHealth(query, id));
   const updates = useQuery(`initiative-updates:${id}`, (query) => selectInitiativeUpdates(query, id));
@@ -113,7 +114,7 @@ function Initiative({
           </span>
         }
         actions={
-          (owner || initiative.creator_id === userId) && (
+          (manages || initiative.creator_id === userId) && (
             <DeleteInitiative workspace={workspace} initiative={initiative} />
           )
         }
@@ -152,7 +153,7 @@ function Initiative({
             updates={updates}
             unavailable={unavailable}
             readOnly={false}
-            owner={owner}
+            manages={manages}
             onPost={(value, body) =>
               sendInitiativeMutation(engine, 'initiative_update.create', {
                 id: uuid7(),

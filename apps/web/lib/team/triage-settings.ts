@@ -34,7 +34,9 @@ async function send<N extends 'team.set_triage' | 'team.set_sla_rules'>(
   try {
     const outcome = await (await engine.mutate(name, args)).settled;
     if (outcome.status === 'applied' || outcome.status === 'elsewhere') return null;
-    return outcome.status === 'rejected' && outcome.code === 'forbidden' ? 'Only owners can change this.' : failed;
+    return outcome.status === 'rejected' && outcome.code === 'forbidden'
+      ? 'Only owners and admins can change this.'
+      : failed;
   } catch {
     return failed;
   }

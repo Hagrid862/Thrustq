@@ -69,7 +69,7 @@ export function failureText(outcome: MutationOutcome, name: string, action: Acti
       case 'not_found':
         return `${name} is no longer in the workspace.`;
       case 'forbidden':
-        return 'Only owners can change members.';
+        return 'Only owners and admins can change members.';
       default:
         break;
     }

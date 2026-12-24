@@ -8,7 +8,7 @@ The queue is not the team's **Triage project** (the default project every team s
 
 ## The queue
 
-Each team has a Triage status and a Duplicate status, always: they can be renamed and colored, not deleted or added to. The queue is **off** until an owner turns it on in team settings (the API lets an admin who sees the team do it too).
+Each team has a Triage status and a Duplicate status, always: they can be renamed and colored, not deleted or added to. The queue is **off** until an owner, or an admin who sees the team, turns it on in team settings.
 
 With the queue on, a new issue that names **no status** goes to Triage when:
 

@@ -51,11 +51,21 @@ type Props = Actions & {
   unavailable: string | undefined;
   /** The updates are read, not changed. */
   readOnly: boolean;
-  /** A workspace owner deletes anyone's update. */
-  owner: boolean;
+  /** A workspace owner or admin deletes anyone's update. */
+  manages: boolean;
 };
 
-export function Updates({ headingId, listLabel, updates, readOnly, owner, onPost, onEdit, onDelete, ...field }: Props) {
+export function Updates({
+  headingId,
+  listLabel,
+  updates,
+  readOnly,
+  manages,
+  onPost,
+  onEdit,
+  onDelete,
+  ...field
+}: Props) {
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-8">
       <h2 id={headingId} className="text-section text-text-primary">
@@ -72,7 +82,7 @@ export function Updates({ headingId, listLabel, updates, readOnly, owner, onPost
               update={update}
               {...field}
               readOnly={readOnly}
-              owner={owner}
+              manages={manages}
               onEdit={onEdit}
               onDelete={onDelete}
             />
@@ -178,7 +188,7 @@ function UpdateEntry({
   placeholder,
   unavailable,
   readOnly,
-  owner,
+  manages,
   onEdit,
   onDelete,
 }: {
@@ -187,7 +197,7 @@ function UpdateEntry({
   placeholder: string;
   unavailable: string | undefined;
   readOnly: boolean;
-  owner: boolean;
+  manages: boolean;
   onEdit: Actions['onEdit'];
   onDelete: Actions['onDelete'];
 }) {
@@ -225,7 +235,7 @@ function UpdateEntry({
             Edit
           </Button>
         )}
-        {!readOnly && (mine || owner) && (
+        {!readOnly && (mine || manages) && (
           <ConfirmDialog
             title="Delete this update?"
             confirmLabel="Delete update"

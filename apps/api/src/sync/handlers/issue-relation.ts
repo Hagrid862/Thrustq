@@ -15,10 +15,12 @@ import { issueSetStatus } from './issue.js';
 // between the same issues, or a relation and a move of either, run one after the other), then the relation's own
 // rows, and the change writer's counter last.
 
+type End = Pick<Issue, 'id' | 'projectId' | 'number'>;
+
 interface Ends {
   /** The issue the arguments name first (`issue_id`), and the one they name second (`related_issue_id`). */
-  readonly first: Issue;
-  readonly second: Issue;
+  readonly first: End;
+  readonly second: End;
 }
 
 /**
@@ -49,7 +51,7 @@ export async function lockVisibleEnds(
  * the ref reaches only people who see both projects (decision 30). Returns the ids of the entries and of their refs,
  * for the caller's changes.
  */
-async function writeRelationActivity(
+export async function writeRelationActivity(
   context: MutationContext,
   kind: 'relation_added' | 'relation_removed',
   key: IssueRelationKey,

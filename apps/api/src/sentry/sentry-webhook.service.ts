@@ -94,7 +94,14 @@ export class SentryWebhookService {
       const id = rows[0]?.id ?? '';
       await issueCreate(
         // The project as it was when the delivery came: the one that is locked.
-        { id, project_id: integration.projectId, title: found.title, description: found.description },
+        {
+          id,
+          project_id: integration.projectId,
+          title: found.title,
+          description: found.description,
+          // Sentry's text, not a person's: an ID in it names nothing of this workspace.
+          references: false,
+        },
         { tx, actor, permissions: this.permissions, now: this.clock.now(), origin: 'integration' },
       );
       await tx

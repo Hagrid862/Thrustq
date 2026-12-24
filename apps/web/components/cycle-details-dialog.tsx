@@ -1,7 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { cycleLabel, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
+import { cycleLabel, isWorkspaceAdmin, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { cycleRange, cycleStage, shortDate, todayOf } from '../lib/cycle/cycles';
@@ -26,7 +26,7 @@ type Props = {
 /**
  * "Cycle details" of a cycle page (#705): what the cycle is for, its burn-up chart, and how its scope compares with the
  * team's capacity, the issues it completed per cycle lately. Everything is read from the local copy; only the
- * description is written, by an owner and while online.
+ * description is written, by an owner or admin and while online.
  */
 export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
   return (
@@ -120,11 +120,11 @@ function Details({ cycle }: { cycle: SyncRow<'cycle'> }) {
 
 const focusOnMount = (field: HTMLTextAreaElement | null) => field?.focus();
 
-/** The cycle's description: read as Markdown, edited by an owner behind "Edit" and saved with "Save". */
+/** The cycle's description: read as Markdown, edited by an owner or admin behind "Edit" and saved with "Save". */
 function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
   const engine = useSyncEngine();
   const viewerId = useSyncIdentity()?.userId;
-  const owner = useWorkspaceRole(viewerId) === 'owner';
+  const manages = isWorkspaceAdmin(useWorkspaceRole(viewerId));
   const { unavailable } = useConnectionGuard();
   const headingId = useId();
   const [draft, setDraft] = useState<string | null>(null);
@@ -172,7 +172,7 @@ function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
     close();
   };
 
-  if (!owner && shown.trim() === '') return null;
+  if (!manages && shown.trim() === '') return null;
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-8">
@@ -180,7 +180,7 @@ function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
         <h3 id={headingId} className="text-body-medium text-text-primary">
           Description
         </h3>
-        {owner && draft === null && (
+        {manages && draft === null && (
           <Button
             ref={editButton}
             size="small"

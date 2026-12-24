@@ -62,6 +62,7 @@ describe('routes', () => {
     expect(routes.workspace('acme')).toBe(fill(routePatterns.workspace));
     expect(routes.inbox('acme')).toBe(fill(routePatterns.inbox));
     expect(routes.myIssues('acme')).toBe(fill(routePatterns.myIssues));
+    expect(routes.teams('acme')).toBe(fill(routePatterns.teams));
     expect(routes.team('acme', 't1')).toBe(fill(routePatterns.team));
     expect(routes.teamSettings('acme', 't1')).toBe(fill(routePatterns.teamSettings));
     expect(routes.cycle('acme', 't1', 3)).toBe(fill(routePatterns.cycle));

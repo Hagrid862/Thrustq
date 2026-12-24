@@ -73,6 +73,7 @@ describe('WorkspaceCommands in the command menu', () => {
       'Go to Initiatives',
       'Go to Timeline',
       'Go to Members',
+      'Go to Teams',
     ]);
   });
 

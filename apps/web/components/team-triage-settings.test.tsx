@@ -57,7 +57,7 @@ describe('the Triage and SLA section of team settings (#708)', () => {
     const refused = { status: 'rejected', code: 'forbidden', message: 'x' } as unknown as MutationOutcome;
     const { user } = setup({ answer: refused });
     await user.click(queue());
-    expect((await screen.findByRole('alert')).textContent).toBe('Only owners can change this.');
+    expect((await screen.findByRole('alert')).textContent).toBe('Only owners and admins can change this.');
   });
 
   it('sends nothing while offline', async () => {

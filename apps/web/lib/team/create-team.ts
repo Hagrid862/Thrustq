@@ -1,4 +1,10 @@
-import { NAME_MAX_LENGTH, nameSchema, PROJECT_PREFIX_PATTERN, projectPrefixFromName } from '@thrustq/shared';
+import {
+  NAME_MAX_LENGTH,
+  nameSchema,
+  PROJECT_PREFIX_PATTERN,
+  projectPrefixFromName,
+  type TeamAccess,
+} from '@thrustq/shared';
 import { uuid7 } from '../local-db/uuid7';
 import type { SyncEngine } from '../sync/engine';
 
@@ -16,6 +22,8 @@ export type CreateTeamOutcome =
   | { kind: 'invalid-prefix' }
   /** D4: the prefix is used in the workspace. `message` names who has it. */
   | { kind: 'prefix-taken'; message: string }
+  /** A rule of teams and sub-teams (#715). */
+  | { kind: 'invalid-team'; message: string }
   /** The server refused for another reason (`forbidden`, `not_found`, ...). */
   | { kind: 'refused' }
   /** Given up or dropped by the engine (five internal errors, a purge). */
@@ -93,10 +101,10 @@ export function prefixMessage(prefix: string): string | undefined {
  * in the end (a team made meanwhile in another tab or by another owner). Never throws.
  *
  * `member_ids` is empty: the dialog does not add members (F4 step 2 is optional; members are added from team
- * settings, #95).
+ * settings, #95). `access` and `parentId` (#715) are sent only when they are not the defaults: private, no parent.
  */
 export async function createTeam(
-  input: { name: string; prefix: string },
+  input: { name: string; prefix: string; access?: TeamAccess; parentId?: string | null },
   options: { engine: TeamMutator; holder: PrefixHolder },
 ): Promise<CreateTeamOutcome> {
   const problem = nameMessage(input.name);
@@ -112,6 +120,8 @@ export async function createTeam(
       name: input.name.trim(),
       default_project: { id: uuid7(), prefix },
       member_ids: [],
+      ...(input.access === 'public' ? { access: input.access } : {}),
+      ...(input.parentId ? { parent_id: input.parentId } : {}),
     });
     const outcome = await settled;
     switch (outcome.status) {
@@ -123,9 +133,10 @@ export async function createTeam(
         return { kind: 'failed' };
       default:
         // The server's message already names who has the prefix; it is English, for logs, but this one is the sentence.
-        return outcome.code === 'prefix_taken'
-          ? { kind: 'prefix-taken', message: `${outcome.message}.` }
-          : { kind: 'refused' };
+        if (outcome.code === 'prefix_taken') return { kind: 'prefix-taken', message: `${outcome.message}.` };
+        // The server's sentence says which rule of sub-teams it was (#715).
+        if (outcome.code === 'invalid_team') return { kind: 'invalid-team', message: `${outcome.message}.` };
+        return { kind: 'refused' };
     }
   } catch {
     // The arguments were refused by the shared schema, or the queue could not be written.

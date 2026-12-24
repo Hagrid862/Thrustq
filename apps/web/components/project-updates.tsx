@@ -10,15 +10,15 @@ type Props = {
   projectId: string;
   /** The project is archived: the updates are read, not changed. */
   readOnly: boolean;
-  /** An owner deletes anyone's update. */
-  owner: boolean;
+  /** An owner or admin deletes anyone's update. */
+  manages: boolean;
 };
 
 /**
  * The updates of a project (#696). The newest one's health is the project's. Anyone who sees the project posts one; its
- * author edits it; its author or an owner deletes it. All three need a connection.
+ * author edits it; its author or an owner or admin deletes it. All three need a connection.
  */
-export function ProjectUpdates({ projectId, readOnly, owner }: Props) {
+export function ProjectUpdates({ projectId, readOnly, manages }: Props) {
   const engine = useSyncEngine();
   const { unavailable } = useConnectionGuard();
   const updates = useProjectUpdates(projectId);
@@ -31,7 +31,7 @@ export function ProjectUpdates({ projectId, readOnly, owner }: Props) {
       updates={updates}
       unavailable={unavailable}
       readOnly={readOnly}
-      owner={owner}
+      manages={manages}
       onPost={(health, body) =>
         sendOverviewMutation(engine, 'project_update.create', { id: uuid7(), project_id: projectId, health, body })
       }

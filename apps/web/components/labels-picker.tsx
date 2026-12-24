@@ -6,7 +6,8 @@ import { labelsChangeText } from '../lib/issue/change-announcement';
 import { applicableLabels, pickedLabels } from '../lib/issue/label-groups';
 import { useIssueEditing } from '../lib/issue/use-archived';
 import { uuid7 } from '../lib/local-db/uuid7';
-import { useIssue, useIssueLabels, useLabels } from '../lib/store';
+import { useIssue, useIssueLabels, useLabels, useWorkspaceRole } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import type { IssuePickerProps } from './issue-picker';
@@ -36,7 +37,7 @@ export function labelItems(labels: readonly SyncRow<'label'>[]): PickerItem[] {
  * picker stays open. Adding and removing go out one label at a time (`issue.add_label`, `issue.remove_label`, work
  * offline), never as a replaced set. Typing a name no label matches offers "Create label": `label.create` needs a
  * connection, so offline the row is disabled with "Needs a connection". The new label is put on the issue once the
- * server has made it.
+ * server has made it. A guest can't make labels (#715), so no such row for them.
  */
 export function LabelsPicker({ issueId, trigger, open, onOpenChange, returnFocusTo }: IssuePickerProps) {
   const needsConnection = useNeedsConnectionText();
@@ -44,6 +45,7 @@ export function LabelsPicker({ issueId, trigger, open, onOpenChange, returnFocus
   const labels = useLabels();
   const applied = useIssueLabels(issueId);
   const { canEdit, online, mutate } = useIssueEditing(issueId);
+  const guest = useWorkspaceRole(useSyncIdentity()?.userId) === 'guest';
 
   const items = useMemo(() => labelItems(labels), [labels]);
   const value = useMemo(() => applied.map((label) => label.id), [applied]);
@@ -90,11 +92,15 @@ export function LabelsPicker({ issueId, trigger, open, onOpenChange, returnFocus
       items={items}
       value={value}
       onValueChange={change}
-      create={{
-        label: (query) => `Create label “${query}”`,
-        onCreate: (query) => void create(query),
-        unavailable: online ? undefined : needsConnection,
-      }}
+      create={
+        guest
+          ? undefined
+          : {
+              label: (query) => `Create label “${query}”`,
+              onCreate: (query) => void create(query),
+              unavailable: online ? undefined : needsConnection,
+            }
+      }
       trigger={trigger}
       open={open}
       onOpenChange={onOpenChange}

@@ -477,7 +477,7 @@ export const optimisticMutators: OptimisticMutators = {
           ? args.estimate
           : null,
       archived_at: null,
-      created_at: at,
+      created_at: args.created_at !== undefined && args.created_at < at ? args.created_at : at,
       updated_at: at,
     });
     for (const labelId of args.label_ids ?? []) addLabel(view, args.id, labelId, mutationId, at);

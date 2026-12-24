@@ -68,6 +68,10 @@ export const issueCreate = defineMutation({
     parent_id: uuidSchema.nullable().optional(),
     cycle_id: uuidSchema.nullable().optional(),
     estimate: estimateSchema.nullable().optional(),
+    /** When the issue was first written, for an import (#776). A time still to come is read as now. */
+    created_at: z.iso.datetime().optional(),
+    /** `false` for a text nobody is writing now (an import, a schedule): the IDs in it relate nothing (#776). */
+    references: z.boolean().optional(),
   }),
   result: createdIssue,
   online: false,
@@ -256,6 +260,8 @@ export const commentCreate = defineMutation({
     body: bodySchema,
     /** The first comment of the thread this one replies in (#695): threads are one level deep. */
     parent_id: uuidSchema.nullable().optional(),
+    /** `false` for an imported comment: the IDs in it relate nothing (#776). */
+    references: z.boolean().optional(),
   }),
   result: empty,
   online: false,

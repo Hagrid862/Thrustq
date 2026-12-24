@@ -25,6 +25,8 @@ const allowed: Record<string, string> = {
   'sync/handlers/project.spec.ts': 'checks the members `project.create` writes, and lists the project mutations',
   'sync/handlers/project-overview.spec.ts':
     'removes members through the real mutations to test that a lead who loses the project is cleared',
+  'sync/handlers/initiative.spec.ts':
+    'removes a member through the real mutation to test that an initiative they owned loses its owner',
   'sync/handlers/team.ts':
     '`team.create` and `team_member.add` write team memberships, `team_member.remove` deletes them',
   'sync/handlers/team.spec.ts': 'checks the membership rows the team mutations write and delete',

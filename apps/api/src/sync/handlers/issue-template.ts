@@ -45,7 +45,11 @@ async function lockTemplate(context: MutationContext, templateId: string, alsoLo
   const [current] = await tx.select().from(issueTemplate).where(ofThisWorkspace).for('update');
   if (!current) throw new NotFoundException();
   await assertSees(context, current);
-  if (current.teamId === null) await permissions.assertAdmin(tx, actor);
+  if (current.teamId === null) {
+    // A guest never gets a workspace template, so for them it does not exist.
+    if ((await permissions.assertMember(tx, actor)).role === 'guest') throw new NotFoundException();
+    await permissions.assertAdmin(tx, actor);
+  }
   return current;
 }
 

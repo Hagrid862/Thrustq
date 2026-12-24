@@ -1,13 +1,26 @@
 import type { INestApplication } from '@nestjs/common';
 import { currentPictureSchema, type WorkspaceRole } from '@thrustq/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { ApiTokenService } from '../auth/api-token.service.js';
-import { rateLimitCounter, teamMember, workspaceMember } from '../database/schema.js';
+import type { Transaction } from '../database/database.js';
+import {
+  initiative,
+  issueTemplate,
+  projectMember,
+  rateLimitCounter,
+  teamMember,
+  user,
+  workspace,
+  workspaceMember,
+} from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createInitiative,
+  createInitiativeProject,
+  createInitiativeUpdate,
   createIssue,
   createIssueTemplate,
   createLabel,
@@ -70,6 +83,8 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
   const projects = {} as Record<Place, string>;
   const issues = {} as Record<Place, string>;
   let labelId: string;
+  const goal = { id: '', reportId: '' };
+  const GOAL_ENTITIES = ['initiative', 'initiative_project', 'initiative_update'];
 
   const who = (person: Person) => as(app, people[person]);
   const base = () => `/api/workspaces/${workspaceId}`;
@@ -125,6 +140,14 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
     }
     labelId = (await createLabel(db, { workspaceId, name: 'shared-label' })).id;
     await createIssueTemplate(db, { workspaceId, createdBy: people.owner, name: 'zq-workspace-template' });
+    const made = await createInitiative(db, { workspaceId, creatorId: people.owner, name: 'zq-goal-name' });
+    goal.id = made.id;
+    // Of the guest's own project too: they learn of the goal through neither.
+    for (const place of ['g', 'o'] as const) {
+      await createInitiativeProject(db, { initiativeId: made.id, projectId: projects[place] });
+    }
+    const report = { initiativeId: made.id, authorId: people.owner, body: 'zq-goal-update' };
+    goal.reportId = (await createInitiativeUpdate(db, report)).id;
   });
   afterAll(() => app?.close());
 
@@ -383,6 +406,171 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
     });
   });
 
+  describe('what a change of roles must not open', () => {
+    /** Holds what `lock` takes while the push starts and waits, then commits and returns the push's answer. */
+    const whileLocked = async <T>(lock: (tx: Transaction) => PromiseLike<unknown>, start: () => Promise<T>) => {
+      let running: Promise<T> | undefined;
+      await database.db.transaction(async (tx) => {
+        await lock(tx);
+        running = start();
+        await expect
+          .poll(async () => {
+            const { rows } = await database.db.execute(
+              sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+            );
+            return rows.length;
+          })
+          .toBe(1);
+      });
+      return running as Promise<T>;
+    };
+    const membership = (person: Person) =>
+      and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, people[person]));
+    const inTeam = async (person: Person, teamId: string) =>
+      (
+        await database.db
+          .select()
+          .from(teamMember)
+          .where(and(eq(teamMember.teamId, teamId), eq(teamMember.userId, people[person])))
+      ).length > 0;
+
+    it('adds an admin to the team they create, which they would not see otherwise', async () => {
+      const id = uuid7();
+      await applied('admin', 'team.create', {
+        id,
+        name: 'made-by-admin',
+        default_project: { id: uuid7(), prefix: 'ADM' },
+        member_ids: [],
+      });
+      expect(await inTeam('admin', id)).toBe(true);
+      const ownersId = uuid7();
+      await applied('owner', 'team.create', {
+        id: ownersId,
+        name: 'made-by-owner',
+        default_project: { id: uuid7(), prefix: 'OWN' },
+        member_ids: [],
+      });
+      expect(await inTeam('owner', ownersId)).toBe(false);
+    });
+
+    it('keeps an admin on the private project they create, and refuses one of a team they are not in', async () => {
+      const args = (teamId: string, prefix: string) => ({
+        id: uuid7(),
+        team_id: teamId,
+        name: prefix,
+        prefix,
+        access: 'private',
+        member_ids: [],
+      });
+      await refused('admin', 'project.create', args(teams.o, 'NOTIN'), 'membership_invalid');
+      await applied('admin', 'team.join', { team_id: teams.o });
+      const made = args(teams.o, 'MINE');
+      await applied('admin', 'project.create', made);
+      const members = await database.db.select().from(projectMember).where(eq(projectMember.projectId, made.id));
+      expect(members.map((row) => row.userId)).toEqual([people.admin]);
+      await applied('admin', 'team.leave', { team_id: teams.o });
+    });
+
+    it('adds a member who is invited to a public team they are not in', async () => {
+      const [row] = await database.db.select({ email: user.email }).from(user).where(eq(user.id, people.member));
+      const answer = await who('owner')
+        .post('/api/invitations', { emails: [row?.email], teamId: teams.o })
+        .expect(201);
+      expect(answer.body.results).toMatchObject([{ status: 'in_workspace' }]);
+    });
+
+    it('lets no admin take over or read a pending owner invitation', async () => {
+      const email = `zq-owner-invite-${uuid7().slice(-8)}@example.test`;
+      const made = await who('owner')
+        .post('/api/invitations', { emails: [email], role: 'owner' })
+        .expect(201);
+      for (const role of ['member', 'admin', undefined]) {
+        await who('admin')
+          .post('/api/invitations', { emails: [email], ...(role ? { role } : {}) })
+          .expect(403);
+      }
+      const listed = await who('admin').get('/api/invitations').expect(200);
+      expect(JSON.stringify(listed.body)).not.toContain(email);
+      const owners = await who('owner').get('/api/invitations').expect(200);
+      expect(JSON.stringify(owners.body)).toContain(email);
+      await who('owner').delete(`/api/invitations/${made.body.results[0].invitation.id}`).expect(200);
+    });
+
+    it('answers a guest about a workspace template as one that does not exist', async () => {
+      const [template] = await database.db
+        .select({ id: issueTemplate.id })
+        .from(issueTemplate)
+        .where(eq(issueTemplate.workspaceId, workspaceId));
+      await refused('guest', 'issue_template.delete', { template_id: template?.id }, 'not_found');
+      await refused('member', 'issue_template.delete', { template_id: template?.id }, 'forbidden');
+    });
+
+    it('shows a guest no initiative, and lets them change none', async () => {
+      const answer = await pull(app, people.guest, workspaceId, null);
+      expect(answer.parsed?.changes.filter((c) => GOAL_ENTITIES.includes(c.entity))).toEqual([]);
+      expect(JSON.stringify(answer.body)).not.toContain('zq-goal');
+      const create = { id: uuid7(), name: 'x' };
+      await refused('guest', 'initiative.create', create, 'forbidden');
+      const of = { initiative_id: goal.id };
+      await refused('guest', 'initiative.update', { ...of, name: 'x' }, 'not_found');
+      await refused('guest', 'initiative.delete', of, 'not_found');
+      await refused('guest', 'initiative.add_project', { ...of, project_id: projects.g }, 'not_found');
+      await refused('guest', 'initiative.remove_project', { ...of, project_id: projects.g }, 'not_found');
+      const post = { id: uuid7(), ...of, health: 'on_track', body: 'x' };
+      await refused('guest', 'initiative_update.create', post, 'not_found');
+      const report = { initiative_update_id: goal.reportId };
+      await refused('guest', 'initiative_update.edit', { ...report, body: 'x' }, 'not_found');
+      await refused('guest', 'initiative_update.delete', report, 'not_found');
+      await refused('owner', 'initiative.update', { ...of, owner_id: people.guest }, 'membership_invalid');
+    });
+
+    it('lets an admin, not a member, delete another person’s initiative and update', async () => {
+      const id = uuid7();
+      const reportId = uuid7();
+      await applied('owner', 'initiative.create', { id, name: 'other' });
+      await applied('owner', 'initiative_update.create', {
+        id: reportId,
+        initiative_id: id,
+        health: 'at_risk',
+        body: 'b',
+      });
+      await refused('member', 'initiative_update.delete', { initiative_update_id: reportId }, 'forbidden');
+      await refused('member', 'initiative.delete', { initiative_id: id }, 'forbidden');
+      await applied('admin', 'initiative_update.delete', { initiative_update_id: reportId });
+      await applied('admin', 'initiative.delete', { initiative_id: id });
+    });
+
+    it('does not let an owner who is demoted while their change waits still make an owner', async () => {
+      await database.db.update(workspaceMember).set({ role: 'owner' }).where(membership('teammate'));
+      const result = await whileLocked(
+        async (tx) => {
+          await tx.select().from(workspace).where(eq(workspace.id, workspaceId)).for('no key update');
+          await tx.update(workspaceMember).set({ role: 'admin' }).where(membership('teammate'));
+        },
+        () => one('teammate', 'workspace_member.set_role', { user_id: people.member, role: 'owner' }),
+      );
+      expect(result).toMatchObject({ status: 'rejected', code: 'forbidden' });
+      const [row] = await database.db
+        .select({ role: workspaceMember.role })
+        .from(workspaceMember)
+        .where(membership('member'));
+      expect(row?.role).toBe('member');
+      await database.db.update(workspaceMember).set({ role: 'member' }).where(membership('teammate'));
+    });
+
+    it('does not let someone who is made a guest while joining a public team get in', async () => {
+      const result = await whileLocked(
+        async (tx) => {
+          await tx.update(workspaceMember).set({ role: 'guest' }).where(membership('member'));
+        },
+        () => one('member', 'team.join', { team_id: teams.o }),
+      );
+      expect(result).toMatchObject({ status: 'rejected', code: 'not_found' });
+      expect(await inTeam('member', teams.o)).toBe(false);
+      await database.db.update(workspaceMember).set({ role: 'member' }).where(membership('member'));
+    });
+  });
+
   // Last: these change who is who.
   describe('a role or a team changes under a copy that is up to date', () => {
     const fresh = async (person: Person) => {
@@ -404,6 +592,9 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
       const after = await pull(app, people.guest, workspaceId, before.cursor, before.held);
       const text = JSON.stringify(after.body);
       expect(text).toContain('zq-workspace-template');
+      expect(text).toContain('zq-goal-name');
+      expect(text).toContain('zq-goal-update');
+      expect(after.parsed?.changes.map((c) => c.entity)).toContain('initiative_project');
       expect(after.parsed?.changes.filter((c) => c.entity === 'user')).toHaveLength(PEOPLE.length);
       expect(after.parsed?.bootstrap.teams).toContain(teams.o);
       expectNoLeak(
@@ -414,12 +605,16 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
     });
 
     it('rebuilds the copy of a member who becomes a guest, with nothing of the public teams', async () => {
+      await applied('owner', 'initiative.update', { initiative_id: goal.id, owner_id: people.teammate });
       const before = await fresh('teammate');
       await applied('admin', 'workspace_member.set_role', { user_id: people.teammate, role: 'guest' });
+      const [owned] = await database.db.select().from(initiative).where(eq(initiative.id, goal.id));
+      expect(owned?.ownerId).toBeNull();
       const reset = await pull(app, people.teammate, workspaceId, before.cursor, before.held);
       expect(reset.body).toMatchObject({ type: 'reset' });
       const again = await pull(app, people.teammate, workspaceId, null, NOTHING);
       expect(JSON.stringify(again.body)).not.toContain('zq-o-');
+      expect(JSON.stringify(again.body)).not.toContain('zq-goal');
       const [row] = await database.db
         .select({ role: workspaceMember.role })
         .from(workspaceMember)

@@ -3,6 +3,7 @@ import { id, WEB } from '../local-db/testing';
 import {
   Query,
   selectMoveTargets,
+  selectProjectViewers,
   selectSidebarProjects,
   selectSidebarTeams,
   selectTeamOfPerson,
@@ -89,6 +90,12 @@ describe('sidebar selectors', () => {
       expect(selectSidebarTeams(query, BEN).map((team) => team.name)).toEqual(['Web']);
       expect(selectTeamOfPerson(query, OTHER_TEAM, BEN)?.id).toBe(OTHER_TEAM);
       expect(selectSidebarProjects(query, OTHER_TEAM, BEN).map((project) => project.name)).toEqual(['Mobile']);
+    });
+
+    it('lets everyone but a guest be picked on its public projects', () => {
+      const viewers = (role: 'member' | 'guest') => selectProjectViewers(opened(role), APPS).map((user) => user.id);
+      expect(viewers('member')).toContain(BEN);
+      expect(viewers('guest')).not.toContain(BEN);
     });
 
     it('is not there for a guest who is not in it', () => {

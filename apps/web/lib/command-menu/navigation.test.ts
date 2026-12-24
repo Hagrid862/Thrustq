@@ -35,6 +35,8 @@ describe('navigation commands', () => {
       'Go to team…',
       'Go to project…',
       'Go to Projects',
+      'Go to Initiatives',
+      'Go to Timeline',
       'Go to Members',
       'Go to Teams',
     ]);
@@ -77,6 +79,8 @@ describe('navigation commands', () => {
       'Go to Labels',
       'Go to Templates',
       'Go to Projects',
+      'Go to Initiatives',
+      'Go to Timeline',
       'Go to Members',
       'Go to Teams',
     ]);

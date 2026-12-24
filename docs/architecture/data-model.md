@@ -331,6 +331,29 @@ A note on how a project is going.
 
 Index `(project_id)`. A project's health is the health of its newest update.
 
+#### `initiative`, `initiative_project`, `initiative_update`
+
+A goal of the workspace that groups projects ([initiatives](../product/initiatives.md), #709).
+
+| Column of `initiative` | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. From the client |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `name` | `text` | 1 to 80 characters after trimming |
+| `description` | `text` | Markdown, `''` by default |
+| `icon`, `color` | `text` | Null, or a project icon and a label color |
+| `status` | `text` | `planned` (default), `active`, `completed` |
+| `owner_id` | `uuid` | FK `user`, null. A current member; cleared when they leave |
+| `creator_id` | `uuid` | FK `user` |
+| `target_date` | `date` | Null |
+| `created_at`, `updated_at` | `timestamptz` | `updated_at` is not touched when its projects change |
+
+U `(id, workspace_id)`. Index `(workspace_id)`.
+
+`initiative_project` is one project of an initiative: `id`, `workspace_id`, `initiative_id` (FK with `workspace_id`), `project_id` (FK `project`), `created_at`. U `(initiative_id, project_id)`, index `(project_id)`. A project can be in several initiatives.
+
+`initiative_update` is like `project_update`, of an initiative: `id` (from the client), `workspace_id`, `initiative_id`, `author_id`, `health`, `body`, `edited_at`, `created_at`. Index `(initiative_id)`. An initiative's health is the health of its newest update.
+
 ### Issues
 
 #### `issue`
@@ -1021,11 +1044,12 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | --- | --- |
 | User, team, project | Not deleted on their own. Projects are archived. They go only with their workspace |
 | Issue | `deleted_at` set ([trash](../product/issue-lifecycle.md)). The row and every row under it are deleted 30 days later by the lifecycle job; the project's number counter keeps its ID from being given out again |
-| Workspace (#700) | `workspace.delete` sets `delete_after`, 14 days ahead (`WORKSPACE_DELETION_GRACE_DAYS`). Until then it works as before, every member sees the date, and any owner can take it back (`workspace.restore`). After it, the cleanup job deletes the workspace and every row in it in one transaction: issues and what hangs off them, projects, teams, cycles, labels, milestones, project updates, reactions, memberships, invitations, webhooks, the GitHub integration with its settings and links, saved views, notifications, its change log and counter, its attached files and its logo. Accounts, sessions, avatars and API tokens stay. There is no way back after that |
+| Workspace (#700) | `workspace.delete` sets `delete_after`, 14 days ahead (`WORKSPACE_DELETION_GRACE_DAYS`). Until then it works as before, every member sees the date, and any owner can take it back (`workspace.restore`). After it, the cleanup job deletes the workspace and every row in it in one transaction: issues and what hangs off them, projects, teams, cycles, labels, milestones, project updates, initiatives, reactions, memberships, invitations, webhooks, the GitHub integration with its settings and links, saved views, notifications, its change log and counter, its attached files and its logo. Accounts, sessions, avatars and API tokens stay. There is no way back after that |
 | Workspace member | `removed_at` set. Their `team_member` and `project_member` rows are deleted |
 | Team member, project member | Row deleted. A team removal also deletes the person's `project_member` rows in that team |
 | Milestone | Row deleted by `milestone.delete`, after its issues are taken out of it |
 | Project update | Row deleted by `project_update.delete` |
+| Initiative | Row deleted by `initiative.delete`, with its `initiative_project` and `initiative_update` rows, each written to the change log |
 | Cycle | Row deleted only when it has not started and has no issue, by turning cycles off. A cycle that started is kept |
 | Attached file (#701) | Row deleted by `DELETE /api/attachments/{attachmentId}`, with its issue, with its workspace, or, without an issue, by the cleanup 7 days after its upload. A trigger releases the bytes |
 | Comment | Row deleted, with its reactions and its `comment_search` row. Its replies stay. `activity_event.comment_id` keeps the ID |
@@ -1179,9 +1203,9 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 
 | Scope | Columns set | Rows it carries | Who gets them |
 | --- | --- | --- | --- |
-| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings`, `issue_template` of the workspace | Every current member. A guest gets no workspace template, and only the `user` and `workspace_member` rows of the people they may know of ([permissions](permissions.md#guests-and-people)) |
+| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings`, `initiative`, `initiative_update`, `issue_template` of the workspace | Every current member. A guest gets no initiative, no initiative update and no workspace template, and only the `user` and `workspace_member` rows of the people they may know of ([permissions](permissions.md#guests-and-people)) |
 | **Team** | `team_id` | `team`, `team_member`, `team_status`, `cycle`, `issue_template` of the team that names no project | People who can see the team (`visible_team`) |
-| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link`, `issue_template` that names the project | People who can see the project. For rows under an issue, the project is the issue's **current** project |
+| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, `initiative_project` (so only who sees a project learns that an initiative holds it), and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link`, `issue_template` that names the project | People who can see the project; a guest gets no `initiative_project`. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
 | **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `favorite`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 | **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
@@ -1295,6 +1319,19 @@ A workspace template is the owners' and admins' (guests don't receive it); a tea
 | `project_update.delete` | `project_update_id` | The author, or an owner or admin |
 
 All are `archived` in an archived project.
+
+### Initiatives: any member but a guest, all online
+
+| Mutation | Arguments | Notes |
+| --- | --- | --- |
+| `initiative.create` | `id`, `name`, and optionally `description`, `icon`, `color`, `status`, `owner_id`, `target_date` | An owner who is not a current member, or is a guest, is `membership_invalid` |
+| `initiative.update` | `initiative_id`, and at least one of the fields of `create` | Only the fields sent are written |
+| `initiative.delete` | `initiative_id` | Its creator, an owner or an admin, else `forbidden` |
+| `initiative.add_project` | `initiative_id`, `project_id` | The person must see the project (`not_found`). Already there is a no-op. An archived project too |
+| `initiative.remove_project` | `initiative_id`, `project_id` | As above. Not there is a no-op |
+| `initiative_update.create` | `id`, `initiative_id`, `health`, `body` | |
+| `initiative_update.edit` | `initiative_update_id`, `health` and/or `body` | Author only. Sets `edited_at` |
+| `initiative_update.delete` | `initiative_update_id` | The author, an owner or an admin |
 
 ### Workspace, teams, projects, members: owners and admins, all online
 

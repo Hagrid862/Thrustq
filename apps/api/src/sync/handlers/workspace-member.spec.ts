@@ -753,6 +753,14 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
   // member of the workspace who sees everything it names.
   describe('owner actions', () => {
     const memberMutations = [
+      'initiative.create',
+      'initiative.update',
+      'initiative.delete',
+      'initiative.add_project',
+      'initiative.remove_project',
+      'initiative_update.create',
+      'initiative_update.edit',
+      'initiative_update.delete',
       'issue.create',
       'issue.set_title',
       'issue.set_description',

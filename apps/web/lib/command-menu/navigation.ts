@@ -16,7 +16,9 @@ import {
   IconStack2,
   IconStar,
   IconTag,
+  IconTarget,
   IconTemplate,
+  IconTimeline,
   IconTrash,
   IconUserCircle,
   IconUsers,
@@ -58,6 +60,8 @@ export type NavigationOptions = {
   workspace: string;
   /** An owner or admin: they have workspace settings. */
   manages: boolean;
+  /** A guest: they have no initiatives (#715). */
+  guest?: boolean;
   targets: NavigationTargets;
   /** Opens a page: the router's `push`. */
   go: (href: string) => void;
@@ -288,6 +292,25 @@ export function navigationCommands(options: NavigationOptions): Command[] {
     keywords: ['roadmap'],
     run: open(routes.projects(workspace)),
   });
+  const initiativePages: Command[] = [
+    {
+      id: 'go:initiatives',
+      title: 'Go to Initiatives',
+      group: 'navigation',
+      icon: IconTarget,
+      keywords: ['goals', 'roadmap'],
+      run: open(routes.initiatives(workspace)),
+    },
+    {
+      id: 'go:timeline',
+      title: 'Go to Timeline',
+      group: 'navigation',
+      icon: IconTimeline,
+      keywords: ['roadmap', 'gantt', 'milestones'],
+      run: open(routes.timeline(workspace)),
+    },
+  ];
+  if (!options.guest) commands.push(...initiativePages);
   commands.push({
     id: 'go:members',
     title: 'Go to Members',

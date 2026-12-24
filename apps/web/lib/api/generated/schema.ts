@@ -1149,7 +1149,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "initiative" | "initiative_project" | "initiative_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -1415,6 +1415,64 @@ export interface components {
                     id: string;
                     workspace_id: string;
                     project_id: string;
+                    author_id: string;
+                    /** @enum {string} */
+                    health: "on_track" | "at_risk" | "off_track";
+                    body: string;
+                    /** Format: date-time */
+                    edited_at: string | null;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "initiative";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    name: string;
+                    description: string;
+                    icon: string | null;
+                    /** @enum {string|null} */
+                    color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                    /** @enum {string} */
+                    status: "planned" | "active" | "completed";
+                    owner_id: string | null;
+                    creator_id: string;
+                    /** Format: date */
+                    target_date: string | null;
+                    /** Format: date-time */
+                    created_at: string;
+                    /** Format: date-time */
+                    updated_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "initiative_project";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    initiative_id: string;
+                    project_id: string;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "initiative_update";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    initiative_id: string;
                     author_id: string;
                     /** @enum {string} */
                     health: "on_track" | "at_risk" | "off_track";
@@ -5471,6 +5529,69 @@ export interface components {
             project_update_id: string;
         };
         "SyncMutationResult.project_update.delete": Record<string, never>;
+        "SyncMutationArgs.initiative.create": {
+            id: string;
+            name: string;
+            description?: string;
+            /** @enum {string|null} */
+            icon?: "folder" | "rocket" | "target" | "flag" | "star" | "bolt" | "bulb" | "bug" | "code" | "database" | "globe" | "device-mobile" | "shield" | "tool" | "chart-bar" | "users" | null;
+            /** @enum {string|null} */
+            color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+            /** @enum {string} */
+            status?: "planned" | "active" | "completed";
+            owner_id?: string | null;
+            /** Format: date */
+            target_date?: string | null;
+        };
+        "SyncMutationResult.initiative.create": Record<string, never>;
+        "SyncMutationArgs.initiative.update": {
+            initiative_id: string;
+            name?: string;
+            description?: string;
+            /** @enum {string|null} */
+            icon?: "folder" | "rocket" | "target" | "flag" | "star" | "bolt" | "bulb" | "bug" | "code" | "database" | "globe" | "device-mobile" | "shield" | "tool" | "chart-bar" | "users" | null;
+            /** @enum {string|null} */
+            color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+            /** @enum {string} */
+            status?: "planned" | "active" | "completed";
+            owner_id?: string | null;
+            /** Format: date */
+            target_date?: string | null;
+        };
+        "SyncMutationResult.initiative.update": Record<string, never>;
+        "SyncMutationArgs.initiative.delete": {
+            initiative_id: string;
+        };
+        "SyncMutationResult.initiative.delete": Record<string, never>;
+        "SyncMutationArgs.initiative.add_project": {
+            initiative_id: string;
+            project_id: string;
+        };
+        "SyncMutationResult.initiative.add_project": Record<string, never>;
+        "SyncMutationArgs.initiative.remove_project": {
+            initiative_id: string;
+            project_id: string;
+        };
+        "SyncMutationResult.initiative.remove_project": Record<string, never>;
+        "SyncMutationArgs.initiative_update.create": {
+            id: string;
+            initiative_id: string;
+            /** @enum {string} */
+            health: "on_track" | "at_risk" | "off_track";
+            body: string;
+        };
+        "SyncMutationResult.initiative_update.create": Record<string, never>;
+        "SyncMutationArgs.initiative_update.edit": {
+            initiative_update_id: string;
+            /** @enum {string} */
+            health?: "on_track" | "at_risk" | "off_track";
+            body?: string;
+        };
+        "SyncMutationResult.initiative_update.edit": Record<string, never>;
+        "SyncMutationArgs.initiative_update.delete": {
+            initiative_update_id: string;
+        };
+        "SyncMutationResult.initiative_update.delete": Record<string, never>;
         "SyncMutationArgs.issue_template.create": {
             id: string;
             team_id: string | null;

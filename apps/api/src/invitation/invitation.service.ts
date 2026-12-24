@@ -22,7 +22,7 @@ import {
   type ListInvitationsQuery,
   type WorkspaceRole,
 } from '@thrustq/shared';
-import { and, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, ne, or, sql } from 'drizzle-orm';
 import { CONFIG, type Config } from '../config/config.js';
 import { Database, type Transaction } from '../database/database.js';
 import { type Invitation as InvitationRow, invitation, type Project, user } from '../database/schema.js';
@@ -196,6 +196,7 @@ export class InvitationService {
   async listPending(userId: string, query: ListInvitationsQuery): Promise<InvitationList> {
     const actor = await this.adminActor(userId);
     const rows = await this.database.transaction(async (tx) => {
+      const { role } = await this.permissions.assertAdmin(tx, actor);
       // Not found for a team or project of another workspace, like every other endpoint.
       const scope = await this.resolveScope(tx, actor, query);
       return tx
@@ -206,6 +207,8 @@ export class InvitationService {
             eq(invitation.workspaceId, actor.workspaceId),
             ...pending,
             visibleInvitation(actor.userId),
+            // Owner invitations are the owners' alone.
+            role === 'owner' ? undefined : ne(invitation.role, 'owner'),
             scope.projectId ? eq(invitation.projectId, scope.projectId) : undefined,
             scope.teamId ? eq(invitation.teamId, scope.teamId) : undefined,
           ),
@@ -321,8 +324,9 @@ export class InvitationService {
       .where(sameScope)
       .for('update');
 
-    // The role an open invitation already gives stays unless this names another, so it is checked too: an admin must
-    // not resend, and so become the sender of, an owner invitation.
+    // An admin must not touch a pending owner invitation: resending it, with any role, would make them its sender and
+    // end the link the owner sent. The role it gives stays unless this names another, so that one is checked too.
+    if (open && !open.expired) this.assertMayGrant(sender.role, open.row.role);
     const granted = role ?? open?.row.role ?? 'member';
     this.assertMayGrant(sender.role, granted);
     if (granted === 'guest' && scope.teamId === null) {

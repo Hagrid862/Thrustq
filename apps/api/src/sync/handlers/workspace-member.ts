@@ -3,6 +3,9 @@ import { canManageRole, isWorkspaceAdmin } from '@thrustq/shared';
 import { and, count, eq, isNull, ne, type SQL, sql } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import {
+  initiative,
+  initiativeProject,
+  initiativeUpdate,
   invitation,
   issue,
   issueTemplate,
@@ -129,8 +132,52 @@ async function lockMember(
   return { member, actorRole };
 }
 
+/** Takes the initiatives the person owns off them. Returns their ids, for the change writer. */
+async function clearOwnedInitiatives(tx: Transaction, workspaceId: string, userId: string): Promise<string[]> {
+  const rows = await tx
+    .update(initiative)
+    .set({ ownerId: null })
+    .where(and(eq(initiative.workspaceId, workspaceId), eq(initiative.ownerId, userId)))
+    .returning({ id: initiative.id });
+  return rows.map((row) => row.id);
+}
+
+/** The initiatives, their projects and their updates. `key share`: none of them is deleted before the commit. */
+async function resendInitiatives(tx: Transaction, workspaceId: string): Promise<void> {
+  const goals = await tx
+    .select({ id: initiative.id })
+    .from(initiative)
+    .where(eq(initiative.workspaceId, workspaceId))
+    .orderBy(initiative.id)
+    .for('key share');
+  const links = await tx
+    .select({ id: initiativeProject.id })
+    .from(initiativeProject)
+    .where(eq(initiativeProject.workspaceId, workspaceId))
+    .orderBy(initiativeProject.id)
+    .for('key share');
+  const reports = await tx
+    .select({ id: initiativeUpdate.id })
+    .from(initiativeUpdate)
+    .where(eq(initiativeUpdate.workspaceId, workspaceId))
+    .orderBy(initiativeUpdate.id)
+    .for('key share');
+  for (const [entity, rows] of [
+    ['initiative', goals],
+    ['initiative_project', links],
+    ['initiative_update', reports],
+  ] as const) {
+    if (rows.length === 0) continue;
+    await changes.upsert(
+      tx,
+      entity,
+      rows.map((row) => row.id),
+    );
+  }
+}
+
 /**
- * Writes the workspace-wide rows a guest doesn't get, again: the people and the workspace templates. For someone who
+ * Writes the rows a guest doesn't get, again: the people, the workspace templates and the initiatives. For someone who
  * stops being a guest, whose next pull then brings what they were never sent.
  */
 export async function resendHiddenFromGuests(tx: Transaction, workspaceId: string): Promise<void> {
@@ -159,6 +206,7 @@ export async function resendHiddenFromGuests(tx: Transaction, workspaceId: strin
       templates.map((row) => row.id),
     );
   }
+  await resendInitiatives(tx, workspaceId);
 }
 
 /** D10: refuses when no other current owner would remain after `member` stops being one. */
@@ -207,7 +255,9 @@ export const workspaceMemberSetRole: MutationHandler<'workspace_member.set_role'
     await lockForInvitationRevocation(tx, actor.workspaceId);
     await lockVisibleProjects(tx, actor.workspaceId, user_id);
   }
-  const { member } = await lockMember(context, user_id);
+  const { member, actorRole: roleNow } = await lockMember(context, user_id);
+  // Once more: an owner demoted to admin while this waited for the lock must not still make an owner.
+  if (!canManageRole(roleNow, role)) throw new ForbiddenException('Only an owner can make an owner');
   if (member.removedAt) throw new MutationRejection('membership_invalid', 'The person is no longer in the workspace');
   if (member.role === role) return {};
   if (role !== 'owner') await assertAnotherOwner(tx, actor.workspaceId, member);
@@ -217,6 +267,8 @@ export const workspaceMemberSetRole: MutationHandler<'workspace_member.set_role'
   else if (role === 'admin') {
     await revokeInvitations(tx, actor.workspaceId, and(sentBy(user_id), eq(invitation.role, 'owner')) as SQL);
   }
+  // A guest sees no initiative, so owns none (#709, #715). Before the first change, as in `takeOut`.
+  const ownerless = role === 'guest' ? await clearOwnedInitiatives(tx, actor.workspaceId, user_id) : [];
   const losesAccess = (member.role === 'owner' && role !== 'owner') || role === 'guest';
   const leadless = losesAccess ? await clearLostLeads(tx, projectsLedBy(actor.workspaceId, user_id)) : [];
   const lost = losesAccess
@@ -225,6 +277,7 @@ export const workspaceMemberSetRole: MutationHandler<'workspace_member.set_role'
 
   await changes.upsert(tx, 'workspace_member', member.id);
   if (leadless.length > 0) await changes.upsert(tx, 'project', leadless);
+  if (ownerless.length > 0) await changes.upsert(tx, 'initiative', ownerless);
   await writeLostAccessChanges(tx, lost);
   if (member.role === 'guest') await resendHiddenFromGuests(tx, actor.workspaceId);
   return {};
@@ -265,12 +318,16 @@ async function takeOut({ tx, actor }: MutationContext, userId: string): Promise<
   const removed = await removeFromWorkspace(tx, actor.workspaceId, userId);
   await withdrawInvitations(tx, actor.workspaceId, userId, { alsoRevoke: sentBy(userId) });
   const leadless = await clearLostLeads(tx, projectsLedBy(actor.workspaceId, userId));
+  // Someone outside the workspace owns no initiative (#709). Initiatives of a demoted owner stay theirs. Before the
+  // first change: a write to one of these initiatives holds its row and then takes the change writer's counter.
+  const ownerless = await clearOwnedInitiatives(tx, actor.workspaceId, userId);
   const lost = await unassignLostAccess(tx, actor.userId, issuesAssignedInWorkspace(actor.workspaceId, userId));
 
   await changes.upsert(tx, 'workspace_member', removed.member.id);
   if (removed.teamMembers.length > 0) await changes.delete(tx, 'team_member', [...removed.teamMembers]);
   if (removed.projectMembers.length > 0) await changes.delete(tx, 'project_member', [...removed.projectMembers]);
   if (leadless.length > 0) await changes.upsert(tx, 'project', leadless);
+  if (ownerless.length > 0) await changes.upsert(tx, 'initiative', ownerless);
   await writeLostAccessChanges(tx, lost);
 }
 

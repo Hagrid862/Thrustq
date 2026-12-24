@@ -618,8 +618,9 @@ export function selectTeamMembers(query: Query, teamId: string): SyncRow<'user'>
 
 /**
  * The people who can see a project, by name: the assignee picker. The permission rule on the local copy
- * (data-model.md, visible_project): current owners; a public project's team; a private project's members who are also
- * in the team. Only current members of the workspace count. Empty for a project the person can't see.
+ * (data-model.md, visible_project): current owners; a public project's team, and in a public team everyone but guests; a
+ * private project's members who are also in the team. Only current members of the workspace count. Empty for a project
+ * the person can't see.
  */
 export function selectProjectViewers(query: Query, projectId: string): SyncRow<'user'>[] {
   const project = query.row('project', projectId);
@@ -640,6 +641,12 @@ export function selectProjectViewers(query: Query, projectId: string): SyncRow<'
   }
   if (project.access === 'public') {
     for (const userId of inTeam) add(userId);
+    if (query.row('team', project.team_id)?.access === 'public') {
+      for (const id of query.ids('currentMembersByWorkspace', project.workspace_id)) {
+        const member = query.row('workspace_member', id);
+        if (member && member.role !== 'guest') add(member.user_id);
+      }
+    }
   } else {
     for (const id of query.ids('projectMembersByProject', projectId)) {
       const member = query.row('project_member', id);

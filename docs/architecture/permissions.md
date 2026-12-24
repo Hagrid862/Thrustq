@@ -29,12 +29,16 @@ The order of checks does not change: **visibility first, then the role**. Someth
 
 An admin does **not** see private teams or private projects they are not in, and can't add themselves to them; an owner adds them. (Linear shows private teams to admins in settings and lets them join; here the stricter rule holds.)
 
+So that an admin can't shut themself out: a team they create has them as a member, a private project they create or make private keeps them on its list (they must be in its team), and they can't make a team private that they are not in.
+
 ### What each role may do
 
 | Action | Owner | Admin | Member | Guest |
 | --- | --- | --- | --- | --- |
 | Work with issues, comments, reactions, attachments, saved views, team templates, project overview, milestones and updates, where they can see them | yes | yes | yes | yes |
 | Create and edit labels | yes | yes | yes | no |
+| See, create and edit [initiatives](../product/initiatives.md), post updates on them | yes | yes | yes | no, they see none |
+| Delete another person's initiative or initiative update | yes | yes | no | no |
 | Delete and merge labels; workspace issue templates | yes | yes | no | no |
 | Rename the workspace, set its logo | yes | yes | no | no |
 | Create teams; rename them, their members, access, parent, cycles, statuses, estimates, automations | yes | yes, teams they see | no | no |
@@ -79,16 +83,16 @@ A member, admin or owner knows everyone in the workspace. A **guest** knows only
 - `GET /api/workspaces/{workspaceId}/members`;
 - avatars.
 
-Someone outside that set who once wrote something the guest can see (they left the team) is not in the guest's copy, so the web app shows no name for them. The issue API and emails still name the author on the content itself, as they do for everyone. Workspace issue templates don't reach guests either.
+Someone outside that set who once wrote something the guest can see (they left the team) is not in the guest's copy, so the web app shows no name for them. The issue API and emails still name the author on the content itself, as they do for everyone. Workspace issue templates and initiatives don't reach guests either.
 
 ## Every read and write path
 
 | Path | Admin | Guest | Public team | Sub-team |
 | --- | --- | --- | --- | --- |
-| Sync pull: workspace rows | as a member | people filtered, no workspace templates | - | - |
+| Sync pull: workspace rows | as a member | people filtered, no workspace templates, no initiatives | - | - |
 | Sync pull: team and project rows, bootstrap and purge | as a member, through the views | member teams only | every non-guest | its own members and access |
 | Sync pull: after a membership or access change | - | the guest's copy is rebuilt (`reset`) | bootstrap or purge | bootstrap or purge |
-| Sync push: content mutations | as a member | as a member; no label mutations | allowed to every non-guest | as any team |
+| Sync push: content mutations | as a member | as a member; no label or initiative mutations | allowed to every non-guest | as any team |
 | Sync push: management mutations | `assertAdmin`, on what they see | `forbidden` or `not_found` | `team.join` | hierarchy rules |
 | Issue API and search (session or API token) | the token is the person | the token is the person; members list filtered | listed for every non-guest | `parent_id` on teams |
 | MCP | the issue API with a token | same | same | same |
@@ -103,6 +107,6 @@ Someone outside that set who once wrote something the guest can see (they left t
 
 ## Invitations
 
-An invitation holds only while its sender could still send it: an owner, or an admin for a role below `owner`, who still sees the team, its parent and the project it names. A guest invitation must name a team or a project. Links give the role `member`.
+An invitation holds only while its sender could still send it: an owner, or an admin for a role below `owner`, who still sees the team, its parent and the project it names. An admin doesn't see pending `owner` invitations and can't revoke or resend one. A guest invitation must name a team or a project. Links give the role `member`.
 
 A new or former member gets the invitation's role. Accepting never changes the role of someone already in the workspace.

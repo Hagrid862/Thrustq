@@ -202,6 +202,15 @@ describe('following a document and document templates (#810)', () => {
     });
   });
 
+  it('leaves alone the icon a template has none of', async () => {
+    const { user, mutate } = show(<Body documentId={CHAPTER} />, BEN, {
+      ...documents,
+      document_template: [rows.documentTemplate(MEETING, { name: 'Meeting', content: '## Agenda', color: 'blue' })],
+    });
+    await user.click(await screen.findByRole('button', { name: 'Meeting' }));
+    expect(mutate).toHaveBeenLastCalledWith('document.set_appearance', { document_id: CHAPTER, color: 'blue' });
+  });
+
   it('saves a document as a template of its team', async () => {
     const { user, mutate } = show(<Body />);
     await user.click(screen.getByRole('button', { name: 'Document actions' }));

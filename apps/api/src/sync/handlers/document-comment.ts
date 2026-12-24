@@ -62,7 +62,7 @@ export const documentCommentCreate: MutationHandler<'document_comment.create'> =
     type: 'commented',
     commentId: id,
     data: parentId === null ? {} : { parent_id: parentId },
-    except: mentions.mentioned,
+    except: mentions.told,
   });
   await changes.upsert(tx, 'document_comment', id);
   await recordPageNotifications(tx, commented);

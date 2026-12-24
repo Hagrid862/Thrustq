@@ -14,17 +14,23 @@ function chunks<T>(rows: readonly T[]): T[][] {
   return out;
 }
 
+/**
+ * The rows of these documents, locked in id order: one deleted meanwhile (read and cleared, or expired) would leave the
+ * change writer an id with no row.
+ */
 export async function pageRowsOf(tx: Transaction, documentIds: readonly string[]) {
   const notifications = await tx
     .select()
     .from(pageNotification)
     .where(isAnyUuid(pageNotification.documentId, documentIds))
-    .orderBy(pageNotification.id);
+    .orderBy(pageNotification.id)
+    .for('update');
   const subscriptions = await tx
     .select()
     .from(pageSubscription)
     .where(isAnyUuid(pageSubscription.documentId, documentIds))
-    .orderBy(pageSubscription.id);
+    .orderBy(pageSubscription.id)
+    .for('update');
   return { notifications, subscriptions };
 }
 

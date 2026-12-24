@@ -34,6 +34,10 @@ export const documentTemplateCreate: MutationHandler<'document_template.create'>
   if (teamId === null) await permissions.assertAdmin(tx, actor);
   else await permissions.assertCanSeeTeam(tx, actor, teamId);
 
+  // Held until the commit, so two creates at once can't both pass the limit.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`document-templates:${actor.workspaceId}`}, 0))`,
+  );
   const [taken] = await tx
     .select({ id: documentTemplate.id })
     .from(documentTemplate)

@@ -178,6 +178,16 @@ describe.runIf(hasTestDatabase)('document templates and notifications', () => {
         .where(and(eq(documentTemplate.workspaceId, w.workspaceId)));
       expect(held).toHaveLength(DOCUMENT_TEMPLATE_LIMIT);
     });
+
+    it('lets only one of two creates at once take the last place', async () => {
+      const w = await world();
+      for (let n = 0; n < DOCUMENT_TEMPLATE_LIMIT - 1; n++) {
+        await createDocumentTemplate(database.db, { workspaceId: w.workspaceId, createdBy: w.owner });
+      }
+      const create = () => run(w, w.owner, 'document_template.create', { ...template, id: uuid7(), team_id: null });
+      const results = await Promise.all([create(), create()]);
+      expect(results.map((result) => result.status).sort()).toEqual(['applied', 'rejected']);
+    });
   });
 
   describe('notifications', () => {
@@ -228,6 +238,24 @@ describe.runIf(hasTestDatabase)('document templates and notifications', () => {
         body: `Look ${formatMention('m', w.member)} ${formatMention('o', w.outsider)}`,
       });
       expect(await told(id)).toEqual([`mentioned:${w.member}`, `mentioned:${w.outsider}`]);
+    });
+
+    it('tells a follower of a comment whose mention of them their switches keep back', async () => {
+      const w = await world();
+      const id = await newDocument(w, w.member);
+      await applied(w, w.member, 'notification_preference.set', { type: 'mentioned', in_app: false, email: false });
+      await applied(w, w.owner, 'document_comment.create', comment(id, `Look ${formatMention('m', w.member)}`));
+      expect(await told(id)).toEqual([`commented:${w.member}`]);
+    });
+
+    it('stops telling someone who deleted their only comment', async () => {
+      const w = await world();
+      const id = await newDocument(w, w.owner);
+      const written = comment(id, 'One');
+      await applied(w, w.member, 'document_comment.create', written);
+      await applied(w, w.member, 'document_comment.delete', { document_comment_id: written.id });
+      await applied(w, w.owner, 'document_comment.create', comment(id, 'Two'));
+      expect(await told(id)).toEqual([`commented:${w.owner}`]);
     });
 
     it('refuses to follow a document the person can’t see', async () => {

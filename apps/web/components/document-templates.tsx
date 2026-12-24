@@ -51,11 +51,12 @@ export function TemplateStarter({ document }: { document: SyncRow<'document'> })
       await mutate('document.set_title', { document_id: id, title: template.title, base_title: document.title });
     }
     const icon = projectIconSchema.safeParse(template.icon).data;
+    // Only what the template has: a key left out keeps what the document has.
     if (icon || template.color) {
       await mutate('document.set_appearance', {
         document_id: id,
-        icon: icon ?? null,
-        color: template.color,
+        ...(icon && { icon }),
+        ...(template.color && { color: template.color }),
       });
     }
   };

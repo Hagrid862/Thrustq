@@ -27,6 +27,7 @@ import {
   notification,
   projectMember,
   teamMember,
+  teamStatus,
   workspaceCounter,
   workspaceMember,
 } from '../../database/schema.js';
@@ -87,6 +88,9 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
     const other = await createTeam(db, { workspaceId });
     const secret = await createProject(db, { teamId: web.id, access: 'private' });
     const cycle = await createCycle(db, { teamId: web.id });
+    // One of the six every team starts with.
+    const [status] = await db.select({ id: teamStatus.id }).from(teamStatus).where(eq(teamStatus.teamId, web.id));
+    if (!status) throw new Error('the team has no status');
     await createTeamMember(db, { teamId: web.id, userId: ana });
     await createProjectMember(db, { projectId: secret.id, userId: ana });
     await createTeamMember(db, { teamId: other.id, userId: ana });
@@ -106,6 +110,7 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       other,
       secret,
       cycle,
+      statusId: status.id,
       labelId: (await createLabel(db, { workspaceId })).id,
       anas: await assigned(ana),
       omars: await assigned(omar),
@@ -831,6 +836,10 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
         'cycle.set_description': { cycle_id: w.cycle.id, description: 'Goal' },
         'cycle.set_dates': { cycle_id: w.cycle.id, starts_on: '2099-02-02', ends_on: '2099-02-15' },
         'cycle.end': { cycle_id: w.cycle.id },
+        'team_status.create': { id: uuid7(), team_id: w.web.id, category: 'todo', name: 'Ready' },
+        'team_status.update': { id: w.statusId, name: 'Ready' },
+        'team_status.delete': { id: w.statusId },
+        'team_status.reorder': { team_id: w.web.id, category: 'todo', ids: [w.statusId] },
         'team_member.add': { team_id: w.web.id, user_id: w.ben },
         'team_member.remove': { team_id: w.web.id, user_id: w.omar },
         'project.create': { ...project, access: 'public' },

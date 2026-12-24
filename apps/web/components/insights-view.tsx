@@ -1,5 +1,6 @@
 'use client';
 
+import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback } from 'react';
@@ -112,7 +113,9 @@ export function InsightsView({ workspace }: { workspace: string }) {
         downloadChartCsv(result, title, sliceName, (id) => {
           const issue = query.row('issue', id);
           const project = issue && query.row('project', issue.project_id);
-          return issue && project ? { key: issueKey(project.prefix, issue), title: issue.title } : null;
+          if (!issue || !project) return null;
+          // An issue made offline has no number yet: no ID, as in the list export.
+          return { key: hasIssueNumber(issue) ? issueKey(project.prefix, issue) : '', title: issue.title };
         });
       }
     } catch (error) {

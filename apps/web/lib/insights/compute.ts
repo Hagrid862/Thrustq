@@ -7,7 +7,7 @@ import { addDays, daysBetween, type IssueStatus, onOrBeforeWeekday, type SyncRow
 import type { CycleDay } from '../cycle/history';
 import type { Range } from './model';
 
-type IssueNow = Pick<SyncRow<'issue'>, 'status' | 'created_at' | 'updated_at'>;
+type IssueNow = Pick<SyncRow<'issue'>, 'status' | 'created_at' | 'updated_at'> & { archived_at?: string | null };
 
 export type StatusStep = { at: string; from: string; to: string };
 
@@ -68,7 +68,10 @@ export function elapsedDays(from: string, to: string): number {
 /** A stretch of time an issue spent in one status; the last one runs to `now`. */
 export type Stay = { status: string; from: string; to: string };
 
-/** The stays of an issue, oldest first. A change still queued counts from the issue's last update, as `completedAt`. */
+/**
+ * The stays of an issue, oldest first. A change still queued counts from the issue's last update, as `completedAt`. An
+ * archived issue is not waiting any more: its last stay ends when it was archived.
+ */
 export function statusStays({ issue, confirmed, steps }: TimedIssue, now: string): Stay[] {
   const stays: Stay[] = [];
   let status = steps[0]?.from ?? confirmed;
@@ -80,7 +83,7 @@ export function statusStays({ issue, confirmed, steps }: TimedIssue, now: string
   };
   for (const step of steps) change(step.to, step.at);
   if (issue.status !== status) change(issue.status, issue.updated_at);
-  stays.push({ status, from, to: now });
+  stays.push({ status, from, to: issue.archived_at ?? now });
   return stays;
 }
 

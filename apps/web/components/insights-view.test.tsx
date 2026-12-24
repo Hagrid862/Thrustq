@@ -312,6 +312,34 @@ describe('the issues behind a chart (#777)', () => {
     expect(screen.getByRole('link', { name: /^WEB-|^[A-Z]+-\d/ })).toBeTruthy();
   });
 
+  it('holds a clicked dot, so the pointer can go to its link', async () => {
+    // Made a month apart, so each dot has a place of its own.
+    const issue = listRows.issue.map((each, n) => ({ ...each, created_at: `2026-0${(n % 9) + 1}-01T09:00:00.000Z` }));
+    const user = open('insights', '?measure=age&chart=scatter', listStore({ issue }));
+    const plot = await screen.findByRole('slider', { name: 'Scatter plot, issue by issue' });
+    vi.spyOn(plot, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      bottom: 100,
+      width: 100,
+      height: 100,
+    } as DOMRect);
+    const now = () => plot.getAttribute('aria-valuenow');
+    const latest = now();
+    // The oldest is in the top left corner, the latest in the bottom right one.
+    const oldest = { target: plot, coords: { clientX: 0, clientY: 0 } };
+    const newest = { target: plot, coords: { clientX: 100, clientY: 100 } };
+    const click = { keys: '[MouseLeft]', target: plot };
+    await user.pointer([oldest, click]);
+    expect(now()).not.toBe(latest);
+    const held = now();
+    await user.pointer(newest);
+    expect(now()).toBe(held);
+    // A second click on the held dot lets it go.
+    await user.pointer([oldest, click]);
+    await user.pointer(newest);
+    expect(now()).toBe(latest);
+  });
+
   it('asks which status for time in status', async () => {
     const user = open('insights', '?measure=status_time');
     await choose(user, 'Status', 'todo');

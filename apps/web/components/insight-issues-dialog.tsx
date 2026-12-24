@@ -1,6 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
+import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { csvFilename, downloadCsv, issuesCsv } from '../lib/csv/export-issues';
 import { cx } from '../lib/cx';
@@ -98,7 +99,17 @@ function Rows({
         const issue = query.row('issue', id);
         const project = issue && query.row('project', issue.project_id);
         return issue && project
-          ? [{ id, value, key: issueKey(project.prefix, issue), title: issue.title, status: issue.status }]
+          ? [
+              {
+                id,
+                value,
+                key: issueKey(project.prefix, issue),
+                // An issue made offline has no number yet: its address is its id, as in the lists.
+                address: hasIssueNumber(issue) ? issueKey(project.prefix, issue) : issue.id,
+                title: issue.title,
+                status: issue.status,
+              },
+            ]
           : [];
       }),
   );
@@ -107,7 +118,7 @@ function Rows({
       {rows.map((row) => (
         <li key={row.id} className="border-border-default border-t first:border-t-0">
           <Link
-            href={routes.issue(workspace, row.key)}
+            href={routes.issue(workspace, row.address)}
             onClick={onOpen}
             className="flex min-h-32 items-center gap-8 rounded-4 px-4 py-4 hover:bg-surface-hover max-md:min-h-44"
           >

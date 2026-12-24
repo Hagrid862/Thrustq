@@ -1,6 +1,6 @@
 'use client';
 
-import { daysBetween } from '@thrustq/shared';
+import { daysBetween, hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type KeyboardEvent, type PointerEvent, useState } from 'react';
@@ -11,43 +11,50 @@ import { issueKey } from '../lib/issue/issue-key';
 import { routes } from '../lib/routes';
 import { useQuery } from '../lib/store';
 
-/** Past this many dots they are one smear and slow to draw: the latest ones are kept. */
-export const SCATTER_MAX = 1_500;
-
 /** Where a day is between the first and the last of the axis, 0 to 100. */
 const across = (date: string, from: string, span: number) =>
   span === 0 ? 50 : (Math.max(0, daysBetween(from, date)) / span) * 100;
 
 /**
  * One dot per issue (#777): the day across, its number of days up, with the median and the 75th percentile as rules.
- * The pointer picks the nearest dot and the arrow keys walk them by date; the picked issue is named below, and `Enter`
- * opens it. Drawn with boxes, as the bars are.
+ * The pointer picks the nearest dot and a click holds it, so the pointer can leave for the link; a click on the held
+ * dot lets it go. The arrow keys walk the dots by date; the picked issue is named below, and `Enter` opens it. Drawn
+ * with boxes, as the bars are.
  */
 export function InsightScatter({ result, workspace }: { result: ScatterResult; workspace: string }) {
-  const [picked, setPicked] = useState<number | null>(null);
+  // By id, not by place: a change that syncs in must not move the pick to another issue.
+  const [picked, setPicked] = useState<string | null>(null);
+  const [held, setHeld] = useState(false);
   const router = useRouter();
-  const points = result.points.slice(-SCATTER_MAX);
+  const points = result.drawn;
   const latest = points.length - 1;
-  const index = picked === null ? latest : Math.min(picked, latest);
+  const found = points.findIndex((each) => each.id === picked);
+  const index = found === -1 ? latest : found;
   const point = points[index];
   const issue = useQuery(`insight-point:${point?.id}`, (query) => {
     const row = point && query.row('issue', point.id);
     const project = row && query.row('project', row.project_id);
-    return row && project ? { key: issueKey(project.prefix, row), title: row.title } : null;
+    if (!row || !project) return null;
+    const key = issueKey(project.prefix, row);
+    // An issue made offline has no number yet: its address is its id, as in the lists.
+    return { key, title: row.title, address: hasIssueNumber(row) ? key : row.id };
   });
   if (!point) return null;
 
   const span = Math.max(0, daysBetween(result.from, result.to));
-  const top = Math.max(...points.map((each) => each.value), Number.MIN_VALUE);
+  // The rules are of every issue, so they can lie above the dots that are drawn.
+  const top = Math.max(...points.map((each) => each.value), result.stats.p75, Number.MIN_VALUE);
   const up = (value: number) => (value / top) * 100;
   const today = result.to;
   const read = `${issue?.key ?? ''} ${issue?.title ?? ''}: ${formatDays(point.value)}, ${shortDate(point.date, today)}${
     point.segment ? `, ${point.segment}` : ''
   }`;
 
-  const pick = (event: PointerEvent<HTMLDivElement>) => {
+  const choose = (at: number) => setPicked(points[at]?.id ?? null);
+
+  const under = (event: PointerEvent<HTMLDivElement>): number | null => {
     const box = event.currentTarget.getBoundingClientRect();
-    if (box.width === 0 || box.height === 0) return;
+    if (box.width === 0 || box.height === 0) return null;
     const x = ((event.clientX - box.left) / box.width) * 100;
     const y = ((box.bottom - event.clientY) / box.height) * 100;
     let nearest = 0;
@@ -60,13 +67,29 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
       );
       if (distance < best) [nearest, best] = [at, distance];
     }
-    setPicked(nearest);
+    return nearest;
+  };
+
+  // A drag still walks the dots while one is held: that is how a finger reads them.
+  const hover = (event: PointerEvent<HTMLDivElement>) => {
+    if (held && !(event.buttons > 0)) return;
+    const at = under(event);
+    if (at !== null) choose(at);
+  };
+
+  const press = (event: PointerEvent<HTMLDivElement>) => {
+    const at = under(event);
+    if (at === null) return;
+    setHeld(!(held && at === index));
+    choose(at);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // With a modifier the keys are the browser's: back, forward, the top of the page.
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Enter' && issue) {
       event.preventDefault();
-      router.push(routes.issue(workspace, issue.key));
+      router.push(routes.issue(workspace, issue.address));
       return;
     }
     const next = {
@@ -79,7 +102,7 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
     }[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    setPicked(Math.max(0, Math.min(latest, next)));
+    choose(Math.max(0, Math.min(latest, next)));
   };
 
   return (
@@ -99,8 +122,8 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
           aria-valuenow={index}
           aria-valuetext={read}
           className="min-w-0 flex-1 touch-pan-y rounded-4 px-4 py-4 outline-offset-4"
-          onPointerMove={pick}
-          onPointerDown={pick}
+          onPointerMove={hover}
+          onPointerDown={press}
           onKeyDown={onKeyDown}
         >
           <div aria-hidden className="relative h-192 border-border-default border-b">
@@ -138,7 +161,7 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
         {issue && (
           <span className="flex min-w-0 flex-wrap items-center gap-x-8 gap-y-2">
             <Link
-              href={routes.issue(workspace, issue.key)}
+              href={routes.issue(workspace, issue.address)}
               className="min-w-0 truncate rounded-4 text-text-primary underline underline-offset-2 max-md:min-h-44"
             >
               {issue.key} {issue.title}
@@ -153,7 +176,7 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
           Dashed: the median ({formatDays(result.stats.median)}) and the 75th percentile ({formatDays(result.stats.p75)}
           ).
           {result.points.length > points.length &&
-            ` The latest ${SCATTER_MAX} of ${result.points.length} issues are drawn.`}
+            ` The ${result.kept} ${points.length} of ${result.points.length} issues are drawn.`}
         </span>
       </figcaption>
     </figure>

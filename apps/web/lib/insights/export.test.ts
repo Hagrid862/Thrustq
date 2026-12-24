@@ -24,9 +24,9 @@ const stats = { issues: 1, median: 1.234, average: 1.234, p75: 1.234 };
 const scatter: ScatterResult = {
   kind: 'scatter',
   unit: 'days',
-  points: [
-    { id: 'a', date: '2026-12-05', value: 1.234, slices: [], segments: [], color: 'bg-label-blue', segment: null },
-  ],
+  points: [],
+  drawn: [],
+  kept: 'latest',
   from: '2026-12-01',
   to: '2026-12-20',
   series: [],
@@ -34,6 +34,17 @@ const scatter: ScatterResult = {
   stats,
   notes: [],
 };
+const dot = {
+  id: 'a',
+  date: '2026-12-05',
+  value: 1.234,
+  slices: [],
+  segments: [],
+  color: 'bg-label-blue',
+  segment: null,
+  segmentNames: [],
+};
+scatter.points = scatter.drawn = [dot];
 
 const table = (result: ChartResult) =>
   parseCsv(insightCsv(result, 'Assignee', () => ({ key: 'WEB-1', title: 'Fix <the> "login"' })));
@@ -52,6 +63,11 @@ describe('a chart as CSV', () => {
       ['Issue', 'Title', 'Date', 'Days', 'Segment'],
       ['WEB-1', 'Fix <the> "login"', '2026-12-05', '1.23', ''],
     ]);
+  });
+
+  it('names every segment of a dot, not the colour it is drawn in', () => {
+    const many = { ...scatter, points: [{ ...dot, segment: 'Other', segmentNames: ['=Bug', 'Design'] }] };
+    expect(table(many)?.[1]?.[4]).toBe("'=Bug, Design");
   });
 
   it('writes a line per day of a burn-up', () => {
@@ -78,6 +94,14 @@ describe('a chart as a picture', () => {
     expect(svg).toContain('Count &lt;by&gt; &quot;assignee&quot; &amp; more');
     expect(svg).not.toContain('<by>');
     expect(height).toBeGreaterThan(60);
+  });
+
+  it('shortens a long name between characters, never inside one', () => {
+    // The 29th UTF-16 unit is the first half of the rocket.
+    const name = `${'x'.repeat(28)}🚀ab`;
+    const { svg } = draw({ ...bars, rows: [{ key: 'ben', name, value: 1, issues: 1, cells: [] }] });
+    expect(() => encodeURIComponent(svg)).not.toThrow();
+    expect(svg).toContain(`${'x'.repeat(28)}🚀…`);
   });
 
   it('draws the bars, the columns, the burn-up and the dots', () => {

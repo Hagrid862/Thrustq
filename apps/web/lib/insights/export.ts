@@ -38,7 +38,7 @@ export function insightCsv(result: ChartResult, slice: string, issueName: IssueN
       ['Issue', 'Title', 'Date', 'Days', 'Segment'],
       ...result.points.map((point) => {
         const name = issueName(point.id);
-        return [name?.key ?? '', name?.title ?? '', point.date, days(point.value), point.segment ?? ''];
+        return [name?.key ?? '', name?.title ?? '', point.date, days(point.value), point.segmentNames.join(', ')];
       }),
     ]);
   }
@@ -73,7 +73,11 @@ const escapeXml = (text: string) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-const clip = (text: string, length: number) => (text.length > length ? `${text.slice(0, length - 1)}…` : text);
+/** By characters, not UTF-16 units: half an emoji is not text, and `encodeURIComponent` throws on it. */
+const clip = (text: string, length: number) => {
+  const characters = Array.from(text);
+  return characters.length > length ? `${characters.slice(0, length - 1).join('')}…` : text;
+};
 
 /** The colour a background class stands for in the theme on screen. */
 export type ColorOf = (className: string) => string;
@@ -215,7 +219,7 @@ function burnup(draw: Pen, result: Extract<ChartResult, { kind: 'burnup' }>, top
 
 function scatter(draw: Pen, result: Extract<ChartResult, { kind: 'scatter' }>, top: number): Part {
   const height = 280;
-  const most = Math.max(Number.MIN_VALUE, ...result.points.map((point) => point.value));
+  const most = Math.max(Number.MIN_VALUE, result.stats.p75, ...result.drawn.map((point) => point.value));
   const start = Date.parse(result.from);
   const span = Math.max(1, Date.parse(result.to) - start);
   const x = (date: string) => PAD + 64 + (Math.max(0, Date.parse(date) - start) / span) * (INNER - 64);
@@ -224,7 +228,7 @@ function scatter(draw: Pen, result: Extract<ChartResult, { kind: 'scatter' }>, t
   for (const value of [result.stats.median, result.stats.p75]) {
     svg += draw.line(PAD + 64, y(value), WIDTH - PAD, y(value), 'bg-border-strong', true);
   }
-  for (const point of result.points) {
+  for (const point of result.drawn) {
     svg += `<circle cx="${x(point.date)}" cy="${y(point.value)}" r="3" fill="${draw.color(point.color)}"/>`;
   }
   return { svg, height: height + 28 };

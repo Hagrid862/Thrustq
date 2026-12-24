@@ -30,9 +30,9 @@ All of it is in the address, so a chart can be reloaded and shared as a link.
 - **Cycle time** is from the first time the issue was In Progress or In Review (or from when it was made that way) to when it was finished. Finished issues that never were are left out and counted under the chart. A reopened issue counts from its first start to its last finish.
 - **Lead time** is from when the issue was made to when it was finished.
 - **Issue age** is how long ago an open issue was made. Done, Canceled and archived issues have none. The range is about the day the issue was made.
-- **Time in status** is all the time an issue was in the chosen status, every stay added up and the running one counted to now. Only issues that were ever in it count. The range is about the last day it was there. **Time in triage** is time in status with the Triage status of the triage queue ([#708](https://github.com/Hagrid862/Thrustq/issues/708)): the choice appears with that status.
+- **Time in status** is all the time an issue was in the chosen status, every stay added up and the running one counted to now; for an archived issue it ends when the issue was archived. Only issues that were ever in it count. The range is about the last day it was there. **Time in triage** is time in status with the Triage status of the triage queue ([#708](https://github.com/Hagrid862/Thrustq/issues/708)): the choice appears with that status.
 - A bar of cycle time, lead time, age or time in status is the **median**; the figures above add the average and the 75th percentile. The range of cycle and lead time is about the day of finishing.
-- **Scatter plot.** One dot per issue: across the day (finished, made, or last in the status, as the range reads), up its number of days, with the median and the 75th percentile as dashed rules. It has no slice; a segment colours the dots, and an issue with two labels takes the first colour. At most the latest 1,500 dots are drawn.
+- **Scatter plot.** One dot per issue: across the day (finished, made, or last in the status, as the range reads), up its number of days, with the median and the 75th percentile as dashed rules. It has no slice; a segment colours the dots, and an issue with two labels takes the first colour. At most 1,500 dots are drawn, on screen and in the image: of issue age the oldest, otherwise the latest. A click holds a dot, so the pointer can go to its link.
 - **Throughput** is how many issues were finished each week, or each month for 12 months and All time. Every column is a whole week or month, so the range reaches back to the start of its first one; the last column is the current one. The average leaves the current one out.
 - **Burn-up** is, at the end of each day, the scope (issues made by then and not Canceled), the started ones and the Done ones, as on a [cycle](cycles.md). All time goes back at most 1,100 days.
 - **Labels.** An issue with several labels counts under each; the total counts it once, and in a bar segmented by label the segments share the length of that total.
@@ -45,7 +45,7 @@ A bar, a column, a piece of a stacked bar or a cell of "Show numbers" opens the 
 
 ## Export
 
-"Export CSV" saves the numbers of the chart on screen: a line per bar, column, day or dot. "Export image" saves a PNG with the title, the legend and the drawing, in the colours of the theme on screen. Both are made on the device and work offline.
+"Export CSV" saves the numbers of the chart on screen: a line per bar, column, day or dot. "Export image" saves a PNG with the title, the legend and the drawing, in the colours of the theme on screen. Both are made on the device; nothing is sent to the server for them.
 
 ## Dashboard
 

@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import {
   DOCUMENT_MAX_DEPTH,
   DOCUMENT_VERSION_LIMIT,
@@ -15,8 +16,8 @@ import type { Actor, PermissionService } from '../permission/permission.service.
 export type Place = { readonly teamId: string | null; readonly projectId: string | null };
 
 /**
- * The person sees the place: the project, the team, or, for a document of the workspace, the workspace itself (their
- * membership is the caller's to check). `NotFoundException` otherwise.
+ * The person sees the place: the project, the team, or, for a document of the workspace, the workspace itself, which a
+ * guest doesn't (docs/architecture/permissions.md). `NotFoundException` otherwise.
  */
 export async function assertPlaceVisible(
   client: Client,
@@ -26,6 +27,7 @@ export async function assertPlaceVisible(
 ): Promise<void> {
   if (place.projectId !== null) await permissions.assertCanSeeProject(client, actor, place.projectId);
   else if (place.teamId !== null) await permissions.assertCanSeeTeam(client, actor, place.teamId);
+  else if ((await permissions.assertMember(client, actor)).role === 'guest') throw new NotFoundException();
 }
 
 /** The document, if the person sees it: a current member who sees its place, and it isn't in the trash. */
@@ -40,10 +42,11 @@ export async function findVisibleDocument(
     .from(document)
     .where(and(eq(document.id, documentId), eq(document.workspaceId, actor.workspaceId)));
   if (!row || row.deletedAt !== null) return null;
-  if ((await permissions.findMembership(client, actor)) === null) return null;
+  const membership = await permissions.findMembership(client, actor);
+  if (membership === null) return null;
   if (row.projectId !== null) return (await permissions.canSeeProject(client, actor, row.projectId)) ? row : null;
   if (row.teamId !== null) return (await permissions.canSeeTeam(client, actor, row.teamId)) ? row : null;
-  return row;
+  return membership.role === 'guest' ? null : row;
 }
 
 /**

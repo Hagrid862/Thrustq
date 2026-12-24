@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { ATTACHMENT_MAX_BYTES, type Attachment } from '@thrustq/shared';
+import { ATTACHMENT_MAX_BYTES, type Attachment, isWorkspaceAdmin } from '@thrustq/shared';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { errorForLog } from '../common/error-for-log.js';
@@ -152,15 +152,15 @@ export class AttachmentService {
     return data;
   }
 
-  /** Removes a file for good: by the person who sent it, or an owner, as far as they can see it. */
+  /** Removes a file for good: by the person who sent it, an owner or an admin, as far as they can see it. */
   async remove(userId: string, attachmentId: string): Promise<Attachment> {
     return this.database.transaction(async (tx) => {
       const row = await this.visible(tx, userId, attachmentId);
       const actor = { userId, workspaceId: row.workspaceId };
       await this.permissions.lockCurrentMembers(tx, row.workspaceId, [userId]);
       const membership = await this.permissions.assertMember(tx, actor);
-      if (row.uploaderId !== userId && membership.role !== 'owner') {
-        throw new ForbiddenException('Only the person who added a file, or an owner, can delete it');
+      if (row.uploaderId !== userId && !isWorkspaceAdmin(membership.role)) {
+        throw new ForbiddenException('Only the person who added a file, an owner or an admin can delete it');
       }
       if (row.issueId !== null) await this.assertNotArchived(tx, row.issueId);
       if (row.documentId !== null) await this.assertDocumentNotArchived(tx, row.documentId);

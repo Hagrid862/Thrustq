@@ -13,7 +13,7 @@ const UNREADABLE = 'That file isn’t a picture we can use. Choose a PNG, JPEG o
 function failure(error: unknown, action: 'upload' | 'remove'): PictureOutcome {
   if (error instanceof ApiRequestError) {
     if (error.code === 'validation_failed') return { kind: 'failed', message: UNREADABLE };
-    if (error.code === 'forbidden') return { kind: 'failed', message: 'Only an owner can change the logo.' };
+    if (error.code === 'forbidden') return { kind: 'failed', message: 'Only owners and admins can change the logo.' };
     if (error.code !== 'network_error' && error.code !== 'rate_limited') safeReportError(error);
   } else {
     safeReportError(error);

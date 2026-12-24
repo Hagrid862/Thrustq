@@ -13,6 +13,7 @@ import type { SyncEntity } from '@thrustq/shared';
 const ANCHORS = [
   ['issue_id', 'issue'],
   ['related_issue_id', 'issue'],
+  ['duplicate_of_id', 'issue'],
   ['comment_id', 'comment'],
   ['notification_id', 'notification'],
   ['project_id', 'project'],
@@ -22,6 +23,8 @@ const ANCHORS = [
   ['parent_id', 'issue'],
   ['milestone_id', 'milestone'],
   ['project_update_id', 'project_update'],
+  ['initiative_id', 'initiative'],
+  ['initiative_update_id', 'initiative_update'],
   ['document_id', 'document'],
   ['document_comment_id', 'document_comment'],
 ] as const satisfies readonly (readonly [string, SyncEntity])[];
@@ -36,6 +39,8 @@ const CREATES_ID = new Set([
   'project.create',
   'milestone.create',
   'project_update.create',
+  'initiative.create',
+  'initiative_update.create',
   'document.create',
   'document_comment.create',
 ]);
@@ -67,14 +72,6 @@ const NO_ANCHORS = new Set([
   'document.restore',
 ]);
 
-/** `parent_id` outside issues: the first comment of a thread (#695), or the document one is under (#710). */
-const PARENT_OF: Readonly<Record<string, SyncEntity>> = {
-  'comment.create': 'comment',
-  'document.create': 'document',
-  'document.move': 'document',
-  'document_comment.create': 'document_comment',
-};
-
 /**
  * The rows an entry needs. Not anchors: the IDs it creates, `parent_id: null`, `project_id` / `team_id` of
  * `saved_view.create` (a view of a lost project simply matches nothing), the issue of `issue.delete` and
@@ -89,11 +86,22 @@ export function anchorsOf(entry: Entry): Anchor[] {
   for (const [key, table] of ANCHORS) {
     // `parent_id` of a label names its group, and label IDs are not anchors (#697).
     if (key === 'parent_id' && (entry.name === 'label.create' || entry.name === 'label.update')) continue;
-    const entity = key === 'parent_id' ? (PARENT_OF[entry.name] ?? table) : table;
+    const entity = key === 'parent_id' ? parentEntity(entry.name) : table;
     const value = entry.args[key];
     if (isId(value) && !own.has(value)) anchors.push({ entity, id: value });
   }
   return anchors;
+}
+
+/**
+ * The row `parent_id` names: an issue's parent issue, but for a comment the first comment of its thread (#695), and for a
+ * team its parent team (#715), and for a document the one it is under (#710).
+ */
+function parentEntity(name: string): SyncEntity {
+  if (name === 'comment.create') return 'comment';
+  if (name === 'document.create' || name === 'document.move') return 'document';
+  if (name === 'document_comment.create') return 'document_comment';
+  return name === 'team.create' || name === 'team.set_parent' ? 'team' : 'issue';
 }
 
 /**

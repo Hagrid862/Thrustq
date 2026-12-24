@@ -50,7 +50,7 @@ describe('the import of the fixtures', () => {
       ['Set up the build pipeline', 'done', 'high'],
       ['Cache the install step', 'in_review', 'medium'],
       ['Cache installs per branch', 'canceled', 'none'],
-      ['Login page is slow', 'backlog', 'urgent'],
+      ['Login page is slow', 'triage', 'urgent'],
       ['Speed up the avatar request', 'todo', 'high'],
       ['Resize avatars on upload', 'backlog', 'low'],
       ['Czy migracje działają? Ünïcode — title', 'backlog', 'none'],
@@ -243,7 +243,6 @@ describe('the import of the fixtures', () => {
       '  Issues with an estimate: 2. In the header, Thrustq has no estimates',
       '  Issues in a cycle: 1. In the header, the cycles of Linear are not recreated',
       '  Issues with a due date: 1. In the header, Thrustq has no due dates',
-      '  Issues in a Triage state (or one this script does not know): 1. Imported as Backlog',
       '  Comments that are replies in a thread: 1. Imported as ordinary comments, oldest first',
       '  Labels in a label group: 2. Imported by their own name, the group is dropped',
       '  Parent links that need a second level of sub-issues: 1. The parent is in the header only',
@@ -287,16 +286,16 @@ describe('what changes in Linear between runs', () => {
 });
 
 describe('a duplicate state', () => {
-  it('counts as canceled', async () => {
+  it('is imported as Duplicate, and counted with the canceled ones', async () => {
     const data = await readFixtures(linear.url, FAKE_LINEAR_KEY);
     const issues = data.issues.map((issue) =>
       issue.identifier === 'ENG-3' ? { ...issue, state: { name: 'Duplicate', type: 'duplicate' } } : issue,
     );
     const { source, counts, notes } = linearSource({ ...data, issues }, MAPPING);
     expect(counts).toMatchObject({ open: 6, canceled: 1 });
-    expect(source.issues.find((issue) => issue.ref === 'ENG-3')?.status).toBe('canceled');
-    // Not one of the states this script does not know.
-    expect(notes).toContain('  Issues in a Triage state (or one this script does not know): 1. Imported as Backlog');
+    expect(source.issues.find((issue) => issue.ref === 'ENG-3')?.status).toBe('duplicate');
+    // Both are states this script knows.
+    expect(notes.join('\n')).not.toContain('a state this script does not know');
   });
 });
 

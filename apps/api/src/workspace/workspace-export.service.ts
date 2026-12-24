@@ -17,6 +17,9 @@ import {
   cycle,
   document,
   documentComment,
+  initiative,
+  initiativeProject,
+  initiativeUpdate,
   issue,
   issueAlias,
   issueLabel,
@@ -159,6 +162,21 @@ export class WorkspaceExportService {
       .from(projectUpdate)
       .where(and(eq(projectUpdate.workspaceId, workspaceId), projectVisibleTo(userId, projectUpdate.projectId)))
       .orderBy(asc(projectUpdate.createdAt), asc(projectUpdate.id));
+    const initiatives = await tx
+      .select()
+      .from(initiative)
+      .where(eq(initiative.workspaceId, workspaceId))
+      .orderBy(asc(initiative.createdAt), asc(initiative.id));
+    const initiativeLinks = await tx
+      .select()
+      .from(initiativeProject)
+      .where(and(eq(initiativeProject.workspaceId, workspaceId), projectVisibleTo(userId, initiativeProject.projectId)))
+      .orderBy(asc(initiativeProject.createdAt), asc(initiativeProject.id));
+    const initiativeUpdates = await tx
+      .select()
+      .from(initiativeUpdate)
+      .where(eq(initiativeUpdate.workspaceId, workspaceId))
+      .orderBy(asc(initiativeUpdate.createdAt), asc(initiativeUpdate.id));
     const statuses = await tx
       .select()
       .from(teamStatus)
@@ -203,6 +221,8 @@ export class WorkspaceExportService {
             id: row.id,
             name: row.name,
             defaultProjectId: row.defaultProjectId,
+            access: row.access,
+            parentId: row.parentId,
             memberIds: teamMembers.get(row.id) ?? [],
             cyclesEnabled: row.cyclesEnabled,
             cycleLengthWeeks: row.cycleLengthWeeks,
@@ -210,6 +230,13 @@ export class WorkspaceExportService {
             cycleCooldownWeeks: row.cycleCooldownWeeks,
             cycleAutoAdd: row.cycleAutoAdd,
             estimateScale: row.estimateScale,
+            triageEnabled: row.triageEnabled,
+            slaRules: {
+              urgent: row.slaUrgentHours,
+              high: row.slaHighHours,
+              medium: row.slaMediumHours,
+              low: row.slaLowHours,
+            },
             statuses: statuses
               .filter((status) => status.teamId === row.id)
               .map(({ id, category, name, color }) => ({ id, category, name, color })),
@@ -272,6 +299,32 @@ export class WorkspaceExportService {
           updates.map((row) => ({
             id: row.id,
             projectId: row.projectId,
+            authorId: row.authorId,
+            health: row.health,
+            body: row.body,
+            createdAt: iso(row.createdAt),
+            editedAt: row.editedAt ? iso(row.editedAt) : null,
+          })),
+        )}\n  ],`,
+        `\n  "initiatives": [${lines(
+          initiatives.map((row) => ({
+            id: row.id,
+            name: row.name,
+            description: row.description,
+            icon: row.icon,
+            color: row.color,
+            status: row.status,
+            ownerId: row.ownerId,
+            creatorId: row.creatorId,
+            targetDate: row.targetDate,
+            projectIds: initiativeLinks.filter((link) => link.initiativeId === row.id).map((link) => link.projectId),
+            createdAt: iso(row.createdAt),
+          })),
+        )}\n  ],`,
+        `\n  "initiativeUpdates": [${lines(
+          initiativeUpdates.map((row) => ({
+            id: row.id,
+            initiativeId: row.initiativeId,
             authorId: row.authorId,
             health: row.health,
             body: row.body,
@@ -529,6 +582,9 @@ export class WorkspaceExportService {
         cycleId: row.cycleId && cycleIds.has(row.cycleId) ? row.cycleId : null,
         milestoneId: row.milestoneId,
         estimate: row.estimate,
+        slaStartedAt: row.slaStartedAt ? iso(row.slaStartedAt) : null,
+        slaBreachesAt: row.slaBreachesAt ? iso(row.slaBreachesAt) : null,
+        slaCompletedAt: row.slaCompletedAt ? iso(row.slaCompletedAt) : null,
         archivedAt: row.archivedAt ? iso(row.archivedAt) : null,
         createdAt: iso(row.createdAt),
         updatedAt: iso(row.updatedAt),

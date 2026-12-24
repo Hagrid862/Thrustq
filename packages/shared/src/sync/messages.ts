@@ -129,6 +129,7 @@ export const rejectionCodeSchema = z.enum([
   'last_owner',
   'triage_project',
   'membership_invalid',
+  'invalid_team',
 ]);
 export type RejectionCode = z.infer<typeof rejectionCodeSchema>;
 

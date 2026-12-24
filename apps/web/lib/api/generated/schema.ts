@@ -497,6 +497,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspaceId}/trash/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TrashController_purge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspaceId}/teams": {
         parameters: {
             query?: never;
@@ -1213,7 +1229,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template" | "document" | "document_comment";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "initiative" | "initiative_project" | "initiative_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template" | "document" | "document_comment";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -1258,7 +1274,7 @@ export interface components {
                     workspace_id: string;
                     user_id: string;
                     /** @enum {string} */
-                    role: "owner" | "member";
+                    role: "owner" | "admin" | "member" | "guest";
                     /** Format: date-time */
                     removed_at: string | null;
                     /** Format: date-time */
@@ -1300,6 +1316,13 @@ export interface components {
                     workspace_id: string;
                     name: string;
                     default_project_id: string;
+                    /**
+                     * @default private
+                     * @enum {string}
+                     */
+                    access: "public" | "private";
+                    /** @default null */
+                    parent_id: string | null;
                     cycles_enabled: boolean;
                     cycle_length_weeks: number;
                     cycle_start_weekday: number;
@@ -1313,6 +1336,16 @@ export interface components {
                      * @enum {string}
                      */
                     estimate_scale: "none" | "exponential" | "fibonacci" | "linear" | "tshirt";
+                    /** @default false */
+                    triage_enabled: boolean;
+                    /** @default null */
+                    sla_urgent_hours: number | null;
+                    /** @default null */
+                    sla_high_hours: number | null;
+                    /** @default null */
+                    sla_medium_hours: number | null;
+                    /** @default null */
+                    sla_low_hours: number | null;
                     /** @default null */
                     auto_close_months: (1 | 3 | 6 | 9 | 12) | null;
                     /** @default null */
@@ -1348,7 +1381,7 @@ export interface components {
                     workspace_id: string;
                     team_id: string;
                     /** @enum {string} */
-                    category: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                    category: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                     name: string;
                     /** @enum {string|null} */
                     color: "red" | "blue" | "purple" | "orange" | "green" | null;
@@ -1483,6 +1516,64 @@ export interface components {
                 };
             } | {
                 /** @enum {string} */
+                entity: "initiative";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    name: string;
+                    description: string;
+                    icon: string | null;
+                    /** @enum {string|null} */
+                    color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                    /** @enum {string} */
+                    status: "planned" | "active" | "completed";
+                    owner_id: string | null;
+                    creator_id: string;
+                    /** Format: date */
+                    target_date: string | null;
+                    /** Format: date-time */
+                    created_at: string;
+                    /** Format: date-time */
+                    updated_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "initiative_project";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    initiative_id: string;
+                    project_id: string;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "initiative_update";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    initiative_id: string;
+                    author_id: string;
+                    /** @enum {string} */
+                    health: "on_track" | "at_risk" | "off_track";
+                    body: string;
+                    /** Format: date-time */
+                    edited_at: string | null;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
                 entity: "issue";
                 id: string;
                 /** @enum {string} */
@@ -1495,7 +1586,7 @@ export interface components {
                     description: string;
                     description_version: number;
                     /** @enum {string} */
-                    status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                    status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                     /** @default null */
                     status_id: string | null;
                     /** @enum {string} */
@@ -1510,6 +1601,26 @@ export interface components {
                     milestone_id: string | null;
                     /** @default null */
                     estimate: number | null;
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
+                    sla_started_at: string | null;
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
+                    sla_breaches_at: string | null;
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
+                    sla_completed_at: string | null;
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
+                    snoozed_until: string | null;
                     /**
                      * Format: date-time
                      * @default null
@@ -1679,7 +1790,7 @@ export interface components {
                             field: "status";
                             /** @enum {string} */
                             op: "is_any_of" | "is_none_of";
-                            values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                            values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                         } | {
                             /** @enum {string} */
                             field: "status";
@@ -1795,7 +1906,7 @@ export interface components {
                             field: "status";
                             /** @enum {string} */
                             op: "is_any_of" | "is_none_of";
-                            values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                            values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                         } | {
                             /** @enum {string} */
                             field: "status";
@@ -1953,7 +2064,7 @@ export interface components {
                                 field: "status";
                                 /** @enum {string} */
                                 op: "is_any_of" | "is_none_of";
-                                values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                                values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                             } | {
                                 /** @enum {string} */
                                 field: "status";
@@ -2111,7 +2222,7 @@ export interface components {
                                     field: "status";
                                     /** @enum {string} */
                                     op: "is_any_of" | "is_none_of";
-                                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                                 } | {
                                     /** @enum {string} */
                                     field: "status";
@@ -2264,7 +2375,7 @@ export interface components {
                             }[];
                         }[];
                     }) | {
-                        status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                        status?: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                         priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                         label_ids?: string[];
                         assignee_ids?: (string | null)[];
@@ -2279,7 +2390,7 @@ export interface components {
                         /** @enum {string} */
                         group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "none";
                         /** @enum {string} */
-                        order_by: "priority" | "created" | "updated" | "due_date" | "title";
+                        order_by: "priority" | "created" | "updated" | "due_date" | "sla" | "title";
                         reverse: boolean;
                         show_completed: boolean;
                         show_empty_groups: boolean | null;
@@ -2374,7 +2485,7 @@ export interface components {
                     workspace_id: string;
                     user_id: string;
                     /** @enum {string} */
-                    status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                    status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                     collapsed: boolean;
                 };
             } | {
@@ -2445,7 +2556,7 @@ export interface components {
                     title: string;
                     description: string;
                     /** @enum {string|null} */
-                    status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | null;
+                    status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate" | null;
                     /** @enum {string|null} */
                     priority: "urgent" | "high" | "medium" | "low" | "none" | null;
                     assignee_id: string | null;
@@ -2457,7 +2568,7 @@ export interface components {
                         title: string;
                         description: string;
                         /** @enum {string|null} */
-                        status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | null;
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate" | null;
                         /** @enum {string|null} */
                         priority: "urgent" | "high" | "medium" | "low" | "none" | null;
                         estimate: number | null;
@@ -2573,7 +2684,7 @@ export interface components {
                 /** @enum {string} */
                 status: "rejected";
                 /** @enum {string} */
-                code: "unknown_mutation" | "validation_failed" | "not_found" | "forbidden" | "archived" | "description_conflict" | "comment_deleted" | "assignee_no_access" | "id_conflict" | "invalid_parent" | "invalid_cycle" | "invalid_label" | "label_name_taken" | "status_name_taken" | "last_status" | "prefix_taken" | "last_owner" | "triage_project" | "membership_invalid";
+                code: "unknown_mutation" | "validation_failed" | "not_found" | "forbidden" | "archived" | "description_conflict" | "comment_deleted" | "assignee_no_access" | "id_conflict" | "invalid_parent" | "invalid_cycle" | "invalid_label" | "label_name_taken" | "status_name_taken" | "last_status" | "prefix_taken" | "last_owner" | "triage_project" | "membership_invalid" | "invalid_team";
                 message: string;
                 details?: {
                     issues?: {
@@ -2681,7 +2792,7 @@ export interface components {
             title: string;
             description?: string;
             /** @enum {string} */
-            status?: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+            status?: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
             status_id?: string;
             /** @enum {string} */
             priority?: "urgent" | "high" | "medium" | "low" | "none";
@@ -2692,6 +2803,9 @@ export interface components {
             parent_id?: string | null;
             cycle_id?: string | null;
             estimate?: number | null;
+            /** Format: date-time */
+            created_at?: string;
+            references?: boolean;
         };
         "SyncMutationResult.issue.create": {
             number: number;
@@ -2714,7 +2828,7 @@ export interface components {
         "SyncMutationArgs.issue.set_status": {
             issue_id: string;
             /** @enum {string} */
-            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
             status_id?: string;
         };
         "SyncMutationResult.issue.set_status": Record<string, never>;
@@ -2765,6 +2879,17 @@ export interface components {
             estimate: number | null;
         };
         "SyncMutationResult.issue.set_estimate": Record<string, never>;
+        "SyncMutationArgs.issue.snooze": {
+            issue_id: string;
+            /** Format: date-time */
+            until: string | null;
+        };
+        "SyncMutationResult.issue.snooze": Record<string, never>;
+        "SyncMutationArgs.issue.mark_duplicate": {
+            issue_id: string;
+            duplicate_of_id: string;
+        };
+        "SyncMutationResult.issue.mark_duplicate": Record<string, never>;
         "SyncMutationArgs.issue.move": {
             issue_id: string;
             project_id: string;
@@ -2807,6 +2932,7 @@ export interface components {
             issue_id: string;
             body: string;
             parent_id?: string | null;
+            references?: boolean;
         };
         "SyncMutationResult.comment.create": Record<string, never>;
         "SyncMutationArgs.comment.edit": {
@@ -2883,7 +3009,7 @@ export interface components {
                     field: "status";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                 } | {
                     /** @enum {string} */
                     field: "status";
@@ -2999,7 +3125,7 @@ export interface components {
                     field: "status";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                 } | {
                     /** @enum {string} */
                     field: "status";
@@ -3157,7 +3283,7 @@ export interface components {
                         field: "status";
                         /** @enum {string} */
                         op: "is_any_of" | "is_none_of";
-                        values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                        values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                     } | {
                         /** @enum {string} */
                         field: "status";
@@ -3315,7 +3441,7 @@ export interface components {
                             field: "status";
                             /** @enum {string} */
                             op: "is_any_of" | "is_none_of";
-                            values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                            values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                         } | {
                             /** @enum {string} */
                             field: "status";
@@ -3468,7 +3594,7 @@ export interface components {
                     }[];
                 }[];
             }) | {
-                status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                status?: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                 priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                 label_ids?: string[];
                 assignee_ids?: (string | null)[];
@@ -3492,7 +3618,7 @@ export interface components {
                     field: "status";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                 } | {
                     /** @enum {string} */
                     field: "status";
@@ -3608,7 +3734,7 @@ export interface components {
                     field: "status";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                 } | {
                     /** @enum {string} */
                     field: "status";
@@ -3766,7 +3892,7 @@ export interface components {
                         field: "status";
                         /** @enum {string} */
                         op: "is_any_of" | "is_none_of";
-                        values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                        values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                     } | {
                         /** @enum {string} */
                         field: "status";
@@ -3924,7 +4050,7 @@ export interface components {
                             field: "status";
                             /** @enum {string} */
                             op: "is_any_of" | "is_none_of";
-                            values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                            values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                         } | {
                             /** @enum {string} */
                             field: "status";
@@ -4077,7 +4203,7 @@ export interface components {
                     }[];
                 }[];
             }) | {
-                status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                status?: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                 priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                 label_ids?: string[];
                 assignee_ids?: (string | null)[];
@@ -4101,7 +4227,7 @@ export interface components {
                     field: "status";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                 } | {
                     /** @enum {string} */
                     field: "status";
@@ -4217,7 +4343,7 @@ export interface components {
                     field: "status";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                 } | {
                     /** @enum {string} */
                     field: "status";
@@ -4375,7 +4501,7 @@ export interface components {
                         field: "status";
                         /** @enum {string} */
                         op: "is_any_of" | "is_none_of";
-                        values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                        values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                     } | {
                         /** @enum {string} */
                         field: "status";
@@ -4533,7 +4659,7 @@ export interface components {
                             field: "status";
                             /** @enum {string} */
                             op: "is_any_of" | "is_none_of";
-                            values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                            values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                         } | {
                             /** @enum {string} */
                             field: "status";
@@ -4686,7 +4812,7 @@ export interface components {
                     }[];
                 }[];
             }) | {
-                status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                status?: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                 priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                 label_ids?: string[];
                 assignee_ids?: (string | null)[];
@@ -4711,7 +4837,7 @@ export interface components {
                     field: "status";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                 } | {
                     /** @enum {string} */
                     field: "status";
@@ -4827,7 +4953,7 @@ export interface components {
                     field: "status";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                    values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                 } | {
                     /** @enum {string} */
                     field: "status";
@@ -4985,7 +5111,7 @@ export interface components {
                         field: "status";
                         /** @enum {string} */
                         op: "is_any_of" | "is_none_of";
-                        values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                        values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                     } | {
                         /** @enum {string} */
                         field: "status";
@@ -5143,7 +5269,7 @@ export interface components {
                             field: "status";
                             /** @enum {string} */
                             op: "is_any_of" | "is_none_of";
-                            values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                            values: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                         } | {
                             /** @enum {string} */
                             field: "status";
@@ -5296,7 +5422,7 @@ export interface components {
                     }[];
                 }[];
             }) | {
-                status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                status?: ("triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate")[];
                 priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                 label_ids?: string[];
                 assignee_ids?: (string | null)[];
@@ -5323,7 +5449,7 @@ export interface components {
                 /** @enum {string} */
                 group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "none";
                 /** @enum {string} */
-                order_by: "priority" | "created" | "updated" | "due_date" | "title";
+                order_by: "priority" | "created" | "updated" | "due_date" | "sla" | "title";
                 reverse: boolean;
                 show_completed: boolean;
                 show_empty_groups: boolean | null;
@@ -5383,7 +5509,7 @@ export interface components {
         "SyncMutationResult.notification_preference.set": Record<string, never>;
         "SyncMutationArgs.preference.set_group_collapsed": {
             /** @enum {string} */
-            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
             collapsed: boolean;
         };
         "SyncMutationResult.preference.set_group_collapsed": Record<string, never>;
@@ -5425,7 +5551,7 @@ export interface components {
         "SyncMutationArgs.workspace_member.set_role": {
             user_id: string;
             /** @enum {string} */
-            role: "owner" | "member";
+            role: "owner" | "admin" | "member" | "guest";
         };
         "SyncMutationResult.workspace_member.set_role": Record<string, never>;
         "SyncMutationArgs.workspace_member.remove": {
@@ -5440,8 +5566,30 @@ export interface components {
                 prefix: string;
             };
             member_ids: string[];
+            /** @enum {string} */
+            access?: "public" | "private";
+            parent_id?: string | null;
         };
         "SyncMutationResult.team.create": Record<string, never>;
+        "SyncMutationArgs.team.set_access": {
+            team_id: string;
+            /** @enum {string} */
+            access: "public" | "private";
+        };
+        "SyncMutationResult.team.set_access": Record<string, never>;
+        "SyncMutationArgs.team.set_parent": {
+            team_id: string;
+            parent_id: string | null;
+        };
+        "SyncMutationResult.team.set_parent": Record<string, never>;
+        "SyncMutationArgs.team.join": {
+            team_id: string;
+        };
+        "SyncMutationResult.team.join": Record<string, never>;
+        "SyncMutationArgs.team.leave": {
+            team_id: string;
+        };
+        "SyncMutationResult.team.leave": Record<string, never>;
         "SyncMutationArgs.team.rename": {
             team_id: string;
             name: string;
@@ -5489,7 +5637,7 @@ export interface components {
         "SyncMutationArgs.team_status.reorder": {
             team_id: string;
             /** @enum {string} */
-            category: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+            category: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
             ids: string[];
         };
         "SyncMutationResult.team_status.reorder": Record<string, never>;
@@ -5499,6 +5647,19 @@ export interface components {
             scale: "none" | "exponential" | "fibonacci" | "linear" | "tshirt";
         };
         "SyncMutationResult.team.set_estimate_scale": Record<string, never>;
+        "SyncMutationArgs.team.set_triage": {
+            team_id: string;
+            enabled: boolean;
+        };
+        "SyncMutationResult.team.set_triage": Record<string, never>;
+        "SyncMutationArgs.team.set_sla_rules": {
+            team_id: string;
+            urgent?: number | null;
+            high?: number | null;
+            medium?: number | null;
+            low?: number | null;
+        };
+        "SyncMutationResult.team.set_sla_rules": Record<string, never>;
         "SyncMutationArgs.team.set_lifecycle_settings": {
             team_id: string;
             auto_close_months?: (1 | 3 | 6 | 9 | 12) | null;
@@ -5640,6 +5801,69 @@ export interface components {
             project_update_id: string;
         };
         "SyncMutationResult.project_update.delete": Record<string, never>;
+        "SyncMutationArgs.initiative.create": {
+            id: string;
+            name: string;
+            description?: string;
+            /** @enum {string|null} */
+            icon?: "folder" | "rocket" | "target" | "flag" | "star" | "bolt" | "bulb" | "bug" | "code" | "database" | "globe" | "device-mobile" | "shield" | "tool" | "chart-bar" | "users" | null;
+            /** @enum {string|null} */
+            color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+            /** @enum {string} */
+            status?: "planned" | "active" | "completed";
+            owner_id?: string | null;
+            /** Format: date */
+            target_date?: string | null;
+        };
+        "SyncMutationResult.initiative.create": Record<string, never>;
+        "SyncMutationArgs.initiative.update": {
+            initiative_id: string;
+            name?: string;
+            description?: string;
+            /** @enum {string|null} */
+            icon?: "folder" | "rocket" | "target" | "flag" | "star" | "bolt" | "bulb" | "bug" | "code" | "database" | "globe" | "device-mobile" | "shield" | "tool" | "chart-bar" | "users" | null;
+            /** @enum {string|null} */
+            color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+            /** @enum {string} */
+            status?: "planned" | "active" | "completed";
+            owner_id?: string | null;
+            /** Format: date */
+            target_date?: string | null;
+        };
+        "SyncMutationResult.initiative.update": Record<string, never>;
+        "SyncMutationArgs.initiative.delete": {
+            initiative_id: string;
+        };
+        "SyncMutationResult.initiative.delete": Record<string, never>;
+        "SyncMutationArgs.initiative.add_project": {
+            initiative_id: string;
+            project_id: string;
+        };
+        "SyncMutationResult.initiative.add_project": Record<string, never>;
+        "SyncMutationArgs.initiative.remove_project": {
+            initiative_id: string;
+            project_id: string;
+        };
+        "SyncMutationResult.initiative.remove_project": Record<string, never>;
+        "SyncMutationArgs.initiative_update.create": {
+            id: string;
+            initiative_id: string;
+            /** @enum {string} */
+            health: "on_track" | "at_risk" | "off_track";
+            body: string;
+        };
+        "SyncMutationResult.initiative_update.create": Record<string, never>;
+        "SyncMutationArgs.initiative_update.edit": {
+            initiative_update_id: string;
+            /** @enum {string} */
+            health?: "on_track" | "at_risk" | "off_track";
+            body?: string;
+        };
+        "SyncMutationResult.initiative_update.edit": Record<string, never>;
+        "SyncMutationArgs.initiative_update.delete": {
+            initiative_update_id: string;
+        };
+        "SyncMutationResult.initiative_update.delete": Record<string, never>;
         "SyncMutationArgs.issue_template.create": {
             id: string;
             team_id: string | null;
@@ -6002,7 +6226,7 @@ export interface operations {
                             name: string;
                             slug: string;
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                         } | null;
                         canCreateWorkspace: boolean;
                     };
@@ -6654,7 +6878,7 @@ export interface operations {
                             kind: "email" | "link";
                             email: string | null;
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                             /** Format: uuid */
                             teamId: string | null;
                             /** Format: uuid */
@@ -6687,7 +6911,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is a member, not an owner (D3) */
+            /** @description The person is a member or guest, or an admin acting on an owner invitation or role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6739,7 +6963,7 @@ export interface operations {
                 "application/json": {
                     emails: string[];
                     /** @enum {string} */
-                    role?: "owner" | "member";
+                    role?: "owner" | "admin" | "member" | "guest";
                     /** Format: uuid */
                     teamId?: string;
                     /** Format: uuid */
@@ -6765,7 +6989,7 @@ export interface operations {
                                 kind: "email" | "link";
                                 email: string | null;
                                 /** @enum {string} */
-                                role: "owner" | "member";
+                                role: "owner" | "admin" | "member" | "guest";
                                 /** Format: uuid */
                                 teamId: string | null;
                                 /** Format: uuid */
@@ -6800,7 +7024,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is a member, not an owner (D3) */
+            /** @description The person is a member or guest, or an admin acting on an owner invitation or role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6871,7 +7095,7 @@ export interface operations {
                             kind: "email" | "link";
                             email: string | null;
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                             /** Format: uuid */
                             teamId: string | null;
                             /** Format: uuid */
@@ -6906,7 +7130,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is a member, not an owner (D3) */
+            /** @description The person is a member or guest, or an admin acting on an owner invitation or role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6969,7 +7193,7 @@ export interface operations {
                         kind: "email" | "link";
                         email: string | null;
                         /** @enum {string} */
-                        role: "owner" | "member";
+                        role: "owner" | "admin" | "member" | "guest";
                         /** Format: uuid */
                         teamId: string | null;
                         /** Format: uuid */
@@ -7001,7 +7225,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is a member, not an owner (D3) */
+            /** @description The person is a member or guest, or an admin acting on an owner invitation or role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7079,7 +7303,7 @@ export interface operations {
                             name: string;
                             slug: string;
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                         };
                         team: {
                             /** Format: uuid */
@@ -7275,7 +7499,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is a member of the workspace but not an owner (D3) */
+            /** @description The person is a member or guest, or an admin asking about an owner */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7526,7 +7750,7 @@ export interface operations {
                             workspace_id: string;
                             title: string;
                             /** @enum {string} */
-                            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             /**
                              * Format: uuid
                              * @default null
@@ -7665,7 +7889,7 @@ export interface operations {
                     team_id?: string;
                     description?: string;
                     /** @enum {string} */
-                    status?: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                    status?: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                     status_id?: string;
                     /** @enum {string} */
                     priority?: "urgent" | "high" | "medium" | "low" | "none";
@@ -7696,7 +7920,7 @@ export interface operations {
                         workspace_id: string;
                         title: string;
                         /** @enum {string} */
-                        status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                         /**
                          * Format: uuid
                          * @default null
@@ -7768,7 +7992,7 @@ export interface operations {
                             workspace_id: string;
                             title: string;
                             /** @enum {string} */
-                            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             /**
                              * Format: uuid
                              * @default null
@@ -7836,7 +8060,7 @@ export interface operations {
                                 key: string;
                                 title: string;
                                 /** @enum {string} */
-                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             };
                         }[];
                         /** @default [] */
@@ -8167,7 +8391,7 @@ export interface operations {
                         workspace_id: string;
                         title: string;
                         /** @enum {string} */
-                        status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                         /**
                          * Format: uuid
                          * @default null
@@ -8239,7 +8463,7 @@ export interface operations {
                             workspace_id: string;
                             title: string;
                             /** @enum {string} */
-                            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             /**
                              * Format: uuid
                              * @default null
@@ -8307,7 +8531,7 @@ export interface operations {
                                 key: string;
                                 title: string;
                                 /** @enum {string} */
-                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             };
                         }[];
                         /** @default [] */
@@ -8475,7 +8699,7 @@ export interface operations {
                     description?: string;
                     description_version?: number;
                     /** @enum {string} */
-                    status?: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                    status?: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                     status_id?: string;
                     /** @enum {string} */
                     priority?: "urgent" | "high" | "medium" | "low" | "none";
@@ -8505,7 +8729,7 @@ export interface operations {
                         workspace_id: string;
                         title: string;
                         /** @enum {string} */
-                        status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                         /**
                          * Format: uuid
                          * @default null
@@ -8577,7 +8801,7 @@ export interface operations {
                             workspace_id: string;
                             title: string;
                             /** @enum {string} */
-                            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             /**
                              * Format: uuid
                              * @default null
@@ -8645,7 +8869,7 @@ export interface operations {
                                 key: string;
                                 title: string;
                                 /** @enum {string} */
-                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             };
                         }[];
                         /** @default [] */
@@ -9163,7 +9387,7 @@ export interface operations {
                         workspace_id: string;
                         title: string;
                         /** @enum {string} */
-                        status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                         /**
                          * Format: uuid
                          * @default null
@@ -9235,7 +9459,7 @@ export interface operations {
                             workspace_id: string;
                             title: string;
                             /** @enum {string} */
-                            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             /**
                              * Format: uuid
                              * @default null
@@ -9303,7 +9527,7 @@ export interface operations {
                                 key: string;
                                 title: string;
                                 /** @enum {string} */
-                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             };
                         }[];
                         /** @default [] */
@@ -9436,7 +9660,7 @@ export interface operations {
                         workspace_id: string;
                         title: string;
                         /** @enum {string} */
-                        status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                         /**
                          * Format: uuid
                          * @default null
@@ -9508,7 +9732,7 @@ export interface operations {
                             workspace_id: string;
                             title: string;
                             /** @enum {string} */
-                            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             /**
                              * Format: uuid
                              * @default null
@@ -9576,7 +9800,7 @@ export interface operations {
                                 key: string;
                                 title: string;
                                 /** @enum {string} */
-                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             };
                         }[];
                         /** @default [] */
@@ -9716,7 +9940,7 @@ export interface operations {
                         workspace_id: string;
                         title: string;
                         /** @enum {string} */
-                        status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                         /**
                          * Format: uuid
                          * @default null
@@ -9788,7 +10012,7 @@ export interface operations {
                             workspace_id: string;
                             title: string;
                             /** @enum {string} */
-                            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             /**
                              * Format: uuid
                              * @default null
@@ -9856,7 +10080,7 @@ export interface operations {
                                 key: string;
                                 title: string;
                                 /** @enum {string} */
-                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             };
                         }[];
                         /** @default [] */
@@ -9989,7 +10213,7 @@ export interface operations {
                         workspace_id: string;
                         title: string;
                         /** @enum {string} */
-                        status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                         /**
                          * Format: uuid
                          * @default null
@@ -10061,7 +10285,7 @@ export interface operations {
                             workspace_id: string;
                             title: string;
                             /** @enum {string} */
-                            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             /**
                              * Format: uuid
                              * @default null
@@ -10129,7 +10353,7 @@ export interface operations {
                                 key: string;
                                 title: string;
                                 /** @enum {string} */
-                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             };
                         }[];
                         /** @default [] */
@@ -10807,7 +11031,7 @@ export interface operations {
                             workspace_id: string;
                             title: string;
                             /** @enum {string} */
-                            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             /**
                              * Format: uuid
                              * @default null
@@ -10926,6 +11150,92 @@ export interface operations {
             };
         };
     };
+    TrashController_purge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    issue_ids?: string[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        purged: string[];
+                        more: boolean;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only an owner may empty the trash */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     WorkspaceCatalogController_teams: {
         parameters: {
             query?: never;
@@ -10949,6 +11259,10 @@ export interface operations {
                             name: string;
                             /** Format: uuid */
                             default_project_id: string;
+                            /** @enum {string} */
+                            access: "public" | "private";
+                            /** Format: uuid */
+                            parent_id: string | null;
                             /** @enum {string} */
                             estimate_scale: "none" | "exponential" | "fibonacci" | "linear" | "tshirt";
                             /** Format: date-time */
@@ -11200,7 +11514,7 @@ export interface operations {
                             name: string | null;
                             email: string;
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                         }[];
                     };
                 };
@@ -11273,7 +11587,7 @@ export interface operations {
                     "application/json": {
                         statuses: {
                             /** @enum {string} */
-                            id: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            id: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             name: string;
                         }[];
                         priorities: {
@@ -11288,7 +11602,7 @@ export interface operations {
                             /** Format: uuid */
                             team_id: string;
                             /** @enum {string} */
-                            category: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            category: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             name: string;
                             /** @enum {string|null} */
                             color: "red" | "blue" | "purple" | "orange" | "green" | null;
@@ -11375,7 +11689,7 @@ export interface operations {
                                 workspace_id: string;
                                 title: string;
                                 /** @enum {string} */
-                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                                 /**
                                  * Format: uuid
                                  * @default null
@@ -11535,7 +11849,7 @@ export interface operations {
                                 key: string;
                                 title: string;
                                 /** @enum {string} */
-                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                                status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                             };
                             actor: {
                                 /** Format: uuid */
@@ -11724,7 +12038,7 @@ export interface operations {
                                 slug: string;
                             };
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                             team: {
                                 /** Format: uuid */
                                 id: string;
@@ -11757,7 +12071,7 @@ export interface operations {
                                 slug: string;
                             };
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                             team: {
                                 /** Format: uuid */
                                 id: string;
@@ -11790,7 +12104,7 @@ export interface operations {
                                 slug: string;
                             };
                             /** @enum {string} */
-                            role: "owner" | "member";
+                            role: "owner" | "admin" | "member" | "guest";
                             team: {
                                 /** Format: uuid */
                                 id: string;
@@ -12013,7 +12327,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person sees the project but is not an owner (D3) */
+            /** @description The person sees the project but is not an owner or admin */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12102,7 +12416,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person sees the project but is not an owner (D3) */
+            /** @description The person sees the project but is not an owner or admin */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12415,7 +12729,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person sees the team but is not an owner (D3) */
+            /** @description The person sees the team but is not an owner or admin */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14681,7 +14995,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is a member but not an owner, or the `Origin` check failed */
+            /** @description The person is a member or guest, or the `Origin` check failed */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14761,7 +15075,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is a member but not an owner, or the `Origin` check failed */
+            /** @description The person is a member or guest, or the `Origin` check failed */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15283,7 +15597,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person neither added the file nor is an owner */
+            /** @description The person neither added the file nor is an owner or admin */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15590,7 +15904,7 @@ export interface operations {
                         id: string;
                         title: string;
                         /** @enum {string} */
-                        status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                     };
                 };
             };
@@ -15646,7 +15960,7 @@ export interface operations {
                 "application/json": {
                     title: string;
                     /** @enum {string} */
-                    status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                    status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                 };
             };
         };
@@ -15661,7 +15975,7 @@ export interface operations {
                         id: string;
                         title: string;
                         /** @enum {string} */
-                        status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
                     };
                 };
             };

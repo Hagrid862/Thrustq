@@ -23,14 +23,16 @@ describe('My issues', () => {
   it('groups by status, active work first', () => {
     const groups = run((query) => selectIssueGroups(query, { assigneeId: BEN }));
     expect(groups.map((group) => group.status)).toEqual([
+      'triage',
       'in_progress',
       'in_review',
       'todo',
       'backlog',
       'done',
       'canceled',
+      'duplicate',
     ]);
-    expect(groups[0]?.issueIds).toEqual([LOGIN]);
+    expect(groups[1]?.issueIds).toEqual([LOGIN]);
   });
 
   it('counts them in every status', () => {

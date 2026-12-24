@@ -82,6 +82,14 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
     }
 
     const cases: readonly EndpointCase[] = [
+      // Emptying the trash early (#776). Nothing of the world is in the trash, so the owner removes nothing.
+      {
+        route: 'POST /api/workspaces/{workspaceId}/trash/purge',
+        send: (who, w) => who.post(`/api/workspaces/${w.workspaceId}/trash/purge`, {}),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
       {
         route: 'POST /api/invitations',
         send: (who, w) =>
@@ -513,6 +521,9 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'issue.set_estimate', args: (w) => ({ issue_id: w.ids.issueS, estimate: 3 }) },
       { name: 'issue.set_cycle', args: (w) => ({ issue_id: w.ids.issueS, cycle_id: w.ids.cycleT }) },
       { name: 'issue.set_milestone', args: (w) => ({ issue_id: w.ids.issueS, milestone_id: w.ids.milestoneS }) },
+      { name: 'issue.snooze', args: (w) => ({ issue_id: w.ids.issueS, until: '2099-01-01T09:00:00.000Z' }) },
+      { name: 'issue.mark_duplicate', args: (w) => ({ issue_id: w.ids.issueS, duplicate_of_id: w.ids.issueP }) },
+      { name: 'issue.mark_duplicate', args: (w) => ({ issue_id: w.ids.issueP, duplicate_of_id: w.ids.issueS }) },
       { name: 'project.set_overview', args: (w) => ({ project_id: w.ids.projectS, description: 'zq-planted' }) },
       {
         name: 'milestone.create',
@@ -565,6 +576,14 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       {
         name: 'document_comment.react',
         args: (w) => ({ document_comment_id: w.ids.documentCommentS, emoji: '👍', reacted: true }),
+      },
+      {
+        name: 'initiative.add_project',
+        args: (w) => ({ initiative_id: w.ids.initiativeId, project_id: w.ids.projectS }),
+      },
+      {
+        name: 'initiative.remove_project',
+        args: (w) => ({ initiative_id: w.ids.initiativeId, project_id: w.ids.projectS }),
       },
       {
         name: 'issue_template.create',

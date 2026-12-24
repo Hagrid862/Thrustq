@@ -6,7 +6,7 @@ import { addDays } from './cycle.js';
 import { estimateSchema } from './estimate.js';
 import { ISSUE_TITLE_MAX_LENGTH } from './issue.js';
 import { issuePrioritySchema } from './issue-priority.js';
-import { issueStatusSchema } from './issue-status.js';
+import { issueStatusSchema, workflowStatusSchema } from './issue-status.js';
 import {
   dateSchema,
   syncNameSchema,
@@ -44,7 +44,8 @@ export type TemplateRepeat = z.infer<typeof templateRepeatSchema>;
 export const templateSubIssueSchema = z.strictObject({
   title: titleSchema,
   description: textSchema,
-  status: issueStatusSchema.nullable(),
+  // A template presets work, so never `triage` or `duplicate`.
+  status: workflowStatusSchema.nullable(),
   priority: issuePrioritySchema.nullable(),
   estimate: estimateSchema.nullable(),
   assignee_id: uuidSchema.nullable(),
@@ -72,7 +73,7 @@ const templateFields = {
   name: syncNameSchema,
   title: lengthBetween(z.string().trim(), 0, ISSUE_TITLE_MAX_LENGTH),
   description: textSchema,
-  status: issueStatusSchema.nullable(),
+  status: workflowStatusSchema.nullable(),
   priority: issuePrioritySchema.nullable(),
   estimate: estimateSchema.nullable(),
   assignee_id: uuidSchema.nullable(),

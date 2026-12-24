@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { type Client, isAnyUuid, type Transaction } from '../database/database.js';
 import {
@@ -16,7 +17,7 @@ import {
   workspace,
   workspaceMember,
 } from '../database/schema.js';
-import { projectVisibleTo, teamVisibleTo } from './visibility.js';
+import { peopleVisibleToGuest, projectVisibleTo, teamVisibleTo } from './visibility.js';
 
 /** The person a request or mutation acts for, in the workspace it acts in. */
 export interface Actor {
@@ -78,33 +79,29 @@ export class PermissionService {
   }
 
   /**
-   * Where a person stands relative to a place they might be invited to (F2): `in_scope` when they already have access
-   * there (any member for the workspace; the team's members, or in a project also its members when it is private;
-   * owners everywhere), `in_workspace` when they are in the workspace without that access, `outside` when they are
-   * not a current member of it.
+   * Where a person stands relative to a place they might be invited to (F2): `in_scope` when they are there already (any
+   * member for the workspace; an owner everywhere; a team's members; for a project, whoever sees it), `in_workspace`
+   * when they are in the workspace without that, `outside` when they are not a current member of it. Seeing a public team
+   * is not being in it, so inviting such a person adds them.
    */
   async placementIn(
     client: Client,
     workspaceId: string,
     userId: string,
-    place: { teamId: string | null; project: Pick<Project, 'id' | 'access'> | null },
+    place: { teamId: string | null; project: Pick<Project, 'id'> | null },
   ): Promise<'in_scope' | 'in_workspace' | 'outside'> {
-    const membership = await this.findMembership(client, { userId, workspaceId });
+    const actor = { userId, workspaceId };
+    const membership = await this.findMembership(client, actor);
     if (!membership) return 'outside';
     if (membership.role === 'owner' || !place.teamId) return 'in_scope';
-
+    if (place.project) {
+      return (await this.canSeeProject(client, actor, place.project.id)) ? 'in_scope' : 'in_workspace';
+    }
     const [inTeam] = await client
       .select({ id: teamMember.id })
       .from(teamMember)
       .where(and(eq(teamMember.teamId, place.teamId), eq(teamMember.userId, userId)));
-    if (!inTeam) return 'in_workspace';
-    if (!place.project || place.project.access === 'public') return 'in_scope';
-
-    const [inProject] = await client
-      .select({ id: projectMember.id })
-      .from(projectMember)
-      .where(and(eq(projectMember.projectId, place.project.id), eq(projectMember.userId, userId)));
-    return inProject ? 'in_scope' : 'in_workspace';
+    return inTeam ? 'in_scope' : 'in_workspace';
   }
 
   /** Whether the person is a current member of a workspace other than `workspaceId` (D13, D19). */
@@ -146,8 +143,9 @@ export class PermissionService {
 
   /**
    * Whether the person may see a stored picture (#700). An avatar: their own, or that of someone who is or was in a
-   * workspace they are a current member of (former members are still named there). A logo: of a workspace they are a
-   * current member of. No workspace in the actor: a picture's address names none.
+   * workspace they are a current member of (former members are still named there); for a guest, only of the people they
+   * may know of (`visiblePeople`). A logo: of a workspace they are a current member of. No workspace in the actor: a
+   * picture's address names none.
    */
   async canSeePicture(client: Client, userId: string, pictureId: string): Promise<boolean> {
     if (!isUuid(userId) || !isUuid(pictureId)) return false;
@@ -164,6 +162,7 @@ export class PermissionService {
                 select 1 from ${workspaceMember} as theirs
                 join ${user} on ${user.id} = theirs.user_id
                 where theirs.workspace_id = mine.workspace_id and ${user.avatarId} = ${pictureId}
+                  and (mine.role <> 'guest' or theirs.user_id in (${peopleVisibleToGuest(userId, sql`mine.workspace_id`)}))
               )
             )
         )`);
@@ -175,6 +174,31 @@ export class PermissionService {
     const membership = await this.findMembership(client, actor);
     if (!membership) throw new NotFoundException();
     return membership;
+  }
+
+  /** The actor is a current owner or admin. Not found if they aren't a member; forbidden for a member or a guest. */
+  async assertAdmin(client: Client, actor: Actor): Promise<WorkspaceMember> {
+    const membership = await this.assertMember(client, actor);
+    if (!isWorkspaceAdmin(membership.role)) throw new ForbiddenException();
+    return membership;
+  }
+
+  /** The actor is a current member who is not a guest: what changes the whole workspace's vocabulary, such as labels. */
+  async assertNotGuest(client: Client, actor: Actor): Promise<WorkspaceMember> {
+    const membership = await this.assertMember(client, actor);
+    if (membership.role === 'guest') throw new ForbiddenException();
+    return membership;
+  }
+
+  /**
+   * The ids of the people the actor may know of, or `null` for everyone in the workspace: only a guest is limited
+   * (docs/architecture/permissions.md, "Guests and people").
+   */
+  async visiblePeople(client: Client, actor: Actor): Promise<ReadonlySet<string> | null> {
+    const membership = await this.assertMember(client, actor);
+    if (membership.role !== 'guest') return null;
+    const { rows } = await client.execute<{ user_id: string }>(peopleVisibleToGuest(actor.userId, actor.workspaceId));
+    return new Set(rows.map((row) => row.user_id));
   }
 
   /** The actor is a current owner of the workspace. Not found if they aren't a member; forbidden if a member. */
@@ -207,6 +231,27 @@ export class PermissionService {
     return rows.map((row) => row.userId);
   }
 
+  /** The roles of those of `userIds` who are current members of the workspace, by user id. */
+  async currentRoles(
+    client: Client,
+    workspaceId: string,
+    userIds: readonly string[],
+  ): Promise<Map<string, WorkspaceMember['role']>> {
+    const ids = [...new Set(userIds)].filter(isUuid);
+    if (ids.length === 0 || !isUuid(workspaceId)) return new Map();
+    const rows = await client
+      .select({ userId: workspaceMember.userId, role: workspaceMember.role })
+      .from(workspaceMember)
+      .where(
+        and(
+          eq(workspaceMember.workspaceId, workspaceId),
+          isNull(workspaceMember.removedAt),
+          isAnyUuid(workspaceMember.userId, ids),
+        ),
+      );
+    return new Map(rows.map((row) => [row.userId, row.role]));
+  }
+
   /** The project, if it is in the actor's workspace and they can see it. Archived projects stay visible. */
   async findVisibleProject(client: Client, actor: Actor, projectId: string): Promise<Project | null> {
     if (!isUuid(projectId) || !isUuid(actor.userId) || !isUuid(actor.workspaceId)) return null;
@@ -234,7 +279,7 @@ export class PermissionService {
     return row;
   }
 
-  /** The team, if it is in the actor's workspace and they can see it: an owner, or a member of the team. */
+  /** The team, if it is in the actor's workspace and they can see it (`teamVisibleTo`). */
   async findVisibleTeam(client: Client, actor: Actor, teamId: string): Promise<Team | null> {
     if (!isUuid(teamId) || !isUuid(actor.userId) || !isUuid(actor.workspaceId)) return null;
     const [row] = await client
@@ -378,6 +423,15 @@ export class PermissionService {
       );
     for (const row of rows) names.set(row.id, row.name);
     return names;
+  }
+
+  /** Whether `userId` is listed on the team. A workspace owner who sees it without being listed is not. */
+  async isTeamMember(client: Client, userId: string, teamId: string): Promise<boolean> {
+    const [row] = await client
+      .select({ id: teamMember.id })
+      .from(teamMember)
+      .where(and(eq(teamMember.teamId, teamId), eq(teamMember.userId, userId)));
+    return row !== undefined;
   }
 
   /** The people in each of `teamIds`, by team, in id order. A team without members is left out. For the export. */

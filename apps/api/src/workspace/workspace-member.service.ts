@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
-import type { WorkspaceMemberRemovalImpact } from '@thrustq/shared';
-import { and, eq } from 'drizzle-orm';
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { canManageRole, type WorkspaceMemberRemovalImpact } from '@thrustq/shared';
+import { and, eq, type SQL } from 'drizzle-orm';
 import { Database, isAnyUuid } from '../database/database.js';
-import { project } from '../database/schema.js';
+import { issue, project } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { countLostAccess } from '../sync/handlers/lost-access.js';
 import { issuesAssignedInWorkspace, removeFromWorkspace } from '../sync/handlers/workspace-member.js';
@@ -33,7 +33,7 @@ export class WorkspaceMemberService {
    * issues it would unassign, so the dry run and the removal agree by construction.
    *
    * The checks of the mutation, as HTTP answers: the person a current member of the workspace (else 404, like a
-   * workspace that doesn't exist), then an owner (a member gets 403). Someone who isn't a current member, or is
+   * workspace that doesn't exist), then an owner or admin (anyone else gets 403, as an admin does for an owner). Someone who isn't a current member, or is
    * unknown, has nothing to lose: all zero. It doesn't say whether this is the last owner; the client knows it from
    * the synced rows, and the mutation refuses it with `last_owner`.
    */
@@ -41,11 +41,15 @@ export class WorkspaceMemberService {
     const actor: Actor = { userId, workspaceId };
     try {
       await this.database.transaction(async (tx) => {
-        await this.permissions.assertOwner(tx, actor);
+        const { role } = await this.permissions.assertAdmin(tx, actor);
         const member: Actor = { userId: memberId, workspaceId };
-        if (!(await this.permissions.findMembership(tx, member))) throw new DryRun(NOTHING);
+        const membership = await this.permissions.findMembership(tx, member);
+        if (!membership) throw new DryRun(NOTHING);
+        if (!canManageRole(role, membership.role)) throw new ForbiddenException();
 
-        const visible = await this.permissions.visibleProjectIds(tx, member);
+        // The dialog counts only what the caller sees: an admin may not see every private project of the person.
+        const own = new Set(await this.permissions.visibleProjectIds(tx, actor));
+        const visible = (await this.permissions.visibleProjectIds(tx, member)).filter((id) => own.has(id));
         const privateProjects =
           visible.length === 0
             ? []
@@ -57,7 +61,10 @@ export class WorkspaceMemberService {
         throw new DryRun({
           lostProjects: visible.length,
           lostPrivateProjects: privateProjects.length,
-          unassignedIssues: await countLostAccess(tx, issuesAssignedInWorkspace(workspaceId, memberId)),
+          unassignedIssues: await countLostAccess(
+            tx,
+            and(issuesAssignedInWorkspace(workspaceId, memberId), isAnyUuid(issue.projectId, [...own])) as SQL,
+          ),
         });
       });
     } catch (error) {

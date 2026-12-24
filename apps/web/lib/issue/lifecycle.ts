@@ -15,6 +15,12 @@ export function deleteRequests(issues: readonly Issue[]): BulkRequest[] {
   }));
 }
 
+/** The sub-issues that a delete of these issues leaves behind: the marked ones go too. */
+export function stayingSubIssues(query: Query, issues: readonly Issue[]): Issue[] {
+  const marked = new Set(issues.map((issue) => issue.id));
+  return issues.flatMap((issue) => duplicableSubIssues(query, issue.id)).filter((sub) => !marked.has(sub.id));
+}
+
 /** Issues that are archived already are left out. */
 export function archiveRequests(issues: readonly Issue[]): BulkRequest[] {
   return issues

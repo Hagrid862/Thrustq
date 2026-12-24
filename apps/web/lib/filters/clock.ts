@@ -3,6 +3,8 @@ import {
   type IssueFilterContext,
   type IssueFilterRelationValue,
   type IssueRelationType,
+  type IssueStatus,
+  isClosedStatus,
   issueFilterClock,
   issueFilterConditions,
   isTimeZone,
@@ -35,7 +37,7 @@ export function browserTimeZone(): string {
   return browserZone;
 }
 
-const isOpen = (status: string | undefined) => status !== undefined && status !== 'done' && status !== 'canceled';
+const isOpen = (status: IssueStatus | undefined) => status !== undefined && !isClosedStatus(status);
 
 /**
  * Whether the issue has the relation (P15, #706), reading the links it has. The issue on the other end must be in the

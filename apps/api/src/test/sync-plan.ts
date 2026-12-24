@@ -8,13 +8,16 @@ import {
 } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import type { Db } from '../database/database.js';
-import { label } from '../database/schema.js';
+import { label, project } from '../database/schema.js';
 import { changes } from '../sync/change-writer.js';
 import { syncTableOf } from '../sync/sync-rows.js';
 import {
   createComment,
   createFavorite,
   createGitSettings,
+  createInitiative,
+  createInitiativeProject,
+  createInitiativeUpdate,
   createIssue,
   createIssueGitLink,
   createIssueLabel,
@@ -34,7 +37,7 @@ import {
   createWorkspaceMember,
 } from './factories.js';
 import type { Random } from './random.js';
-import { currentMembership, visibleProjectIds, visibleTeamIds, type World } from './sync-world.js';
+import { currentMembership, knownPeople, visibleProjectIds, visibleTeamIds, type World } from './sync-world.js';
 
 // The "what could a person do next" half of the property-based sync tests: a random starting workspace, and a
 // planner that turns the database as it is now (a `World`) and a seed into the next mutation. The planner mostly
@@ -75,7 +78,8 @@ async function logEverything(db: Db): Promise<void> {
 }
 
 /**
- * A workspace of 2 owners and 5 members, 2 or 3 teams of random members, each with its Triage project and one or two
+ * A workspace of 2 owners, an admin, 5 members and a guest, 2 or 3 teams (some public, now and then one a sub-team of
+ * the first) of random members, each with its Triage project and one or two
  * more (public or private, with random project members), a few issues, comments and labels, and the decoy workspace.
  * Made with the factories and then logged (`logEverything`). A first pull is a snapshot, so it reads none of the log.
  */
@@ -86,6 +90,9 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
   for (let i = 0; i < 2; i++) owners.push((await createWorkspaceMember(db, { workspaceId, role: 'owner' })).userId);
   const members = [];
   for (let i = 0; i < 5; i++) members.push((await createWorkspaceMember(db, { workspaceId, role: 'member' })).userId);
+  // An admin sees what a member sees; a guest only their teams (#715).
+  members.push((await createWorkspaceMember(db, { workspaceId, role: 'admin' })).userId);
+  const guest = (await createWorkspaceMember(db, { workspaceId, role: 'guest' })).userId;
 
   const labels: string[] = [];
   for (let i = 0; i < 3; i++) labels.push((await createLabel(db, { workspaceId })).id);
@@ -99,9 +106,15 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
   const issueIds: string[] = [];
 
   const teamCount = rng.between(2, 3);
+  let first: { id: string; open: boolean } | undefined;
   for (let t = 0; t < teamCount; t++) {
-    const team = await createTeam(db, { workspaceId });
-    const inTeam = [...rng.subset(members, 0.55), ...rng.subset(owners, 0.3)];
+    const open = rng.chance(0.35);
+    // The second team is now and then a sub-team of the first, private when the first is.
+    const parent: { id: string; open: boolean } | undefined = t === 1 && rng.chance(0.5) ? first : undefined;
+    const access = open && (parent?.open ?? true) ? 'public' : 'private';
+    const team = await createTeam(db, { workspaceId, access, parentId: parent?.id ?? null });
+    first ??= { id: team.id, open: access === 'public' };
+    const inTeam = [...rng.subset(members, 0.55), ...rng.subset(owners, 0.3), ...rng.subset([guest], 0.6)];
     for (const userId of inTeam) await createTeamMember(db, { teamId: team.id, userId });
     const projects = [team.defaultProjectId];
     // A template of each team (#703), so the runs have some to edit, delete and lose. Not drawn from `rng`.
@@ -145,6 +158,17 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
     }
   }
 
+  // Initiatives (#709) over the projects, so the runs have links and updates to change, delete and lose from the start.
+  // Not drawn from `rng`.
+  const allProjects = await db.select({ id: project.id }).from(project).where(eq(project.workspaceId, workspaceId));
+  for (const [index, creatorId] of [owners[0], members[0]].entries()) {
+    const goal = await createInitiative(db, { workspaceId, creatorId: creatorId as string });
+    for (const [n, { id: projectId }] of allProjects.entries()) {
+      if (n % 2 === index) await createInitiativeProject(db, { initiativeId: goal.id, projectId });
+    }
+    await createInitiativeUpdate(db, { initiativeId: goal.id, authorId: creatorId as string });
+  }
+
   for (const userId of rng.subset(members, 0.4)) {
     await createNotificationPreference(db, {
       userId,
@@ -156,7 +180,7 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
   }
 
   // Favorites (#699) to reorder and remove from the start, whether or not each person sees the target.
-  for (const userId of [...owners, ...members]) {
+  for (const userId of [...owners, ...members, guest]) {
     for (const [index, targetId] of issueIds.slice(0, 2).entries()) {
       await createFavorite(db, { userId, workspaceId, targetId, position: index + 1 });
     }
@@ -200,7 +224,8 @@ export interface Planned {
 /** A maker may name the sender itself, for a mutation that only one person can make: an author, a view's owner. */
 type Maker = (p: Planner, userId: string) => (Omit<Planned, 'userId'> & { userId?: string }) | null;
 
-const STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'] as const;
+const WORKFLOW_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'] as const;
+const STATUSES = ['triage', ...WORKFLOW_STATUSES, 'duplicate'] as const;
 const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
 const ESTIMATES = [1, 2, 3, 4, 5, 8, 16] as const;
 const RELATION_TYPES = ['blocks', 'related', 'duplicate_of'] as const;
@@ -214,6 +239,7 @@ const LABEL_NAMES = ['bug', 'Bug', 'feature', 'chore', 'Docs', 'docs'] as const;
 class Planner {
   readonly members: string[];
   readonly owners: string[];
+  private readonly admins: string[];
   private readonly visible = new Map<string, Set<string>>();
 
   constructor(
@@ -227,6 +253,7 @@ class Planner {
     );
     this.members = current.map((row) => row.user_id);
     this.owners = current.filter((row) => row.role === 'owner').map((row) => row.user_id);
+    this.admins = current.filter((row) => row.role === 'owner' || row.role === 'admin').map((row) => row.user_id);
   }
 
   projects() {
@@ -254,6 +281,14 @@ class Planner {
 
   labels() {
     return this.world.rows.label.filter((row) => row.workspace_id === this.workspaceId);
+  }
+
+  initiative() {
+    return this.rng.maybePick(this.world.rows.initiative.filter((row) => row.workspace_id === this.workspaceId));
+  }
+
+  reports() {
+    return this.world.rows.initiative_update.filter((row) => row.workspace_id === this.workspaceId);
   }
 
   /** A row of a project the person can see (nine times in ten), else any such row of the workspace. */
@@ -285,11 +320,16 @@ class Planner {
   documents(userId: string, trashed = false) {
     const projects = this.sees(userId);
     const teams = visibleTeamIds(this.world, this.workspaceId, userId);
+    const guest = knownPeople(this.world, this.workspaceId, userId) !== null;
     return this.world.rows.document.filter(
       (row) =>
         row.workspace_id === this.workspaceId &&
         this.world.goneDocumentRowIds.has(row.id) === trashed &&
-        (row.project_id !== null ? projects.has(row.project_id) : row.team_id === null || teams.has(row.team_id)),
+        (row.project_id !== null
+          ? projects.has(row.project_id)
+          : row.team_id === null
+            ? !guest
+            : teams.has(row.team_id)),
     );
   }
 
@@ -346,9 +386,10 @@ class Planner {
     return this.rng.maybePick(this.rng.chance(0.7) && seeing.length > 0 ? seeing : this.members);
   }
 
-  /** An owner (nine times in ten), else any member, who is refused. */
+  /** An owner or admin (nine times in ten), else any member, who is refused. */
   admin(): string | undefined {
-    return this.rng.maybePick(this.rng.chance(0.9) && this.owners.length > 0 ? this.owners : this.members);
+    const pool = this.rng.chance(0.3) ? this.admins : this.owners;
+    return this.rng.maybePick(this.rng.chance(0.9) && pool.length > 0 ? pool : this.members);
   }
 
   title() {
@@ -377,6 +418,22 @@ const field =
   };
 
 const makers: readonly (readonly [weight: number, maker: Maker])[] = [
+  // Joining and leaving (#715): a team they see for the first, mostly one of theirs for the second.
+  [
+    2,
+    (p) => {
+      const team = p.rng.maybePick(p.teams());
+      return team ? { name: 'team.join', args: { team_id: team.id } } : null;
+    },
+  ],
+  [
+    2,
+    (p, userId) => {
+      const own = p.teams().filter((row) => p.teamMembers(row.id).includes(userId));
+      const team = p.rng.maybePick(p.rng.chance(0.85) && own.length > 0 ? own : p.teams());
+      return team ? { name: 'team.leave', args: { team_id: team.id } } : null;
+    },
+  ],
   [
     9,
     (p, userId) => {
@@ -440,6 +497,14 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     field('issue.set_status', (p) => ({ status: p.rng.pick(STATUSES), status_id: p.rng.maybePick(p.statuses())?.id })),
   ],
   [4, field('issue.set_priority', (p) => ({ priority: p.rng.pick(PRIORITIES) }))],
+  // Out of the triage queue for a while, or back in it: an issue not in triage is left as it is.
+  [3, field('issue.snooze', (p) => ({ until: p.rng.chance(0.3) ? null : '2027-03-14T09:00:00.000Z' }))],
+  [
+    3,
+    field('issue.mark_duplicate', (p, issueId) => ({
+      duplicate_of_id: p.rng.maybePick(p.issues().filter((row) => row.id !== issueId))?.id ?? issueId,
+    })),
+  ],
   [
     5,
     field('issue.set_assignee', (p, issueId) => {
@@ -690,7 +755,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
   [2, () => ({ name: 'assignment.mark_all_seen', args: {} })],
   // Notifications (#431): mostly the person's own, sometimes another's (not_found) or one that does not exist.
   [
-    7,
+    8,
     (p, userId) => {
       const all = p.world.rows.notification;
       const own = all.filter((row) => row.user_id === userId);
@@ -836,7 +901,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
   ],
   // Display options (#694): set, or cleared with `null`. Now and then on another person's view, which is refused.
   [
-    8,
+    12,
     (p, userId) => {
       const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
       const own = views.filter((row) => row.user_id === userId);
@@ -969,6 +1034,113 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       const own = p.world.rows.project_update.filter((row) => row.author_id === userId);
       const target = p.inProjectFor(userId, p.rng.chance(0.8) && own.length > 0 ? own : p.world.rows.project_update);
       return target ? { name: 'project_update.delete', args: { project_update_id: target.id } } : null;
+    },
+  ],
+  // Initiatives (#709): the initiative is everyone's, each link is its project's.
+  [
+    2,
+    (p, userId) => ({
+      name: 'initiative.create',
+      args: {
+        id: p.rng.uuid7(),
+        name: `Initiative ${p.rng.hex(6)}`,
+        ...(p.rng.chance(0.5) && { owner_id: p.rng.maybePick(p.members) ?? userId }),
+      },
+    }),
+  ],
+  [
+    2,
+    (p, userId) => {
+      const target = p.initiative();
+      return target
+        ? {
+            name: 'initiative.update',
+            args: {
+              initiative_id: target.id,
+              name: `Initiative ${p.rng.hex(6)}`,
+              status: p.rng.pick(['planned', 'active', 'completed'] as const),
+              owner_id: p.rng.chance(0.5) ? null : (p.rng.maybePick(p.members) ?? userId),
+            },
+          }
+        : null;
+    },
+  ],
+  [
+    2,
+    (p, userId) => {
+      const target = p.initiative();
+      return target
+        ? {
+            userId: p.asOwner(target.creator_id, userId),
+            name: 'initiative.delete',
+            args: { initiative_id: target.id },
+          }
+        : null;
+    },
+  ],
+  [
+    5,
+    (p, userId) => {
+      const target = p.initiative();
+      const project = p.projectFor(userId);
+      return target && project
+        ? { name: 'initiative.add_project', args: { initiative_id: target.id, project_id: project.id } }
+        : null;
+    },
+  ],
+  [
+    3,
+    (p, userId) => {
+      const link = p.inProjectFor(userId, p.world.rows.initiative_project);
+      return link
+        ? {
+            name: 'initiative.remove_project',
+            args: { initiative_id: link.initiative_id, project_id: link.project_id },
+          }
+        : null;
+    },
+  ],
+  [
+    2,
+    (p) => {
+      const target = p.initiative();
+      return target
+        ? {
+            name: 'initiative_update.create',
+            args: {
+              id: p.rng.uuid7(),
+              initiative_id: target.id,
+              health: p.rng.pick(HEALTH),
+              body: `I ${p.rng.hex(6)}`,
+            },
+          }
+        : null;
+    },
+  ],
+  [
+    2,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.reports());
+      return target
+        ? {
+            userId: p.asOwner(target.author_id, userId),
+            name: 'initiative_update.edit',
+            args: { initiative_update_id: target.id, health: p.rng.pick(HEALTH), body: `Edited ${p.rng.hex(6)}` },
+          }
+        : null;
+    },
+  ],
+  [
+    2,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.reports());
+      return target
+        ? {
+            userId: p.asOwner(target.author_id, userId),
+            name: 'initiative_update.delete',
+            args: { initiative_update_id: target.id },
+          }
+        : null;
     },
   ],
   // Issue templates (#703): one's scope follows the project it names, so updates move rows between scopes.
@@ -1257,8 +1429,27 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
         name: `Team ${p.rng.hex(4)}`,
         default_project: { id: p.rng.uuid7(), prefix: p.rng.letters(p.rng.between(2, 5)) },
         member_ids: p.rng.subset(p.members, 0.4),
+        access: p.rng.chance(0.4) ? 'public' : 'private',
+        parent_id: p.rng.chance(0.2) ? (p.rng.maybePick(p.teams())?.id ?? null) : null,
       },
     }),
+  ],
+  [
+    4,
+    (p) => {
+      const team = p.rng.maybePick(p.teams());
+      return team
+        ? { name: 'team.set_access', args: { team_id: team.id, access: p.rng.pick(['public', 'private'] as const) } }
+        : null;
+    },
+  ],
+  [
+    3,
+    (p) => {
+      const team = p.rng.maybePick(p.teams());
+      const parent = p.rng.chance(0.7) ? p.rng.maybePick(p.teams()) : undefined;
+      return team ? { name: 'team.set_parent', args: { team_id: team.id, parent_id: parent?.id ?? null } } : null;
+    },
   ],
   [
     3,
@@ -1267,7 +1458,7 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
       args: {
         id: p.rng.uuid7(),
         team_id: p.rng.pick(p.teams()).id,
-        category: p.rng.pick(STATUSES),
+        category: p.rng.pick(WORKFLOW_STATUSES),
         name: p.rng.chance(0.2) ? 'Todo' : `Status ${p.rng.hex(4)}`,
       },
     }),
@@ -1304,8 +1495,16 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [1, (p) => ({ name: 'team.rename', args: { team_id: p.rng.pick(p.teams()).id, name: `Team ${p.rng.hex(4)}` } })],
+  [2, (p) => ({ name: 'team.set_triage', args: { team_id: p.rng.pick(p.teams()).id, enabled: p.rng.chance(0.6) } })],
   [
-    1,
+    2,
+    (p) => ({
+      name: 'team.set_sla_rules',
+      args: { team_id: p.rng.pick(p.teams()).id, urgent: p.rng.chance(0.2) ? null : p.rng.between(1, 72), high: 24 },
+    }),
+  ],
+  [
+    3,
     (p) => ({
       name: 'team.set_estimate_scale',
       args: { team_id: p.rng.pick(p.teams()).id, scale: p.rng.pick(estimateScaleSchema.options) },
@@ -1413,7 +1612,7 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
       return userId
         ? {
             name: 'workspace_member.set_role',
-            args: { user_id: userId, role: p.rng.pick(['owner', 'member'] as const) },
+            args: { user_id: userId, role: p.rng.pick(['owner', 'admin', 'member', 'member', 'guest'] as const) },
           }
         : null;
     },

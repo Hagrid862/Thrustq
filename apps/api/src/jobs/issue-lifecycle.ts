@@ -59,7 +59,9 @@ export interface IssueLifecycleOptions {
   readonly logger?: Pick<Logger, 'error'>;
 }
 
-const CLOSED = ['done', 'canceled'] as const;
+const CLOSED = ['done', 'canceled', 'duplicate'] as const;
+/** What auto-close leaves: closed issues, and the ones nobody has triaged yet. */
+const KEPT_OPEN_BY_CLOSE = [...CLOSED, 'triage'] as const;
 
 /** Nobody has touched the issue for `months`: not its fields, nothing in its history, and no linked commit or PR. */
 function untouched(now: Date, months: number): SQL | undefined {
@@ -128,7 +130,12 @@ async function automateBatch(
       teamId,
       batchSize,
       automation === 'close'
-        ? and(notInArray(issue.status, [...CLOSED]), untouched(now, months), noOpenSubIssue, noOpenPullRequest)
+        ? and(
+            notInArray(issue.status, [...KEPT_OPEN_BY_CLOSE]),
+            untouched(now, months),
+            noOpenSubIssue,
+            noOpenPullRequest,
+          )
         : and(inArray(issue.status, [...CLOSED]), untouched(now, months), noOpenSubIssue),
     );
     if (found.length === 0) return 0;
@@ -184,7 +191,7 @@ async function lockExpired(tx: Transaction, cutoff: Date, where: SQL | undefined
  * what is under an issue: every local copy dropped those rows when it was deleted. A favorite is its person's own row,
  * still in their copy, so it gets a `delete`. The issue's numbers are not given out again (the project's counter).
  */
-async function removeIssues(tx: Transaction, ids: readonly string[]): Promise<void> {
+export async function removeIssues(tx: Transaction, ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return;
   const events = tx.select({ id: activityEvent.id }).from(activityEvent).where(isAnyUuid(activityEvent.issueId, ids));
   await tx.delete(activityEventRef).where(inArray(activityEventRef.activityEventId, events));

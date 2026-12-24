@@ -3,9 +3,20 @@
  * the one it is segmented by and the time it covers. It lives in the address next to the filters, so a chart can be
  * reloaded, shared as a link and kept on the dashboard. Pure data and functions.
  */
+import { type IssueStatus, isClosedStatus, issueStatusSchema } from '@thrustq/shared';
+import { statusNames } from '../../components/status-icon';
 import { routes } from '../routes';
 
-export const MEASURES = ['count', 'points', 'cycle_time', 'lead_time', 'throughput', 'burnup'] as const;
+export const MEASURES = [
+  'count',
+  'points',
+  'cycle_time',
+  'lead_time',
+  'age',
+  'status_time',
+  'throughput',
+  'burnup',
+] as const;
 export type Measure = (typeof MEASURES)[number];
 
 export const DIMENSIONS = [
@@ -31,13 +42,23 @@ export type InsightConfig = {
   /** `null` for no segments. */
   segment: Dimension | null;
   range: Range;
+  /** The status time in status is about; other measures don't use it. */
+  status: IssueStatus;
+  /** One dot per issue over time instead of bars: only for the measures in days (`hasScatter`). */
+  scatter: boolean;
 };
+
+/** The statuses an issue can wait in. Time in a closed status is only the time since it was closed. */
+export const WAITING_STATUSES = issueStatusSchema.options.filter((status) => !isClosedStatus(status));
+const DEFAULT_STATUS: IssueStatus = 'in_progress';
 
 export const MEASURE_NAMES: Record<Measure, string> = {
   count: 'Issue count',
   points: 'Estimate points',
   cycle_time: 'Cycle time',
   lead_time: 'Lead time',
+  age: 'Issue age',
+  status_time: 'Time in status',
   throughput: 'Throughput',
   burnup: 'Burn-up',
 };
@@ -69,19 +90,27 @@ export const RANGE_LABELS: Record<Measure, string> = {
   points: 'Created in',
   cycle_time: 'Completed in',
   lead_time: 'Completed in',
+  age: 'Created in',
+  status_time: 'In it during',
   throughput: 'Completed in',
   burnup: 'Period',
 };
 
 /** Counts are of everything unless asked; what happens over time starts with the last twelve weeks. */
-export const defaultRange = (measure: Measure): Range => (measure === 'count' || measure === 'points' ? 'all' : '12w');
+export const defaultRange = (measure: Measure): Range =>
+  measure === 'count' || measure === 'points' || measure === 'age' ? 'all' : '12w';
 
 /** Throughput is sliced by time and burn-up has its own three lines, so these controls don't apply to them. */
 export const hasSlice = (measure: Measure) => measure !== 'throughput' && measure !== 'burnup';
 export const hasSegment = (measure: Measure) => measure !== 'burnup';
+/** The measures that are a number of days per issue, so every issue can be a dot. */
+export const hasScatter = (measure: Measure) =>
+  measure === 'cycle_time' || measure === 'lead_time' || measure === 'age' || measure === 'status_time';
+/** Whether the chart has a slice: a scatter plot has the date in its place. */
+export const isSliced = ({ measure, scatter }: InsightConfig) => hasSlice(measure) && !scatter;
 
 /** The address parameters of a chart. None of them is a filter parameter (`FILTER_PARAMS`). */
-export const INSIGHT_PARAMS = ['measure', 'slice', 'segment', 'range'] as const;
+export const INSIGHT_PARAMS = ['measure', 'slice', 'segment', 'range', 'in', 'chart'] as const;
 
 const oneOf = <T extends string>(values: readonly T[], value: string | null | undefined): T | undefined =>
   values.find((each) => each === value);
@@ -92,8 +121,11 @@ export function parseInsight(params: { get(name: string): string | null }): Insi
   const slice = oneOf(DIMENSIONS, params.get('slice')) ?? 'status';
   const segment = oneOf(DIMENSIONS, params.get('segment')) ?? null;
   const range = oneOf(RANGES, params.get('range')) ?? defaultRange(measure);
+  const status = oneOf(WAITING_STATUSES, params.get('in')) ?? DEFAULT_STATUS;
+  const scatter = hasScatter(measure) && params.get('chart') === 'scatter';
   // Segmented by what it is sliced by would colour each bar once: no segments.
-  return { measure, slice, segment: hasSlice(measure) && segment === slice ? null : segment, range };
+  const same = hasSlice(measure) && !scatter && segment === slice;
+  return { measure, slice, segment: same ? null : segment, range, status, scatter };
 }
 
 /** `base` with the chart written into it; defaults are left out, so the plain page keeps its plain address. */
@@ -101,9 +133,11 @@ export function writeInsight(base: URLSearchParams | string, config: InsightConf
   const params = new URLSearchParams(base);
   for (const name of INSIGHT_PARAMS) params.delete(name);
   if (config.measure !== 'count') params.set('measure', config.measure);
-  if (hasSlice(config.measure) && config.slice !== 'status') params.set('slice', config.slice);
+  if (isSliced(config) && config.slice !== 'status') params.set('slice', config.slice);
   if (hasSegment(config.measure) && config.segment) params.set('segment', config.segment);
   if (config.range !== defaultRange(config.measure)) params.set('range', config.range);
+  if (config.measure === 'status_time' && config.status !== DEFAULT_STATUS) params.set('in', config.status);
+  if (config.scatter && hasScatter(config.measure)) params.set('chart', 'scatter');
   return params;
 }
 
@@ -111,11 +145,14 @@ export function writeInsight(base: URLSearchParams | string, config: InsightConf
 export const dashboardHref = (workspace: string) => `${routes.insights(workspace)}?view=dashboard`;
 
 /** "Cycle time by assignee and priority, last 12 weeks": the heading of a chart. */
-export function insightTitle({ measure, slice, segment, range }: InsightConfig): string {
+export function insightTitle(config: InsightConfig): string {
+  const { measure, slice, segment, range, status } = config;
+  const name = measure === 'status_time' ? `Time in ${statusNames[status]}` : MEASURE_NAMES[measure];
   const by = [
-    hasSlice(measure) ? DIMENSION_NAMES[slice] : measure === 'throughput' ? 'Time' : null,
+    isSliced(config) ? DIMENSION_NAMES[slice] : measure === 'throughput' ? 'Time' : null,
     hasSegment(measure) && segment ? DIMENSION_NAMES[segment] : null,
-  ].flatMap((name) => (name ? [name.toLowerCase()] : []));
-  const what = by.length > 0 ? `${MEASURE_NAMES[measure]} by ${by.join(' and ')}` : MEASURE_NAMES[measure];
+  ].flatMap((dimension) => (dimension ? [dimension.toLowerCase()] : []));
+  const grouped = by.length > 0 ? `${name} by ${by.join(' and ')}` : name;
+  const what = config.scatter ? `${grouped}, scatter plot` : grouped;
   return range === 'all' ? what : `${what}, ${RANGE_NAMES[range].toLowerCase()}`;
 }

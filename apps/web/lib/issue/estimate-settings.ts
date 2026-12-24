@@ -19,7 +19,7 @@ export async function setEstimateScale(
     if (outcome.status === 'applied') return { applied: true, problem: null };
     if (outcome.status === 'elsewhere') return { applied: false, problem: null };
     if (outcome.status === 'rejected' && outcome.code === 'forbidden') {
-      return { applied: false, problem: 'Only owners can change estimates.' };
+      return { applied: false, problem: 'Only owners and admins can change estimates.' };
     }
     return failed;
   } catch {

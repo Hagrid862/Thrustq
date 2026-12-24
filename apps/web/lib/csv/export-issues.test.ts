@@ -4,12 +4,13 @@ import { BEN, WEB } from '../local-db/testing';
 import { ISSUE, issueRows, issueStore } from '../store/issue-fixture';
 import { LOGIN, listStore, OPS_TASK } from '../store/list-fixture';
 import { Query } from '../store/query';
-import { parseCsv } from './csv';
+import { readComments } from './comments';
+import { parseCsv, unguardCell } from './csv';
 import { csvFilename, EXPORT_COLUMNS, issuesCsv, viewIssueIds } from './export-issues';
 
 describe('issuesCsv', () => {
   it('writes a line for each issue, with names where the row has ids', () => {
-    const [header, line, ...rest] = parseCsv(issuesCsv(new Query(issueStore()), [ISSUE])) ?? [];
+    const [header, line, ...rest] = parseCsv(issuesCsv(new Query(issueStore()), [ISSUE], BEN)) ?? [];
     expect(header).toEqual(EXPORT_COLUMNS);
     expect(rest).toEqual([]);
     const cells = Object.fromEntries(EXPORT_COLUMNS.map((column, at) => [column, line?.[at]]));
@@ -23,20 +24,64 @@ describe('issuesCsv', () => {
     });
   });
 
+  it('writes each relation under the way the issue reads it, and the comments by thread', () => {
+    const store = issueStore();
+    const row = store.row('issue', ISSUE);
+    if (!row) throw new Error('No issue');
+    const other = { ...row, id: 'other', number: 43, title: 'Other' };
+    const comment = (id: string, parent: string | null, minute: number) => ({
+      id,
+      issue_id: ISSUE,
+      author_id: BEN,
+      body: id,
+      parent_id: parent,
+      resolved_at: null,
+      resolved_by: null,
+      edited_at: null,
+      created_at: `2026-12-01T10:0${minute}:00.000Z`,
+    });
+    store.batch((tx) =>
+      tx.replaceConfirmed({
+        ...issueRows,
+        issue: [row, other],
+        comment: [comment('first', null, 0), comment('second', null, 1), comment('reply', 'first', 2)],
+        issue_relation: [
+          {
+            id: 'relation',
+            workspace_id: issueRows.project[0]?.workspace_id ?? '',
+            issue_id: 'other',
+            related_issue_id: ISSUE,
+            type: 'blocks',
+            created_by: BEN,
+            created_at: '2026-12-01T10:00:00.000Z',
+          },
+        ],
+      }),
+    );
+    const [, line] = parseCsv(issuesCsv(new Query(store), [ISSUE], BEN)) ?? [];
+    const cell = (name: string) => line?.[EXPORT_COLUMNS.indexOf(name)] ?? '';
+    expect([cell('Blocks'), cell('Blocked by')]).toEqual(['', 'WEB-43']);
+    expect(readComments(unguardCell(cell('Comments'))).map((read) => [read.body, read.reply])).toEqual([
+      ['first', false],
+      ['reply', true],
+      ['second', false],
+    ]);
+  });
+
   it('gives an issue without a number yet no ID, and none as its sub-issue’s parent', () => {
     const store = issueStore();
     const row = store.row('issue', ISSUE);
     if (!row) throw new Error('No issue');
     const child = { ...row, id: 'child', number: 43, parent_id: ISSUE };
     store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue: [{ ...row, number: 0 }, child] }));
-    const lines = parseCsv(issuesCsv(new Query(store), [ISSUE, 'child'])) ?? [];
+    const lines = parseCsv(issuesCsv(new Query(store), [ISSUE, 'child'], BEN)) ?? [];
     const column = (name: string) => lines.slice(1).map((line) => line[EXPORT_COLUMNS.indexOf(name)]);
     expect(column('ID')).toEqual(['', 'WEB-43']);
     expect(column('Parent')).toEqual(['', '']);
   });
 
   it('has no line for an issue that is not in the copy', () => {
-    expect(parseCsv(issuesCsv(new Query(issueStore()), ['nothing']))).toHaveLength(1);
+    expect(parseCsv(issuesCsv(new Query(issueStore()), ['nothing'], BEN))).toHaveLength(1);
   });
 });
 

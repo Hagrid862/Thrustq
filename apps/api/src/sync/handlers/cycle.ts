@@ -54,7 +54,6 @@ export const teamSetCycleSettings: MutationHandler<'team.set_cycle_settings'> = 
     .update(team)
     .set({ ...next, cycleSettingsBy: actor.userId })
     .where(eq(team.id, args.team_id));
-  await changes.upsert(tx, 'team', args.team_id);
 
   const today = utcDate(now);
   if (next.cyclesEnabled) {
@@ -68,6 +67,9 @@ export const teamSetCycleSettings: MutationHandler<'team.set_cycle_settings'> = 
   } else if (current.cyclesEnabled) {
     await removeEmptyUpcomingCycles(tx, args.team_id, today);
   }
+  // After the cycles: the change writer takes the workspace's counter, and a cycle removed above may be locked by a
+  // `favorite.add` that takes the counter too.
+  await changes.upsert(tx, 'team', args.team_id);
   return {};
 };
 

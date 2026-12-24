@@ -35,6 +35,7 @@ import {
 import { createLeakFixture, expectNoLeak, type LeakFixture } from '../test/leak.js';
 import { changes, pruneChanges } from './change-writer.js';
 import { PullService } from './pull.service.js';
+import { syncTables } from './sync-rows.js';
 
 // `POST /api/sync/pull`: the cursor, the visibility filter at pull time, the collapse to current rows, the resets of a
 // bad, expired or ahead cursor and of an inconsistent log (#155); purge, bootstrap with its snapshot, and the
@@ -248,6 +249,28 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull', () => {
       await database.db.execute(sql`delete from ${label} where ${label.id} = ${gone.id}`);
       expect(await pull(userId, before, own)).toEqual({ type: 'reset', reason: 'inconsistent' });
     });
+  });
+
+  // After a rollback the log still has the changes of entities that only the newer build knew.
+  it('passes over a change of an entity this build does not know, and keeps the cursor for it', async () => {
+    const before = String(await lastSeq());
+    const made = await createLabel(database.db, { workspaceId: workspaceId() });
+    await database.db.transaction((tx) => changes.upsert(tx, 'label', made.id));
+    // This build, without labels: only the change writer may write the log.
+    const known = syncTables.label;
+    delete syncTables.label;
+    try {
+      const answer = await pullChanges(owner(), before);
+      expect(answer.changes).toEqual([]);
+      // A tab of the newer build, still open, has not had the change: its cursor must not pass it.
+      expect(answer.cursor).toBe(before);
+    } finally {
+      syncTables.label = known;
+    }
+    // Rolled forward again.
+    const later = await pullChanges(owner(), before);
+    expect(later.changes).toMatchObject([{ entity: 'label', id: made.id, op: 'upsert' }]);
+    expect(later.cursor).toBe(String(await lastSeq()));
   });
 
   describe('visibility at pull time', () => {

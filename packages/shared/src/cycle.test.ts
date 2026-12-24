@@ -25,6 +25,12 @@ describe('cycle dates', () => {
     expect(utcDate(new Date('2026-12-16T23:59:59.999Z'))).toBe('2026-12-16');
   });
 
+  it('keeps the years below 100 as they are', () => {
+    expect(addDays('0050-01-01', 1)).toBe('0050-01-02');
+    expect(addDays('0099-12-31', 1)).toBe('0100-01-01');
+    expect(daysBetween('0099-12-31', '0100-01-01')).toBe(1);
+  });
+
   it('finds the start day on or around a date', () => {
     expect(onOrBeforeWeekday('2026-12-16', 1)).toBe('2026-12-14');
     expect(onOrBeforeWeekday('2026-12-14', 1)).toBe('2026-12-14');

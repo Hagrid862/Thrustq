@@ -227,7 +227,9 @@ export class PullService {
 
     // 6–7. The incremental changes, collapsed, with their current rows. 8. The snapshot of the bootstrap.
     const incremental =
-      after === null ? [] : await this.incrementalChanges(tx, actor, after, lastSeq, bootstrap, guest);
+      after === null
+        ? { changes: [], through: lastSeq }
+        : await this.incrementalChanges(tx, actor, after, lastSeq, bootstrap, guest);
     const snapshot: SyncChange[] = [];
     for await (const batch of this.snapshotBatches(tx, actor, bootstrap, guest)) {
       for (const json of batch) snapshot.push(JSON.parse(json) as SyncChange);
@@ -236,9 +238,9 @@ export class PullService {
     // 9. Merge: a row in the snapshot is sent once, from there.
     const key = (entry: SyncChange) => `${entry.entity} ${entry.id}`;
     const inSnapshot = new Set(snapshot.map(key));
-    const changes = [...incremental.filter((entry) => !inSnapshot.has(key(entry))), ...snapshot];
+    const changes = [...incremental.changes.filter((entry) => !inSnapshot.has(key(entry))), ...snapshot];
 
-    return { type: 'changes', cursor: String(lastSeq), purge, bootstrap, changes };
+    return { type: 'changes', cursor: String(incremental.through), purge, bootstrap, changes };
   }
 
   /**
@@ -408,6 +410,10 @@ export class PullService {
    *   document moved there.
    *
    * Any other row the person can no longer see goes with the `delete` of its issue or with a purge.
+   *
+   * After a rollback the log still has changes of entities that only the newer build knows. They are passed over, where
+   * reading their rows would fail every pull. `through`, the answer's cursor, then stays at `after`: a tab of the newer
+   * build, still open, has not had them, and gets them once the server knows them again.
    */
   private async incrementalChanges(
     tx: Transaction,
@@ -416,8 +422,8 @@ export class PullService {
     lastSeq: number,
     bootstrap: Bootstrap,
     guest: boolean,
-  ): Promise<SyncChange[]> {
-    if (after >= lastSeq) return [];
+  ): Promise<{ changes: SyncChange[]; through: number }> {
+    if (after >= lastSeq) return { changes: [], through: lastSeq };
     const held = alias(change, 'held_change');
     // The newest change of each row in the window, and beside it, for a delete, a saved view or an issue template, the row's newest change
     // at the cursor (one index lookup each). The pull filter is applied once, to both.
@@ -500,7 +506,8 @@ export class PullService {
     const bootstrapped = new Set([...bootstrap.projects, ...bootstrap.teams]);
     const inBootstrap = (entry: LastChange) =>
       [entry.projectId, entry.refProjectId, entry.teamId].some((id) => id !== null && bootstrapped.has(id));
-    const last = all.filter((entry) => !(entry.visible && entry.op === 'upsert' && inBootstrap(entry)));
+    const known = all.filter((entry) => syncTables[entry.entity]);
+    const last = known.filter((entry) => !(entry.visible && entry.op === 'upsert' && inBootstrap(entry)));
 
     const upserts = new Map<SyncEntity, string[]>();
     for (const entry of last) {
@@ -512,7 +519,7 @@ export class PullService {
     }
     const current = await this.currentRows(tx, actor, upserts);
 
-    return last.map((entry): SyncChange => {
+    const changes = last.map((entry): SyncChange => {
       const { entity, entityId: id } = entry;
       if (!entry.visible || entry.op === 'delete') return { entity, id, op: 'delete' };
       const row = current.get(entity)?.rows.get(id);
@@ -526,6 +533,7 @@ export class PullService {
       }
       return { entity, id, op: 'upsert', row } as SyncChange;
     });
+    return { changes, through: known.length < all.length ? after : lastSeq };
   }
 
   /**

@@ -3,12 +3,13 @@
 // working, and `issue.status_id` names the status of the team inside it.
 import { z } from 'zod';
 import { type IssueStatus, issueStatusSchema } from './issue-status.js';
+import { lengthBetween } from './text.js';
 
 export const TEAM_STATUS_NAME_MAX = 40;
 /** Per team, all categories together, without the one `triage` and the one `duplicate` status every team has. */
 export const TEAM_STATUSES_MAX = 30;
 
-export const teamStatusNameSchema = z.string().trim().min(1).max(TEAM_STATUS_NAME_MAX);
+export const teamStatusNameSchema = lengthBetween(z.string().trim(), 1, TEAM_STATUS_NAME_MAX);
 
 /**
  * What every team starts with, one status per category, in workflow order. The database writes them for a new team

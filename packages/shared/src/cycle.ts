@@ -43,7 +43,8 @@ const DAY_MS = 86_400_000;
 
 function toUtcMs(date: string): number {
   const [year, month, day] = date.split('-').map(Number);
-  return Date.UTC(year as number, (month as number) - 1, day as number);
+  // Not `Date.UTC`: it reads the years 0 to 99 as 1900 to 1999.
+  return new Date(0).setUTCFullYear(year as number, (month as number) - 1, day as number);
 }
 
 /** `YYYY-MM-DD` of an instant, in UTC. */

@@ -387,6 +387,7 @@ export class WorkspaceExportService {
             title: row.title,
             description: row.description,
             status: row.status,
+            statusId: row.statusId,
             priority: row.priority,
             assigneeId: row.assigneeId,
             labelIds: row.labelIds,

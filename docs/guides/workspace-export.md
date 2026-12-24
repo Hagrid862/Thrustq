@@ -131,7 +131,7 @@ Every status report, oldest first: `id`, `projectId`, `authorId`, `health` (`on_
 
 ### `templates`
 
-Every [issue template](../product/issue-templates.md), oldest first: `id`, `teamId` (null for a workspace template), `projectId`, `name`, `title`, `description`, `status`, `priority`, `assigneeId`, `labelIds`, `dueInDays`, `estimate`, `subIssues` (each `title`, `description`, `status`, `priority`, `estimate`, `assignee_id`, `label_ids`), `repeat` (`unit`, `every`, `from`, `next`, `byId`, or null), `createdBy`, `createdAt`, `updatedAt`.
+Every [issue template](../product/issue-templates.md), oldest first: `id`, `teamId` (null for a workspace template), `projectId`, `name`, `title`, `description`, `status`, `statusId` (the team's status inside `status`, or null), `priority`, `assigneeId`, `labelIds`, `dueInDays`, `estimate`, `subIssues` (each `title`, `description`, `status`, `priority`, `estimate`, `assignee_id`, `label_ids`), `repeat` (`unit`, `every`, `from`, `next`, `byId`, or null), `createdBy`, `createdAt`, `updatedAt`.
 
 ### `documentTemplates`
 

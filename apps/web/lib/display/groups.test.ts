@@ -193,7 +193,11 @@ describe('by estimate (#775)', () => {
   estimated.batch((tx) => {
     tx.replaceConfirmed({
       ...issueRows,
-      team: issueRows.team.map((team) => (team.id === TEAM ? { ...team, estimate_scale: 'tshirt' as const } : team)),
+      team: [
+        ...issueRows.team.map((team) => (team.id === TEAM ? { ...team, estimate_scale: 'tshirt' as const } : team)),
+        // Another team's scale names nothing on this team's page.
+        { ...rows.team(id('f9')), estimate_scale: 'fibonacci' as const },
+      ],
       issue: [{ ...one, estimate: 2 }, { ...two, estimate: 8 }, three],
     });
     tx.setStatus('ready');

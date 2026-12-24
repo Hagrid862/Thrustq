@@ -153,7 +153,7 @@ export function CycleView({ workspace, teamId, number }: Props) {
           list={list}
           empty={<EmptyState kind="cycle" onCreateIssue={() => createIssue.open(create)} />}
           onClearFilters={filterState.clear}
-          filterBar={<FilterBar state={filterState} onOpenPanel={panel.show} />}
+          filterBar={<FilterBar scope={scope} state={filterState} onOpenPanel={panel.show} />}
         />
       </ShellContent>
     </FiltersLayout>

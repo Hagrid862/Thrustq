@@ -56,6 +56,7 @@ const fieldsOfDraft = (draft: Draft): TemplateFields => ({
   assigneeId: draft.assigneeId,
   labelIds: draft.labelIds,
   cycleId: draft.cycleId,
+  milestoneId: draft.milestoneId,
   dueDate: draft.dueDate,
   parentId: draft.parentId,
 });
@@ -68,20 +69,23 @@ export function removeTemplate(query: Query, draft: Draft): Draft {
   const kept = <K extends keyof TemplateFields>(key: K): TemplateFields[K] =>
     JSON.stringify(rest[key]) === JSON.stringify(after[key]) ? before[key] : rest[key];
   const projectId = kept('projectId');
-  // A cycle and a parent are of the project: they come back with it only.
+  // A cycle, a milestone and a parent are of the project: they come back with it only.
   const back = projectId === before.projectId;
+  // A status of a team is inside its category: the two go back together, or a change of one keeps both.
+  const statusKept = rest.status === after.status && (rest.statusId ?? null) === after.statusId;
   return {
     ...rest,
     projectId,
     title: kept('title'),
     description: kept('description'),
-    status: kept('status'),
-    statusId: kept('statusId'),
+    status: statusKept ? before.status : rest.status,
+    statusId: statusKept ? before.statusId : rest.statusId,
     priority: kept('priority'),
     estimate: onScale(scaleOf(query, projectId), kept('estimate')),
     assigneeId: assigneeAfterMove(query, projectId, kept('assigneeId')),
     labelIds: kept('labelIds'),
     cycleId: back ? kept('cycleId') : rest.cycleId,
+    milestoneId: back ? kept('milestoneId') : rest.milestoneId,
     dueDate: kept('dueDate'),
     parentId: back ? kept('parentId') : rest.parentId,
   };
@@ -112,6 +116,7 @@ export function applyTemplate(query: Query, userId: string, draft: Draft, templa
       assigneeAfterMove(query, projectId, template.assignee_id) ?? assigneeAfterMove(query, projectId, base.assigneeId),
     labelIds: labelIds.length > 0 ? labelIds : base.labelIds,
     cycleId: sameTeam ? base.cycleId : null,
+    milestoneId: projectId === base.projectId ? base.milestoneId : null,
     dueDate: template.due_in_days === null ? base.dueDate : templateDueDate(template.due_in_days),
     // A parent is of the project, so another project leaves it behind.
     parentId: projectId === base.projectId ? base.parentId : null,
@@ -131,6 +136,7 @@ export function templateNote(query: Query, from: Draft, to: Draft): string {
     assignee ? `${personLabel(assignee)} was unassigned: they can't see ${name}.` : '',
     from.estimate !== null && to.estimate === null ? `The estimate was removed: ${name} doesn't offer it.` : '',
     from.cycleId && to.cycleId === null ? `The cycle was removed: it belongs to another team than ${name}.` : '',
+    from.milestoneId && to.milestoneId === null ? 'The milestone was removed: it is in another project.' : '',
     from.parentId && to.parentId === null ? 'The parent was removed: it is in another project.' : '',
   ]
     .filter(Boolean)

@@ -2,15 +2,17 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { IconCheck, IconChevronDown, IconCopy } from '@tabler/icons-react';
-import type { Webhook, WebhookEvent, WebhookWithSecret } from '@thrustq/shared';
+import type { Webhook, WebhookEvent, WebhookFormat, WebhookWithSecret } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { copyText } from '../lib/invitation/invite';
 import { useTeams } from '../lib/store';
 import { toast } from '../lib/toast';
 import {
+  CHAT_URL_HINTS,
   createWebhook,
   EVENT_CHOICES,
+  FORMAT_CHOICES,
   hostOf,
   rotateWebhookSecret,
   troubleText,
@@ -107,6 +109,13 @@ function Steps({
     onChanged(result.webhook);
     setFresh(result);
   };
+  // A chat service checks no signature, so there is no secret to hand over.
+  const created = (result: WebhookWithSecret) => {
+    if (result.webhook.format === 'json') return made(result);
+    onChanged(result.webhook);
+    toast('Webhook saved');
+    onClose();
+  };
   if (fresh) return <Reveal fresh={fresh} rotated={state.kind === 'rotate'} onDone={onClose} />;
   if (state.kind === 'rotate')
     return <RotateStep webhook={state.webhook} pending={pending} onCancel={onClose} onRotated={made} />;
@@ -115,7 +124,7 @@ function Steps({
       webhook={state.kind === 'edit' ? state.webhook : undefined}
       pending={pending}
       onCancel={onClose}
-      onCreated={made}
+      onCreated={created}
       onSaved={(webhook) => {
         onChanged(webhook);
         toast('Webhook saved');
@@ -186,7 +195,11 @@ function WebhookForm({
   onSaved: (webhook: Webhook) => void;
 }) {
   const teams = useTeams();
-  const [url, setUrl] = useState(webhook?.url ?? '');
+  const [format, setFormat] = useState<WebhookFormat>(webhook?.format ?? 'json');
+  const [includePrivate, setIncludePrivate] = useState(webhook?.includePrivate ?? false);
+  const chat = format !== 'json';
+  // A chat webhook's address is its secret and is not read back: the field is empty, and empty keeps it.
+  const [url, setUrl] = useState(webhook && webhook.format === 'json' ? webhook.url : '');
   const [events, setEvents] = useState<readonly WebhookEvent[]>(webhook?.events ?? []);
   const [scope, setScope] = useState<Scope>(webhook?.teamId ? 'team' : 'workspace');
   const [teamId, setTeamId] = useState(webhook?.teamId ?? '');
@@ -210,7 +223,8 @@ function WebhookForm({
     submitted.preventDefault();
     if (running.current) return;
     const trimmed = url.trim();
-    if (!trimmed) {
+    const keepUrl = !trimmed && editing && chat;
+    if (!trimmed && !keepUrl) {
       setUrlError('Enter the address that should receive the requests.');
       urlField.current?.focus();
       return;
@@ -230,8 +244,14 @@ function WebhookForm({
     setNote(undefined);
     // In the order of the form, so the same choice is the same list.
     const ordered = EVENT_CHOICES.map((choice) => choice.value).filter((value) => events.includes(value));
-    const body = { url: trimmed, events: ordered, teamId: scope === 'team' ? chosenTeam : null };
-    const answer = editing ? await updateWebhook(webhook.id, body) : await createWebhook(body);
+    const body = {
+      events: ordered,
+      teamId: scope === 'team' ? chosenTeam : null,
+      ...(chat && { includePrivate }),
+    };
+    const answer = editing
+      ? await updateWebhook(webhook.id, { ...body, ...(!keepUrl && { url: trimmed }) })
+      : await createWebhook({ ...body, url: trimmed, ...(chat && { format }) });
     running.current = false;
     pending.current = false;
     setBusy(false);
@@ -254,14 +274,33 @@ function WebhookForm({
         {editing ? 'Edit webhook' : 'Create webhook'}
       </Dialog.Title>
       <Dialog.Description className="mt-8 text-reading text-text-secondary">
-        Thrustq sends a signed request to this address when something happens. It acts with the visibility of the owner
-        who made it.
+        {chat
+          ? 'Thrustq posts a short message to the channel when something happens. Everyone in the channel reads it.'
+          : 'Thrustq sends a signed request to this address when something happens. It acts with the visibility of the owner who made it.'}
       </Dialog.Description>
       <div className="mt-16 flex flex-col gap-16">
+        {!editing && (
+          <div className="flex flex-col gap-6">
+            <span className="text-small-medium text-text-secondary">Format</span>
+            <SegmentedControl
+              label="Format"
+              options={FORMAT_CHOICES}
+              value={format}
+              onValueChange={setFormat}
+              className="self-start"
+            />
+          </div>
+        )}
         <Field
           label="URL"
           error={urlError}
-          hint="The address that receives the requests. https only, with no username or password."
+          hint={
+            !chat
+              ? 'The address that receives the requests. https only, with no username or password.'
+              : editing
+                ? 'Leave empty to keep the current address.'
+                : CHAT_URL_HINTS[format]
+          }
         >
           <TextInput
             ref={urlField}
@@ -310,6 +349,14 @@ function WebhookForm({
             </Field>
           )}
         </div>
+        {chat && (
+          <Checkbox
+            label="Include private projects"
+            description="Titles and comments of issues in private projects are posted to the channel too."
+            checked={includePrivate}
+            onChange={(event) => setIncludePrivate(event.target.checked)}
+          />
+        )}
       </div>
       {note && (
         <p role="alert" className="mt-16 mb-0 text-small text-danger-text">

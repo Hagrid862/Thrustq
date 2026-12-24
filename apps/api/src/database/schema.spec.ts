@@ -323,7 +323,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the pictures, the files of an issue, the GitHub integration and the invitation of a sign-in request, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the pictures, the files of an issue, the GitHub integration, push subscriptions and the invitation of a sign-in request, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
@@ -347,6 +347,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('comment_search_comment_id_comment_id_fk', 'c'),
         key('cycle_team_fk', 'r'),
         key('cycle_workspace_id_workspace_id_fk', 'r'),
+        key('due_notice_issue_id_issue_id_fk', 'r'),
+        key('due_notice_user_id_user_id_fk', 'r'),
         key('favorite_user_id_user_id_fk', 'r'),
         key('favorite_workspace_id_workspace_id_fk', 'r'),
         key('git_settings_workspace_id_workspace_id_fk', 'c'),
@@ -377,6 +379,9 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('issue_relation_issue_id_issue_id_fk', 'r'),
         key('issue_relation_related_issue_id_issue_id_fk', 'r'),
         key('issue_relation_workspace_id_workspace_id_fk', 'r'),
+        key('issue_reminder_issue_id_issue_id_fk', 'r'),
+        key('issue_reminder_user_id_user_id_fk', 'r'),
+        key('issue_reminder_workspace_id_workspace_id_fk', 'r'),
         key('issue_search_issue_id_issue_id_fk', 'c'),
         key('issue_status_id_team_status_id_fk', 'r'),
         key('issue_subscription_issue_id_issue_id_fk', 'r'),
@@ -405,6 +410,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('project_update_project_id_project_id_fk', 'r'),
         key('project_update_workspace_id_workspace_id_fk', 'r'),
         key('project_workspace_id_workspace_id_fk', 'r'),
+        key('push_subscription_session_id_session_id_fk', 'c'),
+        key('push_subscription_user_id_user_id_fk', 'c'),
         key('reaction_comment_id_comment_id_fk', 'r'),
         key('reaction_issue_id_issue_id_fk', 'r'),
         key('reaction_user_id_user_id_fk', 'r'),
@@ -459,6 +466,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'comment_search USING gin (thrustq_trigram_keys(workspace_id, body))',
         'comment_search USING btree (issue_id)',
         'cycle USING btree (team_id, starts_on)',
+        'due_notice USING btree (created_at)',
         'invitation USING btree (expires_at)',
         'invitation USING btree (workspace_id) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL))',
         'issue_alias USING btree (issue_id)',
@@ -476,6 +484,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         "issue USING btree (array_position(ARRAY['urgent'::text, 'high'::text, 'medium'::text, 'low'::text, 'none'::text], priority), id)",
         'issue USING btree (project_id, status)',
         'issue_relation USING btree (related_issue_id)',
+        'issue_reminder USING btree (issue_id)',
+        'issue_reminder USING btree (remind_at)',
         'issue_search USING gin (thrustq_trigram_keys(workspace_id, description))',
         'issue_search USING gin (thrustq_trigram_keys(workspace_id, title))',
         'issue USING btree (status_id) WHERE (status_id IS NOT NULL)',
@@ -493,6 +503,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'project_member USING btree (user_id)',
         'project USING btree (team_id)',
         'project_update USING btree (project_id)',
+        'push_subscription USING btree (session_id)',
+        'push_subscription USING btree (user_id)',
         'reaction USING btree (issue_id)',
         'saved_view USING btree (shared_with_team_id) WHERE (shared_with_team_id IS NOT NULL)',
         'saved_view USING btree (user_id)',

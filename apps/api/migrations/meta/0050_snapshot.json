@@ -1,5 +1,5 @@
 {
-  "id": "8aa927af-3a64-4656-8d54-ddd7b96670dc",
+  "id": "b8620323-f965-4f6f-aa15-7d3bf0dcc9fe",
   "prevId": "3eca7781-f930-435f-9865-0522b66126f1",
   "version": "7",
   "dialect": "postgresql",
@@ -841,7 +841,7 @@
         },
         "change_entity_check": {
           "name": "change_entity_check",
-          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'team_status', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse', 'favorite', 'issue_git_link', 'git_settings', 'issue_template')"
+          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_reminder', 'issue_subscription', 'notification_preference', 'group_collapse', 'favorite', 'issue_git_link', 'git_settings', 'issue_template')"
         },
         "change_op_check": {
           "name": "change_op_check",
@@ -1342,6 +1342,116 @@
         "cycle_description_check": {
           "name": "cycle_description_check",
           "value": "char_length(\"cycle\".\"description\") <= 100000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.due_notice": {
+      "name": "due_notice",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issue_id": {
+          "name": "issue_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "due_date": {
+          "name": "due_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "due_notice_created_at_idx": {
+          "name": "due_notice_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "due_notice_user_id_user_id_fk": {
+          "name": "due_notice_user_id_user_id_fk",
+          "tableFrom": "due_notice",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "due_notice_issue_id_issue_id_fk": {
+          "name": "due_notice_issue_id_issue_id_fk",
+          "tableFrom": "due_notice",
+          "tableTo": "issue",
+          "columnsFrom": [
+            "issue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "due_notice_issue_id_user_id_due_date_kind_unique": {
+          "name": "due_notice_issue_id_user_id_due_date_kind_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "issue_id",
+            "user_id",
+            "due_date",
+            "kind"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "due_notice_kind_check": {
+          "name": "due_notice_kind_check",
+          "value": "\"due_notice\".\"kind\" in ('soon', 'overdue')"
         }
       },
       "isRLSEnabled": false
@@ -2105,12 +2215,6 @@
           "notNull": true,
           "default": "'backlog'"
         },
-        "status_id": {
-          "name": "status_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "priority": {
           "name": "priority",
           "type": "text",
@@ -2291,22 +2395,6 @@
           "method": "btree",
           "with": {}
         },
-        "issue_status_id_idx": {
-          "name": "issue_status_id_idx",
-          "columns": [
-            {
-              "expression": "status_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"issue\".\"status_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "issue_assignee_id_idx": {
           "name": "issue_assignee_id_idx",
           "columns": [
@@ -2452,19 +2540,6 @@
           "tableTo": "project",
           "columnsFrom": [
             "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "issue_status_id_team_status_id_fk": {
-          "name": "issue_status_id_team_status_id_fk",
-          "tableFrom": "issue",
-          "tableTo": "team_status",
-          "columnsFrom": [
-            "status_id"
           ],
           "columnsTo": [
             "id"
@@ -3131,6 +3206,137 @@
           "value": "\"issue_relation\".\"type\" <> 'related' or \"issue_relation\".\"issue_id\" < \"issue_relation\".\"related_issue_id\""
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.issue_reminder": {
+      "name": "issue_reminder",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issue_id": {
+          "name": "issue_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "remind_at": {
+          "name": "remind_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "issue_reminder_issue_id_idx": {
+          "name": "issue_reminder_issue_id_idx",
+          "columns": [
+            {
+              "expression": "issue_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "issue_reminder_remind_at_idx": {
+          "name": "issue_reminder_remind_at_idx",
+          "columns": [
+            {
+              "expression": "remind_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "issue_reminder_workspace_id_workspace_id_fk": {
+          "name": "issue_reminder_workspace_id_workspace_id_fk",
+          "tableFrom": "issue_reminder",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "issue_reminder_user_id_user_id_fk": {
+          "name": "issue_reminder_user_id_user_id_fk",
+          "tableFrom": "issue_reminder",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "issue_reminder_issue_id_issue_id_fk": {
+          "name": "issue_reminder_issue_id_issue_id_fk",
+          "tableFrom": "issue_reminder",
+          "tableTo": "issue",
+          "columnsFrom": [
+            "issue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "issue_reminder_user_id_issue_id_unique": {
+          "name": "issue_reminder_user_id_issue_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "issue_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.issue_search": {
@@ -3955,6 +4161,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "snoozed_until": {
+          "name": "snoozed_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "emailed_at": {
           "name": "emailed_at",
           "type": "timestamp with time zone",
@@ -4143,7 +4355,7 @@
       "checkConstraints": {
         "notification_type_check": {
           "name": "notification_type_check",
-          "value": "\"notification\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed', 'reacted')"
+          "value": "\"notification\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed', 'reacted', 'reminder', 'due_soon')"
         },
         "notification_data_check": {
           "name": "notification_data_check",
@@ -4239,7 +4451,7 @@
       "checkConstraints": {
         "notification_preference_type_check": {
           "name": "notification_preference_type_check",
-          "value": "\"notification_preference\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed', 'reacted')"
+          "value": "\"notification_preference\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed', 'reacted', 'reminder', 'due_soon')"
         }
       },
       "isRLSEnabled": false
@@ -5804,141 +6016,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.team_status": {
-      "name": "team_status",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "team_id": {
-          "name": "team_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "category": {
-          "name": "category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "color": {
-          "name": "color",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "team_status_team_id_lower_name_unique": {
-          "name": "team_status_team_id_lower_name_unique",
-          "columns": [
-            {
-              "expression": "team_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lower(\"name\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "team_status_workspace_id_workspace_id_fk": {
-          "name": "team_status_workspace_id_workspace_id_fk",
-          "tableFrom": "team_status",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "team_status_team_fk": {
-          "name": "team_status_team_fk",
-          "tableFrom": "team_status",
-          "tableTo": "team",
-          "columnsFrom": [
-            "team_id",
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id",
-            "workspace_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "team_status_category_check": {
-          "name": "team_status_category_check",
-          "value": "\"team_status\".\"category\" in ('backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled')"
-        },
-        "team_status_name_check": {
-          "name": "team_status_name_check",
-          "value": "char_length(btrim(\"team_status\".\"name\", E' \\t\\n\\r')) between 1 and 40"
-        },
-        "team_status_color_check": {
-          "name": "team_status_color_check",
-          "value": "\"team_status\".\"color\" in ('red', 'blue', 'purple', 'orange', 'green')"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.user": {

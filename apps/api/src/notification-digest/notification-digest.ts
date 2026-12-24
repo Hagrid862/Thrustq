@@ -67,6 +67,8 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   commented: 'Comments',
   status_changed: 'Status changes',
   reacted: 'Reactions',
+  reminder: 'Reminders',
+  due_soon: 'Due dates',
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -79,13 +81,18 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 /** What happened, in a few words, from the actor's name. No comment text: the email names the issue and no more. */
-function describeChange(row: Pick<ClaimedRow, 'type' | 'data' | 'actor_name'>): string {
+export function describeChange(row: Pick<ClaimedRow, 'type' | 'data' | 'actor_name'>): string {
   const actor = row.actor_name?.trim() || 'Someone';
   switch (row.type) {
     case 'assigned':
       return `${actor} assigned you`;
     case 'mentioned':
       return `${actor} mentioned you`;
+    // Made by a job: nobody did it (#704).
+    case 'reminder':
+      return 'Your reminder';
+    case 'due_soon':
+      return row.data.overdue === true ? 'It is overdue' : 'It is due soon';
     case 'commented':
       return typeof row.data.parent_id === 'string' ? `${actor} replied` : `${actor} commented`;
     case 'reacted':
@@ -188,7 +195,7 @@ export class NotificationDigest implements OnModuleInit {
     return sql`
       from ${notification} as n
       join ${issue} as i on i.id = n.issue_id
-      where n.read_at is null and n.emailed_at is null
+      where n.read_at is null and n.emailed_at is null and n.snoozed_until is null
         and n.created_at <= ${iso(-DIGEST_WAIT_MINUTES * MINUTE)}::timestamptz
         and n.created_at > ${iso(-DIGEST_MAX_AGE_HOURS * HOUR)}::timestamptz
         ${userId === undefined ? sql`` : sql`and n.user_id = ${userId}::uuid`}

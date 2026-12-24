@@ -37,4 +37,4 @@ The [REST API](../guides/api.md) and the [MCP server](../guides/mcp.md) read and
 
 ## Not built
 
-Filtering, grouping and ordering by estimate, totals per cycle or project, a zero or an extended scale, and importing estimates from other tools.
+Filtering, grouping and ordering lists by estimate, a zero or an extended scale, and importing estimates from other tools. [Insights](insights.md) sums estimates and slices its charts by them.

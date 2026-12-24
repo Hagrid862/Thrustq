@@ -52,6 +52,10 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'GET /api/auth/sessions': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
   'DELETE /api/auth/sessions': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
   'DELETE /api/auth/sessions/{sessionId}': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  // Web push (#704): the person's own browsers. Never a token's: it must not point push at an address of its own.
+  'GET /api/push/config': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'PUT /api/push/subscriptions': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'DELETE /api/push/subscriptions': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
   'POST /api/workspaces': { reach: 'cookie', kind: 'own', testedIn: null },
   'POST /api/tokens': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },
   'GET /api/tokens': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },
@@ -121,6 +125,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'GET /api/teams/{teamId}/git-automation': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'PUT /api/teams/{teamId}/git-automation': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'POST /api/integrations/github/{integrationId}/webhook': {
+    reach: 'public',
+    kind: 'token',
+    testedIn: 'rest-paths.spec.ts',
+  },
+  'POST /api/integrations/gitlab/{integrationId}/webhook': {
     reach: 'public',
     kind: 'token',
     testedIn: 'rest-paths.spec.ts',
@@ -264,6 +273,10 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'notification.mark_all_read': 'own',
   'issue.subscribe': 'own',
   'issue.unsubscribe': 'own',
+  'notification.snooze': 'own',
+  'notification.delete': 'own',
+  'notification.delete_all': 'own',
+  'issue.set_reminder': 'own',
   'notification_preference.set': 'own',
   'preference.set_group_collapsed': 'own',
   'favorite.add': 'own',

@@ -39,6 +39,8 @@ export interface Delivery {
   /** The owner who answers for the integration: the actor of the Activity entries. */
   readonly actorId: string;
   readonly linkCommits: boolean;
+  /** Who sent it: the name the Activity entries read as. */
+  readonly via: 'github' | 'gitlab';
 }
 
 /** The most commits of one push that are read, the newest ones. */
@@ -165,7 +167,8 @@ export class GithubEvents {
             title: pr.title,
             url: pr.html_url,
             state,
-            author: pr.user?.login ?? null,
+            // GitLab names the author only in the author's own events: what an earlier one said stays.
+            author: pr.user?.login ?? current?.author ?? null,
             branch: pr.head.ref,
           };
           await this.writeLink(tx, current, written, {
@@ -417,7 +420,7 @@ export class GithubEvents {
   }
 
   /**
-   * As `issue.set_status`, with `via: 'github'` in the Activity entry so it doesn't read as the owner's own doing, and
+   * As `issue.set_status`, with `via` (`github` or `gitlab`) in the Activity entry so it doesn't read as the owner's own doing, and
    * without a notification: an automation is nobody's action (decision 51). A canceled issue stays canceled. A started
    * issue with no cycle joins the running one when the team adds them by itself (#705).
    */
@@ -440,15 +443,15 @@ export class GithubEvents {
       .where(eq(issue.id, target.id));
     const context = { tx, actor: { userId: delivery.actorId, workspaceId: delivery.workspaceId } };
     if (reopened) {
-      written.events.push(await writeActivity(context, target.id, 'unarchived', {}));
+      written.events.push(await writeActivity(context, target.id, 'unarchived', { via: 'github' }));
       target.archivedAt = null;
     }
     written.events.push(
-      await writeActivity(context, target.id, 'status_changed', { from: target.status, to: status, via: 'github' }),
+      await writeActivity(context, target.id, 'status_changed', { from: target.status, to: status, via: delivery.via }),
     );
     if (joins) {
       written.events.push(
-        await writeActivity(context, target.id, 'cycle_changed', { from: null, to: joins, via: 'github' }),
+        await writeActivity(context, target.id, 'cycle_changed', { from: null, to: joins, via: delivery.via }),
       );
       target.cycleId = joins;
     }

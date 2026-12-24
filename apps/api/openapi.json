@@ -14279,7 +14279,9 @@
                               "mentioned",
                               "commented",
                               "status_changed",
-                              "reacted"
+                              "reacted",
+                              "reminder",
+                              "due_soon"
                             ]
                           },
                           "issue": {
@@ -15696,6 +15698,351 @@
         ]
       }
     },
+    "/api/push/config": {
+      "get": {
+        "operationId": "PushController_configuration",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "public_key": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "public_key"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request used an API token, or did not come from the web app (the `Origin` check)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Push"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/push/subscriptions": {
+      "put": {
+        "operationId": "PushController_subscribe",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "endpoint": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "format": "uri"
+                  },
+                  "keys": {
+                    "type": "object",
+                    "properties": {
+                      "p256dh": {
+                        "type": "string",
+                        "pattern": "^B[\\w-]{86}$"
+                      },
+                      "auth": {
+                        "type": "string",
+                        "pattern": "^[\\w-]{22}$"
+                      }
+                    },
+                    "required": [
+                      "p256dh",
+                      "auth"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "endpoint",
+                  "keys"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "subscribed"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request used an API token, or did not come from the web app (the `Origin` check)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This server has no web push",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Push"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "PushController_unsubscribe",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "endpoint": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  }
+                },
+                "required": [
+                  "endpoint"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "unsubscribed"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request used an API token, or did not come from the web app (the `Origin` check)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Push"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/teams/{teamId}/members/{userId}/removal-impact": {
       "get": {
         "operationId": "TeamController_removalImpact",
@@ -15864,6 +16211,18 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "json",
+                      "slack",
+                      "discord",
+                      "teams"
+                    ]
+                  },
+                  "includePrivate": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -15893,6 +16252,18 @@
                         },
                         "url": {
                           "type": "string"
+                        },
+                        "format": {
+                          "type": "string",
+                          "enum": [
+                            "json",
+                            "slack",
+                            "discord",
+                            "teams"
+                          ]
+                        },
+                        "includePrivate": {
+                          "type": "boolean"
                         },
                         "events": {
                           "type": "array",
@@ -15952,6 +16323,8 @@
                       "required": [
                         "id",
                         "url",
+                        "format",
+                        "includePrivate",
                         "events",
                         "teamId",
                         "enabled",
@@ -16080,6 +16453,18 @@
                           "url": {
                             "type": "string"
                           },
+                          "format": {
+                            "type": "string",
+                            "enum": [
+                              "json",
+                              "slack",
+                              "discord",
+                              "teams"
+                            ]
+                          },
+                          "includePrivate": {
+                            "type": "boolean"
+                          },
                           "events": {
                             "type": "array",
                             "items": {
@@ -16138,6 +16523,8 @@
                         "required": [
                           "id",
                           "url",
+                          "format",
+                          "includePrivate",
                           "events",
                           "teamId",
                           "enabled",
@@ -16280,6 +16667,9 @@
                   "enabled": {
                     "type": "boolean"
                   },
+                  "includePrivate": {
+                    "type": "boolean"
+                  },
                   "confirmedUrl": {
                     "type": "string",
                     "maxLength": 2048
@@ -16305,6 +16695,18 @@
                     },
                     "url": {
                       "type": "string"
+                    },
+                    "format": {
+                      "type": "string",
+                      "enum": [
+                        "json",
+                        "slack",
+                        "discord",
+                        "teams"
+                      ]
+                    },
+                    "includePrivate": {
+                      "type": "boolean"
                     },
                     "events": {
                       "type": "array",
@@ -16364,6 +16766,8 @@
                   "required": [
                     "id",
                     "url",
+                    "format",
+                    "includePrivate",
                     "events",
                     "teamId",
                     "enabled",
@@ -16487,6 +16891,18 @@
                     "url": {
                       "type": "string"
                     },
+                    "format": {
+                      "type": "string",
+                      "enum": [
+                        "json",
+                        "slack",
+                        "discord",
+                        "teams"
+                      ]
+                    },
+                    "includePrivate": {
+                      "type": "boolean"
+                    },
                     "events": {
                       "type": "array",
                       "items": {
@@ -16545,6 +16961,8 @@
                   "required": [
                     "id",
                     "url",
+                    "format",
+                    "includePrivate",
                     "events",
                     "teamId",
                     "enabled",
@@ -16673,6 +17091,18 @@
                         "url": {
                           "type": "string"
                         },
+                        "format": {
+                          "type": "string",
+                          "enum": [
+                            "json",
+                            "slack",
+                            "discord",
+                            "teams"
+                          ]
+                        },
+                        "includePrivate": {
+                          "type": "boolean"
+                        },
                         "events": {
                           "type": "array",
                           "items": {
@@ -16731,6 +17161,8 @@
                       "required": [
                         "id",
                         "url",
+                        "format",
+                        "includePrivate",
                         "events",
                         "teamId",
                         "enabled",
@@ -16867,6 +17299,18 @@
                     "url": {
                       "type": "string"
                     },
+                    "format": {
+                      "type": "string",
+                      "enum": [
+                        "json",
+                        "slack",
+                        "discord",
+                        "teams"
+                      ]
+                    },
+                    "includePrivate": {
+                      "type": "boolean"
+                    },
                     "events": {
                       "type": "array",
                       "items": {
@@ -16925,6 +17369,8 @@
                   "required": [
                     "id",
                     "url",
+                    "format",
+                    "includePrivate",
                     "events",
                     "teamId",
                     "enabled",
@@ -17682,6 +18128,9 @@
                         "webhookUrl": {
                           "type": "string"
                         },
+                        "gitlabWebhookUrl": {
+                          "type": "string"
+                        },
                         "linkCommits": {
                           "type": "boolean"
                         },
@@ -17703,6 +18152,7 @@
                       "required": [
                         "id",
                         "webhookUrl",
+                        "gitlabWebhookUrl",
                         "linkCommits",
                         "lastDeliveryAt",
                         "paused",
@@ -17809,6 +18259,9 @@
                         "webhookUrl": {
                           "type": "string"
                         },
+                        "gitlabWebhookUrl": {
+                          "type": "string"
+                        },
                         "linkCommits": {
                           "type": "boolean"
                         },
@@ -17830,6 +18283,7 @@
                       "required": [
                         "id",
                         "webhookUrl",
+                        "gitlabWebhookUrl",
                         "linkCommits",
                         "lastDeliveryAt",
                         "paused",
@@ -17839,11 +18293,15 @@
                     },
                     "secret": {
                       "type": "string"
+                    },
+                    "gitlabToken": {
+                      "type": "string"
                     }
                   },
                   "required": [
                     "integration",
-                    "secret"
+                    "secret",
+                    "gitlabToken"
                   ],
                   "additionalProperties": false
                 }
@@ -17966,6 +18424,9 @@
                     "webhookUrl": {
                       "type": "string"
                     },
+                    "gitlabWebhookUrl": {
+                      "type": "string"
+                    },
                     "linkCommits": {
                       "type": "boolean"
                     },
@@ -17987,6 +18448,7 @@
                   "required": [
                     "id",
                     "webhookUrl",
+                    "gitlabWebhookUrl",
                     "linkCommits",
                     "lastDeliveryAt",
                     "paused",
@@ -18098,6 +18560,9 @@
                         "webhookUrl": {
                           "type": "string"
                         },
+                        "gitlabWebhookUrl": {
+                          "type": "string"
+                        },
                         "linkCommits": {
                           "type": "boolean"
                         },
@@ -18119,6 +18584,7 @@
                       "required": [
                         "id",
                         "webhookUrl",
+                        "gitlabWebhookUrl",
                         "linkCommits",
                         "lastDeliveryAt",
                         "paused",
@@ -18227,6 +18693,9 @@
                         "webhookUrl": {
                           "type": "string"
                         },
+                        "gitlabWebhookUrl": {
+                          "type": "string"
+                        },
                         "linkCommits": {
                           "type": "boolean"
                         },
@@ -18248,6 +18717,7 @@
                       "required": [
                         "id",
                         "webhookUrl",
+                        "gitlabWebhookUrl",
                         "linkCommits",
                         "lastDeliveryAt",
                         "paused",
@@ -18257,11 +18727,15 @@
                     },
                     "secret": {
                       "type": "string"
+                    },
+                    "gitlabToken": {
+                      "type": "string"
                     }
                   },
                   "required": [
                     "integration",
-                    "secret"
+                    "secret",
+                    "gitlabToken"
                   ],
                   "additionalProperties": false
                 }
@@ -19373,6 +19847,91 @@
         "security": [],
         "tags": [
           "GithubWebhook"
+        ]
+      }
+    },
+    "/api/integrations/gitlab/{integrationId}/webhook": {
+      "post": {
+        "operationId": "GitlabWebhookController_receive",
+        "parameters": [
+          {
+            "name": "integrationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token does not match, or there is no such integration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Whoever made the secret is no longer an owner of the workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "GitlabWebhook"
         ]
       }
     },
@@ -20978,6 +21537,7 @@
                             "assignment_marker",
                             "saved_view",
                             "notification",
+                            "issue_reminder",
                             "issue_subscription",
                             "notification_preference",
                             "group_collapse",
@@ -26411,7 +26971,9 @@
                                     "mentioned",
                                     "commented",
                                     "status_changed",
-                                    "reacted"
+                                    "reacted",
+                                    "reminder",
+                                    "due_soon"
                                   ]
                                 },
                                 "actor_id": {
@@ -26433,6 +26995,12 @@
                                   "format": "date-time",
                                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
                                 },
+                                "snoozed_until": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
                                 "created_at": {
                                   "type": "string",
                                   "format": "date-time",
@@ -26449,6 +27017,75 @@
                                 "comment_id",
                                 "data",
                                 "read_at",
+                                "snoozed_until",
+                                "created_at"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "id",
+                            "op",
+                            "row"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entity": {
+                              "type": "string",
+                              "enum": [
+                                "issue_reminder"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "upsert"
+                              ]
+                            },
+                            "row": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "workspace_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "user_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "issue_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "remind_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "created_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "workspace_id",
+                                "user_id",
+                                "issue_id",
+                                "remind_at",
                                 "created_at"
                               ],
                               "additionalProperties": false
@@ -26564,7 +27201,9 @@
                                     "mentioned",
                                     "commented",
                                     "status_changed",
-                                    "reacted"
+                                    "reacted",
+                                    "reminder",
+                                    "due_soon"
                                   ]
                                 },
                                 "in_app": {
@@ -42061,6 +42700,97 @@
         "properties": {},
         "additionalProperties": false
       },
+      "SyncMutationArgs.notification.snooze": {
+        "type": "object",
+        "properties": {
+          "notification_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "until": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+          }
+        },
+        "required": [
+          "notification_id",
+          "until"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.notification.snooze": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.notification.delete": {
+        "type": "object",
+        "properties": {
+          "notification_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "notification_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.notification.delete": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.notification.delete_all": {
+        "type": "object",
+        "properties": {
+          "read_only": {
+            "type": "boolean"
+          },
+          "before": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+          }
+        },
+        "required": [
+          "read_only",
+          "before"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.notification.delete_all": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.issue.set_reminder": {
+        "type": "object",
+        "properties": {
+          "issue_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "remind_at": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+          }
+        },
+        "required": [
+          "issue_id",
+          "remind_at"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.issue.set_reminder": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
       "SyncMutationArgs.issue.subscribe": {
         "type": "object",
         "properties": {
@@ -42107,7 +42837,9 @@
               "mentioned",
               "commented",
               "status_changed",
-              "reacted"
+              "reacted",
+              "reminder",
+              "due_soon"
             ]
           },
           "in_app": {

@@ -55,6 +55,7 @@ import {
   type ProjectAccess,
   type ProjectHealth,
   type ProjectStatus,
+  PUSH_ENDPOINT_MAX_LENGTH,
   projectAccessSchema,
   projectHealthSchema,
   projectIconSchema,
@@ -82,11 +83,13 @@ import {
   type WebhookDeliveryEvent,
   type WebhookDeliveryOrigin,
   type WebhookEvent,
+  type WebhookFormat,
   WORKSPACE_SLUG_PATTERN,
   type WorkspaceRole,
   webhookDeliveryEventSchema,
   webhookDeliveryOriginSchema,
   webhookEventSchema,
+  webhookFormatSchema,
   workspaceRoleSchema,
 } from '@thrustq/shared';
 import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
@@ -1097,8 +1100,12 @@ export const notification = pgTable(
     data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     /** Null while unread. */
     readAt: timestamp({ withTimezone: true }),
+    /** Hidden from the Inbox until then (#704). */
+    snoozedUntil: timestamp({ withTimezone: true }),
     /** When the email digest took it in. Server only. */
     emailedAt: timestamp({ withTimezone: true }),
+    /** When the web push job took it in (#704). Server only. */
+    pushedAt: timestamp({ withTimezone: true }),
     createdAt: writtenAt(),
   },
   (t) => [
@@ -1112,6 +1119,59 @@ export const notification = pgTable(
     index('notification_user_id_emailed_at_idx').on(t.userId, t.emailedAt).where(sql`${t.emailedAt} is not null`),
     check('notification_type_check', isOneOf(t.type, notificationTypeSchema.options)),
     check('notification_data_check', sql`jsonb_typeof(${t.data}) = 'object'`),
+  ],
+);
+
+/**
+ * A person's reminder on an issue (#704): `jobs/reminders.ts` turns a due one into a `reminder` notification and
+ * deletes the row. At most one per person and issue. In the user scope.
+ */
+export const issueReminder = pgTable(
+  'issue_reminder',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    remindAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('issue_reminder_user_id_issue_id_unique').on(t.userId, t.issueId),
+    index('issue_reminder_issue_id_idx').on(t.issueId),
+    // What the job reads every minute.
+    index('issue_reminder_remind_at_idx').on(t.remindAt),
+  ],
+);
+
+/**
+ * That a person was told about a due date (#704), so they are told once per issue, date and kind, whatever they do with
+ * the notification afterwards. Server only; the cleanup removes it after the notifications' own 90 days.
+ */
+export const dueNotice = pgTable(
+  'due_notice',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    dueDate: date({ mode: 'string' }).notNull(),
+    kind: text().$type<'soon' | 'overdue'>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('due_notice_issue_id_user_id_due_date_kind_unique').on(t.issueId, t.userId, t.dueDate, t.kind),
+    index('due_notice_created_at_idx').on(t.createdAt),
+    check('due_notice_kind_check', isOneOf(t.kind, ['soon', 'overdue'])),
   ],
 );
 
@@ -1515,6 +1575,35 @@ export const session = pgTable(
 );
 
 /**
+ * A browser that asked for web push (#704): where its push service takes messages for it and what they are encrypted
+ * with. It belongs to the session it was made in, so signing out ends it. Server only: it doesn't sync, and it is a
+ * person's and a browser's, not a workspace's.
+ */
+export const pushSubscription = pgTable(
+  'push_subscription',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    sessionId: uuid()
+      .notNull()
+      .references(() => session.id, { onDelete: 'cascade' }),
+    /** The address of the push service, as the browser gave it: a capability, never logged or sent back. */
+    endpoint: text().notNull(),
+    p256dh: text().notNull(),
+    auth: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('push_subscription_endpoint_unique').on(t.endpoint),
+    index('push_subscription_user_id_idx').on(t.userId),
+    index('push_subscription_session_id_idx').on(t.sessionId),
+    check('push_subscription_endpoint_check', isAtMost(t.endpoint, PUSH_ENDPOINT_MAX_LENGTH)),
+  ],
+);
+
+/**
  * Fixed-window counters of the rate limits (ADR 0003), written only by `RateLimiter`. A row counts the requests of one
  * key in one window. Rows of past windows are never read again; `RateLimiter` deletes them after a day.
  */
@@ -1689,6 +1778,10 @@ export const webhook = pgTable(
     urlSetBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
     secretSetBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
     events: text().array().$type<WebhookEvent[]>().notNull(),
+    /** What is sent (#707): Thrustq's JSON, or a message for a chat service. Never changes. */
+    format: text().$type<WebhookFormat>().notNull().default('json'),
+    /** A chat webhook sends issues of private projects only when an owner chose it (#707). */
+    includePrivate: boolean().notNull().default(false),
     /** Null: the whole workspace. */
     teamId: uuid(),
     /** `v1`, the 12-byte IV, the ciphertext and the 16-byte tag. Never leaves the server. */
@@ -1729,6 +1822,7 @@ export const webhook = pgTable(
       sql`cardinality(${t.events}) between 1 and ${number(webhookEventSchema.options.length)}
         and ${t.events} <@ array[${sql.join(webhookEventSchema.options.map(literal), sql`, `)}]::text[]`,
     ),
+    check('webhook_format_check', isOneOf(t.format, webhookFormatSchema.options)),
     check('webhook_secret_encrypted_check', sql`octet_length(${t.secretEncrypted}) > 0`),
     check('webhook_change_seq_check', sql`${t.changeSeq} is null or ${t.changeSeq} >= 0`),
     check('webhook_consecutive_failures_check', sql`${t.consecutiveFailures} >= 0`),
@@ -1927,6 +2021,8 @@ export type SavedView = typeof savedView.$inferSelect;
 export type NewSavedView = typeof savedView.$inferInsert;
 export type Notification = typeof notification.$inferSelect;
 export type NewNotification = typeof notification.$inferInsert;
+export type IssueReminder = typeof issueReminder.$inferSelect;
+export type NewIssueReminder = typeof issueReminder.$inferInsert;
 export type IssueSubscription = typeof issueSubscription.$inferSelect;
 export type NewIssueSubscription = typeof issueSubscription.$inferInsert;
 export type GroupCollapse = typeof groupCollapse.$inferSelect;

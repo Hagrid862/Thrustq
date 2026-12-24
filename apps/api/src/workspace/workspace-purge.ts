@@ -21,6 +21,8 @@ export const PURGED_TABLES = [
   'comment',
   'issue_relation',
   'issue_subscription',
+  'issue_reminder',
+  'due_notice',
   'notification',
   'issue_alias',
   'invitation',
@@ -60,6 +62,8 @@ async function removeRows(tx: Transaction, workspaceId: string, logoId: string |
   await run(sql`delete from comment where issue_id in ${issues}`);
   await run(sql`delete from issue_relation where workspace_id = ${workspaceId}`);
   await run(sql`delete from issue_subscription where issue_id in ${issues}`);
+  await run(sql`delete from issue_reminder where workspace_id = ${workspaceId}`);
+  await run(sql`delete from due_notice where issue_id in ${issues}`);
   await run(sql`delete from notification where workspace_id = ${workspaceId}`);
   await run(sql`delete from issue_alias where project_id in ${projects} or issue_id in ${issues}`);
   await run(sql`delete from invitation where workspace_id = ${workspaceId}`);

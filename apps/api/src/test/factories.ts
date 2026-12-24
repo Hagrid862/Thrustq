@@ -23,6 +23,7 @@ import {
   type IssueGitLink,
   type IssueLabel,
   type IssueRelation,
+  type IssueReminder,
   type IssueSubscription,
   type IssueTemplate,
   invitation,
@@ -31,6 +32,7 @@ import {
   issueGitLink,
   issueLabel,
   issueRelation,
+  issueReminder,
   issueSubscription,
   issueTemplate,
   type Label,
@@ -49,6 +51,7 @@ import {
   type NewIssueAlias,
   type NewIssueLabel,
   type NewIssueRelation,
+  type NewIssueReminder,
   type NewIssueSubscription,
   type NewLabel,
   type NewMilestone,
@@ -612,6 +615,28 @@ export async function createGroupCollapse(
     await db
       .insert(groupCollapse)
       .values({ status: 'backlog', collapsed: true, ...overrides })
+      .returning(),
+  );
+}
+
+/** A reminder of a person on an issue, far in the future unless overridden. */
+export async function createIssueReminder(
+  db: Client,
+  overrides: Partial<NewIssueReminder> = {},
+): Promise<IssueReminder> {
+  const issueId = overrides.issueId ?? (await createIssue(db)).id;
+  const target = await findIssue(db, issueId);
+  const { workspaceId } = await findProject(db, target.projectId);
+  return one(
+    await db
+      .insert(issueReminder)
+      .values({
+        workspaceId,
+        userId: overrides.userId ?? (await createViewer(db, target.projectId)),
+        remindAt: new Date('2099-01-01T09:00:00.000Z'),
+        ...overrides,
+        issueId,
+      })
       .returning(),
   );
 }

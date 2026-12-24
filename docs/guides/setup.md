@@ -347,7 +347,7 @@ await this.database.transaction(async (tx) => {
 
 ### The cleanup
 
-`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, client mutation results older than 30 days, entries of the webhooks' delivery log older than 30 days (#527), and notifications older than 90 days (P10). It also removes a workspace whose deletion date has passed, whole, in one transaction (#700, [deletion](../architecture/data-model.md#deletion)). A notification is a synced row, so it goes in batches that each write a `delete` change in the same transaction and a client holding it drops it. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
+`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, client mutation results older than 30 days, entries of the webhooks' delivery log older than 30 days (#527), notifications older than 90 days (P10; a snoozed one counts from the end of its snooze), and records of due date notices older than 90 days. It also removes a workspace whose deletion date has passed, whole, in one transaction (#700, [deletion](../architecture/data-model.md#deletion)). A notification is a synced row, so it goes in batches that each write a `delete` change in the same transaction and a client holding it drops it. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
 
 ### The cycle job
 
@@ -381,6 +381,15 @@ It takes 200 issues in a transaction, skips the ones another transaction holds (
 - **Only recent rows.** A notification older than 24 hours is never emailed, so the first run after a deploy, or a person turning an email switch on, does not email a backlog. More than 50 ready rows go in the next digest.
 - **In development** the email, with its `List-Unsubscribe` headers, is written to the API's log (local transport); the unsubscribe links point at `PUBLIC_APP_URL`. Without `SIGN_IN_CODE_SECRET` the key of the links is random per process, so a link in an email from before a restart stops working.
 - **Unsubscribe.** Every link carries a signed token (`v1.<user>.<workspace or all>.<type or all>.<MAC>`). The MAC is HMAC-SHA-256, keyed with a key derived (HKDF-SHA-256) from `SIGN_IN_CODE_SECRET` with its own purpose label, so no new variable is needed and the key differs from the sign-in code key and from the webhook key (#440). The body's links open `/unsubscribe#token=…` (the token in the fragment), whose button POSTs it; the `List-Unsubscribe` header's URL is `POST /api/notifications/unsubscribe?token=…`, which a mail provider calls with `List-Unsubscribe=One-Click` (RFC 8058). The route is public (no session, no API token is read), POST only (a GET changes nothing, since mail scanners open links), limited to 300 requests per IP and 10 minutes, and answers 404 to any token the API did not sign. It turns the **email** switch off for the person and scope in the token and records a `notification_preference` change; it never touches the in-app switch.
+
+### Reminders and due date notices
+
+Two jobs of `apps/api/src/jobs/inbox-notices.ts` (#704), with fixed schedules in UTC:
+
+- `notification.reminders`, every minute, turns each due `issue_reminder` into a `reminder` notification and deletes the reminder.
+- `notification.due-dates`, every hour at minute 37, tells an issue's subscribers that it is due today or tomorrow ("due soon") or was due in the last 3 days ("overdue"), once per issue, person, date and kind. Only open issues (not Done or Canceled), not archived or in the trash, in projects that are not archived. Days are UTC dates.
+
+Both respect the person's switches for the type and whether they can still see the issue.
 
 ### In tests
 
@@ -496,6 +505,7 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `api`, `web`, `db-backup` | `RAILWAY_DOCKERFILE_PATH` | `railway.ts` | The Dockerfile each service builds. |
 | `web` | `API_URL` | `railway.ts` | `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3001`, read when `web` is built (`next.config.ts`). |
 | `api` | `ATTACHMENT_WORKSPACE_LIMIT_MB`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | **you** | Optional: the room for attached files and their bucket ([Attachments](#attachments)). |
+| `api` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | **you** | Optional: the key pair that turns on web push ([Web push](#web-push)). Without it push is off. |
 | `api`, `web` | `SENTRY_DSN` | **you** | Optional: the DSN of the service's own project in Sentry ([Monitoring](monitoring.md#error-tracking)). Without it nothing is sent. `web` reads it when it is built. |
 | `api`, `web` | `RAILWAY_GIT_COMMIT_SHA`, `RAILWAY_ENVIRONMENT_NAME` | Railway | The release and the environment of an error ([Monitoring](monitoring.md#error-tracking)). |
 | `db-backup` | `DATABASE_URL` | `railway.ts` | A reference to the `postgres` service. |
@@ -505,6 +515,27 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `db-backup` | `R2_ENDPOINT`, `BACKUP_PREFIX` | nobody | Optional. The endpoint is made from `R2_ACCOUNT_ID`; the prefix of the dump names is `daily`. |
 
 The pre-deploy step (`node dist/database/migrate.js`) reads `DATABASE_URL` of `api` and nothing else.
+
+## Web push
+
+Push notifications to a browser ([#704](https://github.com/Hagrid862/Thrustq/issues/704)) are off until the server has a VAPID key pair. Nothing requires one: without it the API starts as before, sends nothing, and **Notifications** shows no push switch. Make a pair once:
+
+```bash
+node -e "const e=require('node:crypto').createECDH('prime256v1');e.generateKeys();console.log('VAPID_PUBLIC_KEY='+e.getPublicKey('base64url'));console.log('VAPID_PRIVATE_KEY='+e.getPrivateKey('base64url'))"
+```
+
+| Variable | Default | What it is |
+| --- | --- | --- |
+| `VAPID_PUBLIC_KEY` | none | What browsers subscribe with. Public. |
+| `VAPID_PRIVATE_KEY` | none | Signs each request to a push service. Secret. |
+| `VAPID_SUBJECT` | `PUBLIC_APP_URL` | A `mailto:` or `https:` address a push service can reach you at. Some services (Apple) refuse a `localhost` one. |
+
+Set both keys or neither: half a pair, or keys that do not belong together, stop the API at start. Changing the pair makes existing subscriptions unusable; a browser subscribes again when the person next opens the app.
+
+- **The person opts in per browser**, on the **Notifications** page. Push follows the **in-app** switch of each type. It needs the app's service worker, so it works in a production build only, over `https` or on `localhost`.
+- **Sending.** `notification.push` runs every minute and sends what was made in the last 10 minutes and is still unread, not snoozed and visible to the person. A notification is tried once. More than 3 at a time for one workspace become one message with their number. A send waits 5 seconds at most, people take turns, a push service that does not answer is left for the rest of the run, and what a run had no time to try waits for the next one.
+- **Signing out stops it.** A subscription belongs to the session it was made in and gets nothing once that session ends.
+- **The address is the browser's, so it is not trusted.** A request goes through the same guard as a [webhook](#webhooks): public addresses only, `https` in production, no redirects. An address the push service says is gone (`404`, `410`) is removed.
 
 ## Webhooks
 

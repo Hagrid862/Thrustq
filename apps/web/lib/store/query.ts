@@ -95,6 +95,11 @@ export class Query {
   peek<E extends SyncEntity>(entity: E, id: string): SyncRow<E> | undefined {
     return this.store.row(entity, id);
   }
+
+  /** `confirmedRow` without depending on the row, for a selector that already reads the whole table (`rows`). */
+  peekConfirmed<E extends SyncEntity>(entity: E, id: string): SyncRow<E> | undefined {
+    return this.store.confirmed[entity].get(id) as SyncRow<E> | undefined;
+  }
 }
 
 /** Equal results keep the previous one, so `useSyncExternalStore` sees no change: arrays and plain objects, 3 deep. */
@@ -178,12 +183,16 @@ export const LIST_STATUS_ORDER = [
 /** Board columns, pickers and filters: workflow order. */
 export const WORKFLOW_STATUS_ORDER: readonly IssueStatus[] = issueStatusSchema.options;
 
+export type PersonTab = 'created' | 'subscribed' | 'activity';
+
 /** Whose issues a list or board shows. */
 export type IssueScope =
   | { projectId: string }
   /** `viewerId`: leave out the team's projects that person can't see, even if the copy holds them (like the sidebar). */
   | { teamId: string; viewerId?: string }
   | { assigneeId: string }
+  /** The other tabs of My issues (#704): what `userId` created, is subscribed to, or has acted on. */
+  | { tab: PersonTab; userId: string }
   /**
    * The issues in one cycle, whichever project of its team they are in. `viewerId`: leave out the issues of projects that
    * person can't see (a private project they are not in), even if the copy holds them: the cycle's list, board and
@@ -293,7 +302,59 @@ export function selectScopeMatchCount(query: Query, scope: IssueScope, filters: 
   );
 }
 
+/**
+ * The issues of one person's tab, not archived. "Subscribed" follows the rule of the Subscribe button and of the
+ * notifications (`lib/notification/subscription.ts`): created, assigned, commented or a manual subscribe, minus a
+ * manual unsubscribe. "Activity" is what they changed or commented on.
+ */
+function personIssueIds(query: Query, userId: string, tab: 'subscribed' | 'activity'): Set<string> {
+  const ids = new Set<string>();
+  for (const commentId of query.ids('commentsByAuthor', userId)) {
+    const comment = query.peek('comment', commentId);
+    if (comment) ids.add(comment.issue_id);
+  }
+  if (tab === 'activity') {
+    for (const eventId of query.ids('activityByActor', userId)) {
+      const event = query.peek('activity_event', eventId);
+      if (event) ids.add(event.issue_id);
+    }
+    return ids;
+  }
+  for (const status of LIST_STATUS_ORDER) {
+    for (const id of query.ids('issuesByCreatorStatus', `${userId}:${status}`)) ids.add(id);
+    for (const id of query.ids('issuesByAssigneeStatus', `${userId}:${status}`)) ids.add(id);
+  }
+  for (const rowId of query.ids('subscriptionsByUser', userId)) {
+    // `row`: a subscribe is flipped in place.
+    const row = query.row('issue_subscription', rowId);
+    if (row?.subscribed) ids.add(row.issue_id);
+    else if (row) ids.delete(row.issue_id);
+  }
+  return ids;
+}
+
+function personGroups(
+  query: Query,
+  { userId, tab }: { userId: string; tab: PersonTab },
+  order: readonly IssueStatus[],
+): IssueGroup[] {
+  if (tab === 'created') {
+    return order.map((status) => ({ status, issueIds: query.ids('issuesByCreatorStatus', `${userId}:${status}`) }));
+  }
+  const rows: SyncRow<'issue'>[] = [];
+  for (const id of personIssueIds(query, userId, tab)) {
+    const issue = query.row('issue', id);
+    if (issue && !issue.archived_at) rows.push(issue);
+  }
+  rows.sort(compareIssues);
+  return order.map((status) => ({
+    status,
+    issueIds: rows.filter((issue) => issue.status === status).map((issue) => issue.id),
+  }));
+}
+
 function unfilteredGroups(query: Query, scope: IssueScope, order: readonly IssueStatus[]): IssueGroup[] {
+  if ('tab' in scope) return personGroups(query, scope, order);
   if ('projectId' in scope) {
     return order.map((status) => ({
       status,
@@ -771,6 +832,9 @@ export function selectProjectIssueCount(query: Query, projectId: string): number
  * F10). Counts index entries only; for a team it doesn't merge and sort the groups the way the list does.
  */
 export function selectScopeIssueCount(query: Query, scope: IssueScope): number {
+  if ('tab' in scope) {
+    return personGroups(query, scope, LIST_STATUS_ORDER).reduce((sum, group) => sum + group.issueIds.length, 0);
+  }
   if ('projectId' in scope) return selectProjectIssueCount(query, scope.projectId);
   const keys = (prefix: string) => LIST_STATUS_ORDER.map((status) => `${prefix}:${status}`);
   if ('assigneeId' in scope) {

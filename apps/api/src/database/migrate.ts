@@ -118,8 +118,22 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.workspace', 'share row exclusive'],
     ['public."user"', 'share row exclusive'],
   ],
+  '0050_inbox-snooze-reminders': [
+    ['public.issue', 'share row exclusive'],
+    ['public.notification', 'access exclusive'],
+    ['public.notification_preference', 'access exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+    ['public.change', 'access exclusive'],
+  ],
+  // Sign-in writes the account before its session.
+  '0051_web-push': [
+    ['public.notification', 'access exclusive'],
+    ['public."user"', 'share row exclusive'],
+    ['public.session', 'share row exclusive'],
+  ],
   // The issue first (the busiest, so it is the one waited for), the change log last.
-  '0050_team-statuses': [
+  '0054_team-statuses': [
     ['public.issue', 'access exclusive'],
     ['public.team', 'share row exclusive'],
     ['public.workspace', 'share row exclusive'],

@@ -13,6 +13,7 @@ import {
   assignmentMarker,
   favorite,
   groupCollapse,
+  issueReminder,
   issueSubscription,
   notification,
   notificationPreference,
@@ -119,6 +120,11 @@ describe.runIf(hasTestDatabase)('pull: the user scope in one read', () => {
       into.set('assignment_marker', marker?.id as string);
       into.set('notification', note?.id as string);
       into.set('issue_subscription', subscription?.id as string);
+      const [reminder] = await tx
+        .insert(issueReminder)
+        .values({ ...own, workspaceId: workspace, remindAt: new Date('2099-01-01T09:00:00.000Z') })
+        .returning({ id: issueReminder.id });
+      into.set('issue_reminder', reminder?.id as string);
       into.set('notification_preference', preference?.id as string);
       into.set('group_collapse', collapse?.id as string);
       const [kept] = await tx

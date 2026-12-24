@@ -1,6 +1,7 @@
 import { type IssueStatus, isEmoji, issueStatusSchema, type NotificationType, type SyncRow } from '@thrustq/shared';
 import { statusNames } from '../../components/status-icon';
 import { listDate } from '../list/format-date';
+import { isSystemNotification } from './filters';
 
 /**
  * What a notification says after who did it (P7): "commented", "replied", "reacted 👍", "assigned you", "mentioned you",
@@ -14,7 +15,10 @@ export function notificationWhat(notification: Pick<SyncRow<'notification'>, 'ty
     mentioned: 'mentioned you',
     commented: 'commented',
     reacted: 'reacted',
+    reminder: 'Reminder',
+    due_soon: 'Due soon',
   };
+  if (notification.type === 'due_soon' && notification.data.overdue === true) return 'Overdue';
   if (notification.type === 'commented' && typeof notification.data.parent_id === 'string') return 'replied';
   const { emoji } = notification.data;
   if (notification.type === 'reacted' && typeof emoji === 'string' && isEmoji(emoji)) return `reacted ${emoji}`;
@@ -43,5 +47,6 @@ export function inboxTime(iso: string, now: Date = new Date()): string {
  */
 export function notificationPhrase(who: string, notification: Pick<SyncRow<'notification'>, 'type' | 'data'>): string {
   const what = notificationWhat(notification);
+  if (isSystemNotification(notification.type)) return what;
   return notification.type === 'status_changed' ? `${who}, ${what}` : `${who} ${what}`;
 }

@@ -37,13 +37,15 @@ function iconOf(link: Link) {
   return link.state === 'draft' ? IconGitPullRequestDraft : IconGitPullRequest;
 }
 
-/** `repo#12` for a pull request, `repo@1a2b3c4` for a commit. */
-const reference = (link: Link) =>
-  link.number === null ? `${link.repository}@${link.sha?.slice(0, 7) ?? ''}` : `${link.repository}#${link.number}`;
+/** `repo#12` for a pull request, `repo!12` for a GitLab merge request, `repo@1a2b3c4` for a commit. */
+const reference = (link: Link) => {
+  if (link.number === null) return `${link.repository}@${link.sha?.slice(0, 7) ?? ''}`;
+  return `${link.repository}${link.url.includes('/-/merge_requests/') ? '!' : '#'}${link.number}`;
+};
 
 /**
  * The pull requests and commits of the issue (#693), from the local copy, so they read offline: the state, the title as a
- * link to GitHub, where it is and who made it. Pull requests first. With none there is no section.
+ * link to GitHub or GitLab, where it is and who made it. Pull requests first. With none there is no section.
  */
 export function IssueGitLinks({ issueId }: { issueId: string }) {
   const headingId = useId();

@@ -32,6 +32,7 @@ function deleteIssues(tx: StoreTransaction, issueIds: ReadonlySet<string>): void
     'assignment_marker',
     'notification',
     'issue_subscription',
+    'issue_reminder',
   ] as const) {
     deleteWhere(tx, entity, underIssue);
   }

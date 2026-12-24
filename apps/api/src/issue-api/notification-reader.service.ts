@@ -50,7 +50,7 @@ function decodeCursor(text: string): Cursor {
  * workspace and type, else the shared default of the type (P11). Built from `defaultNotificationPreference`, so a default
  * that changes there changes here.
  */
-function inAppNow(): SQL {
+export function inAppNow(): SQL {
   const defaults = sql.join(
     notificationTypeSchema.options.map((type) => sql`when ${type} then ${defaultNotificationPreference(type).in_app}`),
     sql` `,
@@ -75,8 +75,13 @@ export function inboxWhere(userId: string, workspaceId: string): SQL[] {
     projectVisibleTo(userId, project.id),
     isNull(issue.deletedAt),
     inAppNow(),
+    // A snoozed one is not in the Inbox until its time (#704).
+    notSnoozedNow(),
   ];
 }
+
+/** By the database's clock: the reader is not a mutation, so it has no `now` of its own. */
+const notSnoozedNow = (): SQL => sql`(${notification.snoozedUntil} is null or ${notification.snoozedUntil} <= now())`;
 
 /** Reads the Inbox for the HTTP endpoints (#439). */
 @Injectable()
@@ -188,6 +193,7 @@ export class NotificationReader {
           projectVisibleTo(userId, issue.projectId),
           isNull(issue.deletedAt),
           inAppNow(),
+          notSnoozedNow(),
         ),
       );
     return row?.count ?? 0;

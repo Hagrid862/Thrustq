@@ -13,7 +13,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { SessionService } from '../auth/session.service.js';
-import { issue, issueGitLink, project, session } from '../database/schema.js';
+import { issue, issueGitLink, project, pushSubscription, session } from '../database/schema.js';
 import { createInvitationToken, hashInvitationToken } from '../invitation/invitation-token.js';
 import { deriveUnsubscribeKey, signUnsubscribeToken } from '../notification-digest/unsubscribe-token.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -327,6 +327,47 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
     });
   });
 
+  describe('GET /api/push/config, PUT /api/push/subscriptions and DELETE /api/push/subscriptions', () => {
+    // This app has no VAPID keys, the default: `push/push.spec.ts` covers them with keys.
+    it('says push is off to everyone signed in, takes no subscription, and removes only the person’s own', async () => {
+      const [made] = await database.db
+        .insert(session)
+        .values({
+          userId: world.people.teamMember,
+          tokenHash: Buffer.alloc(32, 7),
+          expiresAt: new Date(Date.now() + 60_000),
+        })
+        .returning({ id: session.id });
+      const endpoint = 'https://push.example.com/send/zq-endpoint';
+      await database.db.insert(pushSubscription).values({
+        userId: world.people.teamMember,
+        sessionId: made?.id as string,
+        endpoint,
+        p256dh: `B${'A'.repeat(86)}`,
+        auth: 'A'.repeat(22),
+      });
+      const subscription = { endpoint, keys: { p256dh: `B${'A'.repeat(86)}`, auth: 'A'.repeat(22) } };
+      const remove = (viewer: Viewer | null) => as_(viewer).delete('/api/push/subscriptions').send({ endpoint });
+      for (const viewer of viewers) {
+        const configured = await as_(viewer).get('/api/push/config');
+        expect(configured.body, label(viewer)).toEqual({ public_key: null });
+        const put = await as_(viewer).put('/api/push/subscriptions', subscription);
+        expect(put.status, label(viewer)).toBe(404);
+        expectAbsent(put.text, 'zq-', label(viewer));
+        if (viewer === 'teamMember') continue;
+        const removed = await remove(viewer);
+        expect(removed.body, label(viewer)).toEqual({ status: 'unsubscribed' });
+        expect(await database.db.select().from(pushSubscription), label(viewer)).toHaveLength(1);
+      }
+      expect((await as_(null).get('/api/push/config')).status).toBe(401);
+      expect((await as_(null).put('/api/push/subscriptions', subscription)).status).toBe(401);
+      expect((await remove(null)).status).toBe(401);
+      expect((await remove('teamMember')).status).toBe(200);
+      expect(await database.db.select().from(pushSubscription)).toEqual([]);
+      await database.db.delete(session).where(eq(session.id, made?.id as string));
+    });
+  });
+
   describe('POST /api/issues/{issueId}/attachments, POST /api/workspaces/{workspaceId}/attachments, GET /api/attachments/{attachmentId} and DELETE /api/attachments/{attachmentId}', () => {
     const inW = (viewer: Viewer) =>
       ['owner', 'teamMember', 'projectMember', 'nonMember', 'otherTeamMember'].includes(viewer);
@@ -519,6 +560,46 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
       const ours = await connect('owner');
       expect((await send(ours.path, theirs.secret)).status).toBe(401);
       expect({ issues: await ofW(), links: await linksOfW() }).toEqual(before);
+    });
+  });
+
+  describe('POST /api/integrations/gitlab/{integrationId}/webhook', () => {
+    it('writes only in the integration’s workspace, and answers nothing about any issue', async () => {
+      const read = async (viewer: Viewer) => {
+        // The workspaces are connected by the GitHub test above.
+        const response = await as_(viewer).post('/api/integrations/github/rotate-secret');
+        expect(response.status, label(viewer)).toBe(200);
+        const { integration, gitlabToken } = githubIntegrationWithSecretSchema.parse(response.body);
+        return { path: new URL(integration.gitlabWebhookUrl).pathname, token: gitlabToken };
+      };
+      const theirs = await read('outsider');
+      const ours = await read('owner');
+      const keys = (await database.db.select({ prefix: project.prefix, id: project.id }).from(project)).flatMap(
+        ({ prefix }) => [1, 2, 3, 4, 5].map((number) => `${prefix}-${number}`),
+      );
+      const payload = JSON.stringify({
+        ref: 'refs/heads/main',
+        after: 'a'.repeat(40),
+        project: { path_with_namespace: 'acme/app', web_url: 'https://gitlab.com/acme/app', default_branch: 'main' },
+        commits: [
+          { id: 'a'.repeat(40), message: `zq-hostile fixes ${keys.join(', ')}`, url: 'https://gitlab.com/acme/app' },
+        ],
+      });
+      const linksOfW = () =>
+        database.db.select().from(issueGitLink).where(eq(issueGitLink.workspaceId, world.workspaceId));
+      const before = await linksOfW();
+      const send = (path: string, token: string) =>
+        as_(null)
+          .raw(path, payload)
+          .set('content-type', 'application/json')
+          .set('x-gitlab-event', 'Push Hook')
+          .set('x-gitlab-token', token);
+      const accepted = await send(theirs.path, theirs.token);
+      expect(accepted.status).toBe(200);
+      expect(accepted.body).toEqual({ status: 'ok' });
+      // W's own endpoint doesn't take X's token.
+      expect((await send(ours.path, theirs.token)).status).toBe(401);
+      expect(await linksOfW()).toEqual(before);
     });
   });
 });

@@ -16,6 +16,7 @@ import { InvitationAcceptModule } from './invitation/invitation-accept.module.js
 import { IssueApiModule } from './issue-api/issue-api.module.js';
 import { CleanupModule } from './jobs/cleanup.js';
 import { CycleRolloverModule } from './jobs/cycle-rollover.js';
+import { InboxNoticesModule } from './jobs/inbox-notices.js';
 import { IssueLifecycleModule } from './jobs/issue-lifecycle.js';
 import { JobsModule } from './jobs/jobs.js';
 import { RecurringIssuesModule } from './jobs/recurring-issues.js';
@@ -23,6 +24,7 @@ import { MailModule } from './mail/mail.module.js';
 import { NotificationDigestModule } from './notification-digest/notification-digest.module.js';
 import { PictureModule } from './picture/picture.module.js';
 import { ProjectModule } from './project/project.module.js';
+import { PushModule } from './push/push.module.js';
 import { SyncModule } from './sync/sync.module.js';
 import { TeamModule } from './team/team.module.js';
 import { WebhookModule } from './webhook/webhook.module.js';
@@ -35,6 +37,7 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     JobsModule,
     CleanupModule,
     CycleRolloverModule,
+    InboxNoticesModule,
     RecurringIssuesModule,
     IssueLifecycleModule,
     MailModule,
@@ -47,6 +50,7 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     InvitationModule,
     InvitationAcceptModule,
     ProjectModule,
+    PushModule,
     TeamModule,
     WebhookModule,
     GithubModule,

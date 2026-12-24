@@ -30,6 +30,8 @@ const URL_B = 'https://other.example.test/in';
 const webhook = (overrides: Partial<Webhook> = {}): Webhook => ({
   id: '0193f300-0000-7000-8000-000000000001',
   url: URL_A,
+  format: 'json',
+  includePrivate: false,
   events: ['issue.created', 'comment.created'],
   teamId: null,
   enabled: true,
@@ -77,6 +79,8 @@ function server(initial: Webhook[] = [], deliveries: WebhookDelivery[] = []) {
         url: String(options?.body?.url),
         events: options?.body?.events as Webhook['events'],
         teamId: (options?.body?.teamId as string | null) ?? null,
+        format: (options?.body?.format as Webhook['format'] | undefined) ?? 'json',
+        includePrivate: options?.body?.includePrivate === true,
       });
       webhooks = [made, ...webhooks];
       return { webhook: made, secret: SECRET };
@@ -391,6 +395,31 @@ describe('WebhooksPage', () => {
       await user.click(within(box).getByRole('button', { name: 'Create webhook' }));
       expect((await within(box).findByRole('alert')).textContent).toBe('Needs a connection');
       expect((within(box).getByRole('textbox', { name: 'URL' }) as HTMLInputElement).value).toBe(URL_A);
+    });
+  });
+
+  describe('a chat channel', () => {
+    it('sends the format and the choice of private projects, and shows no secret', async () => {
+      const { user } = setup();
+      const box = await openCreate(user);
+      await user.click(within(box).getByRole('radio', { name: 'Slack' }));
+      await user.type(within(box).getByRole('textbox', { name: 'URL' }), URL_A);
+      await user.click(within(box).getByRole('checkbox', { name: /^Issue created/ }));
+      await user.click(within(box).getByRole('checkbox', { name: /^Include private projects/ }));
+      await user.click(within(box).getByRole('button', { name: 'Create webhook' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(calls('post')[0]?.[2]).toMatchObject({ body: { format: 'slack', includePrivate: true, url: URL_A } });
+      expect(screen.queryByRole('button', { name: /^Rotate secret/ })).toBeNull();
+    });
+
+    it('keeps the address when an edit leaves it empty', async () => {
+      const { user } = setup({ webhooks: [webhook({ format: 'slack', url: 'https://hooks.slack.test/…1234' })] });
+      await user.click(await screen.findByRole('button', { name: /^Edit / }));
+      const box = await dialog();
+      expect((within(box).getByRole('textbox', { name: 'URL' }) as HTMLInputElement).value).toBe('');
+      await user.click(within(box).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(calls('patch')).toHaveLength(1));
+      expect(calls('patch')[0]?.[2]).not.toHaveProperty('body.url');
     });
   });
 

@@ -23,6 +23,7 @@ import {
   assignmentMarker,
   change,
   comment,
+  initiative,
   issue,
   notification,
   projectMember,
@@ -36,6 +37,7 @@ import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import {
   createComment,
   createCycle,
+  createInitiative,
   createIssue,
   createLabel,
   createProject,
@@ -376,6 +378,75 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
         await database.db.select().from(workspaceMember).where(eq(workspaceMember.workspaceId, w.workspaceId))
       ).filter((row) => row.role === 'owner' && row.removedAt === null);
       expect(owners.map((row) => row.userId)).toEqual([w.nora]);
+    });
+
+    // A guest who becomes more is sent the rows they never had. That happens after this workspace's counter is locked,
+    // so it must wait for nothing that a writer can hold while it waits for this counter.
+    describe('of a guest', () => {
+      const guestOf = async (w: World) =>
+        (await createWorkspaceMember(database.db, { workspaceId: w.workspaceId, role: 'guest' })).userId;
+
+      /** Holds the rows `lock` takes until the push is done: a push that waits for them fails the test. */
+      const whileHeld = async (
+        lock: (tx: Transaction) => PromiseLike<unknown>,
+        push: () => Promise<MutationResultEntry>,
+      ) => {
+        let done = false;
+        let running: Promise<MutationResultEntry> | undefined;
+        try {
+          await database.db.transaction(async (tx) => {
+            await lock(tx);
+            running = push().finally(() => {
+              done = true;
+            });
+            await expect.poll(() => done, { timeout: 4_000 }).toBe(true);
+          });
+        } finally {
+          await running;
+        }
+        return running;
+      };
+
+      const sentIn = async (workspaceId: string, entity: 'user' | 'initiative') =>
+        (
+          await database.db
+            .select({ id: change.entityId })
+            .from(change)
+            .where(and(eq(change.workspaceId, workspaceId), eq(change.entity, entity)))
+        ).map((row) => row.id);
+
+      it('sends the people to this workspace only, without the counter of another of theirs', async () => {
+        const w = await world();
+        const guest = await guestOf(w);
+        const { id: elsewhere } = await createWorkspace(database.db);
+        await createWorkspaceMember(database.db, { workspaceId: elsewhere, userId: w.ana });
+
+        const result = await whileHeld(holdCounter({ ...w, workspaceId: elsewhere }), () =>
+          setRole(w, w.nora, guest, 'member'),
+        );
+
+        expect(result).toMatchObject({ status: 'applied' });
+        const members = await database.db
+          .select({ userId: workspaceMember.userId })
+          .from(workspaceMember)
+          .where(eq(workspaceMember.workspaceId, w.workspaceId));
+        expect((await sentIn(w.workspaceId, 'user')).sort()).toEqual(members.map((row) => row.userId).sort());
+        expect(await sentIn(elsewhere, 'user')).toEqual([]);
+      });
+
+      it('sends the initiatives without locking them, as a delete of one holds its row', async () => {
+        const w = await world();
+        const guest = await guestOf(w);
+        const { id } = await createInitiative(database.db, { workspaceId: w.workspaceId, creatorId: w.nora });
+
+        const result = await whileHeld(
+          (tx) => tx.select().from(initiative).where(eq(initiative.id, id)).for('update'),
+          () => setRole(w, w.nora, guest, 'member'),
+        );
+
+        expect(result).toMatchObject({ status: 'applied' });
+        expect(await sentIn(w.workspaceId, 'initiative')).toEqual([id]);
+      });
     });
   });
 

@@ -180,6 +180,23 @@ async function upsert<E extends SyncEntity>(tx: Transaction, entity: E, ids: str
 }
 
 /**
+ * Records an `upsert` of these users in one workspace only: for sending that workspace their rows again, unchanged.
+ * `upsert` writes a `user` to each of their workspaces and locks every one of those counters, which a transaction that
+ * already holds a counter must not do (they are locked in id order).
+ */
+async function usersResent(tx: Transaction, workspaceId: string, userIds: readonly string[]) {
+  const targets = await targetsOf(tx, 'user', userIds);
+  await write(
+    tx,
+    entries(
+      'user',
+      'upsert',
+      targets.filter((target) => target.workspaceId === workspaceId),
+    ),
+  );
+}
+
+/**
  * Records a `delete` of each row, after the caller deleted it: pass the rows `delete … returning()` gave. Their
  * parents must still exist (a comment's issue, a team member's team).
  */
@@ -338,7 +355,7 @@ async function issueRows(tx: Transaction, issueId: string) {
  * });
  * ```
  */
-export const changes = { upsert, delete: remove, issueMoved, issueRows };
+export const changes = { upsert, usersResent, delete: remove, issueMoved, issueRows };
 
 /** Creates the workspace's change counter. Workspace creation calls it in the transaction that inserts the workspace. */
 export async function createWorkspaceCounter(tx: Transaction, workspaceId: string): Promise<void> {

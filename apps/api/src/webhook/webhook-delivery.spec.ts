@@ -1637,6 +1637,7 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
       clock,
       KEY,
       app.get(WEBHOOK_SENDER),
+      app.get(CONFIG),
     );
 
   /** A receiver that answers only when the test says so. */
@@ -1966,5 +1967,46 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
       .where(eq(workspaceCounter.workspaceId, w.workspaceId));
     expect(after?.lastSeq).toBe(before?.lastSeq);
     expect(await database.db.select().from(change).where(eq(change.workspaceId, w.workspaceId))).not.toHaveLength(0);
+  });
+
+  describe('chat formats (#707)', () => {
+    const textOf = (index = 0) => payloadOf(index).text as string;
+
+    it('posts a message with a link, and leaves a private project out unless an owner chose it', async () => {
+      const w = await world();
+      const { id: webhookId } = await hook(w, { format: 'slack' });
+      await newIssue(w, w.open.id, 'In the open');
+      await newIssue(w, w.secret.id, 'zq-hidden');
+      await delivery.run();
+
+      expect(hits).toHaveLength(1);
+      expect(textOf()).toContain('In the open');
+      expect(textOf()).toMatch(/<https:\/\/app\.thrustq\.test\/[a-z0-9-]+\/issue\/[A-Z]+-\d+\|/);
+      expect(hits[0]?.body).not.toContain('zq-hidden');
+      expect((await rows(webhookId)).map((row) => row.error).sort()).toEqual([null, 'skipped:private_project'].sort());
+
+      hits.length = 0;
+      await database.db.update(webhook).set({ includePrivate: true }).where(eq(webhook.id, webhookId));
+      await newIssue(w, w.secret.id, 'zq-chosen');
+      await delivery.run();
+      expect(textOf()).toContain('zq-chosen');
+    });
+
+    it('asks where the issue is when it is sent, not when it happened', async () => {
+      const w = await world();
+      await hook(w, { format: 'discord' });
+      const issueId = await newIssue(w, w.open.id, 'Was open');
+      await pushAs(w, w.owner, 'issue.move', { issue_id: issueId, project_id: w.secret.id });
+      await delivery.run();
+      expect(hits).toHaveLength(0);
+    });
+
+    it('sends the test event as a message', async () => {
+      const w = await world();
+      const { id: webhookId } = await hook(w, { format: 'teams' });
+      await app.get(WebhookManual).ping(w.owner, webhookId);
+      await delivery.run();
+      expect(payloadOf().attachments[0].content.body[0].text).toMatch(/^Test message/);
+    });
   });
 });

@@ -1304,7 +1304,7 @@ All are `archived` in an archived project.
 | --- | --- | --- |
 | `initiative.create` | `id`, `name`, and optionally `description`, `icon`, `color`, `status`, `owner_id`, `target_date` | An owner who is not a current member is `membership_invalid` |
 | `initiative.update` | `initiative_id`, and at least one of the fields of `create` | Only the fields sent are written |
-| `initiative.delete` | `initiative_id` | Its creator, its owner or a workspace owner, else `forbidden` |
+| `initiative.delete` | `initiative_id` | Its creator or a workspace owner, else `forbidden` |
 | `initiative.add_project` | `initiative_id`, `project_id` | The person must see the project (`not_found`). Already there is a no-op. An archived project too |
 | `initiative.remove_project` | `initiative_id`, `project_id` | As above. Not there is a no-op |
 | `initiative_update.create` | `id`, `initiative_id`, `health`, `body` | |

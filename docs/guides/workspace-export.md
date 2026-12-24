@@ -127,7 +127,7 @@ Every milestone of every project: `id`, `projectId`, `name`, `targetDate` (`YYYY
 
 ### `projectUpdates`
 
-Every status report, oldest first: `id`, `projectId`, `authorId`, `health` (`on_track`, `at_risk`, `off_track`), `body` (Markdown), `createdAt`, `editedAt`, `reactions` (`userId`, `emoji`), `comments` (oldest first: `id`, `authorId`, `body`, `createdAt`, `editedAt`, `reactions`).
+Every status report, oldest first: `id`, `projectId`, `authorId`, `health` (`on_track`, `at_risk`, `off_track`), `body` (Markdown), `createdAt`, `editedAt`, `reactions` (`userId`, `emoji`, `createdAt`), `comments` (oldest first: `id`, `authorId`, `body`, `createdAt`, `editedAt`, `reactions`).
 
 ### `templates`
 
@@ -184,14 +184,14 @@ Grouped by project in the order of `projects`, then by number.
 | `labelIds` | uuid[] | |
 | `cycleId` | uuid or null | The `id` of an entry of `cycles` (version 2). Null: in no cycle |
 | `milestoneId` | uuid or null | The `id` of an entry of `milestones` |
-| `reactions` | array | The reactions on the description, `{ "userId", "emoji" }` |
+| `reactions` | array | The reactions on the description, `{ "userId", "emoji", "createdAt" }` |
 | `archivedAt` | timestamp or null | When the issue was [archived](../product/issue-lifecycle.md). Issues in the trash are not in the file |
 | `slaStartedAt`, `slaBreachesAt`, `slaCompletedAt` | timestamp or null | The issue's [SLA](../product/triage.md#sla-rules): when its clock started, its deadline and when it was done. `null` without one |
 | `createdAt`, `updatedAt` | timestamp | |
 | `comments` | array | Oldest first, below |
 | `activity` | array | Oldest first, below |
 
-**`comments[]`:** `id`, `authorId`, `body` (Markdown), `createdAt`, `editedAt` (null when never edited), and since [threads](https://github.com/Hagrid862/Thrustq/issues/695) `parentId` (the first comment of the thread a reply is in, which may have been deleted), `resolvedAt` and `resolvedById` (set on a resolved thread's first comment) and `reactions`. A deleted comment is gone, with its reactions; its Activity entry stays. A reaction, here and in an issue's `reactions` (the ones on its description), is `{ "userId", "emoji" }`, oldest first. These members did not bump `version`: a file without them has top-level comments with no reactions.
+**`comments[]`:** `id`, `authorId`, `body` (Markdown), `createdAt`, `editedAt` (null when never edited), and since [threads](https://github.com/Hagrid862/Thrustq/issues/695) `parentId` (the first comment of the thread a reply is in, which may have been deleted), `resolvedAt` and `resolvedById` (set on a resolved thread's first comment) and `reactions`. A deleted comment is gone, with its reactions; its Activity entry stays. A reaction, here and in an issue's `reactions` (the ones on its description), is `{ "userId", "emoji", "createdAt" }`, oldest first. These members did not bump `version`: a file without them has top-level comments with no reactions.
 
 **`activity[]`:** one entry per change, never edited.
 

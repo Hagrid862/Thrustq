@@ -591,7 +591,8 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
   /**
    * The payload as a chat message (#707). A chat channel has readers the webhook's maker did not pick one by one, so an
    * issue of a private project, or of any project of a private team, is left out unless an owner chose to include it,
-   * asked of the project the issue is in now. The move that took an issue out of a team names no issue to say anything about, and is left out too.
+   * asked of the project the issue is in now. The move that took an issue out of a team names no issue to say anything
+   * about, and is left out too.
    */
   private async chatMessageOf(
     hook: WebhookRow,

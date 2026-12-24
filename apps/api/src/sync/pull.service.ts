@@ -500,7 +500,11 @@ export class PullService {
     const bootstrapped = new Set([...bootstrap.projects, ...bootstrap.teams]);
     const inBootstrap = (entry: LastChange) =>
       [entry.projectId, entry.refProjectId, entry.teamId].some((id) => id !== null && bootstrapped.has(id));
-    const last = all.filter((entry) => !(entry.visible && entry.op === 'upsert' && inBootstrap(entry)));
+    // After a rollback the log still has changes of entities that only the newer build knows: they are passed over,
+    // where reading their rows would fail every pull.
+    const last = all.filter(
+      (entry) => syncTables[entry.entity] && !(entry.visible && entry.op === 'upsert' && inBootstrap(entry)),
+    );
 
     const upserts = new Map<SyncEntity, string[]>();
     for (const entry of last) {

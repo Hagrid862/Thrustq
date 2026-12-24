@@ -6,11 +6,13 @@ A **cycle** is a stretch of whole weeks in which a team plans its work: its spri
 
 ## Rules
 
-- **A cycle belongs to one team (P1).** An owner turns cycles on per team in team settings, with a length of 1 to 4 weeks and the day a cycle starts on. Cycles are off by default. Thrustq keeps the current cycle and the next two.
+- **A cycle belongs to one team (P1).** An owner turns cycles on per team in team settings, with a length of 1 to 8 weeks and the day a cycle starts on, and can add a cooldown of 1 to 4 weeks after each cycle ([#705](https://github.com/Hagrid862/Thrustq/issues/705)). Cycles are off by default. Thrustq keeps the current cycle and the next two.
 - **Numbers and names (P1).** Cycles are numbered per team from 1 ("Cycle 1", "Cycle 2", …) and the number never changes. A cycle may also have a name; without one it is shown as "Cycle {number}".
 - **Days, not times (P1).** A cycle has a first and a last day, whole days in UTC. The last day belongs to the cycle, so a 2-week cycle that starts on Monday 14 December ends on Sunday 27 December, and the next one starts on Monday 28 December. A person in another time zone sees the same dates.
 - **An issue is in at most one cycle (P2),** and only in a cycle of the team that owns its project. Any member who can see the issue sets it. The mutation is `issue.set_cycle` (offline; `issue.create` takes a `cycle_id` too), and a cycle of another team is refused with `invalid_cycle`. Moving the issue to a project of another team clears its cycle, recorded in Activity as a `cycle_changed` entry that names no cycle ([#421](https://github.com/Hagrid862/Thrustq/issues/421)).
-- **Rollover (P3).** When a cycle ends, its issues that are not Done or Canceled move to the next cycle, by a background job ([#425](https://github.com/Hagrid862/Thrustq/issues/425)). Activity has a person on every entry, so the entry names the owner who last changed the team's cycle settings (`team.cycle_settings_by`). It has its own kind, `cycle_rollover`, and reads "Moved to Cycle 5 (rollover)", not as that owner's own change. The job runs hourly ([setup](../guides/setup.md#the-cycle-job)); it also creates the missing upcoming cycles, so a team always has the current cycle and the next two.
+- **Rollover (P3).** When a cycle ends, its issues that are not Done or Canceled move to the next cycle (archived and deleted ones stay, [issue lifecycle](issue-lifecycle.md)), by a background job ([#425](https://github.com/Hagrid862/Thrustq/issues/425)). Activity has a person on every entry, so the entry names the owner who last changed the team's cycle settings (`team.cycle_settings_by`). It has its own kind, `cycle_rollover`, and reads "Moved to Cycle 5 (rollover)", not as that owner's own change. The job runs hourly ([setup](../guides/setup.md#the-cycle-job)); it also creates the missing upcoming cycles, so a team always has the current cycle and the next two.
+- **Cooldown.** Weeks without a cycle after each one. The next cycle starts on the first start day after them. During a cooldown no cycle is current, and unfinished issues move to the next cycle, as between any two cycles.
+- **Auto-add.** When an owner turns it on, an issue that gets an active status (In progress or In review) and is in no cycle joins the running one, with a `cycle_changed` entry. So does an issue created with such a status and no cycle, and one the [GitHub automation](../guides/github.md) starts.
 - **Turning cycles off (P3)** keeps the current and the past cycles readable, and any upcoming cycle that already has issues. It removes the upcoming cycles that have no issues.
 
 ## What the settings do
@@ -22,11 +24,24 @@ Only an owner changes them, and only while online (`team.set_cycle_settings`). A
 | Turn on | The settings are stored, and Thrustq creates the **current cycle** and **the next two**. The current cycle starts on the latest start day on or before today and ends a full length after it (so a Wednesday that follows a Monday start day opens a cycle that began two days ago). If the last cycle that was kept ended after that start day, the new one starts the day after it instead and is shorter, so two cycles never overlap. Cycles that were kept from an earlier time are reused first and numbering goes on from the highest number. |
 | New length | Applies from the next cycle that has not started. The running cycle keeps its dates. The cycles that have not started keep their numbers and their issues and get new dates. |
 | New start day | Same rule. The next cycle that has not started begins on the first new start day after the running cycle ends, so a change can leave a few days between two cycles that belong to none. |
+| New cooldown (`team.set_cycle_options`) | Same rule as a new length. |
+| Auto-add on or off (`team.set_cycle_options`) | Applies to statuses changed from now on. Issues that are already in progress stay where they are. |
 | Turn off | Cycles that have not started and have no issue are removed. Everything else stays and stays readable. The length and the start day stay stored for the next time. |
 
-**On a day between two cycles** (see open point 1) a change of the length or the start day does what the job does on such a day: the planned cycles keep their dates and no cycle is made for that day; only missing upcoming cycles are added at the end, with the new settings ([#504](https://github.com/Hagrid862/Thrustq/issues/504)). The cycles already planned after the next one take the new settings when the next one starts. Turning cycles on is not affected: it always gives a current cycle (the "Turn on" row).
+**On a day between two cycles** (see open point 1; with a cooldown, every day of it) a change of the length, the start day or the cooldown does what the job does on such a day: the planned cycles keep their dates and no cycle is made for that day; only missing upcoming cycles are added at the end, with the new settings ([#504](https://github.com/Hagrid862/Thrustq/issues/504)). The cycles already planned after the next one take the new settings when the next one starts. Turning cycles on is not affected: it always gives a current cycle (the "Turn on" row).
 
-A cycle that has started is never changed by the settings, only by renaming it (`cycle.rename`, owners, online; `name: null` removes the name, an empty string is refused).
+A cycle that has started is never changed by the settings. A cycle that turning cycles on makes the current one takes the new dates even if an owner had set its dates by hand, and they are then no longer hand-set.
+
+## What an owner does with one cycle
+
+All of these are online.
+
+| Action | What happens |
+| --- | --- |
+| Rename (`cycle.rename`) | `name: null` removes the name, an empty string is refused. |
+| Describe (`cycle.set_description`) | Markdown, on any cycle, over ones too. Empty removes it. |
+| New dates (`cycle.set_dates`) | For a cycle that has not started, of a team with cycles on. The first day is after today (at most two years ahead) and after the cycle before; the cycle is at most 8 weeks. The dates are then kept when the settings change. The cycles after it move along; one with dates set by hand moves only when the cycle before it grows into it, then to the next day without a cooldown, and stays as long as it was. |
+| End early (`cycle.end`) | For the running cycle of a team with cycles on, from its second day. Yesterday becomes its last day and its unfinished issues move on at once, each with a `cycle_rollover` entry by the person who ended it. Without a cooldown the next cycle starts today and runs to the end of a full length from the next start day; with 8-week cycles, where that would be more than 56 days, it ends a week sooner. One with dates set by hand keeps its last day, or its length where keeping the day would make it more than 56 days. With a cooldown the next one comes after it. |
 
 ## Who sees cycles
 
@@ -77,12 +92,23 @@ Decided in [#427](https://github.com/Hagrid862/Thrustq/issues/427) (the cycle pa
 27. **The List | Board choice is remembered per team in this browser,** not per cycle: a team that works on the board sees every cycle as a board. A phone has no board, as for a project.
 28. **The Cycles page lists the running cycle, the upcoming ones soonest first and the past ones newest first.** Only the cycles the copy holds are listed: Thrustq keeps the current and the next two, so the past list is the cycles that were kept and the ones that have run since, not a promise of every cycle ever.
 
+Decided in [#705](https://github.com/Hagrid862/Thrustq/issues/705) (parity with Linear), where the issue only names the features:
+
+29. **Length 1 to 8 weeks, cooldown 0 to 4 weeks, a cycle with hand-set dates 1 to 56 days.** A cooldown is not a cycle: it has no row and no page, and unfinished issues move past it to the next cycle.
+30. **Only owners** set the description and dates and end a cycle, as they rename one. The alternative is to let every team member write the description.
+31. **Auto-add looks at a change into an active status,** not at the status: moving a started issue from In progress to In review does not put back a cycle somebody took it out of. It adds to the running cycle only, so nothing is added during a cooldown, and moving a started issue to another team adds it to no cycle there. It is off by default, and turning it on adds no issue that had already started.
+32. **A cycle can't be ended on its first day,** which would leave it with no day. The next cycle after an early end is never shorter than the team's length, unless its dates were set by hand or a full length would pass 56 days.
+33. **Charts, velocity and capacity count issues,** not estimates ([#702](https://github.com/Hagrid862/Thrustq/issues/702) is built separately).
+34. **Nothing is stored for a chart.** It is read back from the issues and their Activity in the local copy, so it works offline and counts only what the person can see (P2). **Scope** is the issues in the cycle at the end of a day, Canceled ones left out (archived ones count, as in the progress; deleted ones don't); **started** those in progress or in review; **completed** those done. A finished cycle reads as it was at the end of its last day; an issue that is still in it also counts what happened the day after, so that work finished on the day an owner ended the cycle is completed there. An issue that was created in a cycle and then moved to another team is in no entry and drops out of that cycle's history. The alternative is daily snapshots written by the job, which would be the same for everyone and would count private projects for people who can't open them.
+35. **Capacity is the velocity:** the mean number of issues completed by the last three finished cycles (fewer while there are fewer), rounded. It is shown for the running and upcoming cycles with how much of it their scope takes. There is no capacity set by hand and none per person.
+
 ## Where people use cycles
 
-- **Team settings, "Cycles" section** (owners; a member gets the same Not found as for any team settings page): a switch "Use cycles", the length (1 to 4 weeks), the start day, and the list of the running and upcoming cycles with Rename. Every change is one online `team.set_cycle_settings`: offline the controls are disabled with "Needs a connection". The switch shows the new value at once and the list fills in with the pull that follows.
+- **Team settings, "Cycles" section** (owners; a member gets the same Not found as for any team settings page): a switch "Use cycles", the length (1 to 8 weeks), the start day, the cooldown, the switch "Add started issues to the current cycle", and the list of the running and upcoming cycles. Each has Rename; the running one "End" (from its second day, asked first) and an upcoming one "Edit dates". Every change is one online mutation: offline the controls are disabled with "Needs a connection". The switch shows the new value at once and the list fills in with the pull that follows.
 - **Sidebar, under a team with cycles on:** "Current cycle" (the running cycle's page) and "Cycles" ([#427](https://github.com/Hagrid862/Thrustq/issues/427)).
 - **Cycle page** (`/{workspace}/team/{teamId}/cycle/{number}`): the team's issues in the cycle as the list or the board, with the usual filters, the dates and the progress, done out of total, in the header.
-- **Cycles page** (`/{workspace}/team/{teamId}/cycles`): the past, current and upcoming cycles with their dates and progress.
+- **Cycles page** (`/{workspace}/team/{teamId}/cycles`): the past, current and upcoming cycles with their dates and progress. Once a cycle has finished, the velocity is above the list and the running and upcoming cycles with issues say how much of the capacity they take.
+- **Cycle details** (a button in the cycle page's header): scope, completed and capacity, the burn-up chart (scope, started, completed and the even pace to the last day; the pointer or the arrow keys read a day), and the description, which owners edit there. It is fetched on the first click.
 - **Issue view, "Cycle" row:** a picker with "No cycle", then the cycles with their dates; the running cycle says "Current".
 - **Create issue form, "Cycle" chip** (full form, team with cycles on).
 - **`⌘K`:** "Add to cycle…" (a step with the cycles the issue is not in) and "Remove from cycle".
@@ -90,4 +116,4 @@ Decided in [#427](https://github.com/Hagrid862/Thrustq/issues/427) (the cycle pa
 ## Related
 
 - Data: [`cycle`, `team` columns and `issue.cycle_id`](../architecture/data-model.md#cycle).
-- Sync: decisions [47](../architecture/sync-protocol.md#decisions-made-here) and 49, vectors `18-cycles` and `20-issue-cycles`.
+- Sync: decisions [47](../architecture/sync-protocol.md#decisions-made-here) and 49, vectors `18-cycles`, `20-issue-cycles` and `35-cycle-parity`; decision [71](../architecture/sync-protocol.md#decisions-made-here).

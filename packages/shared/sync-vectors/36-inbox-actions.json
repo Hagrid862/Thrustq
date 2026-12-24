@@ -1,7 +1,7 @@
 {
   "format": 1,
   "protocol_version": 1,
-  "name": "35-inbox-actions",
+  "name": "36-inbox-actions",
   "title": "Inbox actions: snooze a notification, delete one and the read ones, set and remove a reminder, all offline",
   "source": "Linear parity (#704); data model, notification and issue_reminder",
   "actors": {

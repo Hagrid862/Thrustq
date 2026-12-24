@@ -19,6 +19,7 @@ import {
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useNoBoard } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
+import { CycleDetailsButton } from './cycle-details-button';
 import { CycleBreadcrumb } from './cycle-header';
 import { DisplayButton } from './display-menu';
 import { EmptyState } from './empty-state';
@@ -138,6 +139,7 @@ export function CycleView({ workspace, teamId, number }: Props) {
             filters={filterState}
             onToggleFilters={panel.toggle}
             panelOpen={panel.open}
+            leading={shown && <CycleDetailsButton cycle={shown} />}
             display={<DisplayButton display={display} kind="cycle" layout={layout} onLayoutChange={setLayout} />}
           >
             {shown && <FavoriteButton kind="cycle" targetId={shown.id} />}

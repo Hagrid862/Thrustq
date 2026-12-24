@@ -45,10 +45,13 @@ export const exportedTeamSchema = z.object({
   memberIds: z.array(z.uuid()),
   /** Cycles are on for this team (P1). Version 2; a version 1 file reads as off. */
   cyclesEnabled: z.boolean().default(false),
-  /** 1 to 4. Applies from the next cycle that has not started. Version 2; a version 1 file reads as the default, 2. */
+  /** 1 to 8. Applies from the next cycle that has not started. Version 2; a version 1 file reads as the default, 2. */
   cycleLengthWeeks: z.number().int().default(2),
   /** 0 (Sunday) to 6 (Saturday). Version 2; a version 1 file reads as the default, 1 (Monday). */
   cycleStartWeekday: z.number().int().default(1),
+  /** Weeks without a cycle after each one, and whether started issues join the running cycle (#705). */
+  cycleCooldownWeeks: z.number().int().default(0),
+  cycleAutoAdd: z.boolean().default(false),
   createdAt: timestamp,
 });
 
@@ -117,6 +120,8 @@ export const exportedCycleSchema = z.object({
   /** `YYYY-MM-DD`, whole days in UTC. `endsOn` belongs to the cycle. */
   startsOn: z.string(),
   endsOn: z.string(),
+  /** Markdown. Empty in a file made before cycles had one (#705). */
+  description: z.string().default(''),
   createdAt: timestamp,
 });
 

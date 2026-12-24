@@ -24,7 +24,7 @@ import { cycleToJoin } from './cycle-layout.js';
 import { unassignLostAccess } from './lost-access.js';
 import { notifyMentions, recordMentions } from './mention.js';
 import { createNotifications, recordNotifications } from './notify.js';
-import { chosenStatus, statusChangeNames } from './status.js';
+import { chosenStatus, forgetStatusNames, statusChangeNames } from './status.js';
 
 /** Locks the issue row, then checks visibility (step 3) and `archived` (step 5). Returns the issue as it is now. */
 async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, issueId: string) {
@@ -734,14 +734,15 @@ export const issueMove: MutationHandler<'issue.move'> = async ({ issue_id, proje
   if (current.parentId !== null) {
     await writeActivity(context, issue_id, 'parent_changed', { from: current.parentId, to: null });
   }
-  // A cycle belongs to one team: a move to a project of another team takes the issue out of it.
-  if (current.cycleId !== null) {
-    const [from] = await tx.select({ teamId: project.teamId }).from(project).where(eq(project.id, current.projectId));
-    if (!from) throw new Error(`Project ${current.projectId} does not exist`);
-    if (from.teamId !== target.teamId) {
+  const [from] = await tx.select({ teamId: project.teamId }).from(project).where(eq(project.id, current.projectId));
+  if (!from) throw new Error(`Project ${current.projectId} does not exist`);
+  if (from.teamId !== target.teamId) {
+    // A cycle belongs to one team: a move to a project of another team takes the issue out of it.
+    if (current.cycleId !== null) {
       await tx.update(issue).set({ cycleId: null }).where(eq(issue.id, issue_id));
       await writeActivity(context, issue_id, 'cycle_changed', { from: null, to: null, reason: 'moved' });
     }
+    await forgetStatusNames(tx, issue_id);
   }
   const movedId = await writeActivity(context, issue_id, 'moved', {});
   await tx.insert(activityEventRef).values([

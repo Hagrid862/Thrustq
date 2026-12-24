@@ -82,6 +82,26 @@ describe.runIf(hasTestDatabase)('schema: team statuses', () => {
     });
   });
 
+  it('passes over a status that is being deleted, for a write that was already on its way to it', async () => {
+    const { db, team, qa, update } = await setUp();
+    const done = await statusNamed(db, team.id, 'Done');
+    const [released] = await db
+      .insert(teamStatus)
+      .values({ teamId: team.id, workspaceId: team.workspaceId, category: 'done', name: 'Released', position: 1 })
+      .returning();
+    if (!released) throw new Error('No status');
+    await update({ status: 'in_progress', statusId: qa.id });
+    let byCategory: ReturnType<typeof update> | undefined;
+    await db.transaction(async (tx) => {
+      await tx.delete(teamStatus).where(eq(teamStatus.id, done.id));
+      // Names only the category, so it meets the first status of `done`: the one this transaction removes.
+      byCategory = update({ status: 'done' });
+      // Long enough for it to reach the status and wait there.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    await expect(byCategory).resolves.toMatchObject({ status: 'done', statusId: released.id });
+  });
+
   it('keeps names unique in a team, checks them, and keeps a status that has issues', async () => {
     const { db, team, qa, update } = await setUp();
     await expectViolation(

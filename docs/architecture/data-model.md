@@ -515,7 +515,7 @@ Index `(issue_id, created_at)`, and `(comment_id)` where it isn't null: a delete
 | `issue_created` | `{}` |
 | `title_changed` | `{ from, to }` |
 | `description_changed` | `{ version }` (the text itself is not copied) |
-| `status_changed`, `priority_changed` | `{ from, to }` (code names). `status_changed` adds `from_name`, `to_name` where the team's status names say more than the categories |
+| `status_changed`, `priority_changed` | `{ from, to }` (code names). `status_changed` adds `from_name`, `to_name` where the team's status names say more than the categories. `issue.move` to another team removes both from the issue's entries and notifications |
 | `assignee_changed` | `{ from, to, reason }`: user IDs or null; `reason` is `lost_access` for D9, else null |
 | `label_added`, `label_removed` | `{ label_id }` |
 | `due_date_changed` | `{ from, to }` (`YYYY-MM-DD` or null) |

@@ -39,36 +39,8 @@ END
 $$;--> statement-breakpoint
 CREATE TRIGGER "team_default_statuses" AFTER INSERT ON "team"
 FOR EACH ROW EXECUTE FUNCTION "team_default_statuses"();--> statement-breakpoint
--- `issue.status` is the category, `issue.status_id` the team's status inside it. Everything that writes only the
--- category (older clients, offline changes, GitHub automation, auto-close, imports) and every move to another team
--- gets a status that fits here: the one of the same name, else the category's first.
-CREATE FUNCTION "issue_status_assign"() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE
-  owning_team uuid;
-  prior_name text;
-BEGIN
-  SELECT "team_id" INTO owning_team FROM "project" WHERE "id" = NEW."project_id";
-  IF NEW."status_id" IS NOT NULL AND EXISTS (
-    SELECT 1 FROM "team_status"
-    WHERE "id" = NEW."status_id" AND "team_id" = owning_team AND "category" = NEW."status"
-  ) THEN
-    RETURN NEW;
-  END IF;
-  IF TG_OP = 'UPDATE' THEN
-    SELECT lower("name") INTO prior_name FROM "team_status" WHERE "id" = OLD."status_id";
-  END IF;
-  NEW."status_id" := (
-    SELECT "id" FROM "team_status"
-    WHERE "team_id" = owning_team AND "category" = NEW."status"
-    ORDER BY (lower("name") = prior_name) DESC NULLS LAST, "position", "id"
-    LIMIT 1
-  );
-  RETURN NEW;
-END
-$$;--> statement-breakpoint
-CREATE TRIGGER "issue_status_assign" BEFORE INSERT OR UPDATE OF "status", "status_id", "project_id" ON "issue"
-FOR EACH ROW EXECUTE FUNCTION "issue_status_assign"();--> statement-breakpoint
--- The teams that exist, then their issues (through the trigger above). No row changes its `status`.
+-- The teams that exist, then their issues: one join, before the trigger below, so the issue table is locked no longer
+-- than one rewrite of its rows takes. No row changes its `status`.
 INSERT INTO "team_status" ("workspace_id", "team_id", "category", "name")
 SELECT t."workspace_id", t."id", s."category", s."name"
 FROM "team" t
@@ -80,4 +52,45 @@ CROSS JOIN (VALUES
   ('done', 'Done'),
   ('canceled', 'Canceled')
 ) AS s("category", "name");--> statement-breakpoint
-UPDATE "issue" SET "status_id" = NULL;
+UPDATE "issue" AS i SET "status_id" = s."id"
+FROM "project" p, "team_status" s
+WHERE p."id" = i."project_id" AND s."team_id" = p."team_id" AND s."category" = i."status";--> statement-breakpoint
+-- `issue.status` is the category, `issue.status_id` the team's status inside it. Everything that writes only the
+-- category (older clients, offline changes, GitHub automation, auto-close, imports) and every move to another team
+-- gets a status that fits here: the one of the same name, else the category's first. A status the row did not have is
+-- held (`for key share`) until the write commits: one that `team_status.delete` is removing is waited for and then
+-- passed over, where the foreign key would fail the whole write.
+CREATE FUNCTION "issue_status_assign"() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  owning_team uuid;
+  prior_name text;
+BEGIN
+  SELECT "team_id" INTO owning_team FROM "project" WHERE "id" = NEW."project_id";
+  IF TG_OP = 'UPDATE' THEN
+    -- The status it has already, still fitting: nothing to hold, the delete of it moves this row itself.
+    IF NEW."status_id" = OLD."status_id" AND EXISTS (
+      SELECT 1 FROM "team_status"
+      WHERE "id" = NEW."status_id" AND "team_id" = owning_team AND "category" = NEW."status"
+    ) THEN
+      RETURN NEW;
+    END IF;
+    SELECT lower("name") INTO prior_name FROM "team_status" WHERE "id" = OLD."status_id";
+  END IF;
+  IF NEW."status_id" IS NOT NULL THEN
+    PERFORM 1 FROM "team_status"
+    WHERE "id" = NEW."status_id" AND "team_id" = owning_team AND "category" = NEW."status"
+    FOR KEY SHARE;
+    IF FOUND THEN
+      RETURN NEW;
+    END IF;
+  END IF;
+  SELECT "id" INTO NEW."status_id" FROM "team_status"
+  WHERE "team_id" = owning_team AND "category" = NEW."status"
+  ORDER BY (lower("name") = prior_name) DESC NULLS LAST, "position", "id"
+  LIMIT 1
+  FOR KEY SHARE;
+  RETURN NEW;
+END
+$$;--> statement-breakpoint
+CREATE TRIGGER "issue_status_assign" BEFORE INSERT OR UPDATE OF "status", "status_id", "project_id" ON "issue"
+FOR EACH ROW EXECUTE FUNCTION "issue_status_assign"();

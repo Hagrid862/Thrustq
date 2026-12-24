@@ -230,7 +230,7 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
     {
       title: 'Set the status of an issue',
       description:
-        'Move an issue to a status. Give status (backlog, todo, in_progress, in_review, done or canceled) for the team’s default one of that category, or status_id for one of the team’s own statuses (list_statuses: team_statuses). Exactly one of the two.',
+        'Move an issue to a status. Give status (backlog, todo, in_progress, in_review, done or canceled) for a category: an issue already in that category keeps its team status, any other gets the team’s first one there. Or give status_id for one of the team’s own statuses (list_statuses: team_statuses). Exactly one of the two.',
       inputSchema: { issue: issueRef, status: issueStatusSchema.optional(), status_id: uuidSchema.optional() },
       annotations: WRITE_IDEMPOTENT,
     },

@@ -118,10 +118,10 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.workspace', 'share row exclusive'],
     ['public."user"', 'share row exclusive'],
   ],
-  // The team and the issue before the change log, the order a write takes them.
+  // The issue first (the busiest, so it is the one waited for), the change log last.
   '0050_team-statuses': [
-    ['public.team', 'share row exclusive'],
     ['public.issue', 'access exclusive'],
+    ['public.team', 'share row exclusive'],
     ['public.workspace', 'share row exclusive'],
     ['public.change', 'access exclusive'],
   ],

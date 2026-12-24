@@ -85,6 +85,7 @@ const initiativeRows: TableRows = {
       workspace_id: WORKSPACE,
       project_id: WEBSITE,
       name: 'Beta',
+      description: '',
       target_date: '2027-01-05',
       created_at: at,
       updated_at: at,

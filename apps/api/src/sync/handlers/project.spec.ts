@@ -67,6 +67,11 @@ describe('the project contract', () => {
     'project_update.create',
     'project_update.delete',
     'project_update.edit',
+    'project_update_comment.create',
+    'project_update_comment.delete',
+    'project_update_comment.edit',
+    'project_update_reaction.add',
+    'project_update_reaction.remove',
     'team.create',
     'team.join',
     'team.leave',
@@ -100,7 +105,11 @@ describe('the project contract', () => {
 
   it('takes a prefix only to create, and a team only where no project changes team', () => {
     expect(takers('prefix')).toEqual(['project.create', 'team.create']);
+    // A document's team is its place (#710), no project's.
     expect(takers('team_id')).toEqual([
+      'dashboard.set_sharing',
+      'document.create',
+      'document.move',
       'issue_template.create',
       'project.create',
       'saved_view.create',

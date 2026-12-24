@@ -80,8 +80,27 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // Attached files (#701).
   'POST /api/issues/{issueId}/attachments': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
   'POST /api/workspaces/{workspaceId}/attachments': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
+  // The owner's list of files (#776).
+  'GET /api/workspaces/{workspaceId}/attachments': {
+    reach: 'cookie',
+    kind: 'owner',
+    testedIn: 'owner-actions.spec.ts',
+  },
   'GET /api/attachments/{attachmentId}': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
   'DELETE /api/attachments/{attachmentId}': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
+  // Documents (#710): their files, history and trash. Everything else of them is sync.
+  'POST /api/documents/{documentId}/attachments': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
+  'GET /api/documents/{documentId}/versions': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
+  'GET /api/documents/{documentId}/versions/{versionId}': {
+    reach: 'cookie',
+    kind: 'read',
+    testedIn: 'rest-paths.spec.ts',
+  },
+  'GET /api/workspaces/{workspaceId}/documents/trash': {
+    reach: 'cookie',
+    kind: 'read',
+    testedIn: 'rest-paths.spec.ts',
+  },
   'GET /api/workspaces/{workspaceId}/export': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/members/{userId}/removal-impact': {
     reach: 'cookie',
@@ -164,6 +183,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     kind: 'write',
     testedIn: 'issue-api-paths.spec.ts',
   },
+  // A team's new status (#776), for the importers: owners and admins, as in the settings.
+  'POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses': {
+    reach: 'read_write',
+    kind: 'owner',
+    testedIn: 'owner-actions.spec.ts',
+  },
   'GET /api/workspaces/{workspaceId}/teams': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/projects': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/cycles': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
@@ -227,7 +252,7 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
 
 /**
  * - `member`: any member who can see the project the mutation names (issues, comments, labels, a project's overview,
- *   milestones and updates, the projects of an initiative, a team's issue templates; an initiative and its updates are
+ *   milestones and updates, the projects of an initiative, a team's issue templates, documents; an initiative and its updates are
  *   every member's): a hidden project is
  *   `not_found`, tested in `owner-actions.spec.ts` ("writes under a hidden project").
  * - `own`: only the person's own rows (saved views, which a team that a person shares one with may name but not change, markers, notifications, subscriptions, preferences). Another person's saved view is `not_found`; another
@@ -273,6 +298,11 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'initiative_update.create': 'member',
   'initiative_update.edit': 'member',
   'initiative_update.delete': 'member',
+  'project_update_comment.create': 'member',
+  'project_update_comment.edit': 'member',
+  'project_update_comment.delete': 'member',
+  'project_update_reaction.add': 'member',
+  'project_update_reaction.remove': 'member',
   'issue_template.create': 'member',
   'issue_template.update': 'member',
   'issue_template.delete': 'member',
@@ -298,6 +328,12 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'saved_view.delete': 'own',
   'saved_view.set_sharing': 'own',
   'saved_view.set_display': 'own',
+  'dashboard.create': 'own',
+  'dashboard.rename': 'own',
+  'dashboard.add_chart': 'own',
+  'dashboard.remove_chart': 'own',
+  'dashboard.set_sharing': 'own',
+  'dashboard.delete': 'own',
   'notification.mark_read': 'own',
   'notification.mark_unread': 'own',
   'notification.mark_all_read': 'own',
@@ -312,6 +348,19 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'favorite.add': 'own',
   'favorite.remove': 'own',
   'favorite.move': 'own',
+  'document.create': 'member',
+  'document.set_title': 'member',
+  'document.set_content': 'member',
+  'document.set_appearance': 'member',
+  'document.react': 'member',
+  'document.move': 'member',
+  'document.delete': 'member',
+  'document.restore': 'member',
+  'document_comment.create': 'member',
+  'document_comment.edit': 'member',
+  'document_comment.delete': 'member',
+  'document_comment.set_resolved': 'member',
+  'document_comment.react': 'member',
   'user.set_name': 'own',
   'workspace.rename': 'owner',
   'workspace.leave': 'own',

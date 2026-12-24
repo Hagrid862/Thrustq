@@ -60,10 +60,10 @@ import { mutationHandlers } from './handlers/index.js';
 //
 //   SYNC_PROPERTY_SEED=7 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts
 //
-// SYNC_PROPERTY_RUNS (default 16: seeds 1 to 16) and SYNC_PROPERTY_STEPS (default 100) turn the knobs up for a longer
+// SYNC_PROPERTY_RUNS (default 16: seeds 1 to 16) and SYNC_PROPERTY_STEPS (default 170) turn the knobs up for a longer
 // local search; CI runs the defaults, so its seeds are fixed. SYNC_PROPERTY_TRACE=1 prints every step of every run.
 
-const DEFAULT_STEPS = 100;
+const DEFAULT_STEPS = 170;
 const RUNS = Number(process.env.SYNC_PROPERTY_RUNS ?? 16);
 const STEPS = Number(process.env.SYNC_PROPERTY_STEPS ?? DEFAULT_STEPS);
 const only = process.env.SYNC_PROPERTY_SEED;
@@ -585,14 +585,20 @@ describe.runIf(hasTestDatabase)('sync properties over random runs', () => {
     await new Run(app, database.db, seed, STEPS).execute();
   });
 
-  // The seeds are fixed, so what they cover is too. This fails when a change to the generator quietly stops
-  // exercising a mutation or a path, which would leave the invariants "holding" over nothing.
+  // This fails when a change to the generator quietly stops exercising a mutation or a path, which would leave the
+  // invariants "holding" over nothing. The seeds are fixed, but what they reach varies a little from run to run (ids the
+  // server makes, the order rows come back in), and some mutations are applied only once or twice: so while one has not
+  // been, further seeds are run, with the same invariants, up to as many again.
   it.skipIf(only !== undefined || RUNS < 16 || STEPS < DEFAULT_STEPS)(
     'exercised every mutation with a handler and every pull path',
-    () => {
+    { timeout: 600_000 },
+    async () => {
       const applied = (name: string) => tally.get(`${name} applied`) ?? 0;
-      const never = Object.keys(mutationHandlers).filter((name) => applied(name) === 0);
-      expect(never, 'mutations that no run applied').toEqual([]);
+      const never = () => Object.keys(mutationHandlers).filter((name) => applied(name) === 0);
+      for (let seed = RUNS + 1; seed <= 2 * RUNS && never().length > 0; seed++) {
+        await new Run(app, database.db, seed, STEPS).execute();
+      }
+      expect(never(), 'mutations that no run applied').toEqual([]);
       for (const key of [
         'pull purge.projects',
         'pull purge.teams',

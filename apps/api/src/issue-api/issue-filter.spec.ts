@@ -20,14 +20,15 @@ import {
   issueStatusSchema,
   normalizeIssueFilter,
 } from '@thrustq/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
-import { cycle, issue, issueLabel, project } from '../database/schema.js';
+import { comment, cycle, issue, issueLabel, issueSubscription, project, teamStatus } from '../database/schema.js';
 import { startApp } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createComment,
   createCycle,
   createIssue,
   createIssueRelation,
@@ -70,6 +71,9 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
   const ZONES = ['UTC', 'Pacific/Kiritimati', 'Etc/GMT+12', 'Europe/Warsaw'] as const;
   const hours = (count: number) => new Date(Date.now() - count * 3_600_000);
   let rows: (FilterableIssue & { id: string; title: string })[] = [];
+  /** The statuses of the team, and the issues the owner is subscribed to (#775). */
+  let statusIds: string[] = [];
+  const subscribedTo = new Set<string>();
 
   beforeAll(async () => {
     app = await startApp(database.url);
@@ -131,6 +135,9 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
         title: `Filtered ${index}`,
         milestoneId: index % 3 === 0 && index % 2 === 0 ? milestones.one : index % 9 === 1 ? milestones.two : null,
         parentId: index >= 6 && index % 7 === 3 ? (made90[index % 3] as string) : null,
+        // Accents, the characters `like` reads as its own, only whitespace and nothing.
+        description: ['Żółw alpha 50%', 'a_b beta \\ path', '', ' \n\t', 'gamma'][index % 5] as string,
+        estimate: [null, 1, 2, 3, 5, 8][(index * 5) % 6] ?? null,
         status: issueStatusSchema.options[index % 6],
         priority: issuePrioritySchema.options[(index * 7) % 5],
         assigneeId: assignees[(index * 5) % 4] ?? null,
@@ -151,6 +158,24 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
       await createIssueRelation(db, { issueId: from, relatedIssueId: to, type, createdBy: owner, workspaceId });
       relations.push([from, type, to]);
     }
+    // Comments and manual choices of the owner, over issues they made, were given and have nothing to do with.
+    for (let index = 0; index < 90; index += 4) {
+      const issueId = made90[index] as string;
+      if (index % 8 === 0) await createComment(db, { issueId, authorId: owner, body: 'Mine' });
+      if (index % 12 === 0 || index % 12 === 4) {
+        await db.insert(issueSubscription).values({ issueId, userId: owner, subscribed: index % 12 === 0 });
+      }
+    }
+    // The trigger stamped the Done ones with now: spread them over the windows.
+    for (const [index, issueId] of made90.entries()) {
+      await db
+        .update(issue)
+        .set({ completedAt: hours(ageHours[(index * 9) % ageHours.length] as number) })
+        .where(and(eq(issue.id, issueId), eq(issue.status, 'done')));
+    }
+    statusIds = (await db.select({ id: teamStatus.id }).from(teamStatus).where(eq(teamStatus.teamId, team.id))).map(
+      (row) => row.id,
+    );
     rows = (
       await db
         .select({
@@ -167,6 +192,10 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
           updated_at: issue.updatedAt,
           milestone_id: issue.milestoneId,
           parent_id: issue.parentId,
+          status_id: issue.statusId,
+          estimate: issue.estimate,
+          description: issue.description,
+          completed_at: issue.completedAt,
         })
         .from(issue)
         .innerJoin(project, eq(project.id, issue.projectId))
@@ -177,7 +206,21 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
       priority: row.priority as never,
       created_at: row.created_at.toISOString(),
       updated_at: row.updated_at.toISOString(),
+      completed_at: row.completed_at?.toISOString() ?? null,
     }));
+    // The rule of the Subscribe button (`lib/notification/subscription.ts` in the web app), over the rows made here.
+    const choices = await db.select().from(issueSubscription).where(eq(issueSubscription.userId, owner));
+    const commented = new Set(
+      (await db.select({ issueId: comment.issueId }).from(comment).where(eq(comment.authorId, owner))).map(
+        (row) => row.issueId,
+      ),
+    );
+    for (const row of rows) {
+      const choice = choices.find((item) => item.issueId === row.id);
+      if (choice?.subscribed ?? (row.creator_id === owner || row.assignee_id === owner || commented.has(row.id))) {
+        subscribedTo.add(row.id);
+      }
+    }
   });
   afterAll(() => app?.close());
 
@@ -229,6 +272,7 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
       // Every project of the 90 issues is the team's.
       teamOf: () => teamId,
       hasRelation,
+      isSubscribed: (found) => subscribedTo.has(found.id as string),
     };
     const keep = compileIssueFilter(filter, context);
     return rows
@@ -266,6 +310,11 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
       milestone: [milestones.one, milestones.two, randomUUID()],
       parent: [...made90.slice(0, 3), randomUUID()],
       relation: ISSUE_FILTER_RELATION_VALUES,
+      team_status: [...statusIds, randomUUID()],
+      estimate: ['1', '2', '3', '5', '8', '13'],
+      subscriber: ['me'],
+      content: ['zolw', 'ŻÓŁW', '50%', 'a_b', '\\ path', 'filtered 1', 'GAMMA', '%', '_', 'nothing-here'],
+      completed: ['last_24h', 'last_7d', 'last_30d', `..${day(-7)}`, `${day(-1)}..`],
     };
     const fields = Object.keys(pools) as IssueFilterField[];
     const operators: IssueFilterOperator[] = ['is_any_of', 'is_none_of', 'is_empty', 'is_not_empty'];
@@ -384,6 +433,28 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
           { field: 'relation', op: 'is_none_of', values: ['blocked', 'blocking'] },
           { field: 'relation', op: 'is_empty' },
           { field: 'relation', op: 'is_not_empty' },
+          // #775: the team status, the estimate, the subscriber, the content and the completion date.
+          { field: 'team_status', op: 'is_any_of', values: statusIds.slice(0, 2) },
+          { field: 'team_status', op: 'is_none_of', values: statusIds.slice(0, 2) },
+          { field: 'team_status', op: 'is_empty' },
+          { field: 'estimate', op: 'is_any_of', values: ['1', '8'] },
+          { field: 'estimate', op: 'is_none_of', values: ['1', '8'] },
+          { field: 'estimate', op: 'is_empty' },
+          { field: 'estimate', op: 'is_not_empty' },
+          { field: 'subscriber', op: 'is_any_of', values: ['me'] },
+          { field: 'subscriber', op: 'is_none_of', values: ['me'] },
+          { field: 'subscriber', op: 'is_empty' },
+          { field: 'content', op: 'is_any_of', values: ['zolw'] },
+          { field: 'content', op: 'is_any_of', values: ['50%', 'a_b'] },
+          { field: 'content', op: 'is_any_of', values: ['%'] },
+          { field: 'content', op: 'is_none_of', values: ['ŻÓŁW', '\\ path'] },
+          { field: 'content', op: 'is_empty' },
+          { field: 'content', op: 'is_not_empty' },
+          { field: 'completed', op: 'is_any_of', values: ['last_7d'] },
+          { field: 'completed', op: 'is_none_of', values: ['last_7d'] },
+          { field: 'completed', op: 'is_any_of', values: [`${day(-9)}..${day(-2)}`] },
+          { field: 'completed', op: 'is_empty' },
+          { field: 'completed', op: 'is_not_empty' },
         ] satisfies IssueFilterCondition[]
       ).map(
         (condition): IssueFilter => ({ version: ISSUE_FILTER_NESTED_VERSION, match: 'all', conditions: [condition] }),

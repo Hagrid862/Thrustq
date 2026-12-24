@@ -1,7 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { isClosedStatus, isEstimateOnScale } from '@thrustq/shared';
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
-import { claimAttachments } from '../../attachment/claim.js';
+import { claimAttachments, planCopies } from '../../attachment/claim.js';
 import { isAnyUuid } from '../../database/database.js';
 import {
   activityEventRef,
@@ -174,12 +174,30 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
       estimateDropped = true;
     }
   }
+  // As with the estimate: a milestone deleted while the create waited offline is left out and the issue is kept.
+  const milestoneId = args.milestone_id ?? null;
+  let milestoneDropped = false;
+  if (milestoneId !== null) {
+    // Held until the commit, so `milestone.delete` waits and then takes the issue out of it.
+    const [row] = await tx
+      .select({ projectId: milestone.projectId })
+      .from(milestone)
+      .where(and(eq(milestone.id, milestoneId), eq(milestone.workspaceId, actor.workspaceId)))
+      .for('share');
+    if (row?.projectId !== projectId) {
+      if (context.direct) throw new NotFoundException();
+      milestoneDropped = true;
+    }
+  }
   const chosen = await chosenStatus(context, projectId, args.status_id);
   const status =
     chosen?.category ?? args.status ?? (await createdStatus(context, inProject.teamId, locked?.triage ?? false));
   // Without a cycle of its own, an issue created as started joins the running one, where the team asks for that.
   const joins = cycleId ?? (await cycleToJoin(context, projectId, null, status));
   const labelIds = oneOfEachGroup(wantedLabels);
+
+  // A duplicate's files (#776). The text is what they leave of it: a file that can't be copied keeps its old link.
+  const files = await planCopies(tx, permissions, actor, args.description ?? '', args.attachment_copies ?? []);
 
   // The counter is not synced data: `updated_at` stays, so the project's row on the wire doesn't change.
   const [counter] = await tx
@@ -199,7 +217,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
       projectId,
       number,
       title,
-      description: args.description ?? '',
+      description: files.description,
       status,
       statusId: chosen?.id,
       priority: args.priority ?? 'none',
@@ -211,12 +229,14 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
       ...(args.created_at !== undefined && { createdAt: earlier(new Date(args.created_at), context.now) }),
       cycleId: joins,
       estimate: estimateDropped ? null : estimate,
+      milestoneId: milestoneDropped ? null : milestoneId,
     })
     .onConflictDoNothing()
     .returning({ id: issue.id });
   if (created.length === 0) throw new MutationRejection('id_conflict', 'This id is already in use');
   // Files added in the form before the issue was made.
-  await claimAttachments(tx, actor, id, args.description ?? '');
+  await claimAttachments(tx, actor, id, files.description);
+  await files.insert(id);
 
   const [alias] = await tx
     .insert(issueAlias)
@@ -261,7 +281,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
     issueId: id,
     projectId,
     before: '',
-    after: args.description ?? '',
+    after: files.description,
   });
 
   await changes.upsert(tx, 'issue', id);
@@ -278,7 +298,11 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   await recordNotifications(tx, notified);
   await recordMentions(tx, mentioned);
   await recordReferences(tx, referenced);
-  return { number, ...(estimateDropped && { estimate_dropped: true as const }) };
+  return {
+    number,
+    ...(estimateDropped && { estimate_dropped: true as const }),
+    ...(milestoneDropped && { milestone_dropped: true as const }),
+  };
 };
 
 /**

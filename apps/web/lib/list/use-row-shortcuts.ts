@@ -7,6 +7,7 @@ import { assigneeRequests, bulkAnnouncement } from '../issue/bulk';
 import { assigneeChangeText } from '../issue/change-announcement';
 import { useEditableIssueIds, useIssueArchived } from '../issue/use-archived';
 import { useBulkChange } from '../issue/use-bulk-change';
+import { useAnyEstimates } from '../issue/use-estimate-scale';
 import { useIssueMutation } from '../issue/use-issue-mutation';
 import { type SelectionColumns, sameThing } from '../selection';
 import { useShortcut } from '../shortcuts/hooks';
@@ -16,7 +17,7 @@ import { toast } from '../toast';
 
 const NO_IDS: readonly string[] = [];
 
-/** The pickers a row opens (F8): status `S`, priority `P`, assignee `A`, labels `L`, and the due date by its cell (#702). */
+/** The pickers a row opens (F8): status `S`, priority `P`, assignee `A`, labels `L`, estimate `⇧E` and due date `⇧D`. */
 export type RowPicker = 'status' | 'priority' | 'assignee' | 'labels' | 'estimate' | 'due_date';
 
 type Options = {
@@ -43,7 +44,7 @@ type Options = {
 export type OpenRowPicker = { itemKey: string; picker: RowPicker; targets: readonly string[] | null };
 
 /**
- * `S P A L I` on the selected row of a list (F8, #109), the same keys and rules as the issue view's properties. The
+ * `S P A L I ⇧E ⇧D` on the selected row of a list (F8, #109), the same keys and rules as the issue view's properties. The
  * pickers are controlled from here, one open at a time: the key opens one on the selected row, a click on a cell opens
  * it on that cell's row. The keys decline when the person can't change anything (sync stopped, no copy yet) and `I`
  * when it would do nothing, so the browser and other handlers still get them.
@@ -83,8 +84,9 @@ export function useRowShortcuts({
   const selected = useIssue(selectedIssueId);
   // Who can be assigned is the selected issue's project: a list of My issues or a team spans several.
   const viewers = useProjectViewers(selected?.project_id ?? '');
-
   const bulkMode = markedIds.length > 0;
+  // `⇧E` only where a team estimates, of the selected issue or of a marked one: there is no scale to pick from else.
+  const estimates = useAnyEstimates(bulkMode ? markedIssueIds : selectedIssueId ? [selectedIssueId] : []);
   // With marked issues the picker hangs from the selected row (or the first marked one) and changes them all.
   const anchorId = selectedId ?? markedIds[0] ?? null;
   // Nothing the keys would act on can be changed: they say why.
@@ -108,6 +110,8 @@ export function useRowShortcuts({
   useShortcut('issue.set-priority', toggle('priority'), { enabled });
   useShortcut('issue.assign', toggle('assignee'), { enabled: enabled && !cellsHidden && !assigneeHidden });
   useShortcut('issue.add-labels', toggle('labels'), { enabled: enabled && !cellsHidden });
+  useShortcut('issue.set-estimate', toggle('estimate'), { enabled: enabled && !cellsHidden && estimates });
+  useShortcut('issue.set-due-date', toggle('due_date'), { enabled: enabled && !cellsHidden });
 
   const canAssignMe =
     enabled &&

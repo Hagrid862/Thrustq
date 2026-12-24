@@ -17,6 +17,7 @@ export interface Team {
   readonly id: string;
   readonly name: string;
   readonly default_project_id: string;
+  readonly estimate_scale?: string;
 }
 export interface Project {
   readonly id: string;
@@ -36,6 +37,8 @@ export interface IssueSummary {
   readonly number: number;
   readonly title: string;
   readonly status: string;
+  /** The name of the team's status inside that category. */
+  readonly status_name?: string | null;
   readonly priority?: string;
   readonly labels: readonly LabelRef[];
   readonly project: { readonly id: string; readonly name: string; readonly prefix: string };
@@ -45,6 +48,8 @@ export interface CommentItem {
   readonly id: string;
   readonly author: { readonly id: string; readonly name: string | null };
   readonly body: string;
+  /** The first comment of the thread this one replies in. */
+  readonly parent_id?: string | null;
 }
 /** A relation as the issue that lists it reads it, with the issue at the other end. */
 export interface RelationItem {

@@ -27,6 +27,7 @@ import {
   selectCommentAuthor,
   selectCycleByNumber,
   selectCycleDays,
+  selectCyclePoints,
   selectCycleProgress,
   selectCyclesOf,
   selectHasNewAssignment,
@@ -44,12 +45,14 @@ import {
   selectMoveTargets,
   selectNewAssignmentCount,
   selectNewAssignmentIssueIds,
+  selectOwnDashboards,
   selectPrefixHolder,
   selectProjectByPrefix,
   selectProjectHealth,
   selectProjectIssueCount,
   selectProjectList,
   selectProjectMembers,
+  selectProjectPoints,
   selectProjectProgress,
   selectProjectsOf,
   selectProjectUpdates,
@@ -61,16 +64,19 @@ import {
   selectSidebarProjects,
   selectSidebarTeams,
   selectSubIssueProgress,
+  selectTeamDashboards,
   selectTeamMembers,
   selectTeamOfPerson,
   selectTeams,
   selectTeamsOf,
   selectTeamVelocity,
   selectTeamViews,
+  selectUpdateReactionGroups,
   selectUser,
   selectWorkspace,
   selectWorkspaceMembers,
   selectWorkspaceRole,
+  type TeamDashboard,
   type TeamView,
 } from './query';
 import type { Store, StoreStatus } from './store';
@@ -238,6 +244,16 @@ export function useCycleProgress(
   );
 }
 
+/** A project's points (`selectProjectPoints`). */
+export function useProjectPoints(projectId: string): { done: number; total: number } | null {
+  return useQuery(`project-points:${projectId}`, (query) => selectProjectPoints(query, projectId));
+}
+
+/** A cycle's points (`selectCyclePoints`). */
+export function useCyclePoints(cycleId: string, viewerId?: string): { done: number; total: number } | null {
+  return useQuery(`cycle-points:${cycleId}:${viewerId}`, (query) => selectCyclePoints(query, cycleId, viewerId));
+}
+
 /** A cycle's burn-up: its days up to `today`, over the issues `viewerId` can see (#705). */
 export function useCycleDays(cycleId: string, viewerId: string | undefined, today: string): CycleDay[] {
   return useQuery(`cycle-days:${cycleId}:${viewerId}:${today}`, (query) =>
@@ -374,6 +390,16 @@ export function useSidebarTeams(userId: string | null | undefined): SyncRow<'tea
   return useQuery(`sidebar-teams:${userId}`, (query) => (userId ? selectSidebarTeams(query, userId) : []));
 }
 
+/** The dashboards the person made (#777). */
+export function useOwnDashboards(userId: string | null | undefined): SyncRow<'dashboard'>[] {
+  return useQuery(`own-dashboards:${userId}`, (query) => (userId ? selectOwnDashboards(query, userId) : []));
+}
+
+/** Others' dashboards shared with the person's teams (#777). */
+export function useTeamDashboards(userId: string | null | undefined): TeamDashboard[] {
+  return useQuery(`team-dashboards:${userId}`, (query) => (userId ? selectTeamDashboards(query, userId) : []));
+}
+
 /** The person's saved views by name: the sidebar's "Saved views" (F19). */
 export function useSavedViews(userId: string | null | undefined): SyncRow<'saved_view'>[] {
   return useQuery(`saved-views:${userId}`, (query) => (userId ? selectSavedViews(query, userId) : []));
@@ -440,6 +466,15 @@ export function useReplyIds(rootId: string): readonly string[] {
 /** The reactions on a comment, or with the issue's ID on its description, grouped by emoji. */
 export function useReactionGroups(targetId: string, myId: string | null): readonly ReactionGroup[] {
   return useQuery(`reactions:${targetId}:${myId}`, (query) => selectReactionGroups(query, targetId, myId));
+}
+
+/** Comment IDs of a project update, oldest first. */
+export function useUpdateCommentIds(updateId: string): readonly string[] {
+  return useQuery(`update-comments:${updateId}`, (query) => query.ids('commentsByProjectUpdate', updateId));
+}
+
+export function useUpdateReactionGroups(targetId: string, myId: string | null): readonly ReactionGroup[] {
+  return useQuery(`update-reactions:${targetId}:${myId}`, (query) => selectUpdateReactionGroups(query, targetId, myId));
 }
 
 /** The sub-issues of an issue, in list order (priority, then oldest first). */

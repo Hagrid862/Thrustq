@@ -1,11 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo } from 'react';
 import { useDisplayOptions } from '../lib/display/use-display-options';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { teamViewState } from '../lib/list/view-state';
 import { useProjectLayout } from '../lib/project/layout-preference';
+import { routes } from '../lib/routes';
 import { TEAM_FILTER_FIELDS } from '../lib/saved-views/model';
 import { useScopeIssueCount, useScopeMatchCount, useStoreStatus, useTeamOfPerson } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
@@ -15,6 +17,7 @@ import { DisplayButton } from './display-menu';
 import { EmptyState } from './empty-state';
 import { FilterBar } from './filter-bar';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
+import { headerLink } from './header-link';
 import { IssueList } from './issue-list';
 import { LazyIssueBoard } from './lazy-issue-board';
 import { ListActions } from './list-actions';
@@ -99,18 +102,24 @@ export function TeamView({ workspace, teamId }: Props) {
         title={team?.name ?? 'Team'}
         views={<ProjectViews layout={layout} onLayoutChange={setLayout} />}
         actions={
-          <ListActions
-            projectId={triage}
-            filters={filterState}
-            onToggleFilters={panel.toggle}
-            panelOpen={panel.open}
-            display={<DisplayButton display={display} kind="team" layout={layout} onLayoutChange={setLayout} />}
-          >
-            <ListCsvMenu
-              name={team?.name ?? 'team'}
-              view={{ scope, options: display.options, filters: filterState.filters }}
-            />
-          </ListActions>
+          <>
+            {/* The team's and its projects' documents (#710). Phones reach them from the sidebar. */}
+            <Link href={`${routes.documents(workspace)}?team=${teamId}`} className={`${headerLink} max-md:hidden`}>
+              Documents
+            </Link>
+            <ListActions
+              projectId={triage}
+              filters={filterState}
+              onToggleFilters={panel.toggle}
+              panelOpen={panel.open}
+              display={<DisplayButton display={display} kind="team" layout={layout} onLayoutChange={setLayout} />}
+            >
+              <ListCsvMenu
+                name={team?.name ?? 'team'}
+                view={{ scope, options: display.options, filters: filterState.filters }}
+              />
+            </ListActions>
+          </>
         }
       />
       <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>
@@ -122,6 +131,7 @@ export function TeamView({ workspace, teamId }: Props) {
           onClearFilters={filterState.clear}
           filterBar={
             <FilterBar
+              scope={scope}
               state={filterState}
               onOpenPanel={panel.show}
               actions={

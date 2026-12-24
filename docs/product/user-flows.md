@@ -478,6 +478,7 @@ Shared views (post-MVP, P5, [#444](https://github.com/Hagrid862/Thrustq/issues/4
 **Alternatives and errors**
 - The prefix can't be changed (D15). The Triage project has no access toggle and can't be deleted (D21).
 - The projects page lists archived projects when asked to; an owner unarchives one there, on its overview or in its settings.
+- The projects page remembers its sort and filters, per browser and workspace.
 - Offline: these actions need a connection (F17).
 
 **Screens:** `[PROJECT-SETTINGS]`, confirm dialog.

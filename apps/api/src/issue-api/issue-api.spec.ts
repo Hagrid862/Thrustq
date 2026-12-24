@@ -21,6 +21,7 @@ import {
   searchResultSchema,
   statusListSchema,
   teamListSchema,
+  teamStatusRefSchema,
   utcDate,
 } from '@thrustq/shared';
 import { and, asc, count, eq, gt, sql } from 'drizzle-orm';
@@ -1155,6 +1156,36 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect(second.body.id).toBe(first.body.id);
       const labels = labelListSchema.parse((await get(`${base()}/labels`)).body).labels;
       expect(labels.filter((entry) => entry.name === 'Retried')).toHaveLength(1);
+    });
+  });
+
+  describe('POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses', () => {
+    const path = () => `${base()}/teams/${teamId}/statuses`;
+
+    it('adds a status for an owner, once per Idempotency-Key, and refuses a used name', async () => {
+      const key = { 'Idempotency-Key': 'status-retry-1' };
+      const body = { name: ' Verifying ', category: 'in_review' };
+      const made = await post(path(), body, 'owner', key);
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      const created = teamStatusRefSchema.parse(made.body);
+      expect(created).toMatchObject({ team_id: teamId, category: 'in_review', name: 'Verifying', color: null });
+      const again = await post(path(), body, 'owner', key);
+      expect(again.headers['idempotent-replayed']).toBe('true');
+      expect(again.body.id).toBe(created.id);
+      const catalog = statusListSchema.parse((await get(`${base()}/statuses`)).body);
+      expect(catalog.team_statuses.filter((row) => row.name === 'Verifying')).toHaveLength(1);
+
+      const taken = await post(path(), { name: 'VERIFYING', category: 'todo' }, 'owner');
+      expect(taken.status).toBe(409);
+    });
+
+    it('is 403 for a member and for a read token, and 400 for what is not a status', async () => {
+      expect((await post(path(), { name: 'Mine', category: 'todo' })).status).toBe(403);
+      const readOnly = await http().post(path()).set(bearer('owner', 'read')).send({ name: 'Mine', category: 'todo' });
+      expect(readOnly.status).toBe(403);
+      for (const body of [{ name: '', category: 'todo' }, { name: 'x' }, { name: 'x', category: 'doing' }]) {
+        expect((await post(path(), body, 'owner')).status, JSON.stringify(body)).toBe(400);
+      }
     });
   });
 

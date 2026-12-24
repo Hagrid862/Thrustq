@@ -4,6 +4,7 @@ import { uuid7 } from '../lib/local-db/uuid7';
 import { sendOverviewMutation } from '../lib/project/overview';
 import { useProjectUpdates } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
+import { ProjectUpdateComments } from './project-update-comments';
 import { Updates } from './updates';
 
 type Props = {
@@ -16,7 +17,8 @@ type Props = {
 
 /**
  * The updates of a project (#696). The newest one's health is the project's. Anyone who sees the project posts one; its
- * author edits it; its author or an owner or admin deletes it. All three need a connection.
+ * author edits it; its author or an owner or admin deletes it. All three need a connection. Under each are its
+ * reactions and comments (#775).
  */
 export function ProjectUpdates({ projectId, readOnly, manages }: Props) {
   const engine = useSyncEngine();
@@ -39,6 +41,9 @@ export function ProjectUpdates({ projectId, readOnly, manages }: Props) {
         sendOverviewMutation(engine, 'project_update.edit', { project_update_id: id, health, body })
       }
       onDelete={(id) => sendOverviewMutation(engine, 'project_update.delete', { project_update_id: id })}
+      renderBelow={(updateId, authorName) => (
+        <ProjectUpdateComments updateId={updateId} authorName={authorName} readOnly={readOnly} manages={manages} />
+      )}
     />
   );
 }

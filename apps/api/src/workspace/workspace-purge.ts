@@ -27,14 +27,19 @@ export const PURGED_TABLES = [
   'issue_alias',
   'invitation',
   'saved_view',
+  'dashboard',
   'notification_preference',
   'group_collapse',
   'favorite',
   'issue_template',
+  'document_comment',
+  'document',
   'webhook',
   'issue',
   'label',
   'cycle',
+  'project_update_reaction',
+  'project_update_comment',
   'project_update',
   'initiative_project',
   'initiative_update',
@@ -71,10 +76,14 @@ async function removeRows(tx: Transaction, workspaceId: string, logoId: string |
   await run(sql`delete from issue_alias where project_id in ${projects} or issue_id in ${issues}`);
   await run(sql`delete from invitation where workspace_id = ${workspaceId}`);
   await run(sql`delete from saved_view where workspace_id = ${workspaceId}`);
+  await run(sql`delete from dashboard where workspace_id = ${workspaceId}`);
   await run(sql`delete from notification_preference where workspace_id = ${workspaceId}`);
   await run(sql`delete from group_collapse where workspace_id = ${workspaceId}`);
   await run(sql`delete from favorite where workspace_id = ${workspaceId}`);
   await run(sql`delete from issue_template where workspace_id = ${workspaceId}`);
+  // Their history goes with the rows. Before the projects and teams they are in.
+  await run(sql`delete from document_comment where workspace_id = ${workspaceId}`);
+  await run(sql`delete from document where workspace_id = ${workspaceId}`);
   await run(sql`delete from webhook where workspace_id = ${workspaceId}`);
   // A sub-issue points at its parent, and `RESTRICT` checks row by row.
   await run(sql`update issue set parent_id = null where parent_id is not null and project_id in ${projects}`);
@@ -82,6 +91,8 @@ async function removeRows(tx: Transaction, workspaceId: string, logoId: string |
   await run(sql`delete from label where workspace_id = ${workspaceId}`);
   await run(sql`delete from cycle where workspace_id = ${workspaceId}`);
   // After the issues, which name their milestone.
+  await run(sql`delete from project_update_reaction where workspace_id = ${workspaceId}`);
+  await run(sql`delete from project_update_comment where workspace_id = ${workspaceId}`);
   await run(sql`delete from project_update where workspace_id = ${workspaceId}`);
   // Before the projects the links name.
   await run(sql`delete from initiative_project where workspace_id = ${workspaceId}`);

@@ -56,8 +56,8 @@ export function peopleVisibleToGuest(guestId: UuidOperand, workspaceId: UuidOper
 
 /**
  * The part of the pull filter only a guest has, on top of the scope columns: of the workspace-wide rows, the `user` and
- * `workspace_member` rows of the people they may know of, no workspace issue template and no initiative, its projects
- * or updates. `entity` and `id` name the row; `teamId` and `projectId` are its scope columns.
+ * `workspace_member` rows of the people they may know of, no workspace issue template, no workspace document or comment
+ * on one, and no initiative, its projects or updates. `entity` and `id` name the row; `teamId` and `projectId` are its scope columns.
  */
 export function workspaceRowVisibleToGuest(
   guestId: string,
@@ -71,6 +71,8 @@ export function workspaceRowVisibleToGuest(
       select ${workspaceMember.id} from ${workspaceMember}
       where ${workspaceMember.workspaceId} = ${workspaceId} and ${workspaceMember.userId} in (${people}))
     when 'issue_template' then ${row.teamId} is not null or ${row.projectId} is not null
+    when 'document' then ${row.teamId} is not null or ${row.projectId} is not null
+    when 'document_comment' then ${row.teamId} is not null or ${row.projectId} is not null
     when 'initiative' then false
     when 'initiative_project' then false
     when 'initiative_update' then false

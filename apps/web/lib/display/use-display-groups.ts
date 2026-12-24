@@ -44,8 +44,8 @@ export function useCanCreateIn({ grouping, value, status }: GroupRef): boolean {
   );
 }
 
-export function useGroupName({ grouping, value, status }: GroupRef): string {
-  return useQuery(`group-name:${grouping}:${value}:${status?.id}`, (query) =>
-    selectGroupName(query, { grouping, value, status }),
+export function useGroupName({ grouping, value, status, scales }: GroupRef): string {
+  return useQuery(`group-name:${grouping}:${value}:${status?.id}:${scales?.join()}`, (query) =>
+    selectGroupName(query, { grouping, value, status, scales }),
   );
 }

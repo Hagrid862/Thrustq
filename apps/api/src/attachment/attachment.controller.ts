@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, Header, Headers, Param, Post, Req, Res } from '@nestjs/common';
+import { Controller, Delete, Get, Header, Headers, Param, Post, Query, Req, Res } from '@nestjs/common';
 import {
   ApiBody,
   ApiConflictResponse,
@@ -14,14 +14,20 @@ import {
 import {
   ATTACHMENT_NAME_HEADER,
   type Attachment,
+  type AttachmentListQuery,
   type AttachmentParams,
+  attachmentListQuerySchema,
   attachmentParamsSchema,
   attachmentSchema,
+  type DocumentAttachmentParams,
+  documentAttachmentParamsSchema,
   type IssueAttachmentParams,
   isAttachmentImage,
   issueAttachmentParamsSchema,
   type WorkspaceAttachmentParams,
+  type WorkspaceFilePage,
   workspaceAttachmentParamsSchema,
+  workspaceFilePageSchema,
 } from '@thrustq/shared';
 import type { Request, Response } from 'express';
 import { SignedIn } from '../actor/actor.guard.js';
@@ -68,6 +74,25 @@ export class AttachmentController {
     return this.attachments.upload(signedIn.userId, params, name, request);
   }
 
+  /** Adds a file to a document, for its content or a comment. */
+  @Post('documents/:documentId/attachments')
+  @Header('Cache-Control', 'no-store')
+  @ApiConsumes('application/octet-stream')
+  @ApiBody({ description: FILE_BODY, ...binary })
+  @ApiHeader(NAME)
+  @ApiCreatedResponse({ standardSchema: attachmentSchema })
+  @ApiNotFoundResponse({ description: 'No such document, or the person may not see it' })
+  @ApiConflictResponse({ description: 'The project is archived' })
+  @ApiServiceUnavailableResponse({ description: 'Too many uploads at once. `Retry-After` says when.' })
+  addToDocument(
+    @SignedIn() signedIn: RequestUser,
+    @Param({ schema: documentAttachmentParamsSchema }) params: DocumentAttachmentParams,
+    @Headers(ATTACHMENT_NAME_HEADER) name: string | undefined,
+    @Req() request: Request,
+  ): Promise<Attachment> {
+    return this.attachments.upload(signedIn.userId, params, name, request);
+  }
+
   /**
    * Adds a file for an issue that isn't made yet. Only its uploader sees it until an issue of theirs whose
    * description links to it is created; one that no issue takes is removed after a week.
@@ -87,6 +112,20 @@ export class AttachmentController {
     @Req() request: Request,
   ): Promise<Attachment> {
     return this.attachments.upload(signedIn.userId, params, name, request);
+  }
+
+  /** The workspace's files, for an owner: what takes up the room, and what no text links to any more. */
+  @Get('workspaces/:workspaceId/attachments')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: workspaceFilePageSchema })
+  @ApiForbiddenResponse({ description: 'Only an owner may list the files' })
+  @ApiNotFoundResponse({ description: 'No such workspace, or the person is not a current member of it' })
+  list(
+    @SignedIn() signedIn: RequestUser,
+    @Param({ schema: workspaceAttachmentParamsSchema }) params: WorkspaceAttachmentParams,
+    @Query({ schema: attachmentListQuerySchema }) query: AttachmentListQuery,
+  ): Promise<WorkspaceFilePage> {
+    return this.attachments.list(signedIn.userId, params.workspaceId, query);
   }
 
   /**

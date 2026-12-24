@@ -648,3 +648,25 @@ describe('groups and ranges (#706)', () => {
     expect(filterRange(created, 'updated')).toBeUndefined();
   });
 });
+
+describe('the fields of #775 in the URL', () => {
+  it('keeps a comma and a percent sign of a content text', () => {
+    const filters = setFilterValues(EMPTY_FILTERS, 'content', ['one, two', '50%2C', 'three']);
+    const written = writeFilters('', filters);
+    expect(filterValues(parseFilters(written), 'content')).toEqual(filterValues(filters, 'content'));
+    expect(filterValues(parseFilters(written), 'content')).toHaveLength(3);
+  });
+
+  it('reads team statuses, estimates, the subscriber and the completion date, and drops what is none', () => {
+    const status = '01939000-0000-7000-8000-000000000e01';
+    const parsed = parseFilters(
+      new URLSearchParams(
+        `f=team_status:in:${status},nope&f=estimate:in:3,101,x&f=subscriber:in:me,you&f=completed:in:last_7d,never`,
+      ),
+    );
+    expect(filterValues(parsed, 'team_status')).toEqual([status]);
+    expect(filterValues(parsed, 'estimate')).toEqual(['3']);
+    expect(filterValues(parsed, 'subscriber')).toEqual(['me']);
+    expect(filterValues(parsed, 'completed')).toEqual(['last_7d']);
+  });
+});

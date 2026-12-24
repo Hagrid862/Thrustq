@@ -18,6 +18,8 @@ import {
 } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createDocument,
+  createDocumentComment,
   createInitiative,
   createInitiativeProject,
   createInitiativeUpdate,
@@ -84,6 +86,8 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
   const issues = {} as Record<Place, string>;
   let labelId: string;
   const goal = { id: '', reportId: '' };
+  /** A document of the workspace with a comment, one of team G and one of team O. */
+  const docs = { workspace: '', comment: '', g: '', o: '' };
   const GOAL_ENTITIES = ['initiative', 'initiative_project', 'initiative_update'];
 
   const who = (person: Person) => as(app, people[person]);
@@ -140,6 +144,14 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
     }
     labelId = (await createLabel(db, { workspaceId, name: 'shared-label' })).id;
     await createIssueTemplate(db, { workspaceId, createdBy: people.owner, name: 'zq-workspace-template' });
+    const doc = async (name: string, teamId: string | null) =>
+      (await createDocument(db, { workspaceId, creatorId: people.owner, teamId, title: `zq-${name}-document` })).id;
+    docs.workspace = await doc('workspace', null);
+    docs.g = await doc('g', g.id);
+    docs.o = await doc('o', o.id);
+    docs.comment = (
+      await createDocumentComment(db, { documentId: docs.workspace, body: 'zq-workspace-doc-comment' })
+    ).id;
     const made = await createInitiative(db, { workspaceId, creatorId: people.owner, name: 'zq-goal-name' });
     goal.id = made.id;
     // Of the guest's own project too: they learn of the goal through neither.
@@ -175,6 +187,15 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
       const other = await pull(app, people.member, workspaceId, null);
       expect(other.parsed?.changes.filter((c) => c.entity === 'user')).toHaveLength(PEOPLE.length);
       expect(JSON.stringify(other.body)).toContain('zq-workspace-template');
+      expect(JSON.stringify(other.body)).toContain('zq-workspace-document');
+      expect(JSON.stringify(other.body)).toContain('zq-workspace-doc-comment');
+    });
+
+    it('gives a guest the documents of their team, and none of the workspace or a public team', async () => {
+      const answer = await pull(app, people.guest, workspaceId, null);
+      const ids = (entity: string) => answer.parsed?.changes.filter((c) => c.entity === entity).map((c) => c.id);
+      expect(ids('document')).toEqual([docs.g]);
+      expect(ids('document_comment')).toEqual([]);
     });
   });
 
@@ -352,6 +373,16 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
       }
     });
 
+    it('lets an admin add a status to a team they see, and nobody below one', async () => {
+      const add = (person: Person, teamId: string, category = 'todo') =>
+        who(person).post(`${base()}/teams/${teamId}/statuses`, { name: `zq-${uuid7().slice(-8)}`, category });
+      await add('admin', teams.o).expect(201);
+      await add('admin', teams.k).expect(404);
+      await add('admin', teams.o, 'triage').expect(400);
+      await add('member', teams.o).expect(403);
+      await add('guest', teams.g).expect(403);
+    });
+
     it('answers the impact dry runs to an admin with only what they see, and never to a member or a guest', async () => {
       const removal = `${base()}/members/${people.insider}/removal-impact`;
       const own = await who('owner').get(removal).expect(200);
@@ -505,6 +536,42 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
       await refused('member', 'issue_template.delete', { template_id: template?.id }, 'forbidden');
     });
 
+    it('answers a guest about a document of the workspace as one that does not exist', async () => {
+      const { workspace: id, comment } = docs;
+      await refused('guest', 'document.create', { id: uuid7(), title: 'x' }, 'not_found');
+      await refused('guest', 'document.set_title', { document_id: id, title: 'x', base_title: 'y' }, 'not_found');
+      await refused('guest', 'document.delete', { document_id: id }, 'not_found');
+      await refused('guest', 'document_comment.create', { id: uuid7(), document_id: id, body: 'x' }, 'not_found');
+      await refused(
+        'guest',
+        'document_comment.react',
+        { document_comment_id: comment, emoji: '👍', reacted: true },
+        'not_found',
+      );
+      await refused('guest', 'favorite.add', { kind: 'document', target_id: id }, 'not_found');
+      await refused(
+        'guest',
+        'document.move',
+        { document_id: docs.g, team_id: null, project_id: null, parent_id: null },
+        'not_found',
+      );
+      await who('guest').get(`/api/documents/${id}/versions`).expect(404);
+      await who('guest').get(`/api/documents/${docs.o}/versions`).expect(404);
+      await who('member').get(`/api/documents/${id}/versions`).expect(200);
+      await applied('guest', 'document.set_appearance', { document_id: docs.g, color: 'red' });
+    });
+
+    it('lists no deleted document of the workspace in a guest’s trash', async () => {
+      const id = uuid7();
+      await applied('member', 'document.create', { id, title: 'zq-workspace-trashed' });
+      await applied('member', 'document.delete', { document_id: id });
+      const listed = async (person: Person) =>
+        JSON.stringify((await who(person).get(`${base()}/documents/trash`).expect(200)).body);
+      expect(await listed('guest')).not.toContain('zq-workspace-trashed');
+      expect(await listed('member')).toContain('zq-workspace-trashed');
+      await refused('guest', 'document.restore', { document_id: id }, 'not_found');
+    });
+
     it('shows a guest no initiative, and lets them change none', async () => {
       const answer = await pull(app, people.guest, workspaceId, null);
       expect(answer.parsed?.changes.filter((c) => GOAL_ENTITIES.includes(c.entity))).toEqual([]);
@@ -586,6 +653,16 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
       await applied('owner', 'team_member.remove', { team_id: teams.g, user_id: people.member });
     });
 
+    it('takes a document from a guest’s copy when it moves to the workspace', async () => {
+      const id = uuid7();
+      await applied('owner', 'document.create', { id, title: 'zq-g-moving', team_id: teams.g });
+      const before = await fresh('guest');
+      await applied('owner', 'document.move', { document_id: id, team_id: null, project_id: null, parent_id: null });
+      const after = await pull(app, people.guest, workspaceId, before.cursor, before.held);
+      expect(after.parsed?.changes).toContainEqual({ entity: 'document', id, op: 'delete' });
+      expect(JSON.stringify(after.body)).not.toContain('zq-g-moving');
+    });
+
     it('sends a guest who becomes a member the people and templates that were kept from them', async () => {
       const before = await fresh('guest');
       await applied('admin', 'workspace_member.set_role', { user_id: people.guest, role: 'member' });
@@ -594,6 +671,9 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
       expect(text).toContain('zq-workspace-template');
       expect(text).toContain('zq-goal-name');
       expect(text).toContain('zq-goal-update');
+      expect(text).toContain('zq-workspace-document');
+      expect(text).toContain('zq-workspace-doc-comment');
+      expect(text).not.toContain('zq-workspace-trashed');
       expect(after.parsed?.changes.map((c) => c.entity)).toContain('initiative_project');
       expect(after.parsed?.changes.filter((c) => c.entity === 'user')).toHaveLength(PEOPLE.length);
       expect(after.parsed?.bootstrap.teams).toContain(teams.o);
@@ -615,6 +695,7 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
       const again = await pull(app, people.teammate, workspaceId, null, NOTHING);
       expect(JSON.stringify(again.body)).not.toContain('zq-o-');
       expect(JSON.stringify(again.body)).not.toContain('zq-goal');
+      expect(JSON.stringify(again.body)).not.toContain('zq-workspace-doc');
       const [row] = await database.db
         .select({ role: workspaceMember.role })
         .from(workspaceMember)

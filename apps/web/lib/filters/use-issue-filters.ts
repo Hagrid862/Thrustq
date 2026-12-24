@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { useCallback, useMemo } from 'react';
 import {
   clearFilterField,
+  type DateFilterField,
   EMPTY_FILTERS,
   FILTER_FIELDS,
   FILTER_PARAMS,
@@ -60,7 +61,7 @@ export type IssueFiltersState = {
   clearField: (field: FilterField) => void;
   /** Sets or takes out the custom range of a date field (#706). */
   setRange: (
-    field: 'due_date' | 'created' | 'updated',
+    field: DateFilterField,
     range: { from: string | null; to: string | null } | undefined,
     operator?: SectionOperator,
   ) => void;

@@ -11,6 +11,7 @@ import {
   placeIssues,
 } from './run.ts';
 import { isCommentOf, type PlannedIssue } from './source.ts';
+import { hasPlannedStatus } from './teams.ts';
 import { clip, LABEL_NAME_MAX } from './text.ts';
 import type { Unreadable } from './unreadable.ts';
 
@@ -64,7 +65,7 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
     const { detail } = found;
     if (detail.title !== planned.title.trim()) bad(planned.ref, `title differs (${detail.key})`);
     if (detail.description !== planned.description) bad(planned.ref, `description differs (${detail.key})`);
-    if (detail.status !== planned.status)
+    if (!hasPlannedStatus(planned, detail))
       bad(planned.ref, `status is ${detail.status}, expected ${planned.status} (${detail.key})`);
     if (planned.priority !== undefined && detail.priority !== planned.priority)
       bad(planned.ref, `priority is ${detail.priority ?? 'unknown'}, expected ${planned.priority} (${detail.key})`);

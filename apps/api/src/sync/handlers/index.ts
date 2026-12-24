@@ -10,6 +10,31 @@ import {
   teamSetCycleOptions,
   teamSetCycleSettings,
 } from './cycle.js';
+import {
+  dashboardAddChart,
+  dashboardCreate,
+  dashboardDelete,
+  dashboardRemoveChart,
+  dashboardRename,
+  dashboardSetSharing,
+} from './dashboard.js';
+import {
+  documentCreate,
+  documentDelete,
+  documentMove,
+  documentReact,
+  documentRestore,
+  documentSetAppearance,
+  documentSetContent,
+  documentSetTitle,
+} from './document.js';
+import {
+  documentCommentCreate,
+  documentCommentDelete,
+  documentCommentEdit,
+  documentCommentReact,
+  documentCommentSetResolved,
+} from './document-comment.js';
 import { favoriteAdd, favoriteMove, favoriteRemove } from './favorite.js';
 import { preferenceSetGroupCollapsed } from './group-collapse.js';
 import {
@@ -59,6 +84,13 @@ import { projectArchive, projectCreate, projectRename, projectSetAccess, project
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
 import { projectSetOverview } from './project-overview.js';
 import { projectUpdateCreate, projectUpdateDelete, projectUpdateEdit } from './project-update.js';
+import {
+  projectUpdateCommentCreate,
+  projectUpdateCommentDelete,
+  projectUpdateCommentEdit,
+  projectUpdateReactionAdd,
+  projectUpdateReactionRemove,
+} from './project-update-comment.js';
 import { reactionAdd, reactionRemove } from './reaction.js';
 import {
   savedViewCreate,
@@ -136,6 +168,12 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'saved_view.delete': savedViewDelete,
   'saved_view.set_sharing': savedViewSetSharing,
   'saved_view.set_display': savedViewSetDisplay,
+  'dashboard.create': dashboardCreate,
+  'dashboard.rename': dashboardRename,
+  'dashboard.add_chart': dashboardAddChart,
+  'dashboard.remove_chart': dashboardRemoveChart,
+  'dashboard.set_sharing': dashboardSetSharing,
+  'dashboard.delete': dashboardDelete,
   'notification.mark_read': notificationMarkRead,
   'notification.mark_unread': notificationMarkUnread,
   'notification.mark_all_read': notificationMarkAllRead,
@@ -150,6 +188,19 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'favorite.add': favoriteAdd,
   'favorite.remove': favoriteRemove,
   'favorite.move': favoriteMove,
+  'document.create': documentCreate,
+  'document.set_title': documentSetTitle,
+  'document.set_content': documentSetContent,
+  'document.set_appearance': documentSetAppearance,
+  'document.react': documentReact,
+  'document.move': documentMove,
+  'document.delete': documentDelete,
+  'document.restore': documentRestore,
+  'document_comment.create': documentCommentCreate,
+  'document_comment.edit': documentCommentEdit,
+  'document_comment.delete': documentCommentDelete,
+  'document_comment.set_resolved': documentCommentSetResolved,
+  'document_comment.react': documentCommentReact,
   'project.create': projectCreate,
   'project.rename': projectRename,
   'project.set_access': projectSetAccess,
@@ -201,6 +252,11 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'initiative_update.create': initiativeUpdateCreate,
   'initiative_update.edit': initiativeUpdateEdit,
   'initiative_update.delete': initiativeUpdateDelete,
+  'project_update_comment.create': projectUpdateCommentCreate,
+  'project_update_comment.edit': projectUpdateCommentEdit,
+  'project_update_comment.delete': projectUpdateCommentDelete,
+  'project_update_reaction.add': projectUpdateReactionAdd,
+  'project_update_reaction.remove': projectUpdateReactionRemove,
   'issue_template.create': issueTemplateCreate,
   'issue_template.update': issueTemplateUpdate,
   'issue_template.delete': issueTemplateDelete,

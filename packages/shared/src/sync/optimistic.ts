@@ -3,6 +3,8 @@
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
 
 import { CYCLE_ACTIVE_STATUSES, utcDate } from '../cycle.js';
+import { DASHBOARD_MAX_CHARTS } from '../dashboard.js';
+import { DOCUMENT_MAX_DEPTH, documentDepth, documentDescendants, withReaction } from '../document.js';
 import { isEstimateOnScale } from '../estimate.js';
 import { FAVORITE_LIMIT, reorderFavorites } from '../favorite.js';
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
@@ -87,6 +89,12 @@ export function savedViewTeamId(view: SyncView, saved: SyncRow<'saved_view'>): s
   return null;
 }
 
+/** The person's own dashboard, or nothing. */
+function ownDashboard(view: SyncView, dashboardId: string, userId: string): SyncRow<'dashboard'> | null {
+  const row = view.get('dashboard', dashboardId);
+  return row && row.user_id === userId ? row : null;
+}
+
 /** The local ID of an `issue_label` row a mutation adds. The pull brings the server's row, which replaces it. */
 export function optimisticIssueLabelId(mutationId: string, labelId: string): string {
   return `${mutationId}:${labelId}`;
@@ -129,6 +137,7 @@ type IssueField =
   | 'title'
   | 'status'
   | 'status_id'
+  | 'completed_at'
   | 'priority'
   | 'assignee_id'
   | 'due_date'
@@ -411,6 +420,8 @@ function setStatus(view: SyncView, issueId: string, args: { status: IssueStatus;
   const cycleId = started && issue.cycle_id === null ? autoCycleOf(view, issue.project_id, at) : null;
   setIssueField(view, issueId, 'status', status, at);
   setIssueField(view, issueId, 'status_id', status_id, at);
+  // As the database writes it: set on the way into Done, cleared on the way out.
+  if (status !== issue.status) setIssueField(view, issueId, 'completed_at', status === 'done' ? at : null, at);
   if (cycleId) setIssueField(view, issueId, 'cycle_id', cycleId, at);
   if (!isClosedStatus(status) && issue.archived_at) {
     setIssueField(view, issueId, 'archived_at', null, at);
@@ -441,6 +452,111 @@ function addRelation(
  * or markers the server writes (those come with the next pull), no issue number until the result has it.
  */
 export const optimisticMutators: OptimisticMutators = {
+  // The documents (#710). A conflict with another person's change is the server's to say: the view shows the person's.
+  'document.create': (view, args, { userId, workspaceId, at }) => {
+    if (view.get('document', args.id)) return;
+    const teamId = args.team_id ?? null;
+    const projectId = args.project_id ?? null;
+    if (args.parent_id) {
+      const parent = view.get('document', args.parent_id);
+      if (!parent || parent.team_id !== teamId || parent.project_id !== projectId) return;
+      // One level too deep is refused by the server: showing it would let the person write text that is then lost.
+      if (documentDepth((id) => view.get('document', id), parent.id) >= DOCUMENT_MAX_DEPTH) return;
+    }
+    view.put('document', {
+      id: args.id,
+      workspace_id: workspaceId,
+      team_id: teamId,
+      project_id: projectId,
+      parent_id: args.parent_id ?? null,
+      title: args.title,
+      content: args.content ?? '',
+      content_version: 0,
+      creator_id: userId,
+      updated_by: userId,
+      icon: null,
+      color: null,
+      reactions: [],
+      created_at: at,
+      updated_at: at,
+    });
+  },
+  'document.set_title': (view, args, { userId, at }) => {
+    const document = view.get('document', args.document_id);
+    if (!document || document.title === args.title) return;
+    view.put('document', { ...document, title: args.title, updated_by: userId, updated_at: at });
+  },
+  'document.set_content': (view, args, { userId, at, result }) => {
+    const document = view.get('document', args.document_id);
+    if (!document || document.content === args.content) return;
+    view.put('document', {
+      ...document,
+      content: args.content,
+      content_version: result?.content_version ?? args.base_version + 1,
+      updated_by: userId,
+      updated_at: at,
+    });
+  },
+  'document.set_appearance': (view, args) => {
+    const document = view.get('document', args.document_id);
+    if (!document) return;
+    const icon = args.icon === undefined ? document.icon : args.icon;
+    const color = args.color === undefined ? document.color : args.color;
+    if (icon === document.icon && color === document.color) return;
+    view.put('document', { ...document, icon, color });
+  },
+  'document.react': (view, { document_id, emoji, reacted }, { userId }) => {
+    const document = view.get('document', document_id);
+    const reactions = document && withReaction(document.reactions, userId, emoji, reacted);
+    if (document && reactions) view.put('document', { ...document, reactions });
+  },
+  'document.delete': (view, args) => {
+    const document = view.get('document', args.document_id);
+    if (!document) return;
+    const gone = new Set([document, ...documentDescendants(view.rows('document'), document.id)].map((row) => row.id));
+    for (const comment of [...view.rows('document_comment')]) {
+      if (gone.has(comment.document_id)) view.delete('document_comment', comment.id);
+    }
+    for (const id of gone) view.delete('document', id);
+  },
+  'document_comment.create': (view, args, { userId, workspaceId, at }) => {
+    if (!view.get('document', args.document_id) || view.get('document_comment', args.id)) return;
+    const parent = args.parent_id ? view.get('document_comment', args.parent_id) : undefined;
+    if (args.parent_id && (!parent || parent.document_id !== args.document_id || parent.parent_id !== null)) return;
+    view.put('document_comment', {
+      id: args.id,
+      workspace_id: workspaceId,
+      document_id: args.document_id,
+      parent_id: args.parent_id ?? null,
+      author_id: userId,
+      body: args.body,
+      reactions: [],
+      edited_at: null,
+      resolved_at: null,
+      resolved_by: null,
+      created_at: at,
+    });
+  },
+  'document_comment.edit': (view, args, { at }) => {
+    const comment = view.get('document_comment', args.document_comment_id);
+    if (!comment || comment.body === args.body) return;
+    view.put('document_comment', { ...comment, body: args.body, edited_at: at });
+  },
+  'document_comment.delete': (view, args) => view.delete('document_comment', args.document_comment_id),
+  'document_comment.set_resolved': (view, args, { userId, at }) => {
+    const comment = view.get('document_comment', args.document_comment_id);
+    if (!comment || comment.parent_id !== null || (comment.resolved_at !== null) === args.resolved) return;
+    view.put('document_comment', {
+      ...comment,
+      resolved_at: args.resolved ? at : null,
+      resolved_by: args.resolved ? userId : null,
+    });
+  },
+  'document_comment.react': (view, { document_comment_id, emoji, reacted }, { userId }) => {
+    const comment = view.get('document_comment', document_comment_id);
+    const reactions = comment && withReaction(comment.reactions, userId, emoji, reacted);
+    if (comment && reactions) view.put('document_comment', { ...comment, reactions });
+  },
   'issue.create': (view, args, { userId, mutationId, at, result }) => {
     if (view.get('issue', args.id)) return;
     const fallback = startsInTriage(view, args.project_id, userId) ? 'triage' : 'backlog';
@@ -471,7 +587,13 @@ export const optimisticMutators: OptimisticMutators = {
           : CYCLE_ACTIVE_STATUSES.includes(status)
             ? autoCycleOf(view, args.project_id, at)
             : null,
-      milestone_id: null,
+      milestone_id:
+        args.milestone_id != null &&
+        !result?.milestone_dropped &&
+        view.get('milestone', args.milestone_id)?.project_id === args.project_id
+          ? args.milestone_id
+          : null,
+      completed_at: status === 'done' ? at : null,
       estimate:
         args.estimate != null && !result?.estimate_dropped && canEstimate(view, args.project_id, args.estimate)
           ? args.estimate
@@ -687,6 +809,42 @@ export const optimisticMutators: OptimisticMutators = {
     if (args.team_id !== null && args.team_id !== savedViewTeamId(view, saved)) return;
     if (saved.shared_with_team_id === args.team_id) return;
     view.put('saved_view', { ...saved, shared_with_team_id: args.team_id, updated_at: at });
+  },
+  'dashboard.create': (view, args, { userId, workspaceId, at }) => {
+    if (view.get('dashboard', args.id)) return;
+    view.put('dashboard', {
+      id: args.id,
+      workspace_id: workspaceId,
+      user_id: userId,
+      name: args.name,
+      shared_with_team_id: null,
+      charts: args.charts,
+      created_at: at,
+      updated_at: at,
+    });
+  },
+  // A shared dashboard is in the copy of the whole team, but only its creator changes it, as with a saved view.
+  'dashboard.rename': (view, args, { userId, at }) => {
+    const own = ownDashboard(view, args.dashboard_id, userId);
+    if (own) view.put('dashboard', { ...own, name: args.name, updated_at: at });
+  },
+  'dashboard.add_chart': (view, args, { userId, at }) => {
+    const own = ownDashboard(view, args.dashboard_id, userId);
+    if (!own || own.charts.includes(args.chart) || own.charts.length >= DASHBOARD_MAX_CHARTS) return;
+    view.put('dashboard', { ...own, charts: [...own.charts, args.chart], updated_at: at });
+  },
+  'dashboard.remove_chart': (view, args, { userId, at }) => {
+    const own = ownDashboard(view, args.dashboard_id, userId);
+    if (!own?.charts.includes(args.chart)) return;
+    view.put('dashboard', { ...own, charts: own.charts.filter((chart) => chart !== args.chart), updated_at: at });
+  },
+  'dashboard.set_sharing': (view, args, { userId, at }) => {
+    const own = ownDashboard(view, args.dashboard_id, userId);
+    if (!own || own.shared_with_team_id === args.team_id) return;
+    view.put('dashboard', { ...own, shared_with_team_id: args.team_id, updated_at: at });
+  },
+  'dashboard.delete': (view, args, { userId }) => {
+    if (ownDashboard(view, args.dashboard_id, userId)) view.delete('dashboard', args.dashboard_id);
   },
   // Notifications: only the person's own rows, and only the ones the view has: a notification the person can't see is
   // not in it, and the server answers `not_found` for it.

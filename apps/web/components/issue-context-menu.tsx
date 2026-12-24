@@ -37,6 +37,7 @@ const SECTIONS = [
       'set-due-date',
       'add-to-cycle',
       'remove-from-cycle',
+      'set-milestone',
       'move',
     ],
   },

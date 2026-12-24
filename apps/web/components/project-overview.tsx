@@ -11,10 +11,12 @@ import {
 } from '@thrustq/shared';
 import { progressSentence } from '../lib/project/format';
 import { PROJECT_STATUSES, projectStatusNames, sendOverviewMutation } from '../lib/project/overview';
+import { pointsLabel } from '../lib/project/progress';
 import {
   personLabel,
   useProjectByPrefix,
   useProjectHealth,
+  useProjectPoints,
   useProjectProgress,
   useProjectViewers,
   useRow,
@@ -27,6 +29,7 @@ import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
 import { HealthBadge } from './health-badge';
+import { ProjectDocuments } from './place-documents';
 import { priorityNames } from './priority-icon';
 import { ProjectActions, ProjectBreadcrumb, ProjectTabs } from './project-header';
 import { projectIcons } from './project-icon';
@@ -83,6 +86,7 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
   const manages = isWorkspaceAdmin(useWorkspaceRole(userId));
   const health = useProjectHealth(project.id);
   const progress = useProjectProgress(project.id);
+  const points = useProjectPoints(project.id);
   const archived = project.archived_at !== null;
 
   return (
@@ -102,12 +106,14 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
               <span className="text-small text-text-tertiary">No updates</span>
             )}
             <span className="text-small text-text-tertiary">{progressSentence(progress)}</span>
+            {points && <span className="text-small text-text-tertiary">{pointsLabel(points)}</span>}
           </div>
           <Properties project={project} readOnly={archived} />
           <Description project={project} readOnly={archived} />
           <ProjectInitiatives workspace={workspace} projectId={project.id} readOnly={archived} />
           <ProjectMilestones projectId={project.id} readOnly={archived} />
           <ProjectUpdates projectId={project.id} readOnly={archived} manages={manages} />
+          <ProjectDocuments workspace={workspace} projectId={project.id} />
         </div>
       </ShellContent>
     </>

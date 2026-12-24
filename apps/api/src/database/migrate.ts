@@ -162,7 +162,35 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.team_status', 'access exclusive'],
     ['public.group_collapse', 'access exclusive'],
   ],
-  '0058_api-token-workspace': [
+  // The project first (an issue create writes it, so it is the one waited for), the change log last.
+  '0058_add-documents': [
+    ['public.project', 'share row exclusive'],
+    ['public.team', 'share row exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+    ['public.attachment', 'access exclusive'],
+    ['public.favorite', 'access exclusive'],
+    ['public.change', 'access exclusive'],
+  ],
+  // The issue first, the change log last.
+  '0059_add-planning-gaps': [
+    ['public.issue', 'access exclusive'],
+    ['public.milestone', 'access exclusive'],
+    ['public.project', 'share row exclusive'],
+    ['public.project_update', 'share row exclusive'],
+    ['public.team_status', 'share row exclusive'],
+    ['public.issue_template', 'access exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+    ['public.change', 'access exclusive'],
+  ],
+  '0061_add-dashboards': [
+    ['public.team', 'share row exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+    ['public.change', 'access exclusive'],
+  ],
+  '0062_api-token-workspace': [
     ['public.api_token', 'access exclusive'],
     ['public.workspace', 'share row exclusive'],
   ],

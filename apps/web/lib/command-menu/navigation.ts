@@ -8,6 +8,7 @@ import {
   IconBell,
   IconBuilding,
   IconChartBar,
+  IconFileText,
   IconFilter2,
   IconInbox,
   IconLayoutDashboard,
@@ -219,6 +220,14 @@ export function navigationCommands(options: NavigationOptions): Command[] {
       shortcut: 'go.my-issues',
       keywords: ['assigned', 'mine'],
       run: open(routes.myIssues(workspace)),
+    },
+    {
+      id: 'go:documents',
+      title: 'Go to Documents',
+      group: 'navigation',
+      icon: IconFileText,
+      keywords: ['docs', 'pages', 'notes', 'specs'],
+      run: open(routes.documents(workspace)),
     },
     {
       id: 'go:insights',

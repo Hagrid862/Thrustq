@@ -8,7 +8,7 @@ import { cycleRange, cycleStage, shortDate, todayOf } from '../lib/cycle/cycles'
 import { capacityUsed, type Velocity } from '../lib/cycle/history';
 import { cycleFailureText, setCycleDescription } from '../lib/cycle/settings';
 import { useNow } from '../lib/issue/use-now';
-import { useCycleDays, useStorePartial, useTeamVelocity, useWorkspaceRole } from '../lib/store';
+import { useCycleDays, useCyclePoints, useStorePartial, useTeamVelocity, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { Button } from './button';
 import { CycleChart } from './cycle-chart';
@@ -78,6 +78,7 @@ function Details({ cycle }: { cycle: SyncRow<'cycle'> }) {
   const stage = cycleStage(cycle, today);
   const days = useCycleDays(cycle.id, viewerId, today);
   const progress = useViewerCycleProgress(cycle.id);
+  const points = useCyclePoints(cycle.id, viewerId);
   const velocity = useTeamVelocity(cycle.team_id, viewerId, today);
   // The days are read from Activity, which the first load brings last.
   const loading = useStorePartial();
@@ -102,6 +103,9 @@ function Details({ cycle }: { cycle: SyncRow<'cycle'> }) {
           <dl className="m-0 flex flex-wrap gap-x-32 gap-y-12">
             <Stat label="Scope" value={scope} />
             <Stat label="Completed" value={completed} />
+            {/* The unfinished issues of a past cycle have moved on, so only what it completed still adds up. */}
+            {points && stage !== 'past' && <Stat label="Points" value={points.total} />}
+            {points && <Stat label="Points completed" value={points.done} />}
             {stage !== 'past' && velocity && (
               <Stat label="Capacity" value={velocity.issues} note={capacityNote(scope, velocity)} />
             )}

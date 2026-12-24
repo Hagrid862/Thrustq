@@ -36,7 +36,8 @@ type Props = { className?: string } & (
         | 'archive'
         | 'trash'
         | 'labels'
-        | 'templates';
+        | 'templates'
+        | 'documents';
     }
 );
 
@@ -56,6 +57,7 @@ const sentences: Record<Props['kind'], string> = {
   triage: 'Nothing to triage.',
   labels: 'No labels yet.',
   templates: 'No templates yet.',
+  documents: 'No documents yet.',
   'no-results': 'No issues match these filters.',
   'no-team': "You're not in a team yet. Ask an owner to add you.",
   offline: "You're offline. This opens when you're back online.",

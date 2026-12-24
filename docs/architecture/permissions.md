@@ -39,7 +39,9 @@ So that an admin can't shut themself out: a team they create has them as a membe
 
 | Action | Owner | Admin | Member | Guest |
 | --- | --- | --- | --- | --- |
-| Work with issues, comments, reactions, attachments, saved views, team templates, project overview, milestones and updates, where they can see them; accept, decline, snooze and mark as duplicate in [triage](../product/triage.md) | yes | yes | yes | yes |
+| Work with issues, comments, reactions, attachments, saved views, dashboards, team templates, project overview, milestones and updates (with the comments and reactions on an update), where they can see them; accept, decline, snooze and mark as duplicate in [triage](../product/triage.md) | yes | yes | yes | yes |
+| Read and write the [documents](../product/documents.md) of a team or project, and comment on them, where they can see them | yes | yes | yes | yes |
+| Read and write the documents of the workspace itself | yes | yes | yes | no, they see none |
 | Create and edit labels | yes | yes | yes | no |
 | See, create and edit [initiatives](../product/initiatives.md), post updates on them | yes | yes | yes | no, they see none |
 | Delete another person's initiative or initiative update | yes | yes | no | no |
@@ -49,10 +51,11 @@ So that an admin can't shut themself out: a team they create has them as a membe
 | Create projects; rename, access, members, archive | yes | yes, projects they see | no | no |
 | Join a public team | yes | yes | yes | no (they can't see it) |
 | Leave a team | yes | yes | yes | yes |
-| Delete another person's shared view (its creator lost access), project update or attachment, where they see it | yes | yes | no | no |
+| Delete another person's shared view or dashboard (its creator lost access), project update, comment on an update or attachment, where they see it | yes | yes | no | no |
 | Invite people | yes, any role | yes, not `owner` | no | no |
 | Change a role, remove a person | yes | yes, never an owner and never to `owner` | no | no |
 | Remove deleted issues for good before their 30 days are over (empty the trash) | yes | no | no | no |
+| List the workspace's files with their sizes (Settings → Files) | yes | no | no | no |
 | Schedule the workspace's deletion, or keep it | yes | no | no | no |
 | Webhooks, GitHub and GitLab, Sentry, git settings, export | yes | no | no | no |
 | Personal API tokens, leave the workspace, own profile and notifications | yes | yes | yes | yes |
@@ -88,25 +91,26 @@ A member, admin or owner knows everyone in the workspace. A **guest** knows only
 - `GET /api/workspaces/{workspaceId}/members`;
 - avatars.
 
-Someone outside that set who once wrote something the guest can see (they left the team) is not in the guest's copy, so the web app shows no name for them. The issue API and emails still name the author on the content itself, as they do for everyone. Workspace issue templates and initiatives don't reach guests either.
+Someone outside that set who once wrote something the guest can see (they left the team) is not in the guest's copy, so the web app shows no name for them. The issue API and emails still name the author on the content itself, as they do for everyone. Workspace issue templates, initiatives and the documents of the workspace don't reach guests either.
 
 ## Every read and write path
 
 | Path | Admin | Guest | Public team | Sub-team |
 | --- | --- | --- | --- | --- |
-| Sync pull: workspace rows | as a member | people filtered, no workspace templates, no initiatives | - | - |
+| Sync pull: workspace rows | as a member | people filtered, no workspace templates or documents, no initiatives | - | - |
 | Sync pull: team and project rows, bootstrap and purge | as a member, through the views | member teams only | every non-guest | its own members and access |
 | Sync pull: after a membership or access change | - | the guest's copy is rebuilt (`reset`) | bootstrap or purge | bootstrap or purge |
 | Sync push: content mutations | as a member | as a member; no label or initiative mutations | allowed to every non-guest | as any team |
 | Sync push: management mutations | `assertAdmin`, on what they see | `forbidden` or `not_found` | `team.join` | hierarchy rules |
 | Issue API and search (session or API token) | the token is the person | the token is the person; members list filtered | listed for every non-guest | `parent_id` on teams |
 | MCP | the issue API with a token | same | same | same |
+| Document history and trash | as a member | team and project documents only; a workspace document is `not_found` and not listed in the trash | every non-guest | its own members and access |
 | Impact previews (team, project, workspace member) | counts only projects they see | `forbidden` | - | counts sub-teams too |
 | Invitations (list, send, link, revoke) | never `owner`; only scopes they see | `forbidden` | - | the sender sees the parent |
 | Export | `forbidden` | `forbidden` | - | carries `access` and `parent_id` |
 | Webhooks: management and deliveries | `forbidden`; a webhook answers to an owner | `forbidden` | filtered by the owner who made it | - |
 | GitHub, GitLab, Sentry: settings and incoming events | `forbidden`; they answer to an owner | `forbidden` | - | - |
-| Attachments | as a member; may delete others' where they see the issue | only on issues they see | every non-guest | - |
+| Attachments | as a member; may delete others' where they see the issue or document | only on issues and documents they see | every non-guest | - |
 | Pictures | logo: may set it | avatars of the people they know | - | - |
 | Jobs: digest, push, due-soon, snooze-end and SLA notices, cycle rollover, recurring issues, auto-close | filtered by the same views | filtered by the same views | filtered by the same views | each team on its own |
 

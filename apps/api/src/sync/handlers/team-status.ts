@@ -5,6 +5,7 @@ import { issue, teamStatus } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { lockVisibleTeam } from './checks.js';
+import { lockTeamTemplates, moveTemplateStatus } from './issue-template.js';
 
 // The statuses of a team (docs/product/statuses.md): owners only, online. Every mutation takes the team row first
 // (`lockVisibleTeam`), so names, the count, the order and the last status of a category are decided one at a time.
@@ -99,6 +100,8 @@ export const teamStatusDelete: MutationHandler<'team_status.delete'> = async ({ 
   if (!target) {
     throw new MutationRejection('validation_failed', 'Issues can only move to another status of the same category');
   }
+  // The templates first, then the status: the order `issue_template.*` takes them in.
+  await lockTeamTemplates(tx, current.teamId);
   // Waits for a writer that is putting an issue on this status, and keeps a new one off until the commit.
   await tx.select({ id: teamStatus.id }).from(teamStatus).where(eq(teamStatus.id, id)).for('update');
   const moved = await tx
@@ -106,6 +109,8 @@ export const teamStatusDelete: MutationHandler<'team_status.delete'> = async ({ 
     .set({ statusId: target.id, updatedAt: sql`${issue.updatedAt}` })
     .where(eq(issue.statusId, id))
     .returning({ id: issue.id, deletedAt: issue.deletedAt });
+  // Read again: a template saved while this waited for the status may preset it.
+  const preset = await moveTemplateStatus(tx, await lockTeamTemplates(tx, current.teamId), id, target.id);
   const deleted = await tx.delete(teamStatus).where(eq(teamStatus.id, id)).returning();
   await changes.upsert(
     tx,
@@ -113,6 +118,7 @@ export const teamStatusDelete: MutationHandler<'team_status.delete'> = async ({ 
     // An issue in the trash is on no device.
     moved.filter((row) => row.deletedAt === null).map((row) => row.id),
   );
+  if (preset.length > 0) await changes.upsert(tx, 'issue_template', preset);
   await changes.delete(tx, 'team_status', deleted);
   return {};
 };

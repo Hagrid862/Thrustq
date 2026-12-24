@@ -50,6 +50,11 @@ export class Query {
     if (!this.deps.has(topic)) this.deps.set(topic, this.store.version(topic));
   }
 
+  /** The person whose copy the store holds, or `null` before it is loaded. */
+  viewerId(): string | null {
+    return this.store.viewerId;
+  }
+
   status(): StoreStatus {
     this.track(STATUS_TOPIC);
     return this.store.status;
@@ -459,6 +464,27 @@ export function selectSavedViews(query: Query, userId: string): SyncRow<'saved_v
 /** A view shared with a team, and the team (#444, P5). */
 export type TeamView = { view: SyncRow<'saved_view'>; team: SyncRow<'team'> };
 
+/** The dashboards the person made, personal or shared, the first made first (#777). */
+export function selectOwnDashboards(query: Query, userId: string): SyncRow<'dashboard'>[] {
+  return query
+    .rows('dashboard')
+    .filter((row) => row.user_id === userId)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+}
+
+/** Somebody else's dashboard shared with a team the person sees, and the team (#777). */
+export type TeamDashboard = { dashboard: SyncRow<'dashboard'>; team: SyncRow<'team'> };
+
+export function selectTeamDashboards(query: Query, userId: string): TeamDashboard[] {
+  const found: TeamDashboard[] = [];
+  for (const dashboard of query.rows('dashboard')) {
+    if (dashboard.user_id === userId || dashboard.shared_with_team_id === null) continue;
+    const team = selectTeamOfPerson(query, dashboard.shared_with_team_id, userId);
+    if (team) found.push({ dashboard, team });
+  }
+  return found.sort((a, b) => byName(a.dashboard, b.dashboard));
+}
+
 /**
  * The views shared with a team the person sees, by name: the sidebar's "Team views". The person's own shared views are
  * here too, not under "Saved views". A person sees the teams they are in, and an owner every team; the server sends
@@ -528,10 +554,25 @@ export type ReactionGroup = {
 
 /** The reactions on a comment, or with the issue's ID on its description, in the order the emoji were first used. */
 export function selectReactionGroups(query: Query, targetId: string, myId: string | null): ReactionGroup[] {
+  const rows = query.ids('reactionsByTarget', targetId).flatMap((id) => query.row('reaction', id) ?? []);
+  return groupReactions(query, rows, myId);
+}
+
+/** The reactions on a project update (#775), or with a comment's ID on that comment of it. */
+export function selectUpdateReactionGroups(query: Query, targetId: string, myId: string | null): ReactionGroup[] {
+  const rows = query
+    .ids('updateReactionsByTarget', targetId)
+    .flatMap((id) => query.row('project_update_reaction', id) ?? []);
+  return groupReactions(query, rows, myId);
+}
+
+function groupReactions(
+  query: Query,
+  rows: readonly { emoji: string; user_id: string }[],
+  myId: string | null,
+): ReactionGroup[] {
   const groups = new Map<string, { emoji: string; count: number; mine: boolean; names: string[] }>();
-  for (const id of query.ids('reactionsByTarget', targetId)) {
-    const row = query.row('reaction', id);
-    if (!row) continue;
+  for (const row of rows) {
     const group = groups.get(row.emoji) ?? { emoji: row.emoji, count: 0, mine: false, names: [] };
     groups.set(row.emoji, group);
     group.count += 1;
@@ -857,6 +898,53 @@ export function selectProjectProgress(query: Query, projectId: string): { done: 
   let total = 0;
   for (const status of LIST_STATUS_ORDER) if (countsInProgress(status)) total += count(status);
   return { done: count('done'), total };
+}
+
+/**
+ * The estimates of some issues added up (#775): of the Done ones, and of all but the Canceled ones. `null` where the
+ * team estimates nothing or none of the issues has an estimate, so there is no total to show.
+ */
+function sumEstimates(
+  query: Query,
+  teamId: string | undefined,
+  idsOf: (status: IssueStatus) => readonly string[],
+): { done: number; total: number } | null {
+  const scale = teamId ? query.row('team', teamId)?.estimate_scale : undefined;
+  if (!scale || scale === 'none') return null;
+  let done = 0;
+  let total = 0;
+  for (const status of LIST_STATUS_ORDER) {
+    if (status === 'canceled') continue;
+    for (const id of idsOf(status)) {
+      const estimate = query.row('issue', id)?.estimate ?? 0;
+      total += estimate;
+      if (status === 'done') done += estimate;
+    }
+  }
+  return total > 0 ? { done, total } : null;
+}
+
+/** A project's points, over the issues its progress counts. */
+export function selectProjectPoints(query: Query, projectId: string): { done: number; total: number } | null {
+  return sumEstimates(query, query.row('project', projectId)?.team_id, (status) => [
+    ...query.ids('issuesByProjectStatus', `${projectId}:${status}`),
+    ...query.ids('archivedByProjectStatus', `${projectId}:${status}`),
+  ]);
+}
+
+/** A cycle's points, over the issues its progress counts (those `viewerId` can see, P2). */
+export function selectCyclePoints(
+  query: Query,
+  cycleId: string,
+  viewerId?: string,
+): { done: number; total: number } | null {
+  const visible = cycleVisibility(query, viewerId);
+  return sumEstimates(query, query.row('cycle', cycleId)?.team_id, (status) =>
+    visible([
+      ...query.ids('issuesByCycleStatus', `${cycleId}:${status}`),
+      ...query.ids('archivedByCycleStatus', `${cycleId}:${status}`),
+    ]),
+  );
 }
 
 /** How many issues a project holds, in every status: the list is empty or not (F9). */

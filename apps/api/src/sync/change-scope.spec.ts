@@ -22,6 +22,9 @@ import {
   createActivityEventRef,
   createComment,
   createCycle,
+  createDashboard,
+  createDocument,
+  createDocumentComment,
   createFavorite,
   createGitSettings,
   createGroupCollapse,
@@ -43,6 +46,8 @@ import {
   createProject,
   createProjectMember,
   createProjectUpdate,
+  createProjectUpdateComment,
+  createProjectUpdateReaction,
   createSavedView,
   createTeam,
   createTeamMember,
@@ -124,6 +129,14 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const projectMember = await createProjectMember(db, { projectId: project.id, userId: member.userId });
       const theMilestone = await createMilestone(db, { projectId: project.id });
       const projectUpdate = await createProjectUpdate(db, { projectId: project.id, authorId: owner.userId });
+      const updateComment = await createProjectUpdateComment(db, {
+        projectUpdateId: projectUpdate.id,
+        authorId: owner.userId,
+      });
+      const updateReaction = await createProjectUpdateReaction(db, {
+        projectUpdateId: projectUpdate.id,
+        userId: owner.userId,
+      });
       const goal = await createInitiative(db, { workspaceId, creatorId: owner.userId });
       const goalProject = await createInitiativeProject(db, { initiativeId: goal.id, projectId: project.id });
       const goalUpdate = await createInitiativeUpdate(db, { initiativeId: goal.id, authorId: owner.userId });
@@ -157,6 +170,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         teamId: team.id,
         projectId: project.id,
       });
+      const theDocument = await createDocument(db, { workspaceId, creatorId: owner.userId, projectId: project.id });
+      const documentComment = await createDocumentComment(db, { documentId: theDocument.id });
       const [marker] = await db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, theIssue.id));
       if (!currentAlias || !marker) throw new Error('fixture: createIssue writes the alias and the marker');
       return {
@@ -169,6 +184,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         projectMember,
         milestone: theMilestone,
         projectUpdate,
+        updateComment,
+        updateReaction,
         goal,
         goalProject,
         goalUpdate,
@@ -192,6 +209,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         gitLink,
         gitSettings,
         template,
+        document: theDocument,
+        documentComment,
       };
     }
 
@@ -268,6 +287,16 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       },
       initiative_update: async () => {
         expect(await upserted('initiative_update', f.goalUpdate.id, f.workspaceId)).toMatchObject(scope());
+      },
+      project_update_comment: async () => {
+        expect(await upserted('project_update_comment', f.updateComment.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      project_update_reaction: async () => {
+        expect(await upserted('project_update_reaction', f.updateReaction.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
       },
       project_member: async () => {
         expect(await upserted('project_member', f.projectMember.id, f.workspaceId)).toMatchObject(
@@ -372,6 +401,18 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
           scope({ userId: f.member.userId }),
         );
       },
+      // Personal: the creator's. Shared: the team's, with no person (#777).
+      dashboard: async () => {
+        const db = database.db;
+        const own = await createDashboard(db, { userId: f.member.userId, workspaceId: f.workspaceId });
+        expect(await upserted('dashboard', own.id, f.workspaceId)).toMatchObject(scope({ userId: f.member.userId }));
+        const shared = await createDashboard(db, {
+          userId: f.member.userId,
+          workspaceId: f.workspaceId,
+          sharedWithTeamId: f.team.id,
+        });
+        expect(await upserted('dashboard', shared.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+      },
       // The person's own, like a marker: `user_id` and the issue's project.
       notification: async () => {
         expect(await upserted('notification', f.notification.id, f.workspaceId)).toMatchObject(
@@ -427,6 +468,22 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         expect(await upserted('issue_template', teams.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
         const everyones = await createIssueTemplate(database.db, { workspaceId: f.workspaceId, createdBy });
         expect(await upserted('issue_template', everyones.id, f.workspaceId)).toMatchObject(scope());
+      },
+      // A document is where its place is: a project, a team, or the workspace (#710).
+      document: async () => {
+        expect(await upserted('document', f.document.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+        const teams = await createDocument(database.db, { workspaceId: f.workspaceId, teamId: f.team.id });
+        expect(await upserted('document', teams.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+        const everyones = await createDocument(database.db, { workspaceId: f.workspaceId });
+        expect(await upserted('document', everyones.id, f.workspaceId)).toMatchObject(scope());
+      },
+      // Its comments are where it is.
+      document_comment: async () => {
+        expect(await upserted('document_comment', f.documentComment.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
       },
     };
 
@@ -495,8 +552,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         'git_settings',
       ]);
       expect(byScope('team')).toEqual(['team', 'team_member', 'team_status', 'cycle']);
-      expect(byScope('shared')).toEqual(['saved_view']);
-      expect(byScope('template')).toEqual(['issue_template']);
+      expect(byScope('shared')).toEqual(['saved_view', 'dashboard']);
+      expect(byScope('template')).toEqual(['issue_template', 'document', 'document_comment']);
       expect(byScope('user')).toEqual([
         'assignment_marker',
         'notification',

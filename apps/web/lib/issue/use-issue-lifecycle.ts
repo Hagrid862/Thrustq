@@ -1,12 +1,10 @@
 'use client';
 
-import { attachmentIdsIn } from '@thrustq/shared';
 import { useRouter } from 'next/navigation';
 import { useCallback, useMemo } from 'react';
 import { uuid7 } from '../local-db/uuid7';
 import { routes } from '../routes';
 import { Query, useQuery, useStore } from '../store';
-import { useSyncIdentity } from '../sync/provider';
 import { toast } from '../toast';
 import { announceCreated } from './create-issue';
 import { issueKey } from './issue-key';
@@ -34,7 +32,6 @@ export function useIssueLifecycle(issueId: string, workspace: string): IssueLife
   const router = useRouter();
   const inArchivedProject = useIssueArchived(issueId);
   const { canEdit, mutate } = useIssueMutation();
-  const workspaceId = useSyncIdentity()?.workspaceId;
   const { archived, subIssues } = useQuery(`issue-lifecycle:${issueId}`, (query) => ({
     archived: !!query.row('issue', issueId)?.archived_at,
     subIssues: duplicableSubIssues(query, issueId).length,
@@ -79,20 +76,7 @@ export function useIssueLifecycle(issueId: string, workspace: string): IssueLife
       const all = duplicateArgs(new Query(store), issueId, { withSubIssues, newId: uuid7 });
       const { project } = keyOf();
       if (!all || !project) return;
-      let copies = all;
-      // The copy gets files of its own, so it keeps them when the original goes (#701).
-      if (workspaceId && all.some((args) => attachmentIdsIn(args.description ?? '').length > 0)) {
-        try {
-          const { copyAttachments } = await import('../attachment/copy');
-          const made = await copyAttachments(all, workspaceId);
-          copies = made.copies;
-          if (!made.complete) toast('Some files weren’t copied. The duplicate links to the original’s.');
-        } catch {
-          // The code itself didn't load: the duplicate is still made.
-          toast('The files weren’t copied. The duplicate links to the original’s.');
-        }
-      }
-      const [first, ...rest] = copies;
+      const [first, ...rest] = all;
       if (!first) return;
       const handle = await mutate('issue.create', first);
       if (!handle) return;
@@ -103,7 +87,7 @@ export function useIssueLifecycle(issueId: string, workspace: string): IssueLife
         open: (key) => router.push(routes.issue(workspace, key ?? first.id)),
       });
     },
-    [store, issueId, keyOf, mutate, router, workspace, workspaceId],
+    [store, issueId, keyOf, mutate, router, workspace],
   );
 
   const editable = canEdit && !inArchivedProject;

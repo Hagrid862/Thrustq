@@ -87,6 +87,9 @@ describe('the filters panel beside the list', () => {
       'Updated',
       // Milestone and Parent are left out while there is nothing to choose.
       'Relation',
+      'Subscriber',
+      'Content',
+      'Completed',
     ]);
     expect(header('Status').getAttribute('aria-expanded')).toBe('true');
     expect(header('Label').getAttribute('aria-expanded')).toBe('true');
@@ -181,7 +184,7 @@ describe('the filters panel beside the list', () => {
     expect(header('Status').getAttribute('aria-expanded')).toBe('false');
     expect(header('Priority').getAttribute('aria-expanded')).toBe('true');
     expect(window.localStorage.getItem('thrustq:filter-sections')).toBe(
-      '{"collapsed":["status","assignee","creator","project","cycle","due_date","created","updated","team","milestone","parent","relation"]}',
+      '{"collapsed":["status","assignee","creator","project","cycle","due_date","created","updated","team","milestone","parent","relation","team_status","estimate","subscriber","content","completed"]}',
     );
     // A new page load reads it from storage.
     cleanup();
@@ -367,7 +370,7 @@ describe('which sections a page has', () => {
     const user = open('project');
     await user.click(toggle());
     expect(within(panel()).queryByRole('button', { name: 'Project' })).toBeNull();
-    expect(within(panel()).getAllByRole('heading', { level: 3 })).toHaveLength(10);
+    expect(within(panel()).getAllByRole('heading', { level: 3 })).toHaveLength(13);
   });
 
   it('a team with one project has no Project section either', async () => {
@@ -394,6 +397,9 @@ describe('which sections a page has', () => {
       'Created',
       'Updated',
       'Relation',
+      'Subscriber',
+      'Content',
+      'Completed',
     ]);
     await user.click(header('Project'));
     const projects = within(screen.getByRole('group', { name: 'Project' }))
@@ -417,7 +423,7 @@ describe('the filters panel as an overlay', () => {
     await user.click(toggle());
     const dialog = await screen.findByRole('dialog', { name: 'Filters' });
     expect(screen.queryByRole('complementary')).toBeNull();
-    expect(within(dialog).getAllByRole('heading', { level: 3 })).toHaveLength(11);
+    expect(within(dialog).getAllByRole('heading', { level: 3 })).toHaveLength(14);
     expect(within(dialog).getByRole('button', { name: 'Close filters' })).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Show 5 issues' })).toBeTruthy();
     await user.click(within(dialog).getByRole('checkbox', { name: 'Todo' }));

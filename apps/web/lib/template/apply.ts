@@ -50,12 +50,14 @@ const fieldsOfDraft = (draft: Draft): TemplateFields => ({
   title: draft.title,
   description: draft.description,
   status: draft.status,
+  statusId: draft.statusId ?? null,
   statusPicked: draft.statusPicked,
   priority: draft.priority,
   estimate: draft.estimate,
   assigneeId: draft.assigneeId,
   labelIds: draft.labelIds,
   cycleId: draft.cycleId,
+  milestoneId: draft.milestoneId,
   dueDate: draft.dueDate,
   parentId: draft.parentId,
 });
@@ -68,20 +70,28 @@ export function removeTemplate(query: Query, draft: Draft): Draft {
   const kept = <K extends keyof TemplateFields>(key: K): TemplateFields[K] =>
     JSON.stringify(rest[key]) === JSON.stringify(after[key]) ? before[key] : rest[key];
   const projectId = kept('projectId');
-  // A cycle and a parent are of the project: they come back with it only.
+  // A cycle, a milestone and a parent are of the project: they come back with it only.
   const back = projectId === before.projectId;
+  // A status of a team is inside its category, and picking either is picking a status: they go back together, or a
+  // change of one keeps them all.
+  const statusKept =
+    rest.status === after.status &&
+    (rest.statusId ?? null) === after.statusId &&
+    rest.statusPicked === after.statusPicked;
   return {
     ...rest,
     projectId,
     title: kept('title'),
     description: kept('description'),
-    status: kept('status'),
-    statusPicked: kept('statusPicked'),
+    status: statusKept ? before.status : rest.status,
+    statusId: statusKept ? before.statusId : rest.statusId,
+    statusPicked: statusKept ? before.statusPicked : rest.statusPicked,
     priority: kept('priority'),
     estimate: onScale(scaleOf(query, projectId), kept('estimate')),
     assigneeId: assigneeAfterMove(query, projectId, kept('assigneeId')),
     labelIds: kept('labelIds'),
     cycleId: back ? kept('cycleId') : rest.cycleId,
+    milestoneId: back ? kept('milestoneId') : rest.milestoneId,
     dueDate: kept('dueDate'),
     parentId: back ? kept('parentId') : rest.parentId,
   };
@@ -103,6 +113,8 @@ export function applyTemplate(query: Query, userId: string, draft: Draft, templa
     title: template.title || base.title,
     description: template.description || base.description,
     status: template.status ?? base.status,
+    // The create form leaves out a status of another team than the project's.
+    statusId: template.status ? (template.status_id ?? null) : base.statusId,
     // Sent even when it is Backlog, so an outsider's issue gets the template's status, not triage (#708).
     statusPicked: template.status ? true : base.statusPicked,
     priority: template.priority ?? base.priority,
@@ -112,6 +124,7 @@ export function applyTemplate(query: Query, userId: string, draft: Draft, templa
       assigneeAfterMove(query, projectId, template.assignee_id) ?? assigneeAfterMove(query, projectId, base.assigneeId),
     labelIds: labelIds.length > 0 ? labelIds : base.labelIds,
     cycleId: sameTeam ? base.cycleId : null,
+    milestoneId: projectId === base.projectId ? base.milestoneId : null,
     dueDate: template.due_in_days === null ? base.dueDate : templateDueDate(template.due_in_days),
     // A parent is of the project, so another project leaves it behind.
     parentId: projectId === base.projectId ? base.parentId : null,
@@ -131,6 +144,7 @@ export function templateNote(query: Query, from: Draft, to: Draft): string {
     assignee ? `${personLabel(assignee)} was unassigned: they can't see ${name}.` : '',
     from.estimate !== null && to.estimate === null ? `The estimate was removed: ${name} doesn't offer it.` : '',
     from.cycleId && to.cycleId === null ? `The cycle was removed: it belongs to another team than ${name}.` : '',
+    from.milestoneId && to.milestoneId === null ? 'The milestone was removed: it is in another project.' : '',
     from.parentId && to.parentId === null ? 'The parent was removed: it is in another project.' : '',
   ]
     .filter(Boolean)
@@ -145,6 +159,7 @@ export function templateSubIssues(
   newId: () => string,
 ): MutationArgs<'issue.create'>[] {
   const scale = scaleOf(query, projectId);
+  const teamId = query.row('project', projectId)?.team_id;
   return template.sub_issues.map((sub) => {
     const estimate = onScale(scale, sub.estimate);
     const assigneeId = assigneeAfterMove(query, projectId, sub.assignee_id);
@@ -156,6 +171,10 @@ export function templateSubIssues(
       title: sub.title,
       ...(sub.description ? { description: sub.description } : {}),
       ...(sub.status ? { status: sub.status } : {}),
+      // A status deleted since, or of another team, is left out: the category stands.
+      ...(sub.status && sub.status_id && query.row('team_status', sub.status_id)?.team_id === teamId
+        ? { status_id: sub.status_id }
+        : {}),
       ...(sub.priority ? { priority: sub.priority } : {}),
       ...(estimate === null ? {} : { estimate }),
       ...(assigneeId ? { assignee_id: assigneeId } : {}),

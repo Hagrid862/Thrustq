@@ -286,6 +286,7 @@ function SavedViewBody({
           onClearFilters={filterState.clear}
           filterBar={
             <FilterBar
+              scope={scope}
               state={filterState}
               onOpenPanel={panel.show}
               keepWithoutChips

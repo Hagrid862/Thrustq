@@ -145,7 +145,7 @@ export class PushService {
       return mutationResultSchema.parse({ ...stored.result, mutation_id: mutationId, status: stored.outcome });
     }
 
-    const entry = await this.run(tx, actor, mutation, now, direct);
+    const entry = await this.run(tx, actor, clientId, mutation, now, direct);
     if (entry.status === 'error') throw new Error('A run never answers error');
     const { mutation_id: _, status, ...result } = entry;
     await tx.insert(clientMutationResult).values({
@@ -163,6 +163,7 @@ export class PushService {
   private async run(
     tx: Transaction,
     actor: Actor,
+    clientId: string,
     mutation: MutationEnvelope,
     now: Date,
     direct: boolean,
@@ -194,6 +195,7 @@ export class PushService {
           // A queued change is judged as the person saw things then: a snooze may have ended since.
           madeAt: new Date(Math.min(Date.parse(uuid7Timestamp(mutationId)), now.getTime())),
           direct,
+          clientId,
         });
         // A result that doesn't match the registry is a bug: thrown, so nothing is stored.
         return definition.result.parse(output) as Record<string, unknown>;

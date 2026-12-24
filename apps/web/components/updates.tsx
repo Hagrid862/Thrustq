@@ -6,7 +6,7 @@
  */
 
 import { MARKDOWN_MAX_LENGTH, type ProjectHealth, projectHealthSchema } from '@thrustq/shared';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { useRelativeTime } from '../lib/issue/use-now';
 import { fullDate } from '../lib/list/format-date';
 import { healthNames } from '../lib/project/health';
@@ -53,6 +53,8 @@ type Props = Actions & {
   readOnly: boolean;
   /** A workspace owner or admin deletes anyone's update. */
   manages: boolean;
+  /** What an update carries under its text, such as the comments of a project update. */
+  renderBelow?: (updateId: string, authorName: string) => ReactNode;
 };
 
 export function Updates({
@@ -64,6 +66,7 @@ export function Updates({
   onPost,
   onEdit,
   onDelete,
+  renderBelow,
   ...field
 }: Props) {
   return (
@@ -85,6 +88,7 @@ export function Updates({
               manages={manages}
               onEdit={onEdit}
               onDelete={onDelete}
+              renderBelow={renderBelow}
             />
           ))}
         </ul>
@@ -191,6 +195,7 @@ function UpdateEntry({
   manages,
   onEdit,
   onDelete,
+  renderBelow,
 }: {
   update: UpdateRow;
   label: string;
@@ -200,6 +205,7 @@ function UpdateEntry({
   manages: boolean;
   onEdit: Actions['onEdit'];
   onDelete: Actions['onDelete'];
+  renderBelow: Props['renderBelow'];
 }) {
   const me = useSyncIdentity()?.userId;
   const author = useUser(update.author_id);
@@ -269,6 +275,7 @@ function UpdateEntry({
       ) : (
         <LazyMarkdown>{update.body}</LazyMarkdown>
       )}
+      {renderBelow?.(update.id, name)}
     </li>
   );
 }

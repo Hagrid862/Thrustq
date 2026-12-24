@@ -7,7 +7,6 @@ import { useCallback } from 'react';
 import { writeFilters } from '../lib/filters/model';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
-import { addChart } from '../lib/insights/dashboard';
 import {
   DIMENSION_NAMES,
   DIMENSIONS,
@@ -28,10 +27,11 @@ import {
   WAITING_STATUSES,
   writeInsight,
 } from '../lib/insights/model';
+import { useDashboardActions } from '../lib/insights/use-dashboard-actions';
 import { useInsight } from '../lib/insights/use-insight';
 import { issueKey } from '../lib/issue/issue-key';
 import { safeReportError } from '../lib/report-error';
-import { Query, useStore, useStoreStatus } from '../lib/store';
+import { Query, useOwnDashboards, useStore, useStoreStatus } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Button } from './button';
@@ -41,6 +41,7 @@ import { FilterToggle } from './filter-toggle';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { headerLink } from './header-link';
 import { InsightChart } from './insight-chart';
+import { DropdownMenu } from './menu';
 import { Select } from './select';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -123,18 +124,11 @@ export function InsightsView({ workspace }: { workspace: string }) {
     }
   };
 
-  const pin = () => {
+  const dashboards = useOwnDashboards(identity?.userId);
+  const { pin, canEdit } = useDashboardActions();
+  const addTo = (dashboard: (typeof dashboards)[number] | null) => {
     if (!identity) return;
-    const chart = writeFilters(writeInsight('', config), filterState.filters).toString();
-    const added = addChart(identity, chart);
-    toast(
-      {
-        added: 'Added to your dashboard.',
-        there: 'This chart is on your dashboard already.',
-        full: 'Your dashboard is full. Remove a chart first.',
-        failed: 'This browser couldn’t save it.',
-      }[added],
-    );
+    void pin(identity, dashboard, writeFilters(writeInsight('', config), filterState.filters).toString());
   };
 
   return (
@@ -236,9 +230,32 @@ export function InsightsView({ workspace }: { workspace: string }) {
                 <Button variant="text" size="small" onClick={() => void save('png')}>
                   Export image
                 </Button>
-                <Button variant="secondary" size="small" onClick={pin}>
-                  Add to dashboard
-                </Button>
+                {dashboards.length > 1 ? (
+                  <DropdownMenu
+                    label="Add to dashboard"
+                    align="end"
+                    items={dashboards.map((dashboard) => ({
+                      id: dashboard.id,
+                      label: dashboard.name,
+                      onSelect: () => addTo(dashboard),
+                    }))}
+                    trigger={
+                      <Button variant="secondary" size="small" aria-disabled={!canEdit || undefined}>
+                        Add to dashboard
+                      </Button>
+                    }
+                    disabled={!canEdit}
+                  />
+                ) : (
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    aria-disabled={!canEdit || undefined}
+                    onClick={() => canEdit && addTo(dashboards[0] ?? null)}
+                  >
+                    Add to dashboard
+                  </Button>
+                )}
               </div>
             </div>
             <InsightChart result={result} workspace={workspace} slice={sliceName} title={title} />

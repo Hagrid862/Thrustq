@@ -47,13 +47,13 @@ const BYTES_HEADROOM = 1.1;
  * outside the user scope and **one for the whole user scope** (#484). So it grows neither with the data nor with a new
  * user-scope entity, only with a new entity of another scope. `pull-user-scope.spec.ts` holds the one read.
  */
-const MAX_STATEMENTS = 33;
+const MAX_STATEMENTS = 38;
 /**
- * A snapshot reads the nine entities that grow with the workspace through a cursor (#617): a declare and one fetch per
+ * A snapshot reads the eleven entities that grow with the workspace through a cursor (#617): a declare and one fetch per
  * 2,000 rows each instead of one select, and one statement to plan the cursors. At 5,000 issues, three of them (issues,
  * aliases, Activity) take three fetches.
  */
-const MAX_FIRST_SYNC_STATEMENTS = MAX_STATEMENTS + 18;
+const MAX_FIRST_SYNC_STATEMENTS = MAX_STATEMENTS + 20;
 /** Bind parameters of the largest statement of a pull, whatever the size of the workspace or of the held lists. */
 const MAX_PARAMETERS = 12;
 

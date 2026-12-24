@@ -82,6 +82,14 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
     }
 
     const cases: readonly EndpointCase[] = [
+      // The owner's list of files (#776).
+      {
+        route: 'GET /api/workspaces/{workspaceId}/attachments',
+        send: (who, w) => who.get(`/api/workspaces/${w.workspaceId}/attachments`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
       // Emptying the trash early (#776). Nothing of the world is in the trash, so the owner removes nothing.
       {
         route: 'POST /api/workspaces/{workspaceId}/trash/purge',
@@ -285,6 +293,18 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         send: (who, w) => who.get(`/api/teams/${w.ids.teamT}/members/${w.people.teamMember}/removal-impact`),
         ok: 200,
         // The team is looked up first: someone who can't see it gets 404, someone who can gets 403.
+        sees: ['owner', 'teamMember', 'projectMember'],
+        namesRow: true,
+      },
+      // A team's new status (#776): the settings' own check, `team_status.create`.
+      {
+        route: 'POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses',
+        send: (who, w) =>
+          who.post(`/api/workspaces/${w.workspaceId}/teams/${w.ids.teamT}/statuses`, {
+            name: 'zq-leak-status',
+            category: 'todo',
+          }),
+        ok: 201,
         sees: ['owner', 'teamMember', 'projectMember'],
         namesRow: true,
       },
@@ -537,6 +557,46 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       },
       { name: 'project_update.edit', args: (w) => ({ project_update_id: w.ids.updateS, body: 'zq-planted edit' }) },
       { name: 'project_update.delete', args: (w) => ({ project_update_id: w.ids.updateS }) },
+      { name: 'document.create', args: (w) => ({ id: uuid7(), project_id: w.ids.projectS, title: 'zq-planted' }) },
+      {
+        name: 'document.create',
+        args: (w) => ({ id: uuid7(), parent_id: w.ids.documentS, project_id: w.ids.projectS, title: 'zq-planted' }),
+      },
+      {
+        name: 'document.set_title',
+        args: (w) => ({
+          document_id: w.ids.documentS,
+          title: 'zq-planted',
+          base_title: 'Document zq-document-in-secret',
+        }),
+      },
+      {
+        name: 'document.set_content',
+        args: (w) => ({ document_id: w.ids.documentS, content: 'zq-planted', base_version: 0 }),
+      },
+      {
+        name: 'document.move',
+        args: (w) => ({ document_id: w.ids.documentS, team_id: null, project_id: null, parent_id: null }),
+      },
+      { name: 'document.delete', args: (w) => ({ document_id: w.ids.documentS }) },
+      { name: 'document.restore', args: (w) => ({ document_id: w.ids.documentS }) },
+      {
+        name: 'document_comment.create',
+        args: (w) => ({ id: uuid7(), document_id: w.ids.documentS, body: 'zq-planted' }),
+      },
+      {
+        name: 'document_comment.edit',
+        args: (w) => ({ document_comment_id: w.ids.documentCommentS, body: 'zq-planted' }),
+      },
+      { name: 'document_comment.delete', args: (w) => ({ document_comment_id: w.ids.documentCommentS }) },
+      {
+        name: 'document_comment.set_resolved',
+        args: (w) => ({ document_comment_id: w.ids.documentCommentS, resolved: true }),
+      },
+      {
+        name: 'document_comment.react',
+        args: (w) => ({ document_comment_id: w.ids.documentCommentS, emoji: '👍', reacted: true }),
+      },
       {
         name: 'initiative.add_project',
         args: (w) => ({ initiative_id: w.ids.initiativeId, project_id: w.ids.projectS }),
@@ -544,6 +604,23 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       {
         name: 'initiative.remove_project',
         args: (w) => ({ initiative_id: w.ids.initiativeId, project_id: w.ids.projectS }),
+      },
+      {
+        name: 'project_update_comment.create',
+        args: (w) => ({ id: uuid7(), project_update_id: w.ids.updateS, body: 'zq-planted comment' }),
+      },
+      {
+        name: 'project_update_comment.edit',
+        args: (w) => ({ comment_id: w.ids.updateCommentS, body: 'zq-planted edit' }),
+      },
+      { name: 'project_update_comment.delete', args: (w) => ({ comment_id: w.ids.updateCommentS }) },
+      {
+        name: 'project_update_reaction.add',
+        args: (w) => ({ id: uuid7(), project_update_id: w.ids.updateS, emoji: '👍' }),
+      },
+      {
+        name: 'project_update_reaction.remove',
+        args: (w) => ({ project_update_id: w.ids.updateS, comment_id: w.ids.updateCommentS, emoji: '👍' }),
       },
       {
         name: 'issue_template.create',

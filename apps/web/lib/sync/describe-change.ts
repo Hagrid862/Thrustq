@@ -42,6 +42,18 @@ function savedView(query: Query, id: unknown): string {
   return `saved view${named(typeof id === 'string' ? query.row('saved_view', id)?.name : null)}`;
 }
 
+function dashboard(query: Query, id: unknown): string {
+  return `dashboard${named(typeof id === 'string' ? query.row('dashboard', id)?.name : null)}`;
+}
+
+function documentName(query: Query, id: unknown): string {
+  const title = typeof id === 'string' ? query.row('document', id)?.title : undefined;
+  return title ? `the document “${title}”` : 'a document';
+}
+
+const commentDocument = (query: Query, id: unknown) =>
+  documentName(query, typeof id === 'string' ? query.row('document_comment', id)?.document_id : undefined);
+
 /** Every mutation has words of its own: a new one without them is a type error. */
 const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'issue.create': (query, args) => {
@@ -111,6 +123,12 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'saved_view.delete': (query, args) => `Deletion of the ${savedView(query, args.saved_view_id)}`,
   'saved_view.set_sharing': (query, args) => `Sharing of the ${savedView(query, args.saved_view_id)}`,
   'saved_view.set_display': (query, args) => `Display options of the ${savedView(query, args.saved_view_id)}`,
+  'dashboard.create': (_, args) => `New dashboard${named(text(args.name))}`,
+  'dashboard.rename': (query, args) => `New name of the ${dashboard(query, args.dashboard_id)}`,
+  'dashboard.add_chart': (query, args) => `New chart on the ${dashboard(query, args.dashboard_id)}`,
+  'dashboard.remove_chart': (query, args) => `Removal of a chart from the ${dashboard(query, args.dashboard_id)}`,
+  'dashboard.set_sharing': (query, args) => `Sharing of the ${dashboard(query, args.dashboard_id)}`,
+  'dashboard.delete': (query, args) => `Deletion of the ${dashboard(query, args.dashboard_id)}`,
   'notification.mark_read': () => 'A notification marked as read',
   'notification.mark_unread': () => 'A notification marked as unread',
   'notification.mark_all_read': () => 'All notifications marked as read',
@@ -122,6 +140,23 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'issue.unsubscribe': (query, args) => `End of the subscription to ${issueName(query, args.issue_id)}`,
   'notification_preference.set': () => 'A notification setting',
   'preference.set_group_collapsed': () => 'A collapsed or open group of a list',
+  'document.create': (_, args) => `New document${named(text(args.title))}`,
+  'document.set_title': (query, args) => `New title of ${documentName(query, args.document_id)}`,
+  'document.set_content': (query, args) => `Text of ${documentName(query, args.document_id)}`,
+  'document.set_appearance': (query, args) => `Icon of ${documentName(query, args.document_id)}`,
+  'document.react': (query, args) => `Reaction ${text(args.emoji) ?? ''} on ${documentName(query, args.document_id)}`,
+  'document.move': (query, args) => `Move of ${documentName(query, args.document_id)}`,
+  'document.delete': (query, args) => `Deletion of ${documentName(query, args.document_id)}`,
+  'document.restore': (query, args) => `Restoring of ${documentName(query, args.document_id)}`,
+  'document_comment.create': (query, args) =>
+    `${args.parent_id ? 'New reply' : 'New comment'} on ${documentName(query, args.document_id)}`,
+  'document_comment.edit': (query, args) => `Edit of a comment on ${commentDocument(query, args.document_comment_id)}`,
+  'document_comment.delete': (query, args) =>
+    `Deletion of a comment on ${commentDocument(query, args.document_comment_id)}`,
+  'document_comment.set_resolved': (query, args) =>
+    `${args.resolved ? 'Resolving' : 'Reopening'} a thread on ${commentDocument(query, args.document_comment_id)}`,
+  'document_comment.react': (query, args) =>
+    `Reaction ${text(args.emoji) ?? ''} on a comment on ${commentDocument(query, args.document_comment_id)}`,
   'favorite.add': () => 'New favorite',
   'favorite.remove': () => 'Removal of a favorite',
   'favorite.move': () => 'New order of your favorites',
@@ -174,6 +209,11 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'initiative_update.create': () => 'New initiative update',
   'initiative_update.edit': () => 'Edit of an initiative update',
   'initiative_update.delete': () => 'Deletion of an initiative update',
+  'project_update_comment.create': () => 'New comment on a project update',
+  'project_update_comment.edit': () => 'Edit of a comment on a project update',
+  'project_update_comment.delete': () => 'Deletion of a comment on a project update',
+  'project_update_reaction.add': () => 'Reaction on a project update',
+  'project_update_reaction.remove': () => 'Removal of a reaction on a project update',
   'issue_template.create': (_, args) => `New template${named(text(args.name))}`,
   'issue_template.update': (_, args) => `Change of the template${named(text(args.name))}`,
   'issue_template.delete': () => 'Deletion of a template',

@@ -85,6 +85,13 @@ async function deleteIssues(db: LocalDatabase, issueIds: string[]): Promise<void
   await db.issue.bulkDelete(issueIds);
 }
 
+/** Deletes documents (#710) and their comments: what a lost team or project takes along. */
+async function deleteDocuments(db: LocalDatabase, documentIds: string[]): Promise<void> {
+  if (documentIds.length === 0) return;
+  await db.document_comment.where('document_id').anyOf(documentIds).delete();
+  await db.document.bulkDelete(documentIds);
+}
+
 /** Step 1 of a pull: delete lost projects with everything in them and every reference to them, then lost teams. */
 export async function purgeScopes(db: LocalDatabase, purge: PullChanges['purge']): Promise<void> {
   const { projects, teams } = purge;
@@ -95,6 +102,8 @@ export async function purgeScopes(db: LocalDatabase, purge: PullChanges['purge']
     await db.project_update.where('project_id').anyOf(projects).delete();
     // The initiative stays, without the projects that are lost (#709).
     await db.initiative_project.where('project_id').anyOf(projects).delete();
+    await db.project_update_comment.where('project_id').anyOf(projects).delete();
+    await db.project_update_reaction.where('project_id').anyOf(projects).delete();
     await db.project.bulkDelete(projects);
     // References from issues the person still sees (spike finding 1).
     await db.activity_event_ref.where('project_id').anyOf(projects).delete();
@@ -108,6 +117,7 @@ export async function purgeScopes(db: LocalDatabase, purge: PullChanges['purge']
       .delete();
     // A template that names a project is delivered with it (#703).
     await db.issue_template.where('project_id').anyOf(projects).delete();
+    await deleteDocuments(db, await db.document.where('project_id').anyOf(projects).primaryKeys());
   }
   if (teams.length > 0) {
     await db.team_member.where('team_id').anyOf(teams).delete();
@@ -115,7 +125,10 @@ export async function purgeScopes(db: LocalDatabase, purge: PullChanges['purge']
     await db.cycle.where('team_id').anyOf(teams).delete();
     // The views shared with the team, the person's own included: they are delivered with the team (#444).
     await db.saved_view.where('shared_with_team_id').anyOf(teams).delete();
+    // Dashboards shared with the team, the same way (#777).
+    await db.dashboard.where('shared_with_team_id').anyOf(teams).delete();
     await db.issue_template.where('team_id').anyOf(teams).delete();
+    await deleteDocuments(db, await db.document.where('team_id').anyOf(teams).primaryKeys());
     await db.team.bulkDelete(teams);
   }
 }

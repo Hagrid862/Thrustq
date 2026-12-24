@@ -62,6 +62,9 @@ export const routes = {
   labels: (workspace: string) => `/${segment(workspace)}/labels`,
   /** Issue templates and recurring issues (#703): every member has the page. */
   templates: (workspace: string) => `/${segment(workspace)}/templates`,
+  /** Charts over the issues (#711), and the ones a person kept: every member has both pages. */
+  insights: (workspace: string) => `/${segment(workspace)}/insights`,
+  dashboard: (workspace: string) => `/${segment(workspace)}/dashboard`,
   team: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}`,
   teamSettings: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/settings`,
   /** A team's cycle by its number (P1, #427): its issues, list or board, with dates and progress. */
@@ -119,6 +122,8 @@ export const routePatterns: Record<RouteName, string> = {
   trash: '/[workspace]/trash',
   labels: '/[workspace]/labels',
   templates: '/[workspace]/templates',
+  insights: '/[workspace]/insights',
+  dashboard: '/[workspace]/dashboard',
   team: '/[workspace]/team/[teamId]',
   teamSettings: '/[workspace]/team/[teamId]/settings',
   cycle: '/[workspace]/team/[teamId]/cycle/[number]',

@@ -6,8 +6,10 @@
 import {
   IconArchive,
   IconBell,
+  IconChartBar,
   IconFilter2,
   IconInbox,
+  IconLayoutDashboard,
   IconSearch,
   IconSettings,
   IconSquareRounded,
@@ -180,6 +182,22 @@ export function navigationCommands(options: NavigationOptions): Command[] {
       shortcut: 'go.my-issues',
       keywords: ['assigned', 'mine'],
       run: open(routes.myIssues(workspace)),
+    },
+    {
+      id: 'go:insights',
+      title: 'Go to Insights',
+      group: 'navigation',
+      icon: IconChartBar,
+      keywords: ['analytics', 'charts', 'cycle time', 'lead time', 'throughput', 'burn-up', 'reports'],
+      run: open(routes.insights(workspace)),
+    },
+    {
+      id: 'go:dashboard',
+      title: 'Go to Dashboard',
+      group: 'navigation',
+      icon: IconLayoutDashboard,
+      keywords: ['charts', 'insights'],
+      run: open(routes.dashboard(workspace)),
     },
     {
       id: 'go:archive',

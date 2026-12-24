@@ -6,6 +6,7 @@ import {
   IconBellCog,
   IconBrandGithub,
   IconCalendarEvent,
+  IconChartBar,
   IconChevronDown,
   IconDevices,
   IconDoorExit,
@@ -613,6 +614,12 @@ export function Sidebar({ workspace, className }: Props) {
           label="Projects"
           href={routes.projects(workspace)}
           selected={isAt(pathname, routes.projects(workspace))}
+        />
+        <SidebarItem
+          icon={IconChartBar}
+          label="Insights"
+          href={routes.insights(workspace)}
+          selected={isAt(pathname, routes.insights(workspace)) || isAt(pathname, routes.dashboard(workspace))}
         />
       </div>
 

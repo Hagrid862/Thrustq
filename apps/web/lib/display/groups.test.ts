@@ -6,6 +6,7 @@ import { BUG, FEATURE, issueRows } from '../store/issue-fixture';
 import { Query } from '../store/query';
 import { Store } from '../store/store';
 import {
+  compareBy,
   createInGroupLabel,
   type DisplayGroupsInput,
   groupDefaults,
@@ -104,6 +105,21 @@ describe('selectDisplayGroups', () => {
     expect(order('title', true)).toEqual([3, 1, 2]);
   });
 
+  it('orders by the nearest running SLA deadline, issues without one last (#708)', () => {
+    const due = (n: number, at: string, done: string | null = null) =>
+      issue(n, { sla_started_at: '2026-12-01T00:00:00.000Z', sla_breaches_at: at, sla_completed_at: done });
+    const list = [
+      issue(1, {}),
+      due(2, '2026-12-09T00:00:00.000Z'),
+      due(3, '2026-12-03T00:00:00.000Z'),
+      due(4, '2026-12-02T00:00:00.000Z', '2026-12-01T01:00:00.000Z'),
+    ];
+    const order = (reverse: boolean) =>
+      [...list].sort(compareBy({ order_by: 'sla', reverse })).map((row) => row.number);
+    expect(order(false).slice(0, 2)).toEqual([3, 2]);
+    expect(order(true).slice(0, 2)).toEqual([2, 3]);
+  });
+
   it('groups by priority, showing all of them', () => {
     expect(shape({ group_by: 'priority' })).toEqual([
       ['Urgent', [2]],
@@ -185,5 +201,47 @@ describe('groupDefaults', () => {
     expect(groupDefaults({ grouping: 'assignee', value: null })).toEqual({});
     expect(createInGroupLabel('status', 'Todo')).toBe('Create Todo issue');
     expect(createInGroupLabel('assignee', 'Ben')).toBe('Create issue in Ben');
+  });
+});
+
+describe('by estimate (#775)', () => {
+  const estimated = new Store();
+  estimated.batch((tx) => {
+    tx.replaceConfirmed({
+      ...issueRows,
+      team: [
+        ...issueRows.team.map((team) => (team.id === TEAM ? { ...team, estimate_scale: 'tshirt' as const } : team)),
+        // Another team's scale names nothing on this team's page.
+        { ...rows.team(id('f9')), estimate_scale: 'fibonacci' as const },
+      ],
+      issue: [{ ...one, estimate: 2 }, { ...two, estimate: 8 }, three],
+    });
+    tx.setStatus('ready');
+  });
+  const read = new Query(estimated);
+  const select = (options: Partial<DisplayOptions>) =>
+    selectDisplayGroups(read, {
+      scope: { projectId: WEB },
+      options: { ...DEFAULT_DISPLAY_OPTIONS, ...options },
+      layout: 'list',
+      userId: BEN,
+      filtered: false,
+    }).map((group) => [
+      selectGroupName(read, group),
+      group.issueIds.map((issueId) => estimated.row('issue', issueId)?.number),
+    ]);
+
+  it('groups the largest first with none last, named as the scale calls them', () => {
+    expect(select({ group_by: 'estimate' })).toEqual([
+      ['XL', [2]],
+      ['S', [1]],
+      ['No estimate', [3]],
+    ]);
+    expect(groupDefaults({ grouping: 'estimate', value: '8' })).toEqual({ estimate: 8 });
+  });
+
+  it('orders the largest first, and keeps the issues with none last both ways', () => {
+    expect(select({ group_by: 'none', order_by: 'estimate' })).toEqual([['Issues', [2, 1, 3]]]);
+    expect(select({ group_by: 'none', order_by: 'estimate', reverse: true })).toEqual([['Issues', [1, 2, 3]]]);
   });
 });

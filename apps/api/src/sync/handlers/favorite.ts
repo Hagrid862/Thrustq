@@ -2,6 +2,7 @@ import { FAVORITE_LIMIT, type FavoriteTarget, reorderFavorites } from '@thrustq/
 import { and, eq, sql } from 'drizzle-orm';
 import { isAnyUuid, type Transaction } from '../../database/database.js';
 import { cycle, favorite } from '../../database/schema.js';
+import { findVisibleDocument } from '../../document/document-rows.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { lockVisibleView } from './saved-view.js';
@@ -23,6 +24,12 @@ async function assertTargetVisible(context: MutationContext, { kind, target_id }
   if (kind === 'issue') {
     // An issue in the trash is not found, as one the person can't see is.
     await permissions.assertCanSeeIssue(tx, actor, target_id);
+    return;
+  }
+  if (kind === 'document') {
+    if (!(await findVisibleDocument(tx, permissions, actor, target_id))) {
+      throw new MutationRejection('not_found', 'Not found');
+    }
     return;
   }
   const [row] = await tx

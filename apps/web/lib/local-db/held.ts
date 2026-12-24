@@ -11,12 +11,14 @@ export type CommentHold = 'confirmed' | 'queued' | 'gone';
 
 /** Where a comment is now. One the server refused is `gone`. */
 export async function commentHold(db: LocalDatabase, commentId: string): Promise<CommentHold> {
+  // A comment on an issue or on a document (#710).
   const creates = ({ name, args }: Pick<MutationEnvelope, 'name' | 'args'>) =>
-    name === 'comment.create' && args.id === commentId;
+    (name === 'comment.create' || name === 'document_comment.create') && args.id === commentId;
   // The journal first: a copy leaves it only after the queue has the entry.
   if (journaledMutations(db.name).some(creates)) return 'queued';
-  return db.transaction('r', db.queue, db.comment, async () => {
-    if ((await db.comment.get(commentId)) !== undefined) return 'confirmed';
+  return db.transaction('r', db.queue, db.comment, db.document_comment, async () => {
+    const row = (await db.comment.get(commentId)) ?? (await db.document_comment.get(commentId));
+    if (row !== undefined) return 'confirmed';
     return (await db.queue.filter(creates).count()) > 0 ? 'queued' : 'gone';
   });
 }

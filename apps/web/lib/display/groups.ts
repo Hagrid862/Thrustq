@@ -7,8 +7,11 @@ import {
   cycleLabel,
   type DisplayGrouping,
   type DisplayOptions,
+  ESTIMATE_SCALE_VALUES,
+  type EstimateScale,
   type IssuePriority,
   type IssueStatus,
+  isClosedStatus,
   issuePrioritySchema,
   issueStatusSchema,
   type SyncRow,
@@ -19,12 +22,14 @@ import { priorityNames } from '../../components/priority-icon';
 import { statusNames } from '../../components/status-icon';
 import { cycleStage } from '../cycle/cycles';
 import type { IssueFilters } from '../filters/model';
+import { sharedEstimateName } from '../issue/estimate';
 import { applicableLabels } from '../issue/label-groups';
 import { issueTextTest } from '../issue/search';
 import { selectTeamStatuses } from '../status/team-statuses';
 import {
   type IssueScope,
   LIST_STATUS_ORDER,
+  listOrderOf,
   personLabel,
   type Query,
   selectCyclesOf,
@@ -32,8 +37,8 @@ import {
   selectLabels,
   selectProjectViewers,
   selectSidebarProjects,
-  selectSidebarTeams,
   selectTeamMembers,
+  selectVisibleTeams,
   WORKFLOW_STATUS_ORDER,
 } from '../store';
 import { compareIssues } from '../store/indexes';
@@ -48,6 +53,8 @@ export type GroupRef = {
    * category's first status, so hidden columns and closed groups keep their keys; another status goes by its id.
    */
   status?: { category: IssueStatus; id: string };
+  /** The estimate scales of the page's teams: what an estimate group is named on. */
+  scales?: readonly EstimateScale[];
 };
 
 /** What a new issue made in a group starts with, so that it lands there. */
@@ -59,6 +66,7 @@ export type GroupDefaults = {
   projectId?: string;
   labelIds?: readonly string[];
   cycleId?: string;
+  estimate?: number;
 };
 
 export function groupDefaults({ grouping, value, status }: GroupRef): GroupDefaults {
@@ -76,6 +84,8 @@ export function groupDefaults({ grouping, value, status }: GroupRef): GroupDefau
       return { labelIds: [value] };
     case 'cycle':
       return { cycleId: value };
+    case 'estimate':
+      return { estimate: Number(value) };
     case 'none':
       return {};
   }
@@ -136,8 +146,25 @@ export function compareBy(
         if (b.due_date === null) return -1;
         return sign * compareText(a.due_date, b.due_date);
       };
+    case 'sla':
+      // Only a running SLA has a deadline to work towards: a met or missed one orders like none (#708).
+      return (a, b) => {
+        const deadline = (issue: SyncRow<'issue'>) => (issue.sla_completed_at === null ? issue.sla_breaches_at : null);
+        const [left, right] = [deadline(a), deadline(b)];
+        if (left === right) return compareIssues(a, b);
+        if (left === null) return 1;
+        if (right === null) return -1;
+        return sign * (Date.parse(left) - Date.parse(right)) || compareIssues(a, b);
+      };
     case 'title':
       return (a, b) => sign * titles.compare(a.title, b.title) || newest(a, b);
+    case 'estimate':
+      return (a, b) => {
+        if (a.estimate === b.estimate) return compareIssues(a, b);
+        if (a.estimate === null) return 1;
+        if (b.estimate === null) return -1;
+        return sign * (b.estimate - a.estimate);
+      };
   }
 }
 
@@ -149,6 +176,9 @@ function teamOfScope(query: Query, scope: IssueScope): string | null {
   return null;
 }
 
+const scalesOf = (query: Query, teamIds: readonly string[]): EstimateScale[] =>
+  teamIds.map((id) => query.row('team', id)?.estimate_scale ?? 'none');
+
 /** Every value the page could have a group for, "none" included: what "Show empty groups" shows. */
 function possibleValues(
   query: Query,
@@ -158,7 +188,7 @@ function possibleValues(
   statuses: readonly IssueStatus[],
 ): (string | null)[] {
   const teamId = teamOfScope(query, scope);
-  const teamIds = () => (teamId !== null ? [teamId] : selectSidebarTeams(query, userId).map((team) => team.id));
+  const teamIds = () => (teamId !== null ? [teamId] : selectVisibleTeams(query, userId).map((team) => team.id));
   switch (grouping) {
     case 'status':
       return [...statuses];
@@ -174,6 +204,15 @@ function possibleValues(
       return teamIds().flatMap((id) => selectSidebarProjects(query, id, userId).map((project) => project.id));
     case 'cycle':
       return [...teamIds().flatMap((id) => selectCyclesOf(query, id).map((cycle) => cycle.id)), null];
+    case 'estimate':
+      return [
+        ...new Set(
+          scalesOf(query, teamIds())
+            .flatMap((scale) => ESTIMATE_SCALE_VALUES[scale])
+            .map(String),
+        ),
+        null,
+      ];
     case 'none':
       return [null];
   }
@@ -192,6 +231,8 @@ function valuesOf(query: Query, grouping: DisplayGrouping, issue: SyncRow<'issue
       return [issue.project_id];
     case 'cycle':
       return [issue.cycle_id];
+    case 'estimate':
+      return [issue.estimate === null ? null : String(issue.estimate)];
     case 'label': {
       const labels: string[] = [];
       for (const linkId of query.ids('labelsByIssue', issue.id)) {
@@ -206,7 +247,7 @@ function valuesOf(query: Query, grouping: DisplayGrouping, issue: SyncRow<'issue
 }
 
 /** The name of a group: its header's text, the column's title and what a screen reader hears. */
-export function selectGroupName(query: Query, { grouping, value, status }: GroupRef): string {
+export function selectGroupName(query: Query, { grouping, value, status, scales }: GroupRef): string {
   switch (grouping) {
     case 'status':
       return (
@@ -234,6 +275,9 @@ export function selectGroupName(query: Query, { grouping, value, status }: Group
       const cycle = query.row('cycle', value);
       return cycle ? cycleLabel(cycle) : 'Unknown cycle';
     }
+    case 'estimate':
+      if (value === null) return 'No estimate';
+      return sharedEstimateName(scales ?? [], Number(value));
     case 'none':
       return 'Issues';
   }
@@ -257,7 +301,10 @@ function sortValues(
   const named = values.filter((value): value is string => value !== null);
   const name = (value: string) => selectGroupName(query, { grouping, value });
   const byName = (a: string, b: string) => titles.compare(name(a), name(b)) || compareText(a, b);
-  if (grouping === 'cycle') {
+  if (grouping === 'estimate') {
+    // The largest first, as the ordering has it.
+    named.sort((a, b) => Number(b) - Number(a));
+  } else if (grouping === 'cycle') {
     // The running cycle, then the ones to come from the nearest, then the past ones from the latest.
     const today = utcDate(new Date());
     const rank = { current: 0, upcoming: 1, past: 2 } as const;
@@ -334,10 +381,12 @@ export function selectDisplayGroups(
   { scope, options, layout, filters, userId, filtered, find = '' }: DisplayGroupsInput,
 ): DisplayGroup[] {
   const grouping = effectiveGrouping(options.group_by, scopeKindOf(scope), layout);
-  const order = layout === 'board' ? WORKFLOW_STATUS_ORDER : LIST_STATUS_ORDER;
-  const statuses = options.show_completed
-    ? order
-    : order.filter((status) => status !== 'done' && status !== 'canceled');
+  const shown = listOrderOf(scope);
+  // A team's, a project's and a cycle's triage issues are in the triage queue, not here (#708).
+  const order = (layout === 'board' ? WORKFLOW_STATUS_ORDER : LIST_STATUS_ORDER).filter((status) =>
+    shown.includes(status),
+  );
+  const statuses = options.show_completed ? order : order.filter((status) => !isClosedStatus(status));
   const filteredByStatus = selectIssueGroups(query, scope, statuses, filters);
   const found = find ? issueTextTest(query, find) : null;
   const byStatus = found
@@ -364,10 +413,13 @@ export function selectDisplayGroups(
   if (grouping === 'status') {
     const teamStatuses = selectTeamStatuses(query, teamOfScope(query, scope));
     return byStatus
-      .flatMap(({ status: category, issueIds }) =>
-        columnsOf(query, teamStatuses, category, issueIds).map((column) => ({ ...column, grouping })),
-      )
-      .filter((group) => showEmpty || group.issueIds.length > 0)
+      .flatMap(({ status: category, issueIds }) => {
+        // Triage and Duplicate are not steps of the work: no empty group or column of theirs (#708).
+        const keepsEmpty = showEmpty && category !== 'triage' && category !== 'duplicate';
+        return columnsOf(query, teamStatuses, category, issueIds)
+          .filter((column) => keepsEmpty || column.issueIds.length > 0)
+          .map((column) => ({ ...column, grouping }));
+      })
       .map((group) => ({ ...group, issueIds: indexOrder ? group.issueIds : sorted(group.issueIds) }));
   }
 
@@ -391,10 +443,16 @@ export function selectDisplayGroups(
       if (!buckets.has(value)) buckets.set(value, []);
     }
   }
+  const teamId = teamOfScope(query, scope);
+  const scales =
+    grouping === 'estimate'
+      ? scalesOf(query, teamId !== null ? [teamId] : selectVisibleTeams(query, userId).map((team) => team.id))
+      : undefined;
   return sortValues(query, grouping, [...buckets.keys()], statuses, userId).map((value) => ({
     key: groupKey(grouping, value),
     grouping,
     value,
+    ...(scales && { scales }),
     issueIds: sorted(buckets.get(value) ?? []),
   }));
 }

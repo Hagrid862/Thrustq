@@ -46,7 +46,11 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `38-inbox-actions.json`              | Snooze a notification, delete one and the read ones, set and remove a reminder, all offline (#704)                                                                                    |
 | `39-team-statuses.json`              | A team's own statuses: added, renamed, reordered and deleted by an owner; refused names, the last of a category and a member; an issue put on one, by id and by category alone (#714) |
 | `40-initiatives.json`                | Initiatives: created, changed and deleted, updates posted, edited and deleted; a person gets only the links to projects they see (#709)                                               |
-| `41-dashboards.json`                 | Shared dashboards: built offline, shared with a team, unshared, leaving the team purges, a person outside the team never receives it, only the creator changes it (#777)              |
+| `41-roles-and-public-teams.json`     | A public team reaches a member who is not in it; join and leave; a sub-team stays hidden; a guest receives only their team, and starts over when who they know changes (#715)         |
+| `42-triage-sla.json`                 | Triage and SLA: who starts in triage, snooze and the comment that ends it, accept, mark as duplicate, and SLA times a client works out offline (#708)                                 |
+| `43-documents.json`                  | Documents: comments and reactions offline, a stale edit refused, a tree moved into a private project and back, deleted and restored (#710)                                            |
+| `44-planning-gaps.json`              | A milestone description, comments and reactions on a project update, an issue created with a milestone that is kept or dropped, the time it was done (#775)                           |
+| `45-dashboards.json`                 | Shared dashboards: built offline, shared with a team, unshared, leaving the team purges, a person outside the team never receives it, only the creator changes it (#777)              |
 
 ## Format
 

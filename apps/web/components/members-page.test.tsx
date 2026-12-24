@@ -258,9 +258,11 @@ describe('MembersPage', () => {
       await waitFor(() => expect(document.activeElement?.textContent).toBe('Owner'));
       // "Member" is Ben's own role and disabled: the arrows skip it.
       await user.keyboard('{ArrowDown}');
-      expect(document.activeElement?.textContent).toBe('Owner');
+      expect(document.activeElement?.textContent).toBe('Admin');
+      await user.keyboard('{ArrowDown}');
+      expect(document.activeElement?.textContent).toBe('Guest');
       await user.keyboard('{Enter}');
-      expect(mutate).toHaveBeenCalledWith('workspace_member.set_role', { user_id: BEN, role: 'owner' });
+      expect(mutate).toHaveBeenCalledWith('workspace_member.set_role', { user_id: BEN, role: 'guest' });
     });
 
     it('is also in the "⋯" menu as Change role, a submenu opened with the arrow key', async () => {
@@ -555,5 +557,32 @@ describe('MembersPage', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Owner' }));
     await act(async () => {});
     expect(within(row('Ben')).getByRole('button', { name: /^Owner, change role/ })).toBeTruthy();
+  });
+});
+
+describe('MembersPage for an admin (#715)', () => {
+  afterEach(cleanup);
+  beforeEach(() => {
+    setViewportWidth(1440);
+    vi.mocked(api).mockResolvedValue({ invitations: [] } as never);
+  });
+
+  const asAdmin = () =>
+    sidebarStore({
+      workspace_member: sidebarRows.workspace_member.map((row) =>
+        row.user_id === BEN ? { ...row, role: 'admin' as const } : row,
+      ),
+    });
+
+  it('manages members but not owners, and can’t make one', async () => {
+    const { user } = renderPage({ userId: BEN, store: asAdmin() });
+    expect(within(row('Ana')).queryByRole('button')).toBeNull();
+    await user.click(within(row('Cal')).getByRole('button', { name: /change role of Cal/ }));
+    const menu = await screen.findByRole('menu', { name: 'Role of Cal' });
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Admin', 'Member', 'Guest']);
   });
 });

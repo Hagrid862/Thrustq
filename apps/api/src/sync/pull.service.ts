@@ -15,7 +15,13 @@ import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import { change, project, team, workspaceCounter } from '../database/schema.js';
 import { captureError } from '../monitoring/monitoring.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
-import { projectVisibleTo, scopeVisibleTo, teamVisibleTo } from '../permission/visibility.js';
+import {
+  changeRebuildsGuest,
+  projectVisibleTo,
+  scopeVisibleTo,
+  teamVisibleTo,
+  workspaceRowVisibleToGuest,
+} from '../permission/visibility.js';
 import {
   type ChangeScope,
   currentScopesIn,
@@ -45,6 +51,9 @@ const BATCHED_ENTITIES: ReadonlySet<SyncEntity> = new Set([
   'activity_event',
   'activity_event_ref',
   'issue_git_link',
+  // A document holds up to 100,000 characters.
+  'document',
+  'document_comment',
 ]);
 
 /**
@@ -159,17 +168,17 @@ export class PullService {
   async firstSync(userId: string, workspaceId: string, sink: FirstSyncSink): Promise<void> {
     const actor: Actor = { userId, workspaceId };
     await this.database.snapshot(async (tx) => {
-      await this.permissions.assertMember(tx, actor);
+      const guest = (await this.permissions.assertMember(tx, actor)).role === 'guest';
       const { lastSeq } = await this.counter(tx, workspaceId);
       const visible = await this.visibleScopes(tx, actor);
       const bootstrap: Bootstrap = { workspace: true, teams: [...visible.teams], projects: [...visible.projects] };
       await sink.head({ type: 'changes', cursor: String(lastSeq), purge: { teams: [], projects: [] }, bootstrap });
-      for await (const changes of this.snapshotBatches(tx, actor, bootstrap)) await sink.changes(changes);
+      for await (const changes of this.snapshotBatches(tx, actor, bootstrap, guest)) await sink.changes(changes);
     });
   }
 
   private async read(tx: Transaction, actor: Actor, request: PullRequest, onlySmall: boolean): Promise<PullResponse> {
-    await this.permissions.assertMember(tx, actor);
+    const guest = (await this.permissions.assertMember(tx, actor)).role === 'guest';
 
     // 1. The new cursor. Writers hold the counter row until they commit, so this snapshot has every change up to it.
     const { lastSeq, expiredSeq } = await this.counter(tx, actor.workspaceId);
@@ -187,6 +196,13 @@ export class PullService {
 
     // 3. Visibility: the projects and teams of this workspace the person can see now. Nothing else decides it.
     const visible = await this.visibleScopes(tx, actor);
+
+    if (guest && after !== null) {
+      const teams = [...visible.teams, ...request.held.teams];
+      if (await this.guestMustRebuild(tx, actor, after, lastSeq, teams)) {
+        throw new PullReset('cursor_expired', `the people a guest sees may have changed after ${after}`);
+      }
+    }
 
     // 4. Purge: held scopes the person can't see any more. A held id that doesn't exist, or is in another workspace,
     // is not visible here, so it is purged too.
@@ -210,9 +226,10 @@ export class PullService {
     }
 
     // 6–7. The incremental changes, collapsed, with their current rows. 8. The snapshot of the bootstrap.
-    const incremental = after === null ? [] : await this.incrementalChanges(tx, actor, after, lastSeq, bootstrap);
+    const incremental =
+      after === null ? [] : await this.incrementalChanges(tx, actor, after, lastSeq, bootstrap, guest);
     const snapshot: SyncChange[] = [];
-    for await (const batch of this.snapshotBatches(tx, actor, bootstrap)) {
+    for await (const batch of this.snapshotBatches(tx, actor, bootstrap, guest)) {
       for (const json of batch) snapshot.push(JSON.parse(json) as SyncChange);
     }
 
@@ -222,6 +239,33 @@ export class PullService {
     const changes = [...incremental.filter((entry) => !inSnapshot.has(key(entry))), ...snapshot];
 
     return { type: 'changes', cursor: String(lastSeq), purge, bootstrap, changes };
+  }
+
+  /**
+   * Which people a guest knows of (docs/architecture/permissions.md, "Guests and people") follows memberships, roles and
+   * team access, not a scope column of their rows. So a change to any of those that could matter rebuilds the guest's
+   * copy: a `reset`, after which the first sync is filtered as the guest is now. That also covers the person having just
+   * become a guest. `teamIds` are the teams they see and the ones they still hold.
+   */
+  private async guestMustRebuild(
+    tx: Transaction,
+    actor: Actor,
+    after: number,
+    lastSeq: number,
+    teamIds: readonly string[],
+  ): Promise<boolean> {
+    const [found] = await tx
+      .select({ seq: change.seq })
+      .from(change)
+      .where(
+        and(
+          eq(change.workspaceId, actor.workspaceId),
+          sql`${change.seq} > ${after} and ${change.seq} <= ${lastSeq}`,
+          changeRebuildsGuest({ entity: change.entity, teamId: change.teamId }, teamIds),
+        ),
+      )
+      .limit(1);
+    return found !== undefined;
   }
 
   /** Whether these projects hold `LARGE_PULL_ROWS` rows or more. Stops counting there. */
@@ -273,7 +317,12 @@ export class PullService {
    * snapshot of a project also has the references that name it from other visible projects: `issue_alias` and
    * `activity_event_ref` rows with that project as `ref_project_id`.
    */
-  private async *snapshotBatches(tx: Transaction, actor: Actor, bootstrap: Bootstrap): AsyncGenerator<string[]> {
+  private async *snapshotBatches(
+    tx: Transaction,
+    actor: Actor,
+    bootstrap: Bootstrap,
+    guest: boolean,
+  ): AsyncGenerator<string[]> {
     const touches: SQL[] = [];
     if (bootstrap.projects.length > 0) {
       touches.push(isAnyUuid(sql`scope.project_id`, bootstrap.projects));
@@ -290,6 +339,16 @@ export class PullService {
     });
 
     const inScope = sql`scope.workspace_id = ${actor.workspaceId} and not scope.gone and ${passes} and ${inBootstrap}`;
+    // A guest gets only some of the workspace-wide rows. Those entities are never in the user scope; some are batched.
+    const ofGuest = (entity: SyncEntity): SQL =>
+      guest
+        ? sql`${inScope} and ${workspaceRowVisibleToGuest(actor.userId, actor.workspaceId, {
+            entity: sql.raw(`'${entity}'::text`),
+            id: sql`scope.id`,
+            teamId: sql`scope.team_id`,
+            projectId: sql`scope.project_id`,
+          })}`
+        : inScope;
 
     // The user scope in one statement: its ids pass the same filter, once for all of them.
     const grouped = userScopeEntities.filter((entity) => syncTables[entity]);
@@ -316,10 +375,10 @@ export class PullService {
         yield* readUpsertsBatched(
           tx,
           entity,
-          (columns) => sql`from (${scopeQueryWith(entity, columns)}) as scope where ${inScope}`,
+          (columns) => sql`from (${scopeQueryWith(entity, columns)}) as scope where ${ofGuest(entity)}`,
         );
       } else {
-        const ids = sql`select scope.id from (${scopeQuery(entity)}) as scope where ${inScope}`;
+        const ids = sql`select scope.id from (${scopeQuery(entity)}) as scope where ${ofGuest(entity)}`;
         yield upsert(entity, await readWireRowsIn(tx, entity, ids));
       }
     }
@@ -342,8 +401,9 @@ export class PullService {
    *
    * - A row that was deleted. One removed while its issue was in a project the person can't see has only invisible
    *   changes, and if the issue came back within the window, no `delete` of the issue takes it along.
-   * - A saved view or an issue template, the rows whose scope changes in place: a personal view shared with a team
-   *   they lost since, a template that names a project they can't see now.
+   * - A saved view, an issue template or a document and its comments, the rows whose scope changes in place: a
+   *   personal view shared with a team they lost since, a template that names a project they can't see now, a
+   *   document moved there.
    *
    * Any other row the person can no longer see goes with the `delete` of its issue or with a purge.
    */
@@ -353,6 +413,7 @@ export class PullService {
     after: number,
     lastSeq: number,
     bootstrap: Bootstrap,
+    guest: boolean,
   ): Promise<SyncChange[]> {
     if (after >= lastSeq) return [];
     const held = alias(change, 'held_change');
@@ -362,12 +423,20 @@ export class PullService {
       ${table.entity} as entity, ${table.entityId} as entity_id, ${table.seq} as seq, ${table.op} as op,
       ${table.projectId} as project_id, ${table.refProjectId} as ref_project_id, ${table.teamId} as team_id,
       ${table.userId} as user_id`;
-    const visible = scopeVisibleTo(actor.userId, {
+    const scopes = scopeVisibleTo(actor.userId, {
       projectId: sql`candidate.project_id`,
       refProjectId: sql`candidate.ref_project_id`,
       teamId: sql`candidate.team_id`,
       userId: sql`candidate.user_id`,
     });
+    const visible = guest
+      ? sql`(${scopes} and ${workspaceRowVisibleToGuest(actor.userId, actor.workspaceId, {
+          entity: sql`candidate.entity`,
+          id: sql`candidate.entity_id`,
+          teamId: sql`candidate.team_id`,
+          projectId: sql`candidate.project_id`,
+        })})`
+      : scopes;
     const { rows } = await tx.execute<{
       entity: SyncEntity;
       entity_id: string;
@@ -397,7 +466,9 @@ export class PullService {
           order by ${held.seq} desc
           limit 1
         ) as at_cursor
-        where in_window.newest = 1 and (in_window.op = 'delete' or in_window.entity in ('saved_view', 'dashboard', 'issue_template'))
+        where in_window.newest = 1
+          and (in_window.op = 'delete'
+            or in_window.entity in ('saved_view', 'dashboard', 'issue_template', 'document', 'document_comment'))
       )
       select entity, entity_id, seq, op, project_id, ref_project_id, team_id, user_id, visible
       from (

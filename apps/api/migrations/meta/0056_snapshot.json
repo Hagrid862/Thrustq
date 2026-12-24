@@ -1,5 +1,5 @@
 {
-  "id": "bf98a5d5-d7cf-4881-9171-f2a4f2ed7873",
+  "id": "94efa890-dea1-42ed-a663-acaf96df07f7",
   "prevId": "4dfaa32f-fe82-4749-a9f1-8410c428d05b",
   "version": "7",
   "dialect": "postgresql",
@@ -841,7 +841,7 @@
         },
         "change_entity_check": {
           "name": "change_entity_check",
-          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'team_status', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'initiative', 'initiative_project', 'initiative_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'dashboard', 'notification', 'issue_reminder', 'issue_subscription', 'notification_preference', 'group_collapse', 'favorite', 'issue_git_link', 'git_settings', 'issue_template')"
+          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'team_status', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'initiative', 'initiative_project', 'initiative_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_reminder', 'issue_subscription', 'notification_preference', 'group_collapse', 'favorite', 'issue_git_link', 'git_settings', 'issue_template')"
         },
         "change_op_check": {
           "name": "change_op_check",
@@ -1342,166 +1342,6 @@
         "cycle_description_check": {
           "name": "cycle_description_check",
           "value": "char_length(\"cycle\".\"description\") <= 100000"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.dashboard": {
-      "name": "dashboard",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "shared_with_team_id": {
-          "name": "shared_with_team_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "charts": {
-          "name": "charts",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "dashboard_user_id_idx": {
-          "name": "dashboard_user_id_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "dashboard_workspace_id_idx": {
-          "name": "dashboard_workspace_id_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "dashboard_shared_with_team_id_idx": {
-          "name": "dashboard_shared_with_team_id_idx",
-          "columns": [
-            {
-              "expression": "shared_with_team_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"dashboard\".\"shared_with_team_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "dashboard_workspace_id_workspace_id_fk": {
-          "name": "dashboard_workspace_id_workspace_id_fk",
-          "tableFrom": "dashboard",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "dashboard_user_id_user_id_fk": {
-          "name": "dashboard_user_id_user_id_fk",
-          "tableFrom": "dashboard",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "dashboard_shared_with_team_id_team_id_fk": {
-          "name": "dashboard_shared_with_team_id_team_id_fk",
-          "tableFrom": "dashboard",
-          "tableTo": "team",
-          "columnsFrom": [
-            "shared_with_team_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "dashboard_name_check": {
-          "name": "dashboard_name_check",
-          "value": "char_length(btrim(\"dashboard\".\"name\", E' \\t\\n\\r')) between 1 and 80"
-        },
-        "dashboard_charts_check": {
-          "name": "dashboard_charts_check",
-          "value": "jsonb_typeof(\"dashboard\".\"charts\") = 'array'"
         }
       },
       "isRLSEnabled": false
@@ -2722,7 +2562,7 @@
         },
         "invitation_role_check": {
           "name": "invitation_role_check",
-          "value": "\"invitation\".\"role\" in ('owner', 'member')"
+          "value": "\"invitation\".\"role\" in ('owner', 'admin', 'member', 'guest')"
         },
         "invitation_link_role_check": {
           "name": "invitation_link_role_check",
@@ -6632,6 +6472,19 @@
           "primaryKey": false,
           "notNull": true
         },
+        "access": {
+          "name": "access",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'private'"
+        },
+        "parent_id": {
+          "name": "parent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "cycles_enabled": {
           "name": "cycles_enabled",
           "type": "boolean",
@@ -6728,6 +6581,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "team_parent_id_idx": {
+          "name": "team_parent_id_idx",
+          "columns": [
+            {
+              "expression": "parent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -6784,6 +6652,21 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "team_parent_fk": {
+          "name": "team_parent_fk",
+          "tableFrom": "team",
+          "tableTo": "team",
+          "columnsFrom": [
+            "parent_id",
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id",
+            "workspace_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6829,6 +6712,14 @@
         "team_name_check": {
           "name": "team_name_check",
           "value": "char_length(btrim(\"team\".\"name\", E' \\t\\n\\r')) between 1 and 80"
+        },
+        "team_access_check": {
+          "name": "team_access_check",
+          "value": "\"team\".\"access\" in ('public', 'private')"
+        },
+        "team_parent_check": {
+          "name": "team_parent_check",
+          "value": "\"team\".\"parent_id\" <> \"team\".\"id\""
         },
         "team_estimate_scale_check": {
           "name": "team_estimate_scale_check",
@@ -7899,7 +7790,7 @@
       "checkConstraints": {
         "workspace_member_role_check": {
           "name": "workspace_member_role_check",
-          "value": "\"workspace_member\".\"role\" in ('owner', 'member')"
+          "value": "\"workspace_member\".\"role\" in ('owner', 'admin', 'member', 'guest')"
         }
       },
       "isRLSEnabled": false
@@ -7926,7 +7817,7 @@
           "notNull": true
         }
       },
-      "definition": "\n-- Owners see every project in their workspace.\nSELECT p.id AS project_id, wm.user_id\nFROM project p\nJOIN workspace_member wm\n  ON wm.workspace_id = p.workspace_id\n AND wm.removed_at IS NULL\n AND wm.role = 'owner'\n\nUNION\n\n-- Public: everyone in the team.\nSELECT p.id, tm.user_id\nFROM project p\nJOIN team_member tm ON tm.team_id = p.team_id\nJOIN workspace_member wm\n  ON wm.workspace_id = p.workspace_id\n AND wm.user_id = tm.user_id\n AND wm.removed_at IS NULL\nWHERE p.access = 'public'\n\nUNION\n\n-- Private: its project members, who are also in the team.\nSELECT p.id, pm.user_id\nFROM project p\nJOIN project_member pm ON pm.project_id = p.id\nJOIN team_member tm ON tm.team_id = p.team_id AND tm.user_id = pm.user_id\nJOIN workspace_member wm\n  ON wm.workspace_id = p.workspace_id\n AND wm.user_id = pm.user_id\n AND wm.removed_at IS NULL\nWHERE p.access = 'private'\n",
+      "definition": "\n-- Owners see every project in their workspace.\nSELECT p.id AS project_id, wm.user_id\nFROM project p\nJOIN workspace_member wm\n  ON wm.workspace_id = p.workspace_id\n AND wm.removed_at IS NULL\n AND wm.role = 'owner'\n\nUNION\n\n-- Public: everyone in the team.\nSELECT p.id, tm.user_id\nFROM project p\nJOIN team_member tm ON tm.team_id = p.team_id\nJOIN workspace_member wm\n  ON wm.workspace_id = p.workspace_id\n AND wm.user_id = tm.user_id\n AND wm.removed_at IS NULL\nWHERE p.access = 'public'\n\nUNION\n\n-- Public project of a public team: everyone in the workspace but guests.\nSELECT p.id, wm.user_id\nFROM project p\nJOIN team t ON t.id = p.team_id AND t.access = 'public'\nJOIN workspace_member wm\n  ON wm.workspace_id = p.workspace_id\n AND wm.removed_at IS NULL\n AND wm.role IN ('owner', 'admin', 'member')\nWHERE p.access = 'public'\n\nUNION\n\n-- Private: its project members, who are also in the team.\nSELECT p.id, pm.user_id\nFROM project p\nJOIN project_member pm ON pm.project_id = p.id\nJOIN team_member tm ON tm.team_id = p.team_id AND tm.user_id = pm.user_id\nJOIN workspace_member wm\n  ON wm.workspace_id = p.workspace_id\n AND wm.user_id = pm.user_id\n AND wm.removed_at IS NULL\nWHERE p.access = 'private'\n",
       "name": "visible_project",
       "schema": "public",
       "isExisting": false,
@@ -7947,7 +7838,7 @@
           "notNull": true
         }
       },
-      "definition": "\nSELECT t.id AS team_id, wm.user_id\nFROM team t\nJOIN workspace_member wm\n  ON wm.workspace_id = t.workspace_id AND wm.removed_at IS NULL AND wm.role = 'owner'\nUNION\nSELECT t.id, tm.user_id\nFROM team t\nJOIN team_member tm ON tm.team_id = t.id\nJOIN workspace_member wm\n  ON wm.workspace_id = t.workspace_id AND wm.user_id = tm.user_id AND wm.removed_at IS NULL\n",
+      "definition": "\nSELECT t.id AS team_id, wm.user_id\nFROM team t\nJOIN workspace_member wm\n  ON wm.workspace_id = t.workspace_id AND wm.removed_at IS NULL AND wm.role = 'owner'\nUNION\nSELECT t.id, tm.user_id\nFROM team t\nJOIN team_member tm ON tm.team_id = t.id\nJOIN workspace_member wm\n  ON wm.workspace_id = t.workspace_id AND wm.user_id = tm.user_id AND wm.removed_at IS NULL\nUNION\nSELECT t.id, wm.user_id\nFROM team t\nJOIN workspace_member wm\n  ON wm.workspace_id = t.workspace_id AND wm.removed_at IS NULL AND wm.role IN ('owner', 'admin', 'member')\nWHERE t.access = 'public'\n",
       "name": "visible_team",
       "schema": "public",
       "isExisting": false,

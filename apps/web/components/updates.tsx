@@ -6,7 +6,7 @@
  */
 
 import { MARKDOWN_MAX_LENGTH, type ProjectHealth, projectHealthSchema } from '@thrustq/shared';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { useRelativeTime } from '../lib/issue/use-now';
 import { fullDate } from '../lib/list/format-date';
 import { healthNames } from '../lib/project/health';
@@ -51,11 +51,24 @@ type Props = Actions & {
   unavailable: string | undefined;
   /** The updates are read, not changed. */
   readOnly: boolean;
-  /** A workspace owner deletes anyone's update. */
-  owner: boolean;
+  /** A workspace owner or admin deletes anyone's update. */
+  manages: boolean;
+  /** What an update carries under its text, such as the comments of a project update. */
+  renderBelow?: (updateId: string, authorName: string) => ReactNode;
 };
 
-export function Updates({ headingId, listLabel, updates, readOnly, owner, onPost, onEdit, onDelete, ...field }: Props) {
+export function Updates({
+  headingId,
+  listLabel,
+  updates,
+  readOnly,
+  manages,
+  onPost,
+  onEdit,
+  onDelete,
+  renderBelow,
+  ...field
+}: Props) {
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-8">
       <h2 id={headingId} className="text-section text-text-primary">
@@ -72,9 +85,10 @@ export function Updates({ headingId, listLabel, updates, readOnly, owner, onPost
               update={update}
               {...field}
               readOnly={readOnly}
-              owner={owner}
+              manages={manages}
               onEdit={onEdit}
               onDelete={onDelete}
+              renderBelow={renderBelow}
             />
           ))}
         </ul>
@@ -178,18 +192,20 @@ function UpdateEntry({
   placeholder,
   unavailable,
   readOnly,
-  owner,
+  manages,
   onEdit,
   onDelete,
+  renderBelow,
 }: {
   update: UpdateRow;
   label: string;
   placeholder: string;
   unavailable: string | undefined;
   readOnly: boolean;
-  owner: boolean;
+  manages: boolean;
   onEdit: Actions['onEdit'];
   onDelete: Actions['onDelete'];
+  renderBelow: Props['renderBelow'];
 }) {
   const me = useSyncIdentity()?.userId;
   const author = useUser(update.author_id);
@@ -225,7 +241,7 @@ function UpdateEntry({
             Edit
           </Button>
         )}
-        {!readOnly && (mine || owner) && (
+        {!readOnly && (mine || manages) && (
           <ConfirmDialog
             title="Delete this update?"
             confirmLabel="Delete update"
@@ -259,6 +275,7 @@ function UpdateEntry({
       ) : (
         <LazyMarkdown>{update.body}</LazyMarkdown>
       )}
+      {renderBelow?.(update.id, name)}
     </li>
   );
 }

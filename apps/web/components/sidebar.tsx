@@ -2,6 +2,7 @@
 
 import {
   IconArchive,
+  IconArrowsSplit,
   IconBell,
   IconBellCog,
   IconBrandGithub,
@@ -11,6 +12,7 @@ import {
   IconDevices,
   IconDoorExit,
   IconEdit,
+  IconFileText,
   IconFilter2,
   IconInbox,
   IconKey,
@@ -30,9 +32,10 @@ import {
   IconUserEdit,
   IconUserPlus,
   IconUsers,
+  IconUsersGroup,
   IconWebhook,
 } from '@tabler/icons-react';
-import { picturePath, type SyncRow } from '@thrustq/shared';
+import { isWorkspaceAdmin, picturePath, type SyncRow, type WorkspaceRole } from '@thrustq/shared';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
@@ -43,8 +46,12 @@ import { useInviteScope } from '../lib/invitation/scope';
 import { useNow } from '../lib/issue/use-now';
 import { routes } from '../lib/routes';
 import {
+  selectSidebarTeams,
+  selectTriageIssues,
+  selectVisibleTeams,
   useCyclesOf,
   useNewAssignmentCount,
+  useQuery,
   useSavedViews,
   useSidebarProjects,
   useSidebarTeams,
@@ -56,6 +63,8 @@ import { useConnectionGuard, useSyncIdentity, useSyncStatus } from '../lib/sync/
 import { needsReload } from '../lib/sync/status';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { useRefusedChange } from '../lib/sync/use-refused-change';
+import { nestTeams } from '../lib/team/tree';
+import { isSnoozed } from '../lib/triage/model';
 import { AppearanceDialog } from './appearance-dialog';
 import { Avatar } from './avatar';
 import { useOpenIssueSearch } from './command-menu-provider';
@@ -88,7 +97,8 @@ function isAt(pathname: string | null, href: string) {
 }
 
 /**
- * The workspace menu (components.md, `menu` `workspace`): Members, Settings and Webhooks for an owner, then Profile,
+ * The workspace menu (components.md, `menu` `workspace`): Members, Teams, Labels and Templates, Settings for an owner or
+ * admin, Webhooks and Integrations for an owner, then Profile,
  * Notifications, Sessions, API tokens, Theme and Keyboard shortcuts (the person's own, #585, #442, #700, #404, #699 and
  * #590, in a group of their own), then Sign out last behind a divider, in the danger tone. "Invite people" is not repeated here: it is at the
  * bottom of the sidebar and in `⌘K`. Choosing an item that opens a page also closes the phone drawer, which a link
@@ -98,12 +108,12 @@ function WorkspaceMenu({
   workspace,
   name,
   logoId,
-  owner,
+  role,
 }: {
   workspace: string;
   name: string;
   logoId: string | null | undefined;
-  owner: boolean;
+  role: WorkspaceRole | null;
 }) {
   const router = useRouter();
   const sidebar = useSidebar();
@@ -122,11 +132,14 @@ function WorkspaceMenu({
       id: 'pages',
       items: [
         { id: 'members', label: 'Members', icon: IconUsers, onSelect: open(routes.members(workspace)) },
+        { id: 'teams', label: 'Teams', icon: IconUsersGroup, onSelect: open(routes.teams(workspace)) },
         { id: 'labels', label: 'Labels', icon: IconTag, onSelect: open(routes.labels(workspace)) },
         { id: 'templates', label: 'Templates', icon: IconTemplate, onSelect: open(routes.templates(workspace)) },
-        ...(owner
+        ...(isWorkspaceAdmin(role)
+          ? [{ id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) }]
+          : []),
+        ...(role === 'owner'
           ? [
-              { id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) },
               { id: 'webhooks', label: 'Webhooks', icon: IconWebhook, onSelect: open(routes.webhooks(workspace)) },
               { id: 'github', label: 'Integrations', icon: IconBrandGithub, onSelect: open(routes.github(workspace)) },
             ]
@@ -205,7 +218,7 @@ function WorkspaceMenu({
 }
 
 /**
- * The "+" next to Teams, for owners (F4): opens the create team dialog. Creating a team needs a connection, so
+ * The "+" next to Teams, for owners and admins (F4): opens the create team dialog. Creating a team needs a connection, so
  * offline the button stays focusable and says so in its tooltip (`aria-disabled`, accessibility.md). After the team
  * is made, the person lands on its Triage project, and the phone drawer closes.
  */
@@ -243,7 +256,7 @@ function CreateTeamButton({ workspace }: { workspace: string }) {
 }
 
 /**
- * "Invite people" at the bottom of the sidebar, for owners (F2); `⌘K` lists it too (#586). It
+ * "Invite people" at the bottom of the sidebar, for owners and admins (F2); `⌘K` lists it too (#586). It
  * opens the dialog for the team or project of the page being shown, else the workspace. Inviting needs a connection,
  * so offline the row stays focusable and says "Needs a connection" (`aria-disabled`, accessibility.md); the dialog
  * itself says it too, should it be open when the connection drops. The phone drawer stays open under the dialog, which
@@ -270,7 +283,7 @@ function InviteButton() {
 }
 
 /**
- * The "+" in a team's row, for owners (F5): opens the create project dialog with this team chosen. Like the team's
+ * The "+" in a team's row, for owners and admins (F5): opens the create project dialog with this team chosen. Like the team's
  * "+", it needs a connection: offline it stays focusable and says so in its tooltip. After the project is made, the
  * person lands on it, and the phone drawer closes.
  */
@@ -317,12 +330,12 @@ function ProjectRow({
   workspace,
   project,
   triage,
-  owner,
+  manages,
 }: {
   workspace: string;
   project: SyncRow<'project'>;
   triage: boolean;
-  owner: boolean;
+  manages: boolean;
 }) {
   const pathname = usePathname();
   const href = routes.project(workspace, project.prefix);
@@ -337,7 +350,7 @@ function ProjectRow({
         indent
         href={href}
         selected={isAt(pathname, href)}
-        className={owner ? 'pr-32 max-md:pr-44' : undefined}
+        className={manages ? 'pr-32 max-md:pr-44' : undefined}
         trailing={
           isPrivate ? (
             <>
@@ -347,8 +360,8 @@ function ProjectRow({
           ) : undefined
         }
       />
-      {owner && (
-        // A link of its own beside the project's, not inside it: links don't nest. Project settings is owners only (#182).
+      {manages && (
+        // A link of its own beside the project's, not inside it: links don't nest. Project settings is for admins (#182).
         <Link
           href={settingsHref}
           aria-label={`Project settings of ${project.name}`}
@@ -359,6 +372,30 @@ function ProjectRow({
         </Link>
       )}
     </>
+  );
+}
+
+/**
+ * "Triage queue" under a team with the queue on (#708), with how many issues wait, snoozed ones left out. It stays
+ * while issues are in triage after the queue was turned off, so none is out of reach.
+ */
+function TeamTriageLink({ workspace, team, userId }: { workspace: string; team: SyncRow<'team'>; userId: string }) {
+  const pathname = usePathname();
+  const issues = useQuery(`triage:${team.id}:${userId}`, (query) => selectTriageIssues(query, team.id, userId));
+  const now = useNow();
+  if (!team.triage_enabled && issues.length === 0) return null;
+  const href = routes.triage(workspace, team.id);
+  return (
+    <li className="flex flex-col">
+      <SidebarItem
+        icon={IconArrowsSplit}
+        label="Triage queue"
+        indent
+        href={href}
+        selected={pathname === href}
+        trailing={<CountBadge count={issues.filter((issue) => !isSnoozed(issue, now)).length} label="to triage" />}
+      />
+    </li>
   );
 }
 
@@ -406,29 +443,32 @@ function TeamSection({
   workspace,
   team,
   userId,
-  owner,
+  manages,
+  sub,
 }: {
   workspace: string;
   team: SyncRow<'team'>;
   userId: string;
-  owner: boolean;
+  manages: boolean;
+  /** A sub-team listed under its parent (#715): indented. */
+  sub: boolean;
 }) {
   const pathname = usePathname();
   const projects = useSidebarProjects(team.id, userId);
   const href = routes.team(workspace, team.id);
   const settingsHref = routes.teamSettings(workspace, team.id);
   return (
-    <ul aria-label={team.name} className="flex flex-col gap-2">
+    <ul aria-label={sub ? `${team.name}, sub-team` : team.name} className={cx('flex flex-col gap-2', sub && 'pl-12')}>
       <li className="relative flex flex-col">
         <SidebarItem
           label={team.name}
           href={href}
           selected={pathname === href}
-          className={owner ? 'pr-56 max-md:pr-88' : undefined}
+          className={manages ? 'pr-56 max-md:pr-88' : undefined}
         />
-        {owner && <CreateProjectButton workspace={workspace} team={team} />}
-        {owner && (
-          // A link of its own beside the team's, not inside it: links don't nest. Team settings is owners only (#180).
+        {manages && <CreateProjectButton workspace={workspace} team={team} />}
+        {manages && (
+          // A link of its own beside the team's, not inside it: links don't nest. Team settings is for admins (#180).
           <Link
             href={settingsHref}
             aria-label={`Settings of ${team.name}`}
@@ -439,6 +479,7 @@ function TeamSection({
           </Link>
         )}
       </li>
+      <TeamTriageLink workspace={workspace} team={team} userId={userId} />
       <TeamCycleLinks workspace={workspace} team={team} />
       {projects.map((project) => (
         <li key={project.id} className="group/row relative flex flex-col">
@@ -446,7 +487,7 @@ function TeamSection({
             workspace={workspace}
             project={project}
             triage={project.id === team.default_project_id}
-            owner={owner}
+            manages={manages}
           />
         </li>
       ))}
@@ -559,7 +600,11 @@ export function Sidebar({ workspace, className }: Props) {
   const row = useWorkspace(identity?.workspaceId ?? '');
   const role = useWorkspaceRole(userId);
   const teams = useSidebarTeams(userId);
-  const owner = role === 'owner';
+  // Public teams the person is not in: the way to join them.
+  const otherTeams = useQuery(`other-teams:${userId}`, (query) =>
+    userId ? selectVisibleTeams(query, userId).length > selectSidebarTeams(query, userId).length : false,
+  );
+  const manages = isWorkspaceAdmin(role);
   const sidebar = useSidebar();
   const createIssue = useCreateIssue();
   const openSearch = useOpenIssueSearch();
@@ -571,7 +616,7 @@ export function Sidebar({ workspace, className }: Props) {
       className={cx('relative flex min-w-0 flex-1 flex-col gap-16 overflow-y-auto px-12', className)}
     >
       <div className="flex h-header shrink-0 items-center gap-4">
-        <WorkspaceMenu workspace={workspace} name={row?.name ?? workspace} logoId={row?.logo_id} owner={owner} />
+        <WorkspaceMenu workspace={workspace} name={row?.name ?? workspace} logoId={row?.logo_id} role={role} />
         <IconButton
           icon={IconEdit}
           label="Create issue"
@@ -616,15 +661,23 @@ export function Sidebar({ workspace, className }: Props) {
           href={routes.projects(workspace)}
           selected={isAt(pathname, routes.projects(workspace))}
         />
+        {role !== 'guest' && (
+          <SidebarItem
+            icon={IconTarget}
+            label="Initiatives"
+            href={routes.initiatives(workspace)}
+            selected={
+              isAt(pathname, routes.initiatives(workspace)) ||
+              isAt(pathname, routes.timeline(workspace)) ||
+              pathname.startsWith(routes.initiative(workspace, ''))
+            }
+          />
+        )}
         <SidebarItem
-          icon={IconTarget}
-          label="Initiatives"
-          href={routes.initiatives(workspace)}
-          selected={
-            isAt(pathname, routes.initiatives(workspace)) ||
-            isAt(pathname, routes.timeline(workspace)) ||
-            pathname.startsWith(routes.initiative(workspace, ''))
-          }
+          icon={IconFileText}
+          label="Documents"
+          href={routes.documents(workspace)}
+          selected={pathname.startsWith(routes.documents(workspace))}
         />
         <SidebarItem
           icon={IconChartBar}
@@ -651,12 +704,20 @@ export function Sidebar({ workspace, className }: Props) {
           <h2 id={teamsHeading} className="px-8 text-small-medium text-text-tertiary">
             Teams
           </h2>
-          {owner && <CreateTeamButton workspace={workspace} />}
+          {manages && <CreateTeamButton workspace={workspace} />}
         </div>
         {userId &&
-          teams.map((team) => (
-            <TeamSection key={team.id} workspace={workspace} team={team} userId={userId} owner={owner} />
+          nestTeams(teams).map(({ team, sub }) => (
+            <TeamSection key={team.id} workspace={workspace} team={team} userId={userId} manages={manages} sub={sub} />
           ))}
+        {otherTeams && (
+          <SidebarItem
+            icon={IconUsersGroup}
+            label="Browse teams"
+            href={routes.teams(workspace)}
+            selected={isAt(pathname, routes.teams(workspace))}
+          />
+        )}
       </section>
 
       <div className="flex shrink-0 flex-col gap-2">
@@ -666,7 +727,7 @@ export function Sidebar({ workspace, className }: Props) {
           href={routes.archive(workspace)}
           selected={isAt(pathname, routes.archive(workspace)) || isAt(pathname, routes.trash(workspace))}
         />
-        {owner && <InviteButton />}
+        {manages && <InviteButton />}
         <SyncIndicator state={sync.state} stopped={needsReload(sync.stopped)} refused={refused} />
       </div>
     </nav>

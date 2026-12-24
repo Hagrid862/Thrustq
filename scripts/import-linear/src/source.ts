@@ -64,11 +64,6 @@ export function unmappedNotes(data: LinearData, droppedLinks: number): string[] 
     'Named in the header, nobody is assigned (the people of Linear are not users of Thrustq)',
   );
   add(
-    issues.filter((issue) => issue.estimate !== null).length,
-    'Issues with an estimate',
-    'In the header, Thrustq has no estimates',
-  );
-  add(
     issues.filter((issue) => issue.cycle !== null).length,
     'Issues in a cycle',
     'In the header, the cycles of Linear are not recreated',
@@ -85,13 +80,8 @@ export function unmappedNotes(data: LinearData, droppedLinks: number): string[] 
   );
   add(
     issues.filter((issue) => importStatus(issue.state).guessed).length,
-    'Issues in a Triage state (or one this script does not know)',
+    'Issues in a state this script does not know',
     'Imported as Backlog',
-  );
-  add(
-    sum((issue) => issue.comments.filter((comment) => comment.parentId !== null).length),
-    'Comments that are replies in a thread',
-    'Imported as ordinary comments, oldest first',
   );
   add(
     sum((issue) => issue.labels.filter((label) => label.group !== null).length),
@@ -108,6 +98,9 @@ const toCoreIssue = (planned: PlannedIssue): CoreIssue => ({
   title: planned.title,
   description: planned.description,
   status: planned.status,
+  // A state this script had to guess a category for (triage) is not made a status of its own.
+  ...(importStatus(planned.source.state).guessed ? {} : { statusName: planned.source.state.name }),
+  ...(planned.source.estimate === null ? {} : { estimate: planned.source.estimate }),
   priority: planned.priority,
   labels: planned.labels.map((label) => ({ name: label.name, color: labelColor(label.color) })),
   parentRef: planned.parentIdentifier,
@@ -121,6 +114,7 @@ const toCoreIssue = (planned: PlannedIssue): CoreIssue => ({
     body: commentBody(comment),
     marker: commentLine(comment),
     markerPattern: commentPattern(comment),
+    ...(comment.parentId === null ? {} : { parentId: comment.parentId }),
   })),
   sampleNote: planned.source.parentIdentifier === null ? '' : `, Linear parent ${planned.source.parentIdentifier}`,
 });

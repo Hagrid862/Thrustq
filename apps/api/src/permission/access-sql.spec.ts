@@ -64,9 +64,13 @@ const allowed: Record<string, string> = {
     "names the leak fixture's people (`teamMember`, …) for who may delete, restore and archive",
   'sync/handlers/issue-create.spec.ts':
     "removes a project member to test the re-check of a queued create, and names the leak fixture's people",
+  'sync/handlers/triage.spec.ts':
+    "names the leak fixture's people (`teamMember`) as who files, snoozes and marks duplicates and is refused settings",
   'sync/handlers/label.spec.ts': "names the leak fixture's people (`teamMember`, …) for who sees what",
   'sync/handlers/thread.spec.ts':
     "names the leak fixture's people (`teamMember`, `projectMember`) as who replies, resolves and reacts, and who is told",
+  'sync/handlers/references.spec.ts':
+    "names the leak fixture's people (`teamMember`, `projectMember`) as who writes an ID of an issue they see or don't",
   'sync/handlers/comment.spec.ts':
     "names the leak fixture's people (`teamMember`, `projectMember`) as the viewers who see one project or both",
   'sync/handlers/issue-fields.spec.ts':
@@ -114,6 +118,8 @@ const allowed: Record<string, string> = {
   'leak-suite/token-reach.spec.ts':
     "names the leak suite's people as the owners of the API tokens that call the routes",
   'leak-suite/owner-actions.spec.ts': "names the leak suite's people as who sends the owner actions",
+  'database/migrate.ts': 'names the tables a migration locks, one of them `workspace_member` (no access decision)',
+  'leak-suite/roles.spec.ts': "names the roles suite's people and reads memberships to check what a change did",
   'leak-suite/access-loss.spec.ts':
     "names the leak suite's people, and removes members through the real mutations to test losing access",
   'sync/handlers/workspace.spec.ts': "names the leak fixture's people (`teamMember`, …) for the role check",

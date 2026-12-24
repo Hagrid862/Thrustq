@@ -21,6 +21,7 @@ import {
   activityEventRef,
   assignmentMarker,
   comment,
+  document,
   issueAlias,
   issueGitLink,
   issueRelation,
@@ -35,6 +36,8 @@ import {
   createComment,
   createCycle,
   createDashboard,
+  createDocument,
+  createDocumentComment,
   createFavorite,
   createGitSettings,
   createGroupCollapse,
@@ -55,6 +58,8 @@ import {
   createProject,
   createProjectMember,
   createProjectUpdate,
+  createProjectUpdateComment,
+  createProjectUpdateReaction,
   createSavedView,
   createTeam,
   createTeamMember,
@@ -184,9 +189,14 @@ export interface World {
     /** The milestone and the update of S. */
     readonly milestoneS: string;
     readonly updateS: string;
+    readonly updateCommentS: string;
     readonly templateS: string;
     /** The initiative that holds P, S, A and B. */
     readonly initiativeId: string;
+    /** The document of S and its comment, and the document of P. */
+    readonly documentS: string;
+    readonly documentCommentS: string;
+    readonly documentP: string;
   };
 }
 
@@ -461,6 +471,7 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
   // Milestones and updates (#696) are in the project scope: their names and bodies are what a leak would show.
   const milestones: Record<string, string> = {};
   const updates: Record<string, string> = {};
+  const updateComments: Record<string, string> = {};
   for (const [project, label, to, tag] of [
     [projectP, 'P', inP, 'P'],
     [projectS, 'S', inS, 'S'],
@@ -476,6 +487,22 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     });
     track('project_update', report.id, `update of ${tag}`, to, { needles: [report.body], projects: [label] });
     updates[tag] = report.id;
+    const note = await createProjectUpdateComment(db, {
+      projectUpdateId: report.id,
+      authorId: owner.userId,
+      body: `Comment zq-update-comment-${tag}`,
+    });
+    track('project_update_comment', note.id, `comment on the update of ${tag}`, to, {
+      needles: [note.body],
+      projects: [label],
+    });
+    updateComments[tag] = note.id;
+    const cheer = await createProjectUpdateReaction(db, {
+      projectUpdateId: report.id,
+      commentId: note.id,
+      userId: owner.userId,
+    });
+    track('project_update_reaction', cheer.id, `reaction on the update of ${tag}`, to, { projects: [label] });
   }
 
   // Issue templates (#703): the workspace's, a team's, or those of a project. Their names and texts are what a leak
@@ -502,6 +529,48 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     });
     templates[tag] = made.id;
   }
+
+  // Documents (#710) are where their place is: the workspace's reach every current member, a team's its members, a
+  // project's who sees it. Their titles, texts and comments are what a leak would show.
+  const documents: Record<string, { id: string; commentId: string }> = {};
+  for (const [tag, teamId, projectId, label, to] of [
+    ['workspace', null, null, null, currentMembers],
+    ['team-t', teamT.id, null, null, inP],
+    ['team-b', teamB.id, null, null, inB],
+    ['in-open', null, projectP.id, 'P', inP],
+    ['in-secret', null, projectS.id, 'S', inS],
+    ['in-archived', null, projectA.id, 'A', inS],
+  ] as const) {
+    const projects = label === null ? [] : [label];
+    const made = await createDocument(db, {
+      workspaceId,
+      creatorId: owner.userId,
+      teamId,
+      projectId,
+      title: `Document zq-document-${tag}`,
+      content: `Text zq-content-${tag}`,
+    });
+    track('document', made.id, `document ${tag}`, to, { needles: [made.title, made.content], projects });
+    const note = await createDocumentComment(db, { documentId: made.id, body: `Remark zq-remark-${tag}` });
+    track('document_comment', note.id, `comment on the document ${tag}`, to, { needles: [note.body], projects });
+    documents[tag] = { id: made.id, commentId: note.id };
+  }
+  // One in the trash: who saw it is told it is gone, and nobody gets the row.
+  const trashed = await createDocument(db, {
+    workspaceId,
+    creatorId: owner.userId,
+    projectId: projectP.id,
+    title: 'Document zq-document-trashed',
+    content: 'Text zq-content-trashed',
+    deletedAt: new Date(),
+    deletedBy: owner.userId,
+  });
+  await db.update(document).set({ deletedRootId: trashed.id }).where(eq(document.id, trashed.id));
+  track('document', trashed.id, 'document in the trash', [], {
+    needles: [trashed.title, trashed.content],
+    once: inP,
+    projects: ['P'],
+  });
 
   /** An issue with a comment, a label, and everything `createIssue` and `createComment` write under it. */
   async function family(
@@ -942,8 +1011,12 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
       commentS: secret.comment.id,
       milestoneS: milestones.S as string,
       updateS: updates.S as string,
+      updateCommentS: updateComments.S as string,
       templateS: templates['in-secret'] as string,
       initiativeId: goal.id,
+      documentS: documents['in-secret']?.id as string,
+      documentCommentS: documents['in-secret']?.commentId as string,
+      documentP: documents['in-open']?.id as string,
       labelId: workspaceLabel.id,
     },
   };

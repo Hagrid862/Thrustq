@@ -56,7 +56,7 @@ describe('failureText', () => {
   it('tells each refusal', () => {
     expect(failureText(rejected('last_owner'), 'Ana', 'remove')).toBe('A workspace needs at least one owner.');
     expect(failureText(rejected('membership_invalid'), 'Ana', 'role')).toBe('Ana is no longer in the workspace.');
-    expect(failureText(rejected('forbidden'), 'Ana', 'role')).toBe('Only owners can change members.');
+    expect(failureText(rejected('forbidden'), 'Ana', 'role')).toBe('Only owners and admins can change members.');
   });
 
   it('falls back to the action', () => {

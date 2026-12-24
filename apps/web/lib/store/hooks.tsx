@@ -17,7 +17,6 @@ import {
   type IssueGroup,
   type IssueRelationEntry,
   type IssueScope,
-  LIST_STATUS_ORDER,
   type MoveTargets,
   type Person,
   type ProjectListRow,
@@ -28,6 +27,7 @@ import {
   selectCommentAuthor,
   selectCycleByNumber,
   selectCycleDays,
+  selectCyclePoints,
   selectCycleProgress,
   selectCyclesOf,
   selectHasNewAssignment,
@@ -52,6 +52,7 @@ import {
   selectProjectIssueCount,
   selectProjectList,
   selectProjectMembers,
+  selectProjectPoints,
   selectProjectProgress,
   selectProjectsOf,
   selectProjectUpdates,
@@ -70,6 +71,7 @@ import {
   selectTeamsOf,
   selectTeamVelocity,
   selectTeamViews,
+  selectUpdateReactionGroups,
   selectUser,
   selectWorkspace,
   selectWorkspaceMembers,
@@ -138,11 +140,11 @@ export function useIssueByKey(key: string): IssueByKey | null {
  */
 export function useIssueGroups(
   scope: IssueScope,
-  order: readonly IssueStatus[] = LIST_STATUS_ORDER,
+  order?: readonly IssueStatus[],
   filters?: IssueFilters,
 ): IssueGroup[] {
   const clock = useFilterClockKey(filters);
-  const key = `groups:${JSON.stringify(scope)}:${order.join(',')}:${filters ? filtersKey(filters) : ''}:${clock}`;
+  const key = `groups:${JSON.stringify(scope)}:${order?.join(',') ?? 'default'}:${filters ? filtersKey(filters) : ''}:${clock}`;
   return useQuery(key, (query) => selectIssueGroups(query, scope, order, filters));
 }
 
@@ -240,6 +242,16 @@ export function useCycleProgress(
   return useQuery(`cycle-progress:${cycleId}:${viewerId}`, (query) =>
     cycleId ? selectCycleProgress(query, cycleId, viewerId) : { done: 0, total: 0 },
   );
+}
+
+/** A project's points (`selectProjectPoints`). */
+export function useProjectPoints(projectId: string): { done: number; total: number } | null {
+  return useQuery(`project-points:${projectId}`, (query) => selectProjectPoints(query, projectId));
+}
+
+/** A cycle's points (`selectCyclePoints`). */
+export function useCyclePoints(cycleId: string, viewerId?: string): { done: number; total: number } | null {
+  return useQuery(`cycle-points:${cycleId}:${viewerId}`, (query) => selectCyclePoints(query, cycleId, viewerId));
 }
 
 /** A cycle's burn-up: its days up to `today`, over the issues `viewerId` can see (#705). */
@@ -454,6 +466,15 @@ export function useReplyIds(rootId: string): readonly string[] {
 /** The reactions on a comment, or with the issue's ID on its description, grouped by emoji. */
 export function useReactionGroups(targetId: string, myId: string | null): readonly ReactionGroup[] {
   return useQuery(`reactions:${targetId}:${myId}`, (query) => selectReactionGroups(query, targetId, myId));
+}
+
+/** Comment IDs of a project update, oldest first. */
+export function useUpdateCommentIds(updateId: string): readonly string[] {
+  return useQuery(`update-comments:${updateId}`, (query) => query.ids('commentsByProjectUpdate', updateId));
+}
+
+export function useUpdateReactionGroups(targetId: string, myId: string | null): readonly ReactionGroup[] {
+  return useQuery(`update-reactions:${targetId}:${myId}`, (query) => selectUpdateReactionGroups(query, targetId, myId));
 }
 
 /** The sub-issues of an issue, in list order (priority, then oldest first). */

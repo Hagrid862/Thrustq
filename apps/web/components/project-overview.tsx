@@ -2,6 +2,7 @@
 
 import {
   issuePrioritySchema,
+  isWorkspaceAdmin,
   labelColorSchema,
   type ParsedMutationArgs,
   type ProjectIcon,
@@ -10,10 +11,12 @@ import {
 } from '@thrustq/shared';
 import { progressSentence } from '../lib/project/format';
 import { PROJECT_STATUSES, projectStatusNames, sendOverviewMutation } from '../lib/project/overview';
+import { pointsLabel } from '../lib/project/progress';
 import {
   personLabel,
   useProjectByPrefix,
   useProjectHealth,
+  useProjectPoints,
   useProjectProgress,
   useProjectViewers,
   useRow,
@@ -26,6 +29,7 @@ import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
 import { HealthBadge } from './health-badge';
+import { ProjectDocuments } from './place-documents';
 import { priorityNames } from './priority-icon';
 import { ProjectActions, ProjectBreadcrumb, ProjectTabs } from './project-header';
 import { projectIcons } from './project-icon';
@@ -79,9 +83,10 @@ function useSetOverview(projectId: string) {
 
 function Overview({ workspace, project, userId }: { workspace: string; project: SyncRow<'project'>; userId: string }) {
   const team = useRow('team', project.team_id);
-  const owner = useWorkspaceRole(userId) === 'owner';
+  const manages = isWorkspaceAdmin(useWorkspaceRole(userId));
   const health = useProjectHealth(project.id);
   const progress = useProjectProgress(project.id);
+  const points = useProjectPoints(project.id);
   const archived = project.archived_at !== null;
 
   return (
@@ -93,7 +98,7 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
       />
       <ShellContent>
         <div className="flex w-full max-w-720 flex-col gap-32 px-24 py-24 max-md:px-16">
-          {archived && <ArchivedNotice projectId={project.id} owner={owner} />}
+          {archived && <ArchivedNotice projectId={project.id} manages={manages} />}
           <div className="flex flex-wrap items-center gap-16">
             {health ? (
               <HealthBadge health={health} />
@@ -101,19 +106,21 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
               <span className="text-small text-text-tertiary">No updates</span>
             )}
             <span className="text-small text-text-tertiary">{progressSentence(progress)}</span>
+            {points && <span className="text-small text-text-tertiary">{pointsLabel(points)}</span>}
           </div>
           <Properties project={project} readOnly={archived} />
           <Description project={project} readOnly={archived} />
           <ProjectInitiatives workspace={workspace} projectId={project.id} readOnly={archived} />
           <ProjectMilestones projectId={project.id} readOnly={archived} />
-          <ProjectUpdates projectId={project.id} readOnly={archived} owner={owner} />
+          <ProjectUpdates projectId={project.id} readOnly={archived} manages={manages} />
+          <ProjectDocuments workspace={workspace} projectId={project.id} />
         </div>
       </ShellContent>
     </>
   );
 }
 
-function ArchivedNotice({ projectId, owner }: { projectId: string; owner: boolean }) {
+function ArchivedNotice({ projectId, manages }: { projectId: string; manages: boolean }) {
   const engine = useSyncEngine();
   const { unavailable } = useConnectionGuard();
   const unarchive = async () => {
@@ -123,7 +130,7 @@ function ArchivedNotice({ projectId, owner }: { projectId: string; owner: boolea
   return (
     <div className="flex flex-wrap items-center gap-12 rounded-8 border border-border-default p-12">
       <p className="min-w-0 flex-1 text-body text-text-secondary">This project is archived. It is read-only.</p>
-      {owner && (
+      {manages && (
         <Button size="small" aria-disabled={unavailable ? true : undefined} onClick={() => void unarchive()}>
           Unarchive
         </Button>

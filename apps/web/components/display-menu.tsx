@@ -2,6 +2,8 @@
 
 import { IconAdjustmentsHorizontal, IconChevronDown } from '@tabler/icons-react';
 import { DISPLAY_ORDERINGS, DISPLAY_PROPERTIES, type DisplayOptions, type DisplayProperty } from '@thrustq/shared';
+import { useMemo, useState } from 'react';
+import type { CommandSource } from '../lib/command-menu/commands';
 import { cx } from '../lib/cx';
 import {
   DIRECTION_NAMES,
@@ -17,8 +19,10 @@ import {
 } from '../lib/display/options';
 import type { DisplayState } from '../lib/display/use-display-options';
 import { useEstimatesInUse } from '../lib/issue/use-estimate-scale';
+import { useShortcut } from '../lib/shortcuts/hooks';
 import { useNoBoard } from '../lib/use-phone';
 import { Button } from './button';
+import { useRegisterCommands } from './command-menu-provider';
 import { Icon } from './icon';
 import { Popover } from './popover';
 import { layoutOptions } from './project-header';
@@ -123,6 +127,9 @@ function Properties({ display, kind, layout }: Props) {
 
 function DisplayPanel({ display, kind, layout, onLayoutChange }: Props) {
   const { options, update } = display;
+  // Offered where a team estimates, or where it is what the page does already (a saved view).
+  const estimates = useEstimatesInUse();
+  const offered = (value: string, chosen: string) => value !== 'estimate' || estimates || chosen === 'estimate';
   const noBoard = useNoBoard();
   const grouping = effectiveGrouping(options.group_by, kind, layout);
   const direction = DIRECTION_NAMES[options.order_by];
@@ -140,13 +147,17 @@ function DisplayPanel({ display, kind, layout, onLayoutChange }: Props) {
       <Choice
         label={layout === 'board' ? 'Columns' : 'Grouping'}
         value={grouping}
-        options={groupingsFor(kind, layout).map((value) => [value, GROUPING_NAMES[value]] as const)}
+        options={groupingsFor(kind, layout)
+          .filter((value) => offered(value, grouping))
+          .map((value) => [value, GROUPING_NAMES[value]] as const)}
         onChange={(group_by) => update({ group_by })}
       />
       <Choice<DisplayOptions['order_by']>
         label="Ordering"
         value={options.order_by}
-        options={DISPLAY_ORDERINGS.map((value) => [value, ORDERING_NAMES[value]] as const)}
+        options={DISPLAY_ORDERINGS.filter((value) => offered(value, options.order_by)).map(
+          (value) => [value, ORDERING_NAMES[value]] as const,
+        )}
         // A new ordering starts in its own direction.
         onChange={(order_by) => update({ order_by, reverse: false })}
       />
@@ -186,14 +197,43 @@ function DisplayPanel({ display, kind, layout, onLayoutChange }: Props) {
  * shows. A change applies at once and is remembered in this browser.
  */
 export function DisplayButton({ display, kind, layout, onLayoutChange }: Props) {
+  const [open, setOpen] = useState(false);
+  // `⇧V` and the command menu open the panel too (#775).
+  // Only opens: the open panel is an overlay, so the key never reaches the page to close it (`Esc` does).
+  useShortcut('view.display', () => setOpen(true));
+  const source = useMemo<CommandSource>(
+    () => ({
+      id: 'display-options',
+      commands: [
+        {
+          id: 'display-options',
+          title: 'Display options…',
+          group: 'actions',
+          icon: IconAdjustmentsHorizontal,
+          shortcut: 'view.display',
+          keywords: ['group', 'order', 'sort', 'columns', 'properties'],
+          run: (menu) => {
+            // As for "Filter…": the menu gives focus back after `afterClose`, so wait a frame.
+            menu.afterClose(() => requestAnimationFrame(() => setOpen(true)));
+            menu.close();
+          },
+        },
+      ],
+    }),
+    [],
+  );
+  useRegisterCommands(source);
   return (
     <Popover
       label="Display options"
+      open={open}
+      onOpenChange={setOpen}
       align="end"
       className="w-320 p-12"
       trigger={
         <Button
           icon={IconAdjustmentsHorizontal}
+          shortcut="view.display"
           className={cx(
             'pr-8! max-md:min-w-44 max-md:justify-center',
             display.changed && 'border-accent-focus! bg-surface-selected',

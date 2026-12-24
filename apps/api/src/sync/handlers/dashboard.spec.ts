@@ -15,7 +15,7 @@ import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
 import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
-import { dashboard, teamMember } from '../../database/schema.js';
+import { dashboard, team, teamMember } from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import { createTeam, createTeamMember, createWorkspace, createWorkspaceMember } from '../../test/factories.js';
 
@@ -159,15 +159,42 @@ describe.runIf(hasTestDatabase)('dashboards', () => {
     expect(await ids(w, w.creator)).toEqual([id]);
   });
 
-  it('can be deleted by an owner once its creator lost the team it is shared with', async () => {
+  it('is a guest’s to make and share with their own team, as a saved view is', async () => {
     const w = await world();
+    const guest = (await createWorkspaceMember(database.db, { workspaceId: w.workspaceId, role: 'guest' })).userId;
+    await createTeamMember(database.db, { teamId: w.team.id, userId: guest });
+    const id = await created(w, guest);
+    const share = (teamId: string) => run(w, guest, 'dashboard.set_sharing', { dashboard_id: id, team_id: teamId });
+    // A public team they were not added to is not theirs to see.
+    await database.db.update(team).set({ access: 'public' }).where(eq(team.id, w.other.id));
+    expect(await share(w.other.id)).toMatchObject(rejected('not_found'));
+    expect(await share(w.team.id)).toMatchObject(applied);
+    expect(await ids(w, w.mate)).toEqual([id]);
+  });
+
+  it('reaches members through a public team, and never a guest outside it', async () => {
+    const w = await world();
+    const guest = (await createWorkspaceMember(database.db, { workspaceId: w.workspaceId, role: 'guest' })).userId;
+    await database.db.update(team).set({ access: 'public' }).where(eq(team.id, w.team.id));
+    const id = await created(w);
+    await run(w, w.creator, 'dashboard.set_sharing', { dashboard_id: id, team_id: w.team.id });
+    expect(await ids(w, w.stranger)).toEqual([id]);
+    expect(await ids(w, guest)).toEqual([]);
+    expect(await run(w, guest, 'dashboard.delete', { dashboard_id: id })).toMatchObject(rejected('not_found'));
+  });
+
+  it.each(['owner', 'admin'] as const)('can be deleted by an %s once its creator lost its team', async (role) => {
+    const w = await world();
+    const boss = (await createWorkspaceMember(database.db, { workspaceId: w.workspaceId, role })).userId;
+    await createTeamMember(database.db, { teamId: w.team.id, userId: boss });
     const id = await created(w);
     await run(w, w.creator, 'dashboard.set_sharing', { dashboard_id: id, team_id: w.team.id });
     await database.db.delete(teamMember).where(eq(teamMember.userId, w.creator));
     expect(await run(w, w.creator, 'dashboard.rename', { dashboard_id: id, name: 'x' })).toMatchObject(
       rejected('not_found'),
     );
-    expect(await run(w, w.owner, 'dashboard.delete', { dashboard_id: id })).toMatchObject(applied);
+    expect(await run(w, w.mate, 'dashboard.delete', { dashboard_id: id })).toMatchObject(rejected('forbidden'));
+    expect(await run(w, boss, 'dashboard.delete', { dashboard_id: id })).toMatchObject(applied);
     expect(await row(id)).toBeNull();
   });
 });

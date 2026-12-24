@@ -73,6 +73,9 @@ function addKey(keys: Map<SyncEntity, Set<string>>, entity: SyncEntity, id: stri
 }
 
 export class Store {
+  /** Whose local copy this is (`loadStore`): the subscriber filter asks about this person. */
+  viewerId: string | null = null;
+
   private readonly confirmedTables = emptyTables();
   private readonly visibleTables = emptyTables();
   private readonly indexes = new Indexes(this.visibleTables);

@@ -72,7 +72,7 @@ export function scopeExplanation(scope: InviteScope, workspaceName: string, role
   if (role === 'owner') return ownerExplanation(scope, workspaceName);
   switch (scope.kind) {
     case 'workspace':
-      return `They join ${workspaceName} and see nothing until you add them to a team.`;
+      return `They join ${workspaceName} and see only its public teams until you add them to a team.`;
     case 'team': {
       const [workspace, team] = named([workspaceName, 'workspace'], [scope.teamName, 'team']);
       return `They join ${workspace} and ${team}, and see the team’s public projects.`;
@@ -163,7 +163,7 @@ export function troubleText(trouble: InviteTrouble, what: string): string {
     case 'offline':
       return NEEDS_CONNECTION_TEXT;
     case 'forbidden':
-      return 'Only owners can invite people.';
+      return 'Only owners and admins can invite people.';
     case 'not-found':
       return `Couldn’t ${what}: the team or project is no longer there.`;
     case 'failed':
@@ -192,12 +192,17 @@ export function inviteByEmail(
 
 /** What the dialog says about the role chosen. */
 export const ROLE_EXPLANATION: Record<WorkspaceRole, string> = {
-  member: 'Members see the teams and projects they are in.',
+  member: 'Members see public teams, and the teams and projects they are in.',
+  admin: 'Admins also manage members, teams and projects. Private ones they are not in stay hidden from them.',
+  guest: 'Guests see only the teams they are added to.',
   owner: 'Owners can see and change everything, members and settings included.',
 };
 
-/** Why "Copy invitation link" is off while Owner is chosen: a link is for whoever holds it. */
-export const LINK_IS_MEMBER_TEXT = 'A link always invites a member. Send an email to invite an owner.';
+/** Why a guest can't be invited from a page of no team (#715). */
+export const GUEST_NEEDS_TEAM_TEXT = 'A guest is invited to a team: open a team or a project, then invite.';
+
+/** Why "Copy invitation link" is off while another role than Member is chosen: a link is for whoever holds it. */
+export const LINK_IS_MEMBER_TEXT = 'A link always invites a member. Send an email to give another role.';
 
 /** The hint for an address that is in the workspace already: inviting doesn't change their role. */
 export function keptRoleText(email: string): string {

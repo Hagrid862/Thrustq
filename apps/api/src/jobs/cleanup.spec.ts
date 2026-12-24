@@ -169,6 +169,7 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       dueNotices: 0,
       workspaces: 0,
       unclaimedAttachments: 0,
+      unlinkedAttachments: 0,
       attachmentFiles: 0,
     });
     expect(await remaining()).toEqual({
@@ -214,6 +215,7 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       dueNotices: 0,
       workspaces: 0,
       unclaimedAttachments: 0,
+      unlinkedAttachments: 0,
       attachmentFiles: 0,
     });
     expect(await remaining()).toEqual(after);

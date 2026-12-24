@@ -30,6 +30,7 @@ import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 import { SkeletonRow } from './skeleton-row';
+import { TriageActions } from './triage-actions';
 
 type Props = {
   workspace: string;
@@ -118,6 +119,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
             <ArchivedIssueBanner issue={issue} />
             <IssueParentLink issue={issue} workspace={workspace} />
             <IssueTitle issueId={issue.id} title={issue.title} />
+            <TriageActions issueId={issue.id} />
           </div>
           <IssueProperties
             issue={issue}

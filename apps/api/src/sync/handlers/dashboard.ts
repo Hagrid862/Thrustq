@@ -1,4 +1,4 @@
-import { DASHBOARD_MAX_CHARTS } from '@thrustq/shared';
+import { DASHBOARD_MAX_CHARTS, isWorkspaceAdmin } from '@thrustq/shared';
 import { and, eq } from 'drizzle-orm';
 import { type Dashboard, dashboard } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
@@ -107,8 +107,8 @@ export const dashboardSetSharing: MutationHandler<'dashboard.set_sharing'> = asy
 };
 
 /**
- * The creator deletes their dashboard. An owner of the workspace may delete a shared one they see whose creator lost
- * access to its team, which nobody else could.
+ * The creator deletes their dashboard. An owner or admin of the workspace may delete a shared one they see whose creator
+ * lost access to its team, which nobody else could.
  */
 export const dashboardDelete: MutationHandler<'dashboard.delete'> = async (args, context) => {
   const { tx, actor, permissions } = context;
@@ -117,7 +117,7 @@ export const dashboardDelete: MutationHandler<'dashboard.delete'> = async (args,
     const membership = await permissions.findMembership(tx, actor);
     const creator = { userId: current.userId, workspaceId: actor.workspaceId };
     const orphaned =
-      membership?.role === 'owner' &&
+      isWorkspaceAdmin(membership?.role) &&
       current.sharedWithTeamId !== null &&
       !(await permissions.canSeeTeam(tx, creator, current.sharedWithTeamId));
     if (!orphaned) throw new MutationRejection('forbidden', 'Only its creator can delete a dashboard');

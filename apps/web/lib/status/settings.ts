@@ -17,7 +17,7 @@ export async function sendStatusChange<N extends StatusMutation>(
     if (outcome.status !== 'rejected') return failed;
     if (outcome.code === 'status_name_taken') return 'The team has a status with this name already.';
     if (outcome.code === 'last_status') return 'A category keeps at least one status.';
-    if (outcome.code === 'forbidden') return 'Only owners can change statuses.';
+    if (outcome.code === 'forbidden') return 'Only owners and admins can change statuses.';
     if (outcome.code === 'not_found') return 'That status was deleted meanwhile.';
     return failed;
   } catch {

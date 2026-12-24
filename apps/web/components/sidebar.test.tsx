@@ -574,6 +574,7 @@ describe('Sidebar', () => {
           .map((item) => item.textContent),
       ).toEqual([
         'Members',
+        'Teams',
         'Labels',
         'Templates',
         'Settings',
@@ -604,6 +605,7 @@ describe('Sidebar', () => {
           .map((item) => item.textContent),
       ).toEqual([
         'Members',
+        'Teams',
         'Labels',
         'Templates',
         'Profile',
@@ -720,6 +722,7 @@ describe('Sidebar', () => {
         'My issues',
         'Projects',
         'Initiatives',
+        'Documents',
         'Insights',
         'Create team',
         'Apps',
@@ -752,7 +755,7 @@ describe('Sidebar', () => {
       await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
       expect(document.activeElement?.textContent).toBe('Members');
       await user.keyboard('{ArrowDown}');
-      expect(document.activeElement?.textContent).toBe('Labels');
+      expect(document.activeElement?.textContent).toBe('Teams');
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
       expect(document.activeElement).toBe(trigger);
@@ -1048,5 +1051,49 @@ describe('Sidebar in the phone drawer', () => {
     const { nav } = renderSidebar(BEN);
     await user.click(within(nav).getByRole('button', { name: /^Search issues…/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('Sidebar, roles and sub-teams (#715)', () => {
+  beforeEach(() => {
+    navigation.pathname = '/acme/my-issues';
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  const admin = () =>
+    sidebarStore({
+      workspace_member: sidebarRows.workspace_member.map((row) =>
+        row.user_id === BEN ? { ...row, role: 'admin' as const } : row,
+      ),
+    });
+
+  it('gives an admin what an owner has for teams, without the owners’ pages', async () => {
+    const { user, nav } = renderSidebar(BEN, admin(), fakeEngine());
+    expect(within(nav).getByRole('button', { name: 'Create team' })).toBeDefined();
+    expect(within(nav).getByRole('link', { name: 'Settings of Web' })).toBeDefined();
+    await user.click(within(nav).getByRole('button', { name: 'Acme' }));
+    const menu = await screen.findByRole('menu', { name: 'Workspace menu' });
+    expect(within(menu).getByRole('menuitem', { name: 'Settings' })).toBeDefined();
+    expect(within(menu).queryByRole('menuitem', { name: 'Webhooks' })).toBeNull();
+    expect(within(menu).queryByRole('menuitem', { name: 'Integrations' })).toBeNull();
+  });
+
+  it('indents a sub-team under its parent', () => {
+    const [web, apps] = sidebarRows.team as [(typeof sidebarRows.team)[number], (typeof sidebarRows.team)[number]];
+    renderSidebar(ANA, sidebarStore({ team: [{ ...web, parent_id: OTHER_TEAM }, apps] }));
+    const lists = screen.getAllByRole('list').map((list) => list.getAttribute('aria-label'));
+    expect(lists.filter((name) => name === 'Apps' || name === 'Web, sub-team')).toEqual(['Apps', 'Web, sub-team']);
+  });
+
+  it('offers to browse teams only when there is a public one to join', () => {
+    renderSidebar(BEN);
+    expect(screen.queryByRole('link', { name: 'Browse teams' })).toBeNull();
+    cleanup();
+    const [web, apps] = sidebarRows.team as [(typeof sidebarRows.team)[number], (typeof sidebarRows.team)[number]];
+    renderSidebar(BEN, sidebarStore({ team: [web, { ...apps, access: 'public' as const }] }));
+    expect(screen.getByRole('link', { name: 'Browse teams' }).getAttribute('href')).toBe('/acme/teams');
   });
 });

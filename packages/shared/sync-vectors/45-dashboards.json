@@ -1,7 +1,7 @@
 {
   "format": 1,
   "protocol_version": 1,
-  "name": "41-dashboards",
+  "name": "45-dashboards",
   "title": "Shared dashboards: offline changes, share with a team, unshare, leaving the team, only the creator changes it",
   "source": "P5, sync-protocol.md decision 53 (#777)",
   "actors": {

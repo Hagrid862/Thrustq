@@ -115,7 +115,14 @@ describe('applyPull', () => {
     const ofSecurity = { workspace_id: WORKSPACE, project_id: SEC, created_at: at };
     await both(
       pull('1051', [
-        upsert('milestone', { ...ofSecurity, id: id('f1'), name: 'Alpha', target_date: null, updated_at: at }),
+        upsert('milestone', {
+          ...ofSecurity,
+          id: id('f1'),
+          name: 'Alpha',
+          description: '',
+          target_date: null,
+          updated_at: at,
+        }),
         upsert('project_update', {
           ...ofSecurity,
           id: id('f2'),
@@ -124,11 +131,47 @@ describe('applyPull', () => {
           body: 'Fine',
           edited_at: null,
         }),
+        upsert('project_update_comment', {
+          ...ofSecurity,
+          id: id('f3'),
+          project_update_id: id('f2'),
+          author_id: ANA,
+          body: 'Seen',
+          edited_at: null,
+        }),
+        upsert('project_update_reaction', {
+          ...ofSecurity,
+          id: id('f4'),
+          project_update_id: id('f2'),
+          comment_id: id('f3'),
+          user_id: ANA,
+          emoji: '👍',
+        }),
       ]),
     );
     await both(pull('1057', [], { purge: { projects: [SEC] } }));
     expect(store.rows('milestone')).toEqual([]);
     expect(store.rows('project_update')).toEqual([]);
+    expect(store.rows('project_update_comment')).toEqual([]);
+    expect(store.rows('project_update_reaction')).toEqual([]);
+  });
+
+  it('purges the documents of a lost project or team, with their comments (#710)', async () => {
+    await both(
+      pull('1051', [
+        upsert('document', rows.document(id('f3'), { project_id: SEC })),
+        upsert('document', rows.document(id('f4'), { team_id: TEAM })),
+        upsert('document', rows.document(id('f5'))),
+        upsert('document_comment', rows.documentComment(id('f6'), id('f3'))),
+        upsert('document_comment', rows.documentComment(id('f7'), id('f4'))),
+        upsert('document_comment', rows.documentComment(id('f8'), id('f5'))),
+      ]),
+    );
+    await both(pull('1057', [], { purge: { projects: [SEC] } }));
+    expect(store.rows('document')).toHaveLength(2);
+    await both(pull('1058', [], { purge: { teams: [TEAM], projects: [WEB] } }));
+    expect(store.rows('document').map((row) => row.id)).toEqual([id('f5')]);
+    expect(store.rows('document_comment').map((row) => row.id)).toEqual([id('f8')]);
   });
 
   it('purges a lost team with its members and cycles', async () => {

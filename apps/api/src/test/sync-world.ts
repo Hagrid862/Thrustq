@@ -8,9 +8,9 @@ import {
   syncEntities,
   syncRowSchemas,
 } from '@thrustq/shared';
-import { eq, isNotNull } from 'drizzle-orm';
+import { eq, isNotNull, or } from 'drizzle-orm';
 import type { Db } from '../database/database.js';
-import { issue, project, workspaceCounter } from '../database/schema.js';
+import { document, documentComment, issue, project, workspaceCounter } from '../database/schema.js';
 import { syncTableOf } from '../sync/sync-rows.js';
 
 // What the property-based sync tests (`sync-properties.spec.ts`) compare the server against: the whole database read
@@ -30,6 +30,8 @@ export interface World {
   readonly lastSeq: number;
   /** The issues in the trash. `issue.deleted_at` is not on the wire: nobody holds a deleted issue or a row under it. */
   readonly deletedIssueIds: ReadonlySet<string>;
+  /** The documents in the trash, their comments and the deleted comments: nobody holds one. Not on the wire. */
+  readonly goneDocumentRowIds: ReadonlySet<string>;
 }
 
 const toCamel = (key: string) => key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
@@ -57,8 +59,15 @@ export async function readWorld(db: Db, workspaceId: string): Promise<World> {
   const [counter] = await db.select().from(workspaceCounter).where(eq(workspaceCounter.workspaceId, workspaceId));
   const projects = await db.select({ id: project.id, next: project.nextIssueNumber }).from(project);
   const deleted = await db.select({ id: issue.id }).from(issue).where(isNotNull(issue.deletedAt));
+  const trashed = await db.select({ id: document.id }).from(document).where(isNotNull(document.deletedAt));
+  const comments = await db
+    .select({ id: documentComment.id })
+    .from(documentComment)
+    .innerJoin(document, eq(document.id, documentComment.documentId))
+    .where(or(isNotNull(document.deletedAt), isNotNull(documentComment.deletedAt)));
   return {
     rows,
+    goneDocumentRowIds: new Set([...trashed, ...comments].map((row) => row.id)),
     nextIssueNumber: new Map(projects.map((row) => [row.id, row.next])),
     lastSeq: counter?.lastSeq ?? 0,
     deletedIssueIds: new Set(deleted.map((row) => row.id)),
@@ -75,6 +84,7 @@ export function fingerprint(world: World, withCounters = true): string {
     hash.update(`${entity}:${JSON.stringify(sorted)};`);
   }
   hash.update(JSON.stringify([...world.deletedIssueIds].sort()));
+  hash.update(JSON.stringify([...world.goneDocumentRowIds].sort()));
   if (withCounters) {
     hash.update(JSON.stringify([...world.nextIssueNumber].sort()));
     hash.update(String(world.lastSeq));
@@ -90,7 +100,18 @@ export function currentMembership(world: World, workspaceId: string, userId: str
   );
 }
 
-/** The projects `userId` can see: owners all of them, others the public projects of their teams and the private ones they are in. */
+/** The public teams a person sees without being in them: none for a guest (docs/architecture/permissions.md). */
+function openTeamIds(world: World, workspaceId: string, role: string): Set<string> {
+  if (role === 'guest') return new Set();
+  return new Set(
+    world.rows.team.filter((row) => row.workspace_id === workspaceId && row.access === 'public').map((row) => row.id),
+  );
+}
+
+/**
+ * The projects `userId` can see: owners all of them; others the public projects of their teams and the private ones they
+ * are in, and, unless they are a guest, the public projects of public teams.
+ */
 export function visibleProjectIds(world: World, workspaceId: string, userId: string): Set<string> {
   const member = currentMembership(world, workspaceId, userId);
   if (!member) return new Set();
@@ -100,21 +121,44 @@ export function visibleProjectIds(world: World, workspaceId: string, userId: str
   const inProjects = new Set(
     world.rows.project_member.filter((row) => row.user_id === userId).map((row) => row.project_id),
   );
+  const open = openTeamIds(world, workspaceId, member.role);
   return new Set(
     projects
-      .filter((row) => teams.has(row.team_id) && (row.access === 'public' || inProjects.has(row.id)))
+      .filter(
+        (row) =>
+          (teams.has(row.team_id) && (row.access === 'public' || inProjects.has(row.id))) ||
+          (open.has(row.team_id) && row.access === 'public'),
+      )
       .map((row) => row.id),
   );
 }
 
-/** The teams `userId` can see: owners all of them, others their own. */
+/** The teams `userId` can see: owners all of them, others their own and, unless a guest, the public ones. */
 export function visibleTeamIds(world: World, workspaceId: string, userId: string): Set<string> {
   const member = currentMembership(world, workspaceId, userId);
   if (!member) return new Set();
   const teams = world.rows.team.filter((row) => row.workspace_id === workspaceId);
   if (member.role === 'owner') return new Set(teams.map((row) => row.id));
   const own = new Set(world.rows.team_member.filter((row) => row.user_id === userId).map((row) => row.team_id));
-  return new Set(teams.filter((row) => own.has(row.id)).map((row) => row.id));
+  const open = openTeamIds(world, workspaceId, member.role);
+  return new Set(teams.filter((row) => own.has(row.id) || open.has(row.id)).map((row) => row.id));
+}
+
+/**
+ * The people whose `user` and `workspace_member` rows `userId` may hold: null for everyone. A guest knows themself and
+ * the current members who can see a team the guest is in.
+ */
+export function knownPeople(world: World, workspaceId: string, userId: string): Set<string> | null {
+  if (currentMembership(world, workspaceId, userId)?.role !== 'guest') return null;
+  const own = world.rows.team_member.filter((row) => row.user_id === userId).map((row) => row.team_id);
+  const people = world.rows.workspace_member
+    .filter((row) => row.workspace_id === workspaceId)
+    .map((row) => row.user_id)
+    .filter((other) => {
+      const seen = visibleTeamIds(world, workspaceId, other);
+      return own.some((teamId) => seen.has(teamId));
+    });
+  return new Set([userId, ...people]);
 }
 
 // --- The local copy ---
@@ -134,8 +178,11 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
   const { rows } = world;
   const projects = visibleProjectIds(world, workspaceId, userId);
   const teams = visibleTeamIds(world, workspaceId, userId);
+  const known = knownPeople(world, workspaceId, userId);
   const members = new Set(
-    rows.workspace_member.filter((row) => row.workspace_id === workspaceId).map((row) => row.user_id),
+    rows.workspace_member
+      .filter((row) => row.workspace_id === workspaceId && (known === null || known.has(row.user_id)))
+      .map((row) => row.user_id),
   );
 
   add(
@@ -148,7 +195,7 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
   );
   add(
     'workspace_member',
-    rows.workspace_member.filter((row) => row.workspace_id === workspaceId),
+    rows.workspace_member.filter((row) => row.workspace_id === workspaceId && members.has(row.user_id)),
   );
   add(
     'label',
@@ -186,18 +233,18 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'project_update',
     rows.project_update.filter((row) => projects.has(row.project_id)),
   );
+  // Only the links to projects the person can see (#709), and a guest holds nothing of initiatives (#715).
+  const guest = currentMembership(world, workspaceId, userId)?.role === 'guest';
+  add('initiative', guest ? [] : rows.initiative.filter((row) => row.workspace_id === workspaceId));
+  add('initiative_project', guest ? [] : rows.initiative_project.filter((row) => projects.has(row.project_id)));
+  add('initiative_update', guest ? [] : rows.initiative_update.filter((row) => row.workspace_id === workspaceId));
   add(
-    'initiative',
-    rows.initiative.filter((row) => row.workspace_id === workspaceId),
+    'project_update_comment',
+    rows.project_update_comment.filter((row) => projects.has(row.project_id)),
   );
-  // Only the links to projects the person can see (#709).
   add(
-    'initiative_project',
-    rows.initiative_project.filter((row) => projects.has(row.project_id)),
-  );
-  add(
-    'initiative_update',
-    rows.initiative_update.filter((row) => row.workspace_id === workspaceId),
+    'project_update_reaction',
+    rows.project_update_reaction.filter((row) => projects.has(row.project_id)),
   );
   const issues = byId(rows.issue.filter((row) => projects.has(row.project_id) && !world.deletedIssueIds.has(row.id)));
   add('issue', [...issues.values()]);
@@ -281,13 +328,34 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'favorite',
     rows.favorite.filter((row) => row.user_id === userId && row.workspace_id === workspaceId),
   );
-  // Issue templates (#703): who sees the project it names, else its team, else every member.
+  // Documents (#710): who sees its project, else its team, else every member who is not a guest.
+  const documents = rows.document.filter(
+    (row) =>
+      row.workspace_id === workspaceId &&
+      !world.goneDocumentRowIds.has(row.id) &&
+      (row.project_id !== null
+        ? projects.has(row.project_id)
+        : row.team_id === null
+          ? known === null
+          : teams.has(row.team_id)),
+  );
+  add('document', documents);
+  const documentIds = new Set(documents.map((row) => row.id));
+  add(
+    'document_comment',
+    rows.document_comment.filter((row) => documentIds.has(row.document_id) && !world.goneDocumentRowIds.has(row.id)),
+  );
+  // Issue templates (#703): who sees the project it names, else its team, else every member who is not a guest.
   add(
     'issue_template',
     rows.issue_template.filter(
       (row) =>
         row.workspace_id === workspaceId &&
-        (row.project_id !== null ? projects.has(row.project_id) : row.team_id === null || teams.has(row.team_id)),
+        (row.project_id !== null
+          ? projects.has(row.project_id)
+          : row.team_id === null
+            ? known === null
+            : teams.has(row.team_id)),
     ),
   );
   add(
@@ -361,6 +429,8 @@ export class LocalCopy {
     this.removeWhere('milestone', (row) => projects.has(row.project_id as string));
     this.removeWhere('project_update', (row) => projects.has(row.project_id as string));
     this.removeWhere('initiative_project', (row) => projects.has(row.project_id as string));
+    this.removeWhere('project_update_comment', (row) => projects.has(row.project_id as string));
+    this.removeWhere('project_update_reaction', (row) => projects.has(row.project_id as string));
     // The references: every alias and every Activity reference that names a purged project, wherever its issue is.
     this.removeWhere('activity_event_ref', (row) => projects.has(row.project_id as string));
     this.removeWhere('issue_alias', (row) => projects.has(row.project_id as string));
@@ -381,6 +451,14 @@ export class LocalCopy {
       'issue_template',
       (row) => projects.has(row.project_id as string) || teams.has(row.team_id as string),
     );
+    // A document goes with its place, and its comments with it.
+    const documents = new Set(
+      [...this.table('document').values()]
+        .filter((row) => projects.has(row.project_id as string) || teams.has(row.team_id as string))
+        .map((row) => row.id as string),
+    );
+    this.removeWhere('document', (row) => documents.has(row.id as string));
+    this.removeWhere('document_comment', (row) => documents.has(row.document_id as string));
   }
 
   private removeWhere(entity: SyncEntity, test: (row: Row) => boolean): void {
@@ -448,7 +526,7 @@ function outOfScope(
   world: World,
   workspaceId: string,
   userId: string,
-  seen: { projects: Set<string>; teams: Set<string> },
+  seen: { projects: Set<string>; teams: Set<string>; people: Set<string> | null },
   entity: SyncEntity,
   row: Row,
 ): string | null {
@@ -464,13 +542,19 @@ function outOfScope(
     case 'git_settings':
       return row.workspace_id === workspaceId ? null : 'another workspace';
     case 'user':
+      if (seen.people && !seen.people.has(row.id as string)) return 'a person this guest may not know of';
       return world.rows.workspace_member.some((m) => m.workspace_id === workspaceId && m.user_id === row.id)
         ? null
         : 'a person outside the workspace';
     case 'workspace_member':
+      if (seen.people && !seen.people.has(row.user_id as string)) return 'a person this guest may not know of';
+      return row.workspace_id === workspaceId ? null : 'another workspace';
     case 'label':
+      return row.workspace_id === workspaceId ? null : 'another workspace';
     case 'initiative':
     case 'initiative_update':
+      // `seen.people` is null for everyone but a guest.
+      if (seen.people) return 'an initiative, sent to a guest';
       return row.workspace_id === workspaceId ? null : 'another workspace';
     case 'team':
       return seen.teams.has(row.id as string) ? null : 'a team the person cannot see';
@@ -484,7 +568,11 @@ function outOfScope(
     case 'project_member':
     case 'milestone':
     case 'project_update':
+    case 'project_update_comment':
+    case 'project_update_reaction':
+      return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
     case 'initiative_project':
+      if (seen.people) return 'an initiative, sent to a guest';
       return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
     case 'issue':
       if (world.deletedIssueIds.has(row.id as string)) return 'a deleted issue';
@@ -544,8 +632,28 @@ function outOfScope(
       if (row.project_id !== null) {
         return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
       }
-      return row.team_id === null || seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
+      if (row.team_id === null) return seen.people === null ? null : 'a workspace template, sent to a guest';
+      return seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
+    case 'document':
+      return documentOutOfScope(world, workspaceId, seen, row.id as string);
+    case 'document_comment':
+      if (world.goneDocumentRowIds.has(row.id as string)) return 'a deleted comment';
+      return documentOutOfScope(world, workspaceId, seen, row.document_id as string);
   }
+}
+
+function documentOutOfScope(
+  world: World,
+  workspaceId: string,
+  seen: { projects: Set<string>; teams: Set<string>; people: Set<string> | null },
+  documentId: string,
+): string | null {
+  const found = world.rows.document.find((row) => row.id === documentId);
+  if (found?.workspace_id !== workspaceId) return 'another workspace';
+  if (world.goneDocumentRowIds.has(documentId)) return 'a deleted document';
+  if (found.project_id !== null) return seen.projects.has(found.project_id) ? null : 'a project the person cannot see';
+  if (found.team_id === null) return seen.people === null ? null : 'a workspace document, sent to a guest';
+  return seen.teams.has(found.team_id) ? null : 'a team the person cannot see';
 }
 
 const sameSet = (a: Iterable<string>, b: Iterable<string>) => {
@@ -570,6 +678,7 @@ export function checkPullResponse(
   const seen = {
     projects: visibleProjectIds(world, workspaceId, userId),
     teams: visibleTeamIds(world, workspaceId, userId),
+    people: knownPeople(world, workspaceId, userId),
   };
   const sent = new Set<string>();
   for (const change of response.changes) {
@@ -816,13 +925,37 @@ export function checkRules(world: World, workspaceId: string): string[] {
     }
   }
   for (const team of rows.team.filter((row) => row.workspace_id === workspaceId)) {
+    // Sub-teams are one level deep, and one of a private team is private (#715).
+    if (team.parent_id) {
+      const parent = rows.team.find((candidate) => candidate.id === team.parent_id);
+      if (!parent || parent.parent_id !== null) problems.push(`team ${team.id} is not one level under a team`);
+      if (parent?.access === 'private' && team.access === 'public') {
+        problems.push(`team ${team.id} is a public sub-team of a private team`);
+      }
+    }
     const triage = projects.get(team.default_project_id);
     if (triage?.access !== 'public' || triage.archived_at !== null || triage.team_id !== team.id) {
       problems.push(`the Triage project of team ${team.id} is not a public, unarchived project of the team (D21)`);
     }
   }
+  // Documents (#710): a parent is a live document of the same place.
+  const documents = byId(rows.document);
+  for (const row of rows.document) {
+    if (row.parent_id === null || world.goneDocumentRowIds.has(row.id)) continue;
+    const parent = documents.get(row.parent_id);
+    if (!parent || world.goneDocumentRowIds.has(parent.id)) problems.push(`document ${row.id}: its parent is gone`);
+    else if (parent.team_id !== row.team_id || parent.project_id !== row.project_id) {
+      problems.push(`document ${row.id}: its parent is in another place`);
+    }
+  }
   const issues = byId(rows.issue);
   const markers = new Map(rows.assignment_marker.map((row) => [row.issue_id, row]));
+  for (const target of rows.project) {
+    if (target.workspace_id !== workspaceId || !target.lead_id) continue;
+    if (!visibleProjectIds(world, workspaceId, target.lead_id).has(target.id)) {
+      problems.push(`project ${target.id} is led by ${target.lead_id}, who cannot see it`);
+    }
+  }
   for (const issue of rows.issue) {
     const place = projects.get(issue.project_id);
     if (place?.workspace_id !== workspaceId) continue;

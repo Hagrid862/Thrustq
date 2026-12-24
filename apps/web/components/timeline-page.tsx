@@ -4,11 +4,12 @@ import Link from 'next/link';
 import { selectTimeline } from '../lib/initiative/select';
 import { dayLabel } from '../lib/project/format';
 import { routes } from '../lib/routes';
-import { useQuery, useStoreStatus } from '../lib/store';
+import { useQuery, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { InitiativeTabs } from './initiative-tabs';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
+import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
 import { Timeline, type TimelineSection } from './timeline';
 
@@ -20,11 +21,14 @@ export function TimelinePage({ workspace }: { workspace: string }) {
   const status = useStoreStatus();
   const sync = useSyncStatus();
   const userId = identity?.userId;
+  const guest = useWorkspaceRole(userId) === 'guest';
   const groups = useQuery(`timeline:${userId}`, (query) => (userId ? selectTimeline(query, userId) : []));
 
   if (!identity || status !== 'ready' || (groups.length === 0 && !sync.hasCopy)) {
     return <ShellPlaceholder title={TITLE} />;
   }
+  // The timeline is a page of the initiatives, which a guest has none of (#715).
+  if (guest) return <ShellNotFound />;
 
   const sections: TimelineSection[] = groups.map(({ initiative, projects }) => ({
     key: initiative?.id ?? 'none',

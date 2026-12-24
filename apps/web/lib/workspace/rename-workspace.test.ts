@@ -75,7 +75,7 @@ describe('renameMessage', () => {
     expect(message({ kind: 'invalid-name', reason: 'unusable' })).toBe(
       "This name can't be used. Enter a different one.",
     );
-    expect(message({ kind: 'not-owner' })).toBe('Only owners can rename the workspace.');
+    expect(message({ kind: 'not-owner' })).toBe('Only owners and admins can rename the workspace.');
     expect(message({ kind: 'failed' })).toBe("Couldn't rename the workspace. Try again.");
   });
 

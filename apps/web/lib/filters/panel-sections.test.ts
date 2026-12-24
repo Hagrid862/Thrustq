@@ -24,12 +24,27 @@ describe('parseCollapsed', () => {
       'milestone',
       'parent',
       'relation',
+      'team_status',
+      'estimate',
+      'subscriber',
+      'content',
+      'completed',
     ]);
     expect(parseCollapsed(null)).toEqual(DEFAULT_COLLAPSED);
     expect(parseCollapsed('')).toEqual(DEFAULT_COLLAPSED);
   });
 
-  const added = ['team', 'milestone', 'parent', 'relation'];
+  const added = [
+    'team',
+    'milestone',
+    'parent',
+    'relation',
+    'team_status',
+    'estimate',
+    'subscriber',
+    'content',
+    'completed',
+  ];
 
   it('reads what was stored, in the panel’s order', () => {
     expect(parseCollapsed('{"collapsed":["label","status"]}')).toEqual(['status', 'label', ...added]);
@@ -37,7 +52,9 @@ describe('parseCollapsed', () => {
   });
 
   it('keeps the sections added later collapsed until one is opened', () => {
-    expect(parseCollapsed('{"collapsed":[],"open":["team","relation"]}')).toEqual(['milestone', 'parent']);
+    expect(parseCollapsed('{"collapsed":[],"open":["team","relation"]}')).toEqual(
+      added.filter((field) => field !== 'team' && field !== 'relation'),
+    );
   });
 
   it('reads the plain list of before the new sections, and starts the new sections collapsed', () => {
@@ -63,7 +80,7 @@ describe('parseCollapsed', () => {
   });
 
   it('ignores fields that no longer exist', () => {
-    expect(parseCollapsed('{"collapsed":["status","estimate"]}')).toEqual(['status', ...added]);
+    expect(parseCollapsed('{"collapsed":["status","colour"]}')).toEqual(['status', ...added]);
   });
 
   it('round-trips', () => {
@@ -92,7 +109,7 @@ describe('useCollapsedSections', () => {
     expect(again.result.current.isCollapsed('status')).toBe(true);
     expect(again.result.current.isCollapsed('priority')).toBe(false);
     expect(window.localStorage.getItem('thrustq:filter-sections')).toBe(
-      '{"collapsed":["status","assignee","creator","project","cycle","due_date","created","updated","team","milestone","parent","relation"]}',
+      '{"collapsed":["status","assignee","creator","project","cycle","due_date","created","updated","team","milestone","parent","relation","team_status","estimate","subscriber","content","completed"]}',
     );
   });
 

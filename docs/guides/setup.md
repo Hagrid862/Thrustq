@@ -99,6 +99,7 @@ Sign-in requests are limited per address and per client IP, confirmations per cl
 | `PERSON_REQUEST_LIMIT` | `600` | Requests per minute of one signed-in person, over every route that needs a session (`sync/push` and `sync/pull` too). The browser and API tokens are counted apart, each up to this number, so a token that polls hard never stops the web app, where it can be revoked. Over it the API answers 429 `rate_limited` with `Retry-After`; other people are not affected. All API tokens of one person share one counter: more tokens do not raise the limit. A valid token refused for its scope counts as well. Public routes and requests with no valid session are not counted here. No variable is needed in production: the default applies. |
 | — | `20` | Pictures one person may upload in ten minutes, avatar and workspace logos together (`picture_upload:user`). Not configurable. |
 | — | `60` | Files one person may attach in ten minutes (`attachment_upload:user`). Not configurable. |
+| — | `120` | Pages of a workspace's list of files one owner may ask for in ten minutes (`attachment_list:user`). Not configurable. |
 | `TRUSTED_PROXY_HOPS` | `0` | How many entries at the end of `X-Forwarded-For` were written by proxies we trust. Required in production. |
 
 Windows are fixed, not sliding: they start at multiples of their length, so up to twice a limit can pass around a boundary. Counters older than a day are deleted by the API. An address is counted trimmed and lowercased; `+tags` and dots are not folded.
@@ -158,6 +159,8 @@ Markdown never renders raw HTML, and renders only the images attached to this in
 ## Attachments
 
 Files attached to issues and comments ([data model](../architecture/data-model.md#attachment-attachment_blob-attachment_trash)) are at most 10 MB each. By default their bytes are in the database, so the database's backups hold them. With an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO) new files go to the bucket instead; files stored before stay in the database. The bucket stays **private**: files are only read through the API, which checks who asks. The database's [backup](backups.md) does not hold the bucket's files.
+
+The API takes EXIF and other metadata, the place a photo was taken included, out of JPEG, PNG, WebP and GIF files before storing them; other types, such as HEIC and video, are stored as sent. Files no text ever linked to are removed after 30 days by the cleanup job. Owners see the workspace's files, and delete them, in **Settings → Files**.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -384,12 +387,13 @@ It takes 200 issues in a transaction, skips the ones another transaction holds (
 
 ### Reminders and due date notices
 
-Two jobs of `apps/api/src/jobs/inbox-notices.ts` (#704), with fixed schedules in UTC:
+Three jobs of `apps/api/src/jobs/inbox-notices.ts` (#704, #708), with fixed schedules in UTC:
 
 - `notification.reminders`, every minute, turns each due `issue_reminder` into a `reminder` notification and deletes the reminder.
 - `notification.due-dates`, every hour at minute 37, tells an issue's subscribers that it is due today or tomorrow ("due soon") or was due in the last 3 days ("overdue"), once per issue, person, date and kind. Only open issues (not Done or Canceled), not archived or in the trash, in projects that are not archived. Days are UTC dates.
+- `notification.triage`, every minute, tells whoever snoozed an issue in [triage](../product/triage.md) that the snooze ended (a `reminder`), and tells an issue's subscribers that its running SLA is at risk or breached (a `due_soon`), once per state and deadline. At most 500 of each per run.
 
-Both respect the person's switches for the type and whether they can still see the issue.
+All respect the person's switches for the type and whether they can still see the issue.
 
 ### In tests
 

@@ -6,15 +6,20 @@ import {
   WORKSPACE_EXPORT_VERSION,
   type WorkspaceExport,
 } from '@thrustq/shared';
-import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { AttachmentStorage } from '../attachment/attachment-storage.js';
 import { RateLimitedException } from '../common/errors.js';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import {
   activityEvent,
   activityEventRef,
+  attachment,
+  attachmentBlob,
   comment,
   cycle,
+  document,
+  documentComment,
   initiative,
   initiativeProject,
   initiativeUpdate,
@@ -22,10 +27,13 @@ import {
   issueAlias,
   issueLabel,
   issueRelation,
+  issueTemplate,
   label,
   milestone,
   project,
   projectUpdate,
+  projectUpdateComment,
+  projectUpdateReaction,
   reaction,
   team,
   teamStatus,
@@ -36,6 +44,9 @@ import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
 
 /** How many issues are loaded, with their comments and Activity, and written at a time. */
 export const EXPORT_BATCH_SIZE = 200;
+
+/** How much of a file is encoded and written at a time: a multiple of 3, so the pieces of base64 join. */
+const FILE_SLICE_BYTES = 3 * 256 * 1024;
 
 /** Exports running at once in this process, so they can never take the whole connection pool (10). */
 export const MAX_CONCURRENT_EXPORTS = 2;
@@ -64,7 +75,8 @@ const iso = (date: Date) => date.toISOString();
 
 /**
  * The owner's export of a workspace (#133, docs/guides/workspace-export.md): one JSON file with the people, teams,
- * projects, labels and, for every issue, its comments and Activity.
+ * projects, labels, templates, for every issue its comments and Activity, the documents with their comments, and the
+ * attached files.
  *
  * It is read in one repeatable-read, read-only transaction, so the file is one consistent moment even while people
  * keep working, and it is **streamed**: the small parts first, then the issues a project at a time in batches, each
@@ -81,6 +93,7 @@ export class WorkspaceExportService {
   constructor(
     private readonly database: Database,
     private readonly permissions: PermissionService,
+    private readonly storage: AttachmentStorage,
   ) {}
 
   /**
@@ -175,6 +188,31 @@ export class WorkspaceExportService {
       .from(initiativeUpdate)
       .where(eq(initiativeUpdate.workspaceId, workspaceId))
       .orderBy(asc(initiativeUpdate.createdAt), asc(initiativeUpdate.id));
+    // Of the same projects, through the same view. Oldest first, as the reactions of an issue.
+    const updateComments = await tx
+      .select()
+      .from(projectUpdateComment)
+      .where(
+        and(
+          eq(projectUpdateComment.workspaceId, workspaceId),
+          projectVisibleTo(userId, projectUpdateComment.projectId),
+        ),
+      )
+      .orderBy(asc(projectUpdateComment.createdAt), asc(projectUpdateComment.id));
+    const updateReactions = await tx
+      .select()
+      .from(projectUpdateReaction)
+      .where(
+        and(
+          eq(projectUpdateReaction.workspaceId, workspaceId),
+          projectVisibleTo(userId, projectUpdateReaction.projectId),
+        ),
+      )
+      .orderBy(asc(projectUpdateReaction.createdAt), asc(projectUpdateReaction.id));
+    const reactionsOf = (updateId: string, commentId: string | null) =>
+      updateReactions
+        .filter((row) => row.projectUpdateId === updateId && row.commentId === commentId)
+        .map((row) => ({ userId: row.userId, emoji: row.emoji, createdAt: iso(row.createdAt) }));
     const statuses = await tx
       .select()
       .from(teamStatus)
@@ -188,6 +226,19 @@ export class WorkspaceExportService {
       tx,
       projects.map((row) => row.id),
     );
+
+    // A template that names a project is only for those who see the project, as in the sync.
+    const templates = await tx
+      .select()
+      .from(issueTemplate)
+      .where(
+        and(
+          eq(issueTemplate.workspaceId, workspaceId),
+          or(isNull(issueTemplate.teamId), teamVisibleTo(userId, issueTemplate.teamId)),
+          or(isNull(issueTemplate.projectId), projectVisibleTo(userId, issueTemplate.projectId)),
+        ),
+      )
+      .orderBy(asc(issueTemplate.createdAt), asc(issueTemplate.id));
 
     sink.start({ filename: `${workspaceRow.slug}-export-${exportedAt.toISOString().slice(0, 10)}.json` });
     const { write } = sink;
@@ -219,6 +270,8 @@ export class WorkspaceExportService {
             id: row.id,
             name: row.name,
             defaultProjectId: row.defaultProjectId,
+            access: row.access,
+            parentId: row.parentId,
             memberIds: teamMembers.get(row.id) ?? [],
             cyclesEnabled: row.cyclesEnabled,
             cycleLengthWeeks: row.cycleLengthWeeks,
@@ -226,6 +279,13 @@ export class WorkspaceExportService {
             cycleCooldownWeeks: row.cycleCooldownWeeks,
             cycleAutoAdd: row.cycleAutoAdd,
             estimateScale: row.estimateScale,
+            triageEnabled: row.triageEnabled,
+            slaRules: {
+              urgent: row.slaUrgentHours,
+              high: row.slaHighHours,
+              medium: row.slaMediumHours,
+              low: row.slaLowHours,
+            },
             statuses: statuses
               .filter((status) => status.teamId === row.id)
               .map(({ id, category, name, color }) => ({ id, category, name, color })),
@@ -280,6 +340,7 @@ export class WorkspaceExportService {
             id: row.id,
             projectId: row.projectId,
             name: row.name,
+            description: row.description,
             targetDate: row.targetDate,
             createdAt: iso(row.createdAt),
           })),
@@ -293,6 +354,36 @@ export class WorkspaceExportService {
             body: row.body,
             createdAt: iso(row.createdAt),
             editedAt: row.editedAt ? iso(row.editedAt) : null,
+          })),
+        )}\n  ],`,
+        `\n  "templates": [${lines(
+          templates.map((row) => ({
+            id: row.id,
+            teamId: row.teamId,
+            projectId: row.projectId,
+            name: row.name,
+            title: row.title,
+            description: row.description,
+            status: row.status,
+            priority: row.priority,
+            assigneeId: row.assigneeId,
+            labelIds: row.labelIds,
+            dueInDays: row.dueInDays,
+            estimate: row.estimate,
+            subIssues: row.subIssues,
+            repeat:
+              row.repeatUnit && row.repeatEvery && row.repeatFrom && row.repeatNext && row.repeatBy
+                ? {
+                    unit: row.repeatUnit,
+                    every: row.repeatEvery,
+                    from: row.repeatFrom,
+                    next: row.repeatNext,
+                    byId: row.repeatBy,
+                  }
+                : null,
+            createdBy: row.createdBy,
+            createdAt: iso(row.createdAt),
+            updatedAt: iso(row.updatedAt),
           })),
         )}\n  ],`,
         `\n  "initiatives": [${lines(
@@ -319,6 +410,17 @@ export class WorkspaceExportService {
             body: row.body,
             createdAt: iso(row.createdAt),
             editedAt: row.editedAt ? iso(row.editedAt) : null,
+            comments: updateComments
+              .filter((comment) => comment.projectUpdateId === row.id)
+              .map((comment) => ({
+                id: comment.id,
+                authorId: comment.authorId,
+                body: comment.body,
+                createdAt: iso(comment.createdAt),
+                editedAt: comment.editedAt ? iso(comment.editedAt) : null,
+                reactions: reactionsOf(row.id, comment.id),
+              })),
+            reactions: reactionsOf(row.id, null),
           })),
         )}\n  ],`,
         '\n  "issues": [',
@@ -351,7 +453,170 @@ export class WorkspaceExportService {
     }
     await write('\n  ],\n  "relations": [');
     await this.writeRelations(tx, actor, write, batchSize);
+    await write('\n  ],\n  "documents": [');
+    await this.writeDocuments(tx, actor, write, batchSize);
+    await write('\n  ],\n  "attachments": [');
+    await this.writeAttachments(tx, actor, write, batchSize);
     await write('\n  ]\n}\n');
+  }
+
+  /** A document the person sees: the workspace's own, or one of a team or project they see. */
+  private documentVisible(userId: string): SQL | undefined {
+    return or(
+      and(isNull(document.teamId), isNull(document.projectId)),
+      teamVisibleTo(userId, document.teamId),
+      projectVisibleTo(userId, document.projectId),
+    );
+  }
+
+  /** The documents (#710) in batches by id, with their comments; through the same views as their places. */
+  private async writeDocuments(
+    tx: Transaction,
+    { userId, workspaceId }: Actor,
+    write: ExportSink['write'],
+    batchSize: number,
+  ): Promise<void> {
+    let after: string | null = null;
+    let wrote = false;
+    for (;;) {
+      const rows: (typeof document.$inferSelect)[] = await tx
+        .select()
+        .from(document)
+        .where(
+          and(
+            eq(document.workspaceId, workspaceId),
+            isNull(document.deletedAt),
+            this.documentVisible(userId),
+            after === null ? undefined : gt(document.id, after),
+          ),
+        )
+        .orderBy(asc(document.id))
+        .limit(batchSize);
+      if (rows.length === 0) break;
+      after = rows[rows.length - 1]?.id ?? after;
+      const comments = await tx
+        .select()
+        .from(documentComment)
+        .where(
+          and(
+            isAnyUuid(
+              documentComment.documentId,
+              rows.map((row) => row.id),
+            ),
+            isNull(documentComment.deletedAt),
+          ),
+        )
+        .orderBy(asc(documentComment.createdAt), asc(documentComment.id));
+      const items: WorkspaceExport['documents'] = rows.map((row) => ({
+        id: row.id,
+        teamId: row.teamId,
+        projectId: row.projectId,
+        parentId: row.parentId,
+        title: row.title,
+        content: row.content,
+        icon: row.icon,
+        color: row.color,
+        creatorId: row.creatorId,
+        updatedById: row.updatedBy,
+        createdAt: iso(row.createdAt),
+        updatedAt: iso(row.updatedAt),
+        reactions: row.reactions.map((reaction) => ({ userId: reaction.user_id, emoji: reaction.emoji })),
+        comments: comments
+          .filter((item) => item.documentId === row.id)
+          .map((item) => ({
+            id: item.id,
+            authorId: item.authorId,
+            body: item.body,
+            parentId: item.parentId,
+            createdAt: iso(item.createdAt),
+            editedAt: item.editedAt ? iso(item.editedAt) : null,
+            resolvedAt: item.resolvedAt ? iso(item.resolvedAt) : null,
+            resolvedById: item.resolvedBy,
+            reactions: item.reactions.map((reaction) => ({ userId: reaction.user_id, emoji: reaction.emoji })),
+          })),
+      }));
+      await write(`${wrote ? ',' : ''}${items.map((item) => `\n    ${JSON.stringify(item)}`).join(',')}`);
+      wrote = true;
+      if (rows.length < batchSize) break;
+    }
+  }
+
+  /**
+   * The files of the exported issues and documents, one at a time, so memory holds one file however many there are.
+   * Uploads for an issue or document not made yet are their uploader's alone and are not exported.
+   */
+  private async writeAttachments(
+    tx: Transaction,
+    { userId, workspaceId }: Actor,
+    write: ExportSink['write'],
+    batchSize: number,
+  ): Promise<void> {
+    let after: string | null = null;
+    let wrote = false;
+    for (;;) {
+      const rows: (typeof attachment.$inferSelect)[] = await tx
+        .select({ file: attachment })
+        .from(attachment)
+        .leftJoin(issue, eq(issue.id, attachment.issueId))
+        .leftJoin(document, eq(document.id, attachment.documentId))
+        .where(
+          and(
+            eq(attachment.workspaceId, workspaceId),
+            or(
+              and(isNotNull(issue.id), projectVisibleTo(userId, issue.projectId), isNull(issue.deletedAt)),
+              and(isNotNull(document.id), this.documentVisible(userId), isNull(document.deletedAt)),
+            ),
+            after === null ? undefined : gt(attachment.id, after),
+          ),
+        )
+        .orderBy(asc(attachment.id))
+        .limit(batchSize)
+        .then((found) => found.map((row) => row.file));
+      for (const row of rows) {
+        // Reading from a bucket and waiting for the client ask the database nothing: without this the transaction
+        // would be ended for sitting idle (`IDLE_IN_TRANSACTION_TIMEOUT`).
+        await tx.execute(sql`select 1`);
+        const data = await this.bytes(tx, row);
+        const item = {
+          id: row.id,
+          issueId: row.issueId,
+          documentId: row.documentId,
+          uploaderId: row.uploaderId,
+          name: row.name,
+          contentType: row.contentType,
+          size: row.size,
+          createdAt: iso(row.createdAt),
+        };
+        // The bytes are written a slice at a time, so a slow client has the drain time for each, not for a whole file.
+        const open = `${wrote ? ',' : ''}\n    ${JSON.stringify(item).slice(0, -1)},"data":`;
+        wrote = true;
+        if (!data) {
+          await write(`${open}null}`);
+          continue;
+        }
+        await write(`${open}"`);
+        for (let from = 0; from < data.length; from += FILE_SLICE_BYTES) {
+          await tx.execute(sql`select 1`);
+          await write(data.subarray(from, from + FILE_SLICE_BYTES).toString('base64'));
+        }
+        await write('"}');
+      }
+      if (rows.length < batchSize) break;
+      after = rows[rows.length - 1]?.id ?? after;
+    }
+  }
+
+  /** A file's bytes: from the database through the export's own snapshot, from the bucket as they are. */
+  private async bytes(tx: Transaction, row: typeof attachment.$inferSelect): Promise<Buffer | null> {
+    const id = row.blobId ?? row.id;
+    if (row.storage === 'database') {
+      const [blob] = await tx
+        .select({ data: attachmentBlob.data })
+        .from(attachmentBlob)
+        .where(eq(attachmentBlob.id, id));
+      return blob?.data ?? null;
+    }
+    return (await this.storage.find(row.storage)?.get(id)) ?? null;
   }
 
   /**
@@ -493,6 +758,10 @@ export class WorkspaceExportService {
         cycleId: row.cycleId && cycleIds.has(row.cycleId) ? row.cycleId : null,
         milestoneId: row.milestoneId,
         estimate: row.estimate,
+        completedAt: row.completedAt ? iso(row.completedAt) : null,
+        slaStartedAt: row.slaStartedAt ? iso(row.slaStartedAt) : null,
+        slaBreachesAt: row.slaBreachesAt ? iso(row.slaBreachesAt) : null,
+        slaCompletedAt: row.slaCompletedAt ? iso(row.slaCompletedAt) : null,
         archivedAt: row.archivedAt ? iso(row.archivedAt) : null,
         createdAt: iso(row.createdAt),
         updatedAt: iso(row.updatedAt),

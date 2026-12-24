@@ -39,6 +39,13 @@ describe('the dangling rule', () => {
     expect(anchorsOf(entry('m', 'saved_view.create', { id: 'v', scope: 'project', project_id: PROJECT }))).toEqual([]);
   });
 
+  it('anchors marking a duplicate on both issues (#708)', () => {
+    expect(anchorsOf(entry('m', 'issue.mark_duplicate', { issue_id: ISSUE, duplicate_of_id: NEW_ISSUE }))).toEqual([
+      { entity: 'issue', id: ISSUE },
+      { entity: 'issue', id: NEW_ISSUE },
+    ]);
+  });
+
   it('anchors a snooze on its notification, and a delete on nothing: another device may have deleted it', () => {
     expect(anchorsOf(entry('m', 'notification.snooze', { notification_id: 'n', until: null }))).toEqual([
       { entity: 'notification', id: 'n' },
@@ -49,6 +56,15 @@ describe('the dangling rule', () => {
   it('does not take the group of a label for a parent issue', () => {
     expect(anchorsOf(entry('m', 'label.create', { id: 'l', name: 'Bug', parent_id: 'group' }))).toEqual([]);
     expect(anchorsOf(entry('m', 'label.update', { label_id: 'l', parent_id: 'group' }))).toEqual([]);
+  });
+
+  it('keeps a new issue whose milestone is gone: the server makes it without one (#775)', () => {
+    const create = entry('1', 'issue.create', { id: NEW_ISSUE, project_id: PROJECT, milestone_id: 'gone' });
+    expect(findDangling([create], (anchor) => anchor.id === PROJECT)).toEqual([]);
+    expect(anchorsOf(entry('m', 'issue.set_milestone', { issue_id: ISSUE, milestone_id: 'ms' }))).toEqual([
+      { entity: 'issue', id: ISSUE },
+      { entity: 'milestone', id: 'ms' },
+    ]);
   });
 
   it('collects what an entry creates, the default project of a team included', () => {
@@ -85,6 +101,23 @@ describe('the dangling rule', () => {
     );
     expect(dangling.map((e) => e.id)).toEqual(['2', '3']);
     expect(lost).toEqual(['2:issue', '3:comment']);
+  });
+
+  it('reads the parent of a team as a team, not as an issue', () => {
+    const queue = [
+      entry('1', 'team.create', { id: 't', parent_id: 'parent', default_project: { id: 'dp', prefix: 'X' } }),
+      entry('2', 'team.set_parent', { team_id: 't', parent_id: 'parent' }),
+    ];
+    const lost: string[] = [];
+    const exists = ({ entity, id }: { entity: string; id: string }) => entity === 'team' && id === 'parent';
+    expect(findDangling(queue, exists)).toEqual([]);
+    findDangling(
+      queue,
+      () => false,
+      () => false,
+      (e, anchor) => lost.push(`${e.id}:${anchor.entity}`),
+    );
+    expect(lost).toEqual(['1:team', '2:team']);
   });
 
   it('never drops kept (applied) entries, but counts what they create', () => {

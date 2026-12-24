@@ -3,7 +3,7 @@
  * ("fri", "dec 31", "in 2 weeks"). A due date is a calendar day (`YYYY-MM-DD`); "today" is the person's own day.
  * Pure, so the pickers, the command menu and the create form offer the same rows.
  */
-import { dateSchema, type IssueStatus } from '@thrustq/shared';
+import { dateSchema, type IssueStatus, isClosedStatus } from '@thrustq/shared';
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
@@ -126,7 +126,7 @@ export function parseDueDate(text: string, today: string): string | null {
 
 /** Whether the date has passed and the work is still open. */
 export function isOverdue(dueDate: string | null, status: IssueStatus, today: string): boolean {
-  return dueDate !== null && dueDate < today && status !== 'done' && status !== 'canceled';
+  return dueDate !== null && dueDate < today && !isClosedStatus(status);
 }
 
 /** What a screen reader hears once the person's own change is accepted; `label` is the date as written. */

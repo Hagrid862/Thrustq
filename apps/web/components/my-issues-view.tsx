@@ -29,6 +29,7 @@ import { LazyIssueBoard } from './lazy-issue-board';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
 import { MarkAllSeenAnnouncement, MarkAllSeenButton, useMarkAllSeenCommand } from './mark-all-seen';
+import { ListCsvMenu } from './project-csv-menu';
 import { ProjectViews } from './project-header';
 import { SaveViewButton } from './save-view-button';
 import { SegmentedControl } from './segmented-control';
@@ -113,7 +114,12 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
             panelOpen={panel.open}
             leading={assigned ? <MarkAllSeenButton markAll={markAll} /> : null}
             display={<DisplayButton display={display} kind="mine" layout={layout} onLayoutChange={setLayout} />}
-          />
+          >
+            <ListCsvMenu
+              name={assigned ? 'my-issues' : `my-${tab}`}
+              view={{ scope, options: display.options, filters: filterState.filters }}
+            />
+          </ListActions>
         }
         views={<ProjectViews layout={layout} onLayoutChange={setLayout} />}
       />
@@ -149,6 +155,7 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
           onClearFilters={filterState.clear}
           filterBar={
             <FilterBar
+              scope={scope}
               state={filterState}
               onOpenPanel={panel.show}
               // A saved view of "My issues" is of the assigned ones.

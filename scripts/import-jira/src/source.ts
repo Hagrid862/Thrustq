@@ -73,11 +73,6 @@ export function unmappedNotes(data: JiraData, plan: readonly PlannedIssue[], dro
     'Named in the header, nobody is assigned (the people of Jira are not users of Thrustq)',
   );
   add(
-    issues.filter((issue) => issue.storyPoints !== null).length,
-    'Issues with story points',
-    'In the header, Thrustq has no estimates',
-  );
-  add(
     issues.filter((issue) => issue.sprints.length > 0).length,
     'Issues in a sprint',
     'In the header, the sprints of Jira are not recreated',
@@ -138,11 +133,22 @@ export function unmappedNotes(data: JiraData, plan: readonly PlannedIssue[], dro
   return lines;
 }
 
+/**
+ * The name of the issue's status, when the status alone decides the category: not when this script guessed one, or when
+ * the resolution made a Done status Canceled.
+ */
+function statusNameOf(planned: PlannedIssue): string | undefined {
+  const { status, guessed } = importStatus(planned.source.status, null);
+  return !guessed && status === planned.status ? planned.source.status.name : undefined;
+}
+
 const toCoreIssue = (planned: PlannedIssue): CoreIssue => ({
   ref: planned.key,
   title: planned.title,
   description: planned.description,
   status: planned.status,
+  ...(statusNameOf(planned) === undefined ? {} : { statusName: statusNameOf(planned) as string }),
+  ...(planned.source.storyPoints === null ? {} : { estimate: planned.source.storyPoints }),
   ...(planned.priority === undefined ? {} : { priority: planned.priority }),
   // Jira labels have no colour: every one is the colour of a label with none (blue), as a grey label of another source is.
   labels: planned.labels.map((name) => ({ name, color: 'blue' as const })),

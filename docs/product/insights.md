@@ -54,7 +54,7 @@ Dashboards are a view of the Insights page (`/{workspace}/insights?view=dashboar
 A person with no dashboard sees **My dashboard** with four charts (count by status, throughput, cycle time by project and burn-up); their first change to it makes it. "Add to dashboard" puts the chart on the person's dashboard, and asks which one when they have several.
 
 - **Synced.** A dashboard is a [synced row](../architecture/data-model.md#dashboard): it follows its person to every device and changes offline.
-- **Shared with a team.** Its creator shares it with a team they see, or stops sharing it, from the "⋯" menu. The team's members (and owners of the workspace) open it under "Shared with you". Only the creator renames it, changes its charts, shares or deletes it.
+- **Shared with a team.** Its creator shares it with a team they see, or stops sharing it, from the "⋯" menu. Everyone who sees the team opens it under "Shared with you": its members, the workspace's owners and, for a public team, everybody but guests. Only the creator renames it, changes its charts, shares or deletes it.
 - **Numbers are the reader's.** Each person's charts are counted from the issues that person can see, so two people may read different numbers on the same shared dashboard.
 - **The dashboard a browser kept** before dashboards were synced becomes one of the person's dashboards the first time they open the page (nothing is made when it held just the four usual charts).
 

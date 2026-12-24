@@ -15,6 +15,8 @@ export type PresetForm = {
   title: string;
   description: string;
   status: IssueStatus | null;
+  /** A status of the template's team inside `status` (#775), or `null` for the category's first. */
+  statusId: string | null;
   priority: IssuePriority | null;
   estimate: number | null;
   assigneeId: string | null;
@@ -41,6 +43,7 @@ export const emptyPreset = (): PresetForm => ({
   title: '',
   description: '',
   status: null,
+  statusId: null,
   priority: null,
   estimate: null,
   assigneeId: null,
@@ -52,6 +55,7 @@ export function formOf(template: SyncRow<'issue_template'> | null, teamId: strin
     title: string;
     description: string;
     status: IssueStatus | null;
+    status_id?: string | null;
     priority: IssuePriority | null;
     estimate: number | null;
     assignee_id: string | null;
@@ -60,6 +64,7 @@ export function formOf(template: SyncRow<'issue_template'> | null, teamId: strin
     title: row.title,
     description: row.description,
     status: row.status,
+    statusId: row.status_id ?? null,
     priority: row.priority,
     estimate: row.estimate,
     assigneeId: row.assignee_id,
@@ -83,6 +88,7 @@ const presetFields = (preset: PresetForm) => ({
   title: preset.title,
   description: preset.description,
   status: preset.status,
+  status_id: preset.statusId,
   priority: preset.priority,
   estimate: preset.estimate,
   assignee_id: preset.assigneeId,
@@ -100,6 +106,21 @@ export function onlyAssignable(form: TemplateForm, people: readonly { id: string
     ...form,
     assigneeId: kept(form.assigneeId),
     subIssues: form.subIssues.map((sub) => ({ ...sub, assigneeId: kept(sub.assigneeId) })),
+  };
+}
+
+/**
+ * The form without a status the team no longer has: the category stays. `rows` are the statuses of the form's team; with
+ * none on this device, nothing is known and nothing is taken off.
+ */
+export function onlyKnownStatuses(form: TemplateForm, rows: readonly { id: string }[]): TemplateForm {
+  if (rows.length === 0) return form;
+  const has = new Set(rows.map((row) => row.id));
+  const kept = (id: string | null) => (id !== null && has.has(id) ? id : null);
+  return {
+    ...form,
+    statusId: kept(form.statusId),
+    subIssues: form.subIssues.map((sub) => ({ ...sub, statusId: kept(sub.statusId) })),
   };
 }
 

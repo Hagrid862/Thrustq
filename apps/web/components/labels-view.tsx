@@ -1,7 +1,7 @@
 'use client';
 
 import { IconArrowMerge, IconDots, IconPencil, IconTrash } from '@tabler/icons-react';
-import type { SyncRow } from '@thrustq/shared';
+import { isWorkspaceAdmin, type SyncRow } from '@thrustq/shared';
 import { useRef, useState } from 'react';
 import { applicableLabels } from '../lib/issue/label-groups';
 import { sendLabelChange } from '../lib/labels/actions';
@@ -28,7 +28,8 @@ type Open =
 
 /**
  * The workspace's labels and label groups (#697, docs/product/labels.md), for every member: names, colors, descriptions
- * and how many issues have each. Members make and edit them; merging and deleting are for owners. Every change is online.
+ * and how many issues have each. Everyone but a guest makes and edits them; merging and deleting are for owners and
+ * admins. Every change is online.
  */
 export function LabelsView() {
   const ready = useStoreStatus() === 'ready';
@@ -38,7 +39,9 @@ export function LabelsView() {
   const { online } = useConnectionGuard();
   const needsConnection = useNeedsConnectionText();
   const identity = useSyncIdentity();
-  const owner = useWorkspaceRole(identity?.userId ?? null) === 'owner';
+  const role = useWorkspaceRole(identity?.userId ?? null);
+  const manages = isWorkspaceAdmin(role);
+  const edits = role !== null && role !== 'guest';
   const [open, setOpen] = useState<Open>(null);
   const opener = useRef<HTMLElement | null>(null);
   const close = () => setOpen(null);
@@ -62,31 +65,33 @@ export function LabelsView() {
   };
 
   const empty = list.groups.length === 0 && list.ungrouped.length === 0;
-  const rowProps = { counts: list.counts, owner, unavailable, show };
+  const rowProps = { counts: list.counts, manages, edits, unavailable, show };
 
   return (
     <>
       <ShellHeader
         title="Labels"
         actions={
-          <div className="flex items-center gap-8">
-            <Button
-              variant="secondary"
-              size="small"
-              aria-disabled={online ? undefined : true}
-              onClick={create('new-group')}
-            >
-              New group
-            </Button>
-            <Button
-              variant="primary"
-              size="small"
-              aria-disabled={online ? undefined : true}
-              onClick={create('new-label')}
-            >
-              New label
-            </Button>
-          </div>
+          edits && (
+            <div className="flex items-center gap-8">
+              <Button
+                variant="secondary"
+                size="small"
+                aria-disabled={online ? undefined : true}
+                onClick={create('new-group')}
+              >
+                New group
+              </Button>
+              <Button
+                variant="primary"
+                size="small"
+                aria-disabled={online ? undefined : true}
+                onClick={create('new-label')}
+              >
+                New label
+              </Button>
+            </div>
+          )
         }
       />
       <ShellContent>
@@ -141,7 +146,10 @@ export function LabelsView() {
 
 type RowProps = {
   counts: LabelList['counts'];
-  owner: boolean;
+  /** An owner or admin: merges and deletes. */
+  manages: boolean;
+  /** Anyone but a guest: makes and edits. */
+  edits: boolean;
   unavailable: string | undefined;
   show: (open: Open) => void;
 };
@@ -181,7 +189,8 @@ function LabelRow({ label, ...props }: RowProps & { label: SyncRow<'label'> }) {
   );
 }
 
-function RowMenu({ label, owner, unavailable, show }: RowProps & { label: SyncRow<'label'> }) {
+function RowMenu({ label, manages, edits, unavailable, show }: RowProps & { label: SyncRow<'label'> }) {
+  if (!edits) return null;
   const disabled = { disabled: unavailable !== undefined, disabledReason: unavailable };
   const items: MenuItems = [
     {
@@ -191,7 +200,7 @@ function RowMenu({ label, owner, unavailable, show }: RowProps & { label: SyncRo
       ...disabled,
       onSelect: () => show({ dialog: 'form', target: { kind: 'edit', label } }),
     },
-    ...(owner && !label.is_group
+    ...(manages && !label.is_group
       ? [
           {
             id: 'merge',
@@ -202,7 +211,7 @@ function RowMenu({ label, owner, unavailable, show }: RowProps & { label: SyncRo
           },
         ]
       : []),
-    ...(owner
+    ...(manages
       ? [
           {
             id: 'delete',

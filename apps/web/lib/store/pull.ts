@@ -44,6 +44,12 @@ function deleteIssues(tx: StoreTransaction, issueIds: ReadonlySet<string>): void
   for (const id of issueIds) tx.deleteConfirmed('issue', id);
 }
 
+/** Deletes documents (#710) and their comments: what a lost team or project takes along. */
+function deleteDocuments(tx: StoreTransaction, matches: (row: AnyRow) => boolean): void {
+  const ids = new Set(deleteWhere(tx, 'document', matches));
+  if (ids.size > 0) deleteWhere(tx, 'document_comment', (row) => ids.has(row.document_id as string));
+}
+
 /** Step 1: lost projects with everything in them and every reference to them, then lost teams. */
 function purgeScopes(tx: StoreTransaction, purge: PullChanges['purge']): void {
   const projects = new Set(purge.projects);
@@ -56,6 +62,9 @@ function purgeScopes(tx: StoreTransaction, purge: PullChanges['purge']): void {
     deleteWhere(tx, 'milestone', inProject);
     deleteWhere(tx, 'project_update', inProject);
     deleteWhere(tx, 'initiative_project', inProject);
+    deleteDocuments(tx, inProject);
+    deleteWhere(tx, 'project_update_comment', inProject);
+    deleteWhere(tx, 'project_update_reaction', inProject);
     for (const id of projects) tx.deleteConfirmed('project', id);
     deleteWhere(tx, 'activity_event_ref', inProject);
     deleteWhere(tx, 'issue_alias', inProject);
@@ -67,6 +76,7 @@ function purgeScopes(tx: StoreTransaction, purge: PullChanges['purge']): void {
     deleteWhere(tx, 'team_member', (row) => teams.has(row.team_id as string));
     deleteWhere(tx, 'team_status', (row) => teams.has(row.team_id as string));
     deleteWhere(tx, 'cycle', (row) => teams.has(row.team_id as string));
+    deleteDocuments(tx, (row) => teams.has(row.team_id as string));
     // The views shared with the team, the person's own included: they are delivered with the team (#444).
     deleteWhere(tx, 'saved_view', (row) => teams.has(row.shared_with_team_id as string));
     // Dashboards shared with the team, the same way (#777).

@@ -189,7 +189,7 @@ function EstimateButton({ issue, ...rest }: { issue: SyncRow<'issue'> }) {
   const scale = useEstimateScale(issue.project_id);
   const label = issue.estimate === null ? 'No estimate' : estimateName(scale, issue.estimate);
   return (
-    <CellButton name={`Estimate: ${label}`} action="Set estimate" {...rest}>
+    <CellButton name={`Estimate: ${label}`} action="Set estimate" shortcut="issue.set-estimate" {...rest}>
       <span className="flex min-h-18 min-w-16 items-center">
         <EstimateDetail projectId={issue.project_id} estimate={issue.estimate} />
       </span>
@@ -217,7 +217,7 @@ function DueDateButton({ issue, ...rest }: { issue: SyncRow<'issue'> }) {
   // The name replaces what the cell shows, so it has to say "overdue" itself (accessibility.md, never color alone).
   const overdue = isOverdue(issue.due_date, issue.status, today) ? ', overdue' : '';
   return (
-    <CellButton name={`Due date: ${label}${overdue}`} action="Set due date" {...rest}>
+    <CellButton name={`Due date: ${label}${overdue}`} action="Set due date" shortcut="issue.set-due-date" {...rest}>
       <span className="flex min-h-18 min-w-16 items-center">
         <DueDateDetail dueDate={issue.due_date} status={issue.status} />
       </span>

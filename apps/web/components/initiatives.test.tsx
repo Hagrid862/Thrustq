@@ -5,6 +5,7 @@ import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, rows } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
+import { Query } from '../lib/store/query';
 import { ANA, BEN, CAL, OPS, SECURITY, sidebarStore, WEBSITE, WORKSPACE } from '../lib/store/sidebar-fixture';
 import type { TableRows } from '../lib/store/tables';
 import type { MutationOutcome } from '../lib/sync';
@@ -84,6 +85,7 @@ const initiativeRows: TableRows = {
       workspace_id: WORKSPACE,
       project_id: WEBSITE,
       name: 'Beta',
+      description: '',
       target_date: '2027-01-05',
       created_at: at,
       updated_at: at,
@@ -91,11 +93,24 @@ const initiativeRows: TableRows = {
   ],
 };
 
-function setup(page: ReactElement, userId = ANA, answer?: MutationOutcome) {
+/** The store with Ben in another role of the workspace. */
+function withRole(role: 'admin' | 'guest') {
+  const store = sidebarStore(initiativeRows);
+  store.batch((tx) => {
+    const query = new Query(store);
+    const memberId = query.lookup('workspaceMemberByUser', BEN);
+    const member = memberId ? query.row('workspace_member', memberId) : undefined;
+    if (!member) throw new Error('fixture');
+    tx.putConfirmed('workspace_member', { ...member, role });
+  });
+  return store;
+}
+
+function setup(page: ReactElement, userId = ANA, answer?: MutationOutcome, store = sidebarStore(initiativeRows)) {
   const fake = fakeEngine(answer);
   const user = userEvent.setup();
   render(
-    <StoreProvider store={sidebarStore(initiativeRows)}>
+    <StoreProvider store={store}>
       <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>
         <SyncEngineProvider value={fake.engine}>{page}</SyncEngineProvider>
       </SyncIdentityProvider>
@@ -159,6 +174,22 @@ describe('InitiativesPage', () => {
     expect(screen.getByRole('dialog', { name: 'New initiative' })).toBeDefined();
     expect(mutate).toHaveBeenCalledTimes(1);
     expect(navigation.push).not.toHaveBeenCalled();
+  });
+});
+
+describe('roles (#715)', () => {
+  it.each([
+    ['the list', <InitiativesPage key="list" workspace="acme" />],
+    ['the timeline', <TimelinePage key="timeline" workspace="acme" />],
+  ])('a guest gets Not found for %s', (_, page) => {
+    setup(page, BEN, undefined, withRole('guest'));
+    expect(screen.getByRole('heading', { name: 'Not found' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'New initiative' })).toBeNull();
+  });
+
+  it('lets an admin delete another person’s initiative and update', () => {
+    setup(<InitiativePage workspace="acme" initiativeId={LATER} />, BEN, undefined, withRole('admin'));
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDefined();
   });
 });
 

@@ -33,6 +33,7 @@ import {
   issuesText,
   labelOnAll,
   labelRequests,
+  milestoneRequests,
   parentRequests,
   priorityRequests,
   statusRequests,
@@ -42,7 +43,7 @@ import { moveRequests } from '../lib/issue/bulk-move';
 import { assigneeChangeText, priorityChangeText, statusChangeText } from '../lib/issue/change-announcement';
 import { dueDateChangeText } from '../lib/issue/due-date';
 import { estimateChangeText } from '../lib/issue/estimate';
-import { archiveRequests, deleteRequests, duplicableSubIssues } from '../lib/issue/lifecycle';
+import { archiveRequests, deleteRequests, stayingSubIssues } from '../lib/issue/lifecycle';
 import { ISSUE_JUMP_LIMIT, searchIssues } from '../lib/issue/search';
 import { parentRemovedText, parentSetText } from '../lib/issue/sub-issues';
 import { useEditableIssueIds } from '../lib/issue/use-archived';
@@ -50,7 +51,16 @@ import { useBulkChange } from '../lib/issue/use-bulk-change';
 import { useSharedEstimateScale } from '../lib/issue/use-estimate-scale';
 import { selectSubscribed } from '../lib/notification/subscription';
 import { useCommonTeamStatuses } from '../lib/status/use-statuses';
-import { personLabel, Query, selectProjectViewers, useLabels, useMoveTargets, useQuery, useStore } from '../lib/store';
+import {
+  personLabel,
+  Query,
+  selectProjectViewers,
+  useLabels,
+  useMilestonesOf,
+  useMoveTargets,
+  useQuery,
+  useStore,
+} from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
@@ -66,6 +76,7 @@ import { Icon } from './icon';
 import { parentIcons } from './issue-parent-commands';
 import { IssueStatusIcon } from './issue-status-icon';
 import { labelItems } from './labels-picker';
+import { milestoneChangeText, milestoneStep } from './milestone-picker';
 import type { PickerItem, PickerSection } from './picker';
 import { priorityItems } from './priority-picker';
 import { projectSections } from './project-picker';
@@ -129,6 +140,7 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
   const viewers = useCommonViewers(projectIds);
   const moveTargets = useMoveTargets(myId, commonValue(issues, (issue) => issue.project_id) ?? '');
   const today = useToday();
+  const milestones = useMilestonesOf(commonValue(issues, (issue) => issue.project_id));
   const scale = useSharedEstimateScale(projectIds);
   const teamStatuses = useCommonTeamStatuses(issues);
   /** Cycles belong to a team: they are offered while every issue is in one team's projects. */
@@ -151,12 +163,7 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
   const [deleting, setDeleting] = useState<{ subIssues: number } | null>(null);
 
   const requestDelete = useCallback(() => {
-    const query = new Query(store);
-    const marked = new Set(issues.map((issue) => issue.id));
-    const staying = issues
-      .flatMap((issue) => duplicableSubIssues(query, issue.id))
-      .filter((sub) => !marked.has(sub.id));
-    setDeleting({ subIssues: staying.length });
+    setDeleting({ subIssues: stayingSubIssues(new Query(store), issues).length });
   }, [issues, store]);
 
   const requestMove = useCallback(
@@ -355,6 +362,26 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
       });
     }
 
+    // Milestones belong to a project: offered while every issue is in one that has some.
+    if (milestones.length > 0) {
+      result.push({
+        id: 'bulk-actions:set-milestone',
+        title: 'Set milestone…',
+        group: 'issue',
+        icon: IconFlag,
+        reference,
+        opensStep: true,
+        run: () =>
+          milestoneStep({
+            id: 'bulk-actions:milestone',
+            milestones,
+            current: commonValue(issues, (issue) => issue.milestone_id),
+            pick: (milestone) =>
+              sent(milestoneRequests(issues, milestone?.id ?? null), milestoneChangeText(milestone?.name ?? null)),
+          }),
+      });
+    }
+
     if (scale !== 'none') {
       result.push({
         id: 'bulk-actions:set-estimate',
@@ -363,6 +390,7 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
         icon: IconTriangle,
         reference,
         keywords: ['points', 'size'],
+        shortcut: 'issue.set-estimate',
         opensStep: true,
         run: () =>
           estimateStep({
@@ -381,6 +409,7 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
       icon: IconCalendar,
       reference,
       keywords: ['deadline'],
+      shortcut: 'issue.set-due-date',
       opensStep: true,
       run: () =>
         dueDateStep({
@@ -604,6 +633,7 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
     requestDelete,
     needsConnection,
     teamStatuses,
+    milestones,
   ]);
 
   const move = async () => {

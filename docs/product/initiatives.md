@@ -6,7 +6,7 @@ An **initiative** is a goal of the workspace that groups projects: a name, a des
 
 ## Who sees what
 
-- Every member of the workspace sees every initiative: its name, description, properties and updates. There are no private initiatives.
+- Every member of the workspace sees every initiative: its name, description, properties and updates. There are no private initiatives. **Guests** see none of them ([permissions](../architecture/permissions.md), #715).
 - A **project of an initiative** is seen only by the people who can see the project. Everything an initiative shows about its projects is counted from those alone: the list and the number of projects, progress, health, dates, milestones and the timeline. Two people can see different numbers for one initiative.
 - Nothing about a hidden project reaches a device: not its link to the initiative, not its id. Adding or removing one changes nothing anybody else can see.
 - What a person writes in a name, a description or an update is read by the whole workspace, like anything written there.
@@ -15,13 +15,13 @@ An **initiative** is a goal of the workspace that groups projects: a name, a des
 
 | Action | Who |
 | --- | --- |
-| Create, edit, post an update | Every member |
-| Add or remove a project | Who can see that project; an archived one too |
-| Delete the initiative | Its creator or a workspace owner. Its projects stay; its updates go |
+| Create, edit, post an update | Every member but a guest |
+| Add or remove a project | A member but a guest who can see that project; an archived one too |
+| Delete the initiative | Its creator, an owner or an admin. Its projects stay; its updates go |
 | Edit an update | Its author |
-| Delete an update | Its author or a workspace owner |
+| Delete an update | Its author, an owner or an admin |
 
-The owner is a current member of the workspace; removing them leaves the initiative without one. A project can belong to several initiatives.
+The owner is a current member of the workspace and not a guest; removing them, or making them a guest, leaves the initiative without one. A project can belong to several initiatives.
 
 ## On a project
 

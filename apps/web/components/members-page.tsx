@@ -1,5 +1,6 @@
 'use client';
 
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { failureText, matchingPeople, soleOwnerId, type WorkspaceRole } from '../lib/members';
 import { safeReportError } from '../lib/report-error';
@@ -20,11 +21,12 @@ type Removal = { userId: string; returnFocus: RefObject<HTMLElement | null> };
 
 /**
  * The workspace members page, `[WS-MEMBERS]` (F15, #95), opened from the workspace menu. The list is the synced
- * `workspace_member` and `user` rows, so it shows at once and offline. An owner changes a role from the role button or
+ * `workspace_member` and `user` rows, so it shows at once and offline. An owner or admin changes a role from the role button or
  * "⋯" and removes someone behind the impact dialog; both are online mutations, so offline they are disabled with
  * "Needs a connection" and the row shows the new role only after the server applied it. The last owner can be neither
  * demoted nor removed (D10): that is read from the synced rows, the server refuses it too. A member sees the same list
- * read-only. An owner also sees the pending invitations below the list (#98).
+ * read-only. Admins (#715) manage it like owners, except for owners. Both also see the pending invitations below the list
+ * (#98).
  */
 export function MembersPage() {
   const identity = useSyncIdentity();
@@ -39,7 +41,7 @@ export function MembersPage() {
   /** The person whose removal was confirmed and has no answer yet. */
   const removalInFlight = useRef<string | null>(null);
 
-  const owner = viewerRole === 'owner';
+  const manages = isWorkspaceAdmin(viewerRole);
   const guard = useConnectionGuard();
   const { online } = guard;
   const offline = !online && sync.stopped === null;
@@ -153,7 +155,7 @@ export function MembersPage() {
                     person={person}
                     role={pending[userId] ?? person.membership.role}
                     isYou={userId === identity.userId}
-                    canManage={owner}
+                    viewerRole={viewerRole}
                     soleOwner={userId === soleOwner}
                     unavailable={unavailable}
                     busy={userId in pending}
@@ -165,7 +167,7 @@ export function MembersPage() {
             </ul>
           </>
         )}
-        <PendingInvitations owner={owner} />
+        <PendingInvitations manages={manages} />
       </ShellContent>
       {removal && removing && (
         <RemoveMemberDialog

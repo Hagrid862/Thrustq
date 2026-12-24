@@ -58,11 +58,11 @@ describe('state', () => {
     expect(status('Canceled', 'canceled')).toBe('canceled');
     expect(status('Duplicate', 'canceled')).toBe('canceled');
     // Linear also has a state type of its own for duplicates.
-    expect(importStatus({ name: 'Duplicate', type: 'duplicate' })).toEqual({ status: 'canceled', guessed: false });
+    expect(importStatus({ name: 'Duplicate', type: 'duplicate' })).toEqual({ status: 'duplicate', guessed: false });
   });
 
-  it('puts Triage and a type it does not know in Backlog and says it guessed', () => {
-    expect(importStatus({ name: 'Triage', type: 'triage' })).toEqual({ status: 'backlog', guessed: true });
+  it('keeps Triage, and puts a type it does not know in Backlog and says it guessed', () => {
+    expect(importStatus({ name: 'Triage', type: 'triage' })).toEqual({ status: 'triage', guessed: false });
     expect(importStatus({ name: 'Paused', type: 'paused' })).toEqual({ status: 'backlog', guessed: true });
     expect(importStatus({ name: 'Backlog', type: 'backlog' }).guessed).toBe(false);
   });

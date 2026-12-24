@@ -476,7 +476,8 @@ describe.runIf(hasTestDatabase)('project member mutations', () => {
     });
   });
 
-  describe('on the next pull', () => {
+  // Every test here pulls as each viewer several times over: past the 5 s default on a busy CI runner.
+  describe('on the next pull', { timeout: 30_000 }, () => {
     const pull = (viewer: LeakViewer, from: Held = nothingHeld) =>
       request(app.getHttpServer())
         .post('/api/sync/pull')

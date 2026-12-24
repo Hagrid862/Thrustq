@@ -48,6 +48,8 @@ const keys: Record<ProjectSortKey, (row: ProjectListRow) => string | number | nu
   progress: (row) => (row.total === 0 ? null : row.done / row.total),
 };
 
+export const sortKeys = Object.keys(keys) as ProjectSortKey[];
+
 /** A new array in the chosen order. Projects without a value stand last either way; ties go by name. */
 export function sortProjects(rows: readonly ProjectListRow[], sort: ProjectSort): ProjectListRow[] {
   const key = keys[sort.key];

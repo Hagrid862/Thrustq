@@ -6,6 +6,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { emptyDraft } from '../lib/issue/create-issue';
 import { id, rows, TEAM, WEB } from '../lib/local-db/testing';
+import { QA, teamStatuses } from '../lib/status/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { BUG, issueRows } from '../lib/store/issue-fixture';
 import { ANA, BEN, OTHER_TEAM, WEBSITE } from '../lib/store/sidebar-fixture';
@@ -56,7 +57,7 @@ function setup({
   const store = new Store();
   store.batch((tx) => {
     const team = issueRows.team.map((row) => ({ ...row, estimate_scale: 'fibonacci' as const }));
-    tx.replaceConfirmed({ ...issueRows, team, issue_template });
+    tx.replaceConfirmed({ ...issueRows, team, issue_template, team_status: teamStatuses });
     tx.setStatus('ready');
   });
   render(
@@ -85,6 +86,31 @@ afterEach(() => {
 });
 
 describe('the create form with a template', () => {
+  it('gives the issue and its sub-issues the team statuses the template names (#775)', async () => {
+    const { user, mutate } = setup({
+      issue_template: [
+        {
+          ...release,
+          status: 'in_review',
+          status_id: QA,
+          // A status the team no longer has is left out: its category stands.
+          sub_issues: [
+            sub('Test it', { status: 'in_review', status_id: QA }),
+            sub('Tag it', { status: 'todo', status_id: id('ee') }),
+          ],
+        },
+      ],
+    });
+    await pick(user, /Release/);
+    expect(chip('Status: QA')).toBeTruthy();
+    await user.click(chip(/^Create issue/));
+    const [parent, test, tag] = mutate.mock.calls.map(([, args]) => args);
+    expect(parent).toMatchObject({ status: 'in_review', status_id: QA });
+    expect(test).toMatchObject({ status: 'in_review', status_id: QA });
+    expect(tag).toMatchObject({ status: 'todo' });
+    expect(tag).not.toHaveProperty('status_id');
+  });
+
   it('has no template chip while there are no templates', () => {
     setup({ issue_template: [] });
     expect(within(dialog()).queryByRole('button', { name: /^Template/ })).toBeNull();
@@ -121,6 +147,14 @@ describe('the create form with a template', () => {
       priority: 'low',
     });
     expect(tag).toMatchObject({ parent_id: parent?.id, title: 'Tag it', estimate: 5 });
+  });
+
+  it('sends a template’s Backlog, so it is not triaged, and drops it with the template (#708)', async () => {
+    const backlog = rows.template(id('e3'), { name: 'Chore', title: 'Tidy up', status: 'backlog' });
+    const { user, mutate } = setup({ issue_template: [backlog] });
+    await pick(user, /Chore/);
+    await user.click(chip(/^Create issue/));
+    expect(mutate.mock.calls[0]?.[1]).toMatchObject({ title: 'Tidy up', status: 'backlog' });
   });
 
   it('moves to the team of a team template, and brings nothing once the template is taken off', async () => {

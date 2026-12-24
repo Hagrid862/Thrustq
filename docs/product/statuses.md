@@ -2,13 +2,14 @@
 
 > Issue: [#714](https://github.com/Hagrid862/Thrustq/issues/714), Linear parity. Tables: [data model](../architecture/data-model.md#team_status). Mutations: [sync protocol](../architecture/sync-protocol.md#mutations).
 
-Each team has its own statuses. Each status belongs to one of six **categories**, which are the fixed statuses Thrustq started with: Backlog, Todo, In Progress, In Review, Done and Canceled.
+Each team has its own statuses. Each status belongs to one of eight **categories**: Triage, Backlog, Todo, In Progress, In Review, Done, Canceled and Duplicate. Six of them are the steps of the work; Triage and Duplicate have their own actions ([triage](triage.md)).
 
 ## Rules
 
-- A new team starts with one status per category, named after it. Teams that existed before got the same six, and their issues the one of their category.
+- A new team starts with one status per category, named after it. Teams that existed before got the same, and their issues the one of their category.
+- A team has exactly one Triage and one Duplicate status. They can be renamed and colored, and no pickers offer them: an issue gets there through triage or by being marked a duplicate.
 - A status has a name (1 to 40 characters, unique in the team ignoring case), a color (red, blue, purple, orange, green, or the category's own) and a place in its category. The category never changes.
-- A team has at most 30 statuses and **at least one in each category**, so anything that names a category always has somewhere to go.
+- A team has at most 30 statuses (not counting Triage and Duplicate) and **at least one in each category**, so anything that names a category always has somewhere to go.
 - The first status of a category is its default: what an issue gets when only the category is named.
 - A board or list keeps what it remembers of a category (a hidden column, a closed group) with the category's oldest status, so a reorder does not move it to another.
 - Only workspace owners add, rename, color, reorder and delete statuses, online. Any member who can see an issue sets its status, offline too.
@@ -29,7 +30,7 @@ Categories are what everything outside a team's own pages works with, so these b
 
 - **Team settings → Statuses** (owners): the statuses by category, with add, rename and color, move up and down, and delete, which asks where the issues go. Online only.
 - Rows, cards, the issue page, peek, search, activity, notifications and copied prompts call a status by the team's name and show its color. The icon's shape stays that of the category.
-- The status picker, the command menu and the create issue form offer the statuses of the issue's team. A bulk change offers them when every selected issue is in one team, else the six categories.
+- The status picker, the command menu and the create issue form offer the statuses of the issue's team. A bulk change offers them when every selected issue is in one team, else the six categories of the work.
 - A list or board of one team (a team, a project or a cycle) has one group per status. My issues and other pages that can mix teams group by category.
 - The first status of a category keeps the category's group key, so hidden columns stay hidden. The account remembers closed groups by category, and another status of the category follows it until the list is touched.
 
@@ -41,5 +42,4 @@ Categories are what everything outside a team's own pages works with, so these b
 
 - Statuses in filters: a filter names categories.
 - Templates and recurring issues preset a category, not a team's status.
-- The importers map to categories and make no statuses.
-- Linear's separate Triage and Duplicate status types.
+- The importers match a source's status names with the team's statuses and, run by an owner or admin, make the missing ones (#776; [Linear](../guides/import-linear.md), [Jira](../guides/import-jira.md)).

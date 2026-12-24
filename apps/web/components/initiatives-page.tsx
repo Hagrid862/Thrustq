@@ -7,7 +7,7 @@ import { type InitiativeListRow, selectInitiativeList } from '../lib/initiative/
 import { initiativeStatusNames } from '../lib/initiative/status';
 import { dayLabel, progressSentence } from '../lib/project/format';
 import { routes } from '../lib/routes';
-import { useQuery, useStoreStatus } from '../lib/store';
+import { useQuery, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Button } from './button';
 import { HealthBadge } from './health-badge';
@@ -16,6 +16,7 @@ import { LazyCreateInitiativeDialog } from './lazy-create-initiative-dialog';
 import { ProjectGlyph } from './project-icon';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
+import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
 
 const TITLE = 'Initiatives';
@@ -33,12 +34,15 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
   const sync = useSyncStatus();
   const router = useRouter();
   const userId = identity?.userId;
+  const guest = useWorkspaceRole(userId) === 'guest';
   const rows = useQuery(`initiative-list:${userId}`, (query) => (userId ? selectInitiativeList(query, userId) : []));
   const [creating, setCreating] = useState(false);
 
   if (!identity || status !== 'ready' || (rows.length === 0 && !sync.hasCopy)) {
     return <ShellPlaceholder title={TITLE} />;
   }
+  // A guest sees no initiative (#715).
+  if (guest) return <ShellNotFound />;
 
   return (
     <>

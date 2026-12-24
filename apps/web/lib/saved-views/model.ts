@@ -18,8 +18,8 @@ import {
 } from '@thrustq/shared';
 import { type FilterField, type IssueFilters, restrictFilters, sameFilters } from '../filters/model';
 
-/** The fields of #775 every issue page honours. */
-const DETAIL_FIELDS: readonly FilterField[] = ['team_status', 'estimate', 'subscriber', 'content', 'completed'];
+/** The fields of #775 and the SLA (#810) every issue page honours. */
+const DETAIL_FIELDS: readonly FilterField[] = ['team_status', 'estimate', 'subscriber', 'content', 'completed', 'sla'];
 
 /** A project's list has no project or team filter: every issue is in it. */
 export const PROJECT_FILTER_FIELDS: readonly FilterField[] = [

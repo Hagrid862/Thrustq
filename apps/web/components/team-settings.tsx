@@ -26,6 +26,7 @@ import { TeamCycleSettings } from './team-cycle-settings';
 import { TeamEstimateSettings } from './team-estimate-settings';
 import { TeamGitAutomation } from './team-git-automation';
 import { TeamLifecycleSettings } from './team-lifecycle-settings';
+import { TeamStatusSettings } from './team-status-settings';
 
 const TITLE = 'Team settings';
 
@@ -209,6 +210,7 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
             </ul>
           )}
         </section>
+        <TeamStatusSettings teamId={teamId} />
         <TeamCycleSettings teamId={teamId} />
         <TeamEstimateSettings teamId={teamId} />
         <TeamLifecycleSettings teamId={teamId} />

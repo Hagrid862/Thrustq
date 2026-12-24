@@ -2,13 +2,13 @@
 
 /**
  * The status, priority, assignee and labels pickers of several issues at once (bulk edit, #453, P16). They are the pickers
- * of one issue with the same rows (`statusItems`, `priorityItems`, `assigneeSections`, `labelItems`), the same words
+ * of one issue with the same rows (`statusPicker`, `priorityItems`, `assigneeSections`, `labelItems`), the same words
  * and the same keys; a pick sends the normal mutation of each issue as one step (`useBulkChange`). What differs from
  * one issue: the check shows what every selected issue has (nothing when they differ), an issue that already has the
  * value is left alone, the assignees offered are those who can see every project of the selection, and a label goes on
  * every issue that lacks it, or off all of them when they all have it. "Create label" is not offered.
  */
-import { issuePrioritySchema, issueStatusSchema, type SyncRow } from '@thrustq/shared';
+import { issuePrioritySchema, type SyncRow } from '@thrustq/shared';
 import { useEffect, useMemo } from 'react';
 import { dueLabel } from '../lib/board/format-due';
 import {
@@ -28,6 +28,7 @@ import { dueDateChangeText } from '../lib/issue/due-date';
 import { estimateChangeText } from '../lib/issue/estimate';
 import { useBulkChange } from '../lib/issue/use-bulk-change';
 import { useSharedEstimateScale } from '../lib/issue/use-estimate-scale';
+import { useCommonTeamStatuses } from '../lib/status/use-statuses';
 import { personLabel, selectIssueLabels, selectProjectViewers, useLabels, useQuery } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
@@ -38,7 +39,7 @@ import type { IssuePickerProps } from './issue-picker';
 import { labelItems } from './labels-picker';
 import { Picker } from './picker';
 import { priorityItems } from './priority-picker';
-import { statusItems } from './status-picker';
+import { statusPicker } from './status-picker';
 
 type BulkPickerProps = Omit<IssuePickerProps, 'issueId'> & {
   /** The issues a pick changes, in reading order. */
@@ -53,17 +54,22 @@ export function useIssues(issueIds: readonly string[]): SyncRow<'issue'>[] {
 export function BulkStatusPicker({ issueIds, trigger, open, onOpenChange, returnFocusTo }: BulkPickerProps) {
   const issues = useIssues(issueIds);
   const { canEdit, run } = useBulkChange();
+  const rows = useCommonTeamStatuses(issues);
+  const { items, choiceOf } = statusPicker(rows);
   const pick = (value: string | null) => {
-    const status = issueStatusSchema.safeParse(value);
-    if (!status.success) return;
-    void run(statusRequests(issues, status.data), bulkAnnouncement(statusChangeText(status.data), issues.length));
+    const choice = choiceOf(value);
+    if (!choice) return;
+    void run(
+      statusRequests(issues, choice.category, choice.id),
+      bulkAnnouncement(statusChangeText(choice.category, choice.name), issues.length),
+    );
   };
   return (
     <Picker
       label={`Change status of ${issuesText(issues.length)}`}
       placeholder="Change status…"
-      items={statusItems}
-      value={commonValue(issues, (issue) => issue.status) ?? null}
+      items={items}
+      value={commonValue(issues, (issue) => (rows.length > 0 ? issue.status_id : issue.status)) ?? null}
       onValueChange={pick}
       trigger={trigger}
       open={open}

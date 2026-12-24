@@ -25,8 +25,9 @@ export type DropData = GroupRef & { name: string };
 export type DragData = DropData & { issueId: string; key: string };
 
 /** Whether a value can be that of a column: a status and a priority are one of theirs, the others may be "none". */
-function isColumn({ grouping, value }: Partial<GroupRef>): boolean {
-  if (grouping === 'status') return issueStatusSchema.safeParse(value).success;
+function isColumn({ grouping, value, status }: Partial<GroupRef>): boolean {
+  // A category, or the id of a team's status (#714).
+  if (grouping === 'status') return issueStatusSchema.safeParse(value).success || (!!status && value === status.id);
   if (grouping === 'priority') return issuePrioritySchema.safeParse(value).success;
   return (grouping === 'assignee' || grouping === 'cycle') && (value === null || typeof value === 'string');
 }
@@ -62,14 +63,16 @@ export function dropChange(end: {
   const data = end.source?.data;
   if (end.canceled || !isDragData(data)) return null;
   const column = columnToSet(data, end.target?.data);
-  return column === null ? null : { issueId: data.issueId, to: { grouping: column.grouping, value: column.value } };
+  if (column === null) return null;
+  const { grouping, value, status } = column;
+  return { issueId: data.issueId, to: { grouping, value, ...(status && { status }) } };
 }
 
 /** The field of an issue that a column of `grouping` stands for, with `value` in it. */
-export function movePatch({ grouping, value }: GroupRef): Partial<SyncRow<'issue'>> {
+export function movePatch({ grouping, value, status }: GroupRef): Partial<SyncRow<'issue'>> {
   switch (grouping) {
     case 'status':
-      return { status: issueStatusSchema.parse(value) };
+      return status ? { status: status.category, status_id: status.id } : { status: issueStatusSchema.parse(value) };
     case 'priority':
       return { priority: issuePrioritySchema.parse(value) };
     case 'assignee':
@@ -85,6 +88,18 @@ export function movePatch({ grouping, value }: GroupRef): Partial<SyncRow<'issue
 export function columnKeyOf(issue: SyncRow<'issue'>, grouping: MovableGrouping): string {
   const field = { status: 'status', priority: 'priority', assignee: 'assignee_id', cycle: 'cycle_id' } as const;
   return groupKey(grouping, issue[field[grouping]]);
+}
+
+/**
+ * The key of the column among `columns` the issue is in. Read from the columns, because a team's own status (#714) is
+ * not a field value that names one.
+ */
+export function columnKeyIn(
+  columns: readonly { key: string; issueIds: readonly string[] }[],
+  issue: SyncRow<'issue'>,
+  grouping: MovableGrouping,
+): string {
+  return columns.find((column) => column.issueIds.includes(issue.id))?.key ?? columnKeyOf(issue, grouping);
 }
 
 /**
@@ -107,10 +122,19 @@ export function moveRefusal(query: Query, issueId: string, { grouping, value }: 
 }
 
 /** Saves a move: one mutation, optimistic and offline capable, the same the pickers send. */
-export function sendMove(mutate: IssueMutation['mutate'], issueId: string, { grouping, value }: GroupRef): void {
+export function sendMove(
+  mutate: IssueMutation['mutate'],
+  issueId: string,
+  { grouping, value, status }: GroupRef,
+): void {
   switch (grouping) {
     case 'status':
-      void mutate('issue.set_status', { issue_id: issueId, status: issueStatusSchema.parse(value) });
+      void mutate(
+        'issue.set_status',
+        status
+          ? { issue_id: issueId, status: status.category, status_id: status.id }
+          : { issue_id: issueId, status: issueStatusSchema.parse(value) },
+      );
       return;
     case 'priority':
       void mutate('issue.set_priority', { issue_id: issueId, priority: issuePrioritySchema.parse(value) });

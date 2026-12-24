@@ -16,7 +16,7 @@ import { toast } from '../lib/toast';
 import { Button } from './button';
 import { useOpenCommandStep } from './command-menu-provider';
 import { useParentSteps } from './issue-parent-commands';
-import { StatusIcon } from './status-icon';
+import { IssueStatusIcon } from './issue-status-icon';
 
 type Props = {
   issue: Pick<SyncRow<'issue'>, 'id' | 'project_id' | 'parent_id'>;
@@ -158,7 +158,7 @@ function SubIssueRow({ issueId, workspace }: { issueId: string; workspace: strin
         'focus-visible:outline-2 focus-visible:outline-accent-focus',
       )}
     >
-      <StatusIcon status={issue.status} />
+      <IssueStatusIcon issue={issue} />
       <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums">{key}</span>
       <span className="min-w-0 flex-1 truncate text-text-primary">{issue.title}</span>
     </Link>

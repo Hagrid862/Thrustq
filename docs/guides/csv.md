@@ -18,7 +18,8 @@ The file holds the issues the page lists at that moment: its filters and its dis
 | --- | --- |
 | ID | `WEB-42` |
 | Title, Description | The text, Markdown as written |
-| Status, Priority | The names the app shows (`In Progress`, `No priority`) |
+| Status, Priority | The names the app shows (`In Progress`, `No priority`); Status is the category |
+| Team status | The team's own name for the status ([statuses](../product/statuses.md)). The importer does not read it |
 | Assignee | The name, or the email address of a person without one |
 | Labels | Names, separated by `, ` |
 | Project | The project's name |

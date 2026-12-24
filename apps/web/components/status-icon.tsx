@@ -1,4 +1,4 @@
-import type { IssueStatus } from '@thrustq/shared';
+import type { IssueStatus, LabelColor } from '@thrustq/shared';
 import type { ComponentPropsWithRef, ReactNode } from 'react';
 import { cx } from '../lib/cx';
 
@@ -56,19 +56,31 @@ const shapes: Record<IssueStatus, ReactNode> = {
   ),
 };
 
-type Props = Omit<ComponentPropsWithRef<'svg'>, 'children' | 'aria-label' | 'role'> & {
+/** A team's own color for a status (#714), over the category's. */
+const teamColors: Record<LabelColor, string> = {
+  red: 'text-label-red',
+  blue: 'text-label-blue',
+  purple: 'text-label-purple',
+  orange: 'text-label-orange',
+  green: 'text-label-green',
+};
+
+type Props = Omit<ComponentPropsWithRef<'svg'>, 'children' | 'aria-label' | 'role' | 'name' | 'color'> & {
   status: IssueStatus;
+  /** The team's name for the status, over the category's. */
+  name?: string;
+  color?: LabelColor | null;
 };
 
 /**
  * `icon/status/*` (icons.md, custom icons): 14 px, shape and `status/*` color. Never decorative:
  * it is named after the status (accessibility.md). `className` is for layout, not colors.
  */
-export function StatusIcon({ status, className, ...rest }: Props) {
+export function StatusIcon({ status, name, color, className, ...rest }: Props) {
   return (
     <svg
       role="img"
-      aria-label={statusNames[status]}
+      aria-label={name ?? statusNames[status]}
       focusable="false"
       width={14}
       height={14}
@@ -78,7 +90,7 @@ export function StatusIcon({ status, className, ...rest }: Props) {
       strokeWidth={(1.5 * 24) / 14}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={cx('shrink-0', colors[status], className)}
+      className={cx('shrink-0', color ? teamColors[color] : colors[status], className)}
       {...rest}
     >
       {shapes[status]}

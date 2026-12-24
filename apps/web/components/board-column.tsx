@@ -14,6 +14,7 @@ import { issueKey } from '../lib/issue/issue-key';
 import type { OpenRowPicker, RowPicker } from '../lib/list/use-row-shortcuts';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
 import { drawnRuns, listHeight, offsetAt } from '../lib/list/windowing';
+import { useIssueStatus } from '../lib/status/use-statuses';
 import { personLabel, useIsBlocked, useIssue, useRow, useStore, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import type { SelectionItemProps } from '../lib/use-selection';
@@ -23,7 +24,6 @@ import { IconButton } from './icon-button';
 import { groupLabel } from './issue-group-header';
 import { MeasuredItem } from './measured-item';
 import { priorityNames } from './priority-icon';
-import { statusNames } from './status-icon';
 
 type Props = {
   /** What the column stands for and its issues in display order. */
@@ -95,10 +95,10 @@ function CardSlot({
   const assignee = useUser(issue?.assignee_id);
   const blocked = useIsBlocked(issueId, useSyncIdentity()?.userId);
   const key = issue && project ? issueKey(project.prefix, issue) : '';
-  const { grouping, value } = group;
+  const { grouping, value, status: groupStatus } = group;
   const data = useMemo<DragData | undefined>(
-    () => (key ? { issueId, key, grouping, value, name: groupName } : undefined),
-    [issueId, key, grouping, value, groupName],
+    () => (key ? { issueId, key, grouping, value, status: groupStatus, name: groupName } : undefined),
+    [issueId, key, grouping, value, groupStatus, groupName],
   );
   const { ref: dragRef, isDragSource } = useDraggable({
     id: cardKey,
@@ -121,10 +121,11 @@ function CardSlot({
     [dragRef, itemRef],
   );
 
+  const status = useIssueStatus(issue);
   const summary = issue
     ? [
         `${key}: ${issue.title}`,
-        statusNames[issue.status],
+        status.name,
         priorityNames[issue.priority],
         assignee ? `assigned to ${personLabel(assignee)}` : 'unassigned',
         ...(blocked ? ['blocked'] : []),
@@ -239,7 +240,8 @@ export function BoardColumn({
     () => issueIds.map((issueId) => itemKey({ key: group.key, grouping }, issueId)),
     [issueIds, group.key, grouping],
   );
-  const dropData = useMemo<DropData>(() => ({ grouping, value, name }), [grouping, value, name]);
+  const { status } = group;
+  const dropData = useMemo<DropData>(() => ({ grouping, value, status, name }), [grouping, value, status, name]);
   const { ref: dropRef, isDropTarget } = useDroppable({ id: group.key, data: dropData, disabled: !canDrag });
   const { source } = useDragOperation();
   const sourceData = isDragData(source?.data) ? source.data : null;
@@ -278,12 +280,12 @@ export function BoardColumn({
         'flex h-full w-300 shrink-0 flex-col gap-8 rounded-8 p-8 transition-colors duration-(--motion-hover-out)',
         targeted && 'bg-surface-selected',
       )}
-      data-status={grouping === 'status' ? value : undefined}
+      data-status={grouping === 'status' ? (group.status?.category ?? value) : undefined}
       data-column={group.key}
       data-drop-target={targeted || undefined}
     >
       <header className="flex h-32 shrink-0 items-center gap-8 pl-8">
-        <GroupIcon grouping={grouping} value={value} />
+        <GroupIcon grouping={grouping} value={value} status={status} />
         <h2
           id={headingId}
           aria-label={groupLabel(name, issueIds.length)}

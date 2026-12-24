@@ -16,7 +16,7 @@ import { MarkdownEditor } from './markdown-editor';
 
 afterEach(cleanup);
 
-const issues: IssueOption[] = [{ key: 'WEB-42', title: 'Ship the editor', status: 'todo' }];
+const issues: IssueOption[] = [{ key: 'WEB-42', title: 'Ship the editor', status: 'todo', statusName: 'Todo' }];
 const findIssues = (query: string) =>
   issues.filter((issue) => `${issue.key} ${issue.title}`.toLowerCase().includes(query.toLowerCase()));
 const people = [{ id: '00000000-0000-4000-8000-000000000001', name: 'Ada' }];

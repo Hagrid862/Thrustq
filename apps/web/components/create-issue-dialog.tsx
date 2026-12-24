@@ -19,6 +19,7 @@ import {
   labelColorSchema,
   MARKDOWN_MAX_LENGTH,
   nameSchema,
+  statusOfIssue,
 } from '@thrustq/shared';
 import { type KeyboardEvent, type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useAttach } from '../lib/attachment/use-attach';
@@ -46,6 +47,8 @@ import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { matchesShortcut } from '../lib/shortcuts/definitions';
 import { useShortcut } from '../lib/shortcuts/hooks';
+import { isCurrentStatus } from '../lib/status/team-statuses';
+import { useTeamStatuses } from '../lib/status/use-statuses';
 import {
   personLabel,
   Query,
@@ -91,7 +94,7 @@ import { priorityItems } from './priority-picker';
 import { projectSections } from './project-picker';
 import { RefusedChangeLine } from './refused-change';
 import { StatusIcon, statusNames } from './status-icon';
-import { statusItems } from './status-picker';
+import { statusPicker } from './status-picker';
 import { Toggle } from './toggle';
 
 type Props = {
@@ -178,6 +181,16 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   );
   const chosenCycle = cycleChoices.cycles.find((cycle) => cycle.id === draft.cycleId);
   const scale = useEstimateScale(draft.projectId);
+  const teamStatuses = useTeamStatuses(project?.team_id);
+  const statuses = statusPicker(teamStatuses);
+  // Picked for another team, or for another category since: the category's first status stands.
+  const statusRow = statusOfIssue(teamStatuses, { status: draft.status, status_id: draft.statusId });
+  // No status picked and the category's first one picked are the same choice: going back to it is no change to discard.
+  const resolved = (of: typeof draft) => ({
+    ...of,
+    statusId: statusOfIssue(teamStatuses, { status: of.status, status_id: of.statusId })?.id ?? null,
+  });
+  const statusName = statusRow?.name ?? statusNames[draft.status];
   const created = useRef(new Set<string>());
   const chosenLabels = labels.filter((label) => draft.labelIds.includes(label.id));
   const templateItems = useMemo(() => {
@@ -196,7 +209,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
 
   // The page is about to load again: what is in the form waits in this tab and opens again. `CreateIssueProvider`
   // forgets it when the form closes.
-  useKeptForm('issue', () => (open ? (hasContent(draft, baseline) ? draft : 'empty') : null));
+  useKeptForm('issue', () => (open ? (hasContent(resolved(draft), resolved(baseline)) ? draft : 'empty') : null));
 
   // Expanding with "Add details" puts the caret in the description, where the person goes next.
   useEffect(() => {
@@ -343,6 +356,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
             estimate,
             parentId,
             status: duplicate ? 'canceled' : draft.status,
+            statusId: !duplicate && draft.statusId && draft.statusId === statusRow?.id ? draft.statusId : null,
             // A label deleted or merged while the form was open is left out, not a reason to refuse the issue.
             labelIds: draft.labelIds.filter(
               // One made in this form may not have been pulled yet.
@@ -447,7 +461,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
         open={open}
         onOpenChange={(next, details) => {
           if (next) return;
-          if (hasContent(draft, baseline)) {
+          if (hasContent(resolved(draft), resolved(baseline))) {
             // `Esc` with content asks first (F6); nothing is lost until the person says so.
             details.cancel();
             setConfirming(true);
@@ -548,20 +562,17 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                   <Picker
                     label="Set status"
                     placeholder="Set status…"
-                    items={statusItems}
-                    value={draft.status}
+                    items={statuses.items}
+                    value={statusRow?.id ?? draft.status}
                     onValueChange={(value) => {
-                      const status = statusItems.find((item) => item.value === value)?.value;
-                      if (status) set({ status: status as Draft['status'] });
+                      const choice = statuses.choiceOf(value);
+                      if (choice && !isCurrentStatus(choice, draft, statusRow))
+                        set({ status: choice.category, statusId: choice.id ?? null });
                     }}
                     trigger={
-                      <Button
-                        ref={chipRef('status')}
-                        size="small"
-                        aria-label={chipName('Status', statusNames[draft.status])}
-                      >
-                        <StatusIcon status={draft.status} />
-                        {statusNames[draft.status]}
+                      <Button ref={chipRef('status')} size="small" aria-label={chipName('Status', statusName)}>
+                        <StatusIcon status={draft.status} name={statusRow?.name} color={statusRow?.color} />
+                        {statusName}
                       </Button>
                     }
                     {...picker('status')}

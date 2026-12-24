@@ -1,6 +1,6 @@
 'use client';
 
-import { DEFAULT_DISPLAY_OPTIONS, type DisplayOptions, type IssueStatus } from '@thrustq/shared';
+import { DEFAULT_DISPLAY_OPTIONS, type DisplayOptions, issueStatusSchema } from '@thrustq/shared';
 import { type ReactNode, useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   createInGroupLabel,
@@ -100,7 +100,7 @@ function DisplayGroupHeader({
   return (
     <IssueGroupHeader
       name={name}
-      icon={<GroupIcon grouping={group.grouping} value={group.value} />}
+      icon={<GroupIcon grouping={group.grouping} value={group.value} status={group.status} />}
       count={count}
       expanded={expanded}
       onToggle={() => onToggle(group)}
@@ -172,7 +172,18 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
   if (groupState.key !== memoryKey)
     setGroupState({ key: memoryKey, collapsed: rememberedCollapsed(memoryKey) ?? null });
   // By status, the closed groups are kept as statuses; otherwise as group keys.
-  const collapsed: ReadonlySet<string> = groupState.collapsed ?? (byStatus ? account.collapsed : NONE_COLLAPSED);
+  // A team's further status in a category (#714) goes by its id and follows the category until the list is touched.
+  const accountCollapsed = useMemo(
+    () =>
+      new Set<string>([
+        ...account.collapsed,
+        ...groups.flatMap((group) =>
+          group.status && group.value && account.collapsed.has(group.status.category) ? [group.value] : [],
+        ),
+      ]),
+    [account.collapsed, groups],
+  );
+  const collapsed: ReadonlySet<string> = groupState.collapsed ?? (byStatus ? accountCollapsed : NONE_COLLAPSED);
   const collapsedKeys = useMemo(
     () => (byStatus ? new Set([...collapsed].map((status) => groupKey('status', status))) : collapsed),
     [byStatus, collapsed],
@@ -241,12 +252,14 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
   const toggle = useCallback(
     (group: DisplayGroup) => {
       if (find) return;
-      const value = byStatus ? (group.value as IssueStatus) : group.key;
+      const value = byStatus ? (group.value as string) : group.key;
       const next = new Set(collapsed);
       if (!next.delete(value)) next.add(value);
       rememberCollapsed(memoryKey, next);
       setGroupState({ key: memoryKey, collapsed: next });
-      if (byStatus) account.save(group.value as IssueStatus, next.has(value));
+      // The account remembers categories.
+      const category = issueStatusSchema.safeParse(group.value);
+      if (byStatus && category.success) account.save(category.data, next.has(value));
     },
     [find, byStatus, collapsed, memoryKey, account.save],
   );

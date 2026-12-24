@@ -118,7 +118,11 @@ export function FavoritesSection({ workspace }: { workspace: string }) {
             <SidebarItem
               icon={iconOf(entry)}
               iconClassName={entry.look?.color ? projectIconColors[entry.look.color] : undefined}
-              leading={entry.status ? <StatusIcon status={entry.status} /> : undefined}
+              leading={
+                entry.status ? (
+                  <StatusIcon status={entry.status} name={entry.statusName} color={entry.statusColor} />
+                ) : undefined
+              }
               label={entry.label}
               href={entry.href}
               selected={pathname === entry.href}

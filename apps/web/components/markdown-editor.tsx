@@ -40,7 +40,7 @@ import { useFieldControl } from './field';
 import { FormatToolbar } from './format-toolbar';
 import type { MarkdownHeadingLevel } from './markdown';
 import { SegmentedControl } from './segmented-control';
-import { StatusIcon, statusNames } from './status-icon';
+import { StatusIcon } from './status-icon';
 import { type Suggestion, SuggestionList, suggestionOptionId } from './suggestion-list';
 
 export type MarkdownEditorMode = 'write' | 'preview';
@@ -255,8 +255,8 @@ export function MarkdownEditor({
       return (findIssues?.(query) ?? []).map((issue) => ({
         key: issue.key,
         label: `${issue.key} ${issue.title}`,
-        said: statusNames[issue.status],
-        leading: <StatusIcon status={issue.status} />,
+        said: issue.statusName,
+        leading: <StatusIcon status={issue.status} name={issue.statusName} color={issue.statusColor} />,
         insert: issue.key,
       }));
     }

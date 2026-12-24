@@ -8,7 +8,7 @@ import { ISSUE_JUMP_LIMIT, searchIssues } from '../lib/issue/search';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { Query, useIssue, useIssueRelations, useRow, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
-import { StatusIcon } from './status-icon';
+import { IssueStatusIcon } from './issue-status-icon';
 
 /** Opens the step of one relation action: pick the other issue by searching, in the command menu (P15). */
 export type RelationSteps = (action: RelationAction) => CommandStep;
@@ -70,7 +70,7 @@ export function useRelationSteps(issueId: string | null): RelationSteps | null {
               reference: movedFrom ?? key,
               description: present ? 'Current' : movedFrom ? `moved to ${key}` : undefined,
               group: 'issues' as const,
-              leading: <StatusIcon status={other.status} />,
+              leading: <IssueStatusIcon issue={other} />,
               run: (menu) => {
                 menu.close();
                 if (present) return;

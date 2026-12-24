@@ -10,6 +10,7 @@ Each team has its own statuses. Each status belongs to one of six **categories**
 - A status has a name (1 to 40 characters, unique in the team ignoring case), a color (red, blue, purple, orange, green, or the category's own) and a place in its category. The category never changes.
 - A team has at most 30 statuses and **at least one in each category**, so anything that names a category always has somewhere to go.
 - The first status of a category is its default: what an issue gets when only the category is named.
+- A board or list keeps what it remembers of a category (a hidden column, a closed group) with the category's oldest status, so a reorder does not move it to another.
 - Only workspace owners add, rename, color, reorder and delete statuses, online. Any member who can see an issue sets its status, offline too.
 - Deleting a status moves its issues to another status of the same category (the first one, or the one named). Their category does not change, so this writes no Activity and does not touch `updated_at`.
 - Moving an issue to another team gives it that team's status of the same name in the category, else the default. The old team's status names leave the issue's Activity and notifications, which keep the categories: the people of the new team need not see the old one.
@@ -23,6 +24,14 @@ Categories are what everything outside a team's own pages works with, so these b
 - GitHub automation (a rule moves an issue to a category; an issue already in it keeps its status);
 - issue templates and recurring issues (they preset a category);
 - API tokens, the MCP server, the importers, webhooks, clients and queued changes from before statuses.
+
+## In the web app
+
+- **Team settings → Statuses** (owners): the statuses by category, with add, rename and color, move up and down, and delete, which asks where the issues go. Online only.
+- Rows, cards, the issue page, peek, search, activity, notifications and copied prompts call a status by the team's name and show its color. The icon's shape stays that of the category.
+- The status picker, the command menu and the create issue form offer the statuses of the issue's team. A bulk change offers them when every selected issue is in one team, else the six categories.
+- A list or board of one team (a team, a project or a cycle) has one group per status. My issues and other pages that can mix teams group by category.
+- The first status of a category keeps the category's group key, so hidden columns stay hidden. The account remembers closed groups by category, and another status of the category follows it until the list is touched.
 
 ## In the API
 

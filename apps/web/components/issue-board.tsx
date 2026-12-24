@@ -4,7 +4,7 @@ import { DragDropProvider, DragOverlay, useDragDropManager } from '@dnd-kit/reac
 import { IconEye } from '@tabler/icons-react';
 import { DEFAULT_DISPLAY_OPTIONS, type DisplayOptions, HIDDEN_COLUMNS_MAX } from '@thrustq/shared';
 import { type ComponentProps, useCallback, useMemo, useRef, useState } from 'react';
-import { canDragIn, columnKeyOf, dropChange, isDragData, moveRefusal, sendMove } from '../lib/board/drag';
+import { canDragIn, columnKeyIn, dropChange, isDragData, moveRefusal, sendMove } from '../lib/board/drag';
 import type { Lift } from '../lib/board/keyboard-drag';
 import { cx } from '../lib/cx';
 import {
@@ -60,7 +60,7 @@ function HiddenColumn({ group, onShow }: { group: DisplayGroup; onShow?: (group:
   const name = useGroupName(group);
   return (
     <li className="flex h-32 items-center gap-8 pl-8">
-      <GroupIcon grouping={group.grouping} value={group.value} />
+      <GroupIcon grouping={group.grouping} value={group.value} status={group.status} />
       <span className="min-w-0 truncate text-small text-text-secondary">{name}</span>
       <span className="text-small text-text-tertiary tabular-nums">{group.issueIds.length}</span>
       <span className="flex-1" />
@@ -268,7 +268,7 @@ export function IssueBoard({
               onPicker={onPicker}
               lift={
                 lift && lifted && movable
-                  ? { issueId: lift.issueId, target: lift.target, from: columnKeyOf(lifted, grouping) }
+                  ? { issueId: lift.issueId, target: lift.target, from: columnKeyIn(shownGroups, lifted, grouping) }
                   : null
               }
               onCreate={(column) => createIssue.open({ ...create, ...groupDefaults(column) })}

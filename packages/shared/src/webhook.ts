@@ -99,7 +99,7 @@ export const WEBHOOK_EDITOR_NOT_OWNER_REASON =
 /** One webhook as an owner sees it. Never the secret, in any form. */
 export const webhookSchema = z.object({
   id: z.uuid(),
-  /** The address of a chat webhook holds its secret, so only its host and last 4 characters are here. */
+  /** The address of a chat webhook holds its secret: only its host, last 4 characters and a fingerprint are here. */
   url: z.string(),
   format: webhookFormatSchema,
   /** Whether a chat webhook sends issues of private projects. False for `json`, which this does not narrow. */

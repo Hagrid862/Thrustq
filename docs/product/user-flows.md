@@ -267,6 +267,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 1. `[MYISSUES]` lists every issue assigned to the user, across all visible projects, grouped by status in the same order as `[LIST]`. Done and Canceled are collapsed. Rows show the project and no assignee avatar.
 2. Newly assigned issues carry the "new" marker, a dot on the row (F16).
 3. Same keyboard, inline editing and filters as `[LIST]`.
+4. Three more tabs sit above the list, and the address keeps the open one (`?tab=`). **Created**: issues the user created. **Subscribed**: issues the user is subscribed to. **Activity**: issues the user changed or commented on, last updated first; automatic changes (auto-close, auto-archive, cycle rollover) do not count. Archived issues are left out. Saved views and the "new" marker belong to Assigned only.
 
 **Alternatives and errors**
 - Nothing assigned: calm empty state ("Nothing assigned to you").

@@ -360,16 +360,23 @@
       "breakpoints": true
     },
     {
+      "idx": 51,
+      "version": "7",
+      "when": 1798083153277,
+      "tag": "0051_web-push",
+      "breakpoints": true
+    },
+    {
       "idx": 52,
       "version": "7",
-      "when": 1798085672799,
+      "when": 1798087176669,
       "tag": "0052_add-webhook-format",
       "breakpoints": true
     },
     {
       "idx": 53,
       "version": "7",
-      "when": 1798085771304,
+      "when": 1798087203774,
       "tag": "0053_add-sentry-integration",
       "breakpoints": true
     }

@@ -81,7 +81,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 /** What happened, in a few words, from the actor's name. No comment text: the email names the issue and no more. */
-function describeChange(row: Pick<ClaimedRow, 'type' | 'data' | 'actor_name'>): string {
+export function describeChange(row: Pick<ClaimedRow, 'type' | 'data' | 'actor_name'>): string {
   const actor = row.actor_name?.trim() || 'Someone';
   switch (row.type) {
     case 'assigned':

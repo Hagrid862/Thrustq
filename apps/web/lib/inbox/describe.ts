@@ -1,6 +1,7 @@
 import { type IssueStatus, isEmoji, issueStatusSchema, type NotificationType, type SyncRow } from '@thrustq/shared';
 import { statusNames } from '../../components/status-icon';
 import { listDate } from '../list/format-date';
+import { isSystemNotification } from './filters';
 
 /**
  * What a notification says after who did it (P7): "commented", "replied", "reacted 👍", "assigned you", "mentioned you",
@@ -48,9 +49,4 @@ export function notificationPhrase(who: string, notification: Pick<SyncRow<'noti
   const what = notificationWhat(notification);
   if (isSystemNotification(notification.type)) return what;
   return notification.type === 'status_changed' ? `${who}, ${what}` : `${who} ${what}`;
-}
-
-/** A notification no person caused (#704): the row shows no one, though `actor_id` is filled in. */
-export function isSystemNotification(type: NotificationType): boolean {
-  return type === 'reminder' || type === 'due_soon';
 }

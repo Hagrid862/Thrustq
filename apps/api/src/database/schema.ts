@@ -55,6 +55,7 @@ import {
   type ProjectAccess,
   type ProjectHealth,
   type ProjectStatus,
+  PUSH_ENDPOINT_MAX_LENGTH,
   projectAccessSchema,
   projectHealthSchema,
   projectIconSchema,
@@ -1061,6 +1062,8 @@ export const notification = pgTable(
     snoozedUntil: timestamp({ withTimezone: true }),
     /** When the email digest took it in. Server only. */
     emailedAt: timestamp({ withTimezone: true }),
+    /** When the web push job took it in (#704). Server only. */
+    pushedAt: timestamp({ withTimezone: true }),
     createdAt: writtenAt(),
   },
   (t) => [
@@ -1526,6 +1529,35 @@ export const session = pgTable(
     // The cleanup job's lookup (jobs/cleanup.ts).
     index('session_expires_at_idx').on(t.expiresAt),
     check('session_user_agent_check', isAtMost(t.userAgent, SESSION_USER_AGENT_MAX_LENGTH)),
+  ],
+);
+
+/**
+ * A browser that asked for web push (#704): where its push service takes messages for it and what they are encrypted
+ * with. It belongs to the session it was made in, so signing out ends it. Server only: it doesn't sync, and it is a
+ * person's and a browser's, not a workspace's.
+ */
+export const pushSubscription = pgTable(
+  'push_subscription',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    sessionId: uuid()
+      .notNull()
+      .references(() => session.id, { onDelete: 'cascade' }),
+    /** The address of the push service, as the browser gave it: a capability, never logged or sent back. */
+    endpoint: text().notNull(),
+    p256dh: text().notNull(),
+    auth: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('push_subscription_endpoint_unique').on(t.endpoint),
+    index('push_subscription_user_id_idx').on(t.userId),
+    index('push_subscription_session_id_idx').on(t.sessionId),
+    check('push_subscription_endpoint_check', isAtMost(t.endpoint, PUSH_ENDPOINT_MAX_LENGTH)),
   ],
 );
 

@@ -263,6 +263,8 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await expectNoSeriousAxeViolations(page, 'Workspace members');
   await page.goto('/acme-rockets/settings');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // Off until the connection is confirmed: a scan in the middle of its colour fade reads it as too faint.
+  await expect(page.getByRole('button', { name: 'Upload picture' })).toBeEnabled();
   await expectNoSeriousAxeViolations(page, 'Workspace settings');
   await page.goto('/acme-rockets/settings/profile');
   await expect(page.getByRole('textbox', { name: 'Display name' })).toBeVisible();

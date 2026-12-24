@@ -22,7 +22,7 @@ const lifetime = sql`make_interval(days => ${SESSION_LIFETIME_DAYS})`;
 const maxAge = sql`make_interval(days => ${SESSION_MAX_AGE_DAYS})`;
 
 /** A session that still works: not revoked, not expired and not older than the absolute limit, whatever its use (P19). */
-const stillValid = (): SQL =>
+export const stillValid = (): SQL =>
   and(
     isNull(session.revokedAt),
     gt(session.expiresAt, sql`now()`),

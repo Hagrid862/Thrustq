@@ -443,7 +443,7 @@ export class GithubEvents {
       .where(eq(issue.id, target.id));
     const context = { tx, actor: { userId: delivery.actorId, workspaceId: delivery.workspaceId } };
     if (reopened) {
-      written.events.push(await writeActivity(context, target.id, 'unarchived', {}));
+      written.events.push(await writeActivity(context, target.id, 'unarchived', { via: 'github' }));
       target.archivedAt = null;
     }
     written.events.push(

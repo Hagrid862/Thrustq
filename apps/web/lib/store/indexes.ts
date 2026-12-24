@@ -97,6 +97,27 @@ export const INDEX_DEFINITIONS = {
     key: (row) => (row.cycle_id && !row.archived_at ? `${row.cycle_id}:${row.status}` : null),
     ...issueOrder,
   }),
+  /** `creator_id:status`: the "Created" tab of My issues (#704). */
+  issuesByCreatorStatus: group({
+    entity: 'issue',
+    key: (row) => (row.archived_at ? null : `${row.creator_id}:${row.status}`),
+    ...issueOrder,
+  }),
+  /** A person's comments, on any issue: what they are subscribed to and acted on (#704). */
+  commentsByAuthor: group({ entity: 'comment', key: (row) => row.author_id }),
+  /**
+   * What a person did, on any issue (#704). What happens by itself is nobody's act, though it names whoever turned it
+   * on: auto-close, auto-archive, a cycle's rollover and what GitHub moved, written under the integration's maker.
+   */
+  activityByActor: group({
+    entity: 'activity_event',
+    key: (row) => {
+      const { reason, via } = row.data as { reason?: unknown; via?: unknown };
+      return row.kind === 'cycle_rollover' || reason === 'auto' || via === 'github' ? null : row.actor_id;
+    },
+  }),
+  /** A person's own subscription rows, manual subscribes and unsubscribes (#704). */
+  subscriptionsByUser: group({ entity: 'issue_subscription', key: (row) => row.user_id }),
   // Archived issues (#697) are in none of the three groups above, so no list or board shows them. They still count in
   // progress, and the Archive lists them.
   /** `project_id:status`. */

@@ -65,6 +65,7 @@ describe.runIf(config)('applyMigrations', { timeout: 30_000 }, () => {
       'project',
       'project_member',
       'project_update',
+      'push_subscription',
       'rate_limit_counter',
       'reaction',
       'saved_view',

@@ -18,6 +18,7 @@ import { priorityNames } from '../../components/priority-icon';
 import { statusNames } from '../../components/status-icon';
 import { cycleStage } from '../cycle/cycles';
 import type { IssueFilters } from '../filters/model';
+import { applicableLabels } from '../issue/label-groups';
 import { issueTextTest } from '../issue/search';
 import {
   type IssueScope,
@@ -156,7 +157,8 @@ function possibleValues(
       if ('projectId' in scope) return [...selectProjectViewers(query, scope.projectId).map((user) => user.id), null];
       return [...(teamId ? selectTeamMembers(query, teamId).map((user) => user.id) : []), null];
     case 'label':
-      return [...selectLabels(query).map((label) => label.id), null];
+      // A label group is on no issue, so it has no group or column of its own.
+      return [...applicableLabels(selectLabels(query)).map(({ label }) => label.id), null];
     case 'project':
       return teamIds().flatMap((id) => selectSidebarProjects(query, id, userId).map((project) => project.id));
     case 'cycle':
@@ -206,9 +208,13 @@ export function selectGroupName(query: Query, { grouping, value }: GroupRef): st
     }
     case 'project':
       return (value && query.row('project', value)?.name) || 'Unknown project';
-    case 'label':
+    case 'label': {
       if (value === null) return 'No label';
-      return query.row('label', value)?.name ?? 'Unknown label';
+      const label = query.row('label', value);
+      if (!label) return 'Unknown label';
+      const group = label.parent_id ? query.row('label', label.parent_id) : undefined;
+      return group ? `${group.name} / ${label.name}` : label.name;
+    }
     case 'cycle': {
       if (value === null) return 'No cycle';
       const cycle = query.row('cycle', value);

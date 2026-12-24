@@ -442,7 +442,8 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
     'list_labels',
     {
       title: 'List labels',
-      description: 'List the labels of the workspace, with the id that create_issue and update_issue take.',
+      description:
+        'List the labels of the workspace, with the id that create_issue and update_issue take. One with is_group true is a label group: its id can’t be put on an issue. An issue has at most one label of a group (parent_id), so adding another one replaces it.',
       inputSchema: { limit: listLimit, cursor },
       annotations: READ_ONLY,
     },

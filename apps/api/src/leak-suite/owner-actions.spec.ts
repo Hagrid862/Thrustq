@@ -508,6 +508,10 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'issue_template.update', args: (w) => ({ ...template(w), template_id: w.ids.templateS }) },
       { name: 'issue_template.delete', args: (w) => ({ template_id: w.ids.templateS }) },
       { name: 'issue.move', args: (w) => ({ issue_id: w.ids.issueS, project_id: w.ids.projectP }) },
+      { name: 'issue.delete', args: (w) => ({ issue_id: w.ids.issueS }) },
+      { name: 'issue.restore', args: (w) => ({ issue_id: w.ids.issueS }) },
+      { name: 'issue.archive', args: (w) => ({ issue_id: w.ids.issueS }) },
+      { name: 'issue.unarchive', args: (w) => ({ issue_id: w.ids.issueS }) },
       ...(built('assignment.mark_seen')
         ? [{ name: 'assignment.mark_seen', args: (w: World) => ({ issue_id: w.ids.issueS }) }]
         : []),

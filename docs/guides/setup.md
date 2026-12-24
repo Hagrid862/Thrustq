@@ -258,7 +258,7 @@ The data is made in `apps/api/src/seed/seed-data.ts` from the seeded random sour
 
 `apps/api/src/sync/sync-properties.spec.ts` ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md#testing), #208) runs seeded random sessions against the real `push` and `pull` endpoints: several people push every kind of mutation (also hostile ones that name another workspace), change access and membership, pull from their own local copy and from scratch, send bad cursors and replay pushes. After every step it checks, over the whole database, the five invariants of the ADR (nothing outside the puller's visible projects, the local copy equals "server state ∩ visible", a replayed push is a no-op, issue numbers are unique and never reused, every change has Activity by its author) and the rules that span tables. The oracle (`apps/api/src/test/sync-world.ts`) is written from the permission rule in the [data model](../architecture/data-model.md#the-permission-rule), not from the SQL views the server uses, and `sync-world.spec.ts` checks that each checker can fail.
 
-CI runs seeds 1 to 12 with 60 steps each, so the runs are the same every time. A failure prints the seed, the command that replays it and the last steps:
+CI runs seeds 1 to 16 with 75 steps each, so the runs are the same every time. A failure prints the seed, the command that replays it and the last steps:
 
 ```bash
 SYNC_PROPERTY_SEED=7 SYNC_PROPERTY_STEPS=75 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts
@@ -346,6 +346,15 @@ The day is the UTC date of the API's clock, so a run is at most an hour after a 
 ### The recurring issues job
 
 `template.recur` ([#703](https://github.com/Hagrid862/Thrustq/issues/703), `apps/api/src/jobs/recurring-issues.ts`) runs every 15 minutes, UTC (`RECURRING_ISSUES_CRON`; not a variable), one run at a time. For every issue template with a schedule whose next date is today or earlier it makes the issue and its sub-issues and moves the date on, both in one transaction, so a run that repeats or overlaps makes nothing twice. After downtime it makes one issue per schedule, not one per date missed. It passes a date over, with a warning in the log, while the project is archived or the person who saved the schedule can't see it, and leaves a workspace scheduled for deletion alone ([data model](../architecture/data-model.md#issue_template)).
+
+### The lifecycle job
+
+`issue.lifecycle` ([#697](https://github.com/Hagrid862/Thrustq/issues/697), `apps/api/src/jobs/issue-lifecycle.ts`, [issue lifecycle](../product/issue-lifecycle.md)) runs every hour at minute 23, UTC (`ISSUE_LIFECYCLE_CRON`; not a variable), one run at a time. It:
+
+- **closes and archives** for the teams that turned it on: it cancels open issues, and archives done or canceled ones without an open sub-issue, that nobody has touched for the team's number of months. Each gets an Activity entry with `reason: "auto"`, as the owner who last changed the settings, and no notification. Archived projects are left alone;
+- **purges the trash**: issues deleted 30 days ago or more are removed with their comments, Activity, relations, notifications and favorites. Only a favorite gets a change: it was still in its person's local copy, which dropped everything else when the issue was deleted. Issues of archived projects stay, and one that fails to go is logged and does not stop the others.
+
+It takes 200 issues in a transaction, skips the ones another transaction holds (they wait for the next run) and catches up after downtime. A team that fails doesn't hold back the others or the purge: the run ends as failed and pg-boss retries it.
 
 ### The notification email digest
 

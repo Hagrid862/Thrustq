@@ -55,14 +55,17 @@ export function createdIds(entry: Entry): string[] {
 }
 
 /**
- * The rows an entry needs. Not anchors: the IDs it creates, `parent_id: null`, and `project_id` / `team_id` of
- * `saved_view.create` (a view of a lost project simply matches nothing).
+ * The rows an entry needs. Not anchors: the IDs it creates, `parent_id: null`, `project_id` / `team_id` of
+ * `saved_view.create` (a view of a lost project simply matches nothing), and the issue of `issue.delete` and
+ * `issue.restore`: a deleted issue is in no confirmed copy, and the server answers a repeated delete as a no-op.
  */
 export function anchorsOf(entry: Entry): Anchor[] {
-  if (entry.name === 'saved_view.create') return [];
+  if (entry.name === 'saved_view.create' || entry.name === 'issue.delete' || entry.name === 'issue.restore') return [];
   const own = new Set(createdIds(entry));
   const anchors: Anchor[] = [];
   for (const [key, table] of ANCHORS) {
+    // `parent_id` of a label names its group, and label IDs are not anchors (#697).
+    if (key === 'parent_id' && (entry.name === 'label.create' || entry.name === 'label.update')) continue;
     // `parent_id` of a comment names the first comment of its thread (#695), not a parent issue.
     const entity = entry.name === 'comment.create' && key === 'parent_id' ? 'comment' : table;
     const value = entry.args[key];

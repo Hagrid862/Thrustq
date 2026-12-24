@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { workspace } from '../database/schema.js';
 import {
   createCycle,
+  createLabel,
   createProject,
   createProjectMember,
   createTeam,
@@ -154,6 +155,32 @@ export const ownerCases: readonly OwnerCase[] = [
     denied: (world) => ({ team_id: world.ids.teamT, cycles_enabled: true }),
     sees: () => inTeamT,
     allowed: async (world) => ({ team_id: (await spareTeam(world)).id, cycles_enabled: true }),
+    namesRow: true,
+  },
+  {
+    name: 'team.set_lifecycle_settings',
+    denied: (world) => ({ team_id: world.ids.teamT, auto_close_months: 1 }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, auto_archive_months: 3 }),
+    namesRow: true,
+  },
+  {
+    name: 'label.delete',
+    denied: (world) => ({ label_id: world.ids.labelId }),
+    sees: () => currentMembers,
+    allowed: async (world) => ({
+      label_id: (await createLabel(world.db, { workspaceId: world.workspaceId })).id,
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'label.merge',
+    denied: (world) => ({ label_id: world.ids.labelId, into_label_id: world.ids.labelId }),
+    sees: () => currentMembers,
+    allowed: async (world) => ({
+      label_id: (await createLabel(world.db, { workspaceId: world.workspaceId })).id,
+      into_label_id: (await createLabel(world.db, { workspaceId: world.workspaceId })).id,
+    }),
     namesRow: true,
   },
   {

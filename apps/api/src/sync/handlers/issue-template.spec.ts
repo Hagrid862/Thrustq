@@ -175,6 +175,38 @@ describe.runIf(hasTestDatabase)('issue templates', () => {
     );
   });
 
+  it('stores one label of a group and no group, and follows a merge and a delete', async () => {
+    const w = await world();
+    const { workspaceId } = w;
+    const group = await createLabel(database.db, { workspaceId, isGroup: true });
+    const bug = await createLabel(database.db, { workspaceId, parentId: group.id });
+    const chore = await createLabel(database.db, { workspaceId, parentId: group.id });
+    const plain = await createLabel(database.db, { workspaceId });
+    const other = await createLabel(database.db, { workspaceId });
+    const { id, result } = await create(w, w.member, w.teamId, {
+      label_ids: [group.id, bug.id, chore.id, plain.id],
+      sub_issues: [sub({ label_ids: [plain.id] })],
+    });
+    applied(result);
+    expect((await rowOf(id))?.labelIds).toEqual([chore.id, plain.id].sort());
+
+    applied(await run(w, w.owner, 'label.merge', { label_id: plain.id, into_label_id: other.id }));
+    expect((await rowOf(id))?.labelIds).toEqual([chore.id, other.id].sort());
+    expect((await rowOf(id))?.subIssues[0]?.label_ids).toEqual([other.id]);
+    // It has a label of the target's group already, so it keeps that one.
+    applied(await run(w, w.owner, 'label.merge', { label_id: other.id, into_label_id: bug.id }));
+    expect((await rowOf(id))?.labelIds).toEqual([chore.id]);
+    expect((await rowOf(id))?.subIssues[0]?.label_ids).toEqual([bug.id]);
+
+    const changed = (await changesOf(id)).length;
+    applied(await run(w, w.owner, 'label.delete', { label_id: chore.id }));
+    expect((await rowOf(id))?.labelIds).toEqual([]);
+    expect((await changesOf(id)).length).toBe(changed + 1);
+    // A label deleted since it was picked is left out, as in `issue.create`.
+    applied(await run(w, w.member, 'issue_template.update', { template_id: id, ...fields({ label_ids: [chore.id] }) }));
+    expect((await rowOf(id))?.labelIds).toEqual([]);
+  });
+
   it('writes no change for values a template already has, and an id is used once', async () => {
     const w = await world();
     const { id, result } = await create(w, w.member, w.teamId, { sub_issues: [sub()] });

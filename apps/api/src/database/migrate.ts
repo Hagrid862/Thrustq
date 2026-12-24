@@ -90,8 +90,14 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public."user"', 'share row exclusive'],
     ['public.change', 'access exclusive'],
   ],
+  '0044_issue-lifecycle': [
+    ['public.issue', 'access exclusive'],
+    ['public.team', 'access exclusive'],
+    ['public.activity_event', 'access exclusive'],
+    ['public."user"', 'share row exclusive'],
+  ],
   // The team, the project and the workspace before the change log, the order a write takes them.
-  '0044_issue-templates': [
+  '0046_issue-templates': [
     ['public.team', 'share row exclusive'],
     ['public.project', 'share row exclusive'],
     ['public.workspace', 'share row exclusive'],

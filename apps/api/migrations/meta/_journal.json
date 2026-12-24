@@ -313,8 +313,22 @@
     {
       "idx": 44,
       "version": "7",
-      "when": 1798075687831,
-      "tag": "0044_issue-templates",
+      "when": 1798074266377,
+      "tag": "0044_issue-lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798074851629,
+      "tag": "0045_label-management",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798077011855,
+      "tag": "0046_issue-templates",
       "breakpoints": true
     }
   ]

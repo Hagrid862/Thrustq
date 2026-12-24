@@ -15,6 +15,11 @@ import { CommandMenuProvider } from './command-menu-provider';
 import { IssueCommands } from './issue-commands';
 import { fakeEngine, OFFLINE, optionTexts } from './issue-picker-testing';
 
+// The "⋯" menu and `⌘K` can leave the page (deleting and duplicating an issue), so they ask for the router.
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 
 // #442: "Subscribe" and "Unsubscribe" in `⌘K`, whichever the state is not. WEB-42 was created by Ana and is assigned to Ben.

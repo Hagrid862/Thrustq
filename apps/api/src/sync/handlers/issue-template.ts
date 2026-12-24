@@ -1,18 +1,19 @@
 import { NotFoundException } from '@nestjs/common';
 import { ISSUE_TEMPLATE_LIMIT, type IssueTemplateFields, nextRepeatDate, utcDate } from '@thrustq/shared';
-import { and, eq, sql } from 'drizzle-orm';
-import { isAnyUuid } from '../../database/database.js';
+import { and, arrayContains, eq, or, sql } from 'drizzle-orm';
 import { type IssueTemplate, issueTemplate, label, project } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { assertProjectNotArchived } from './checks.js';
+import { lockNewLabels, oneOfEachGroup } from './issue.js';
 
 // `issue_template.create`, `.update` and `.delete` (#703; online). A workspace template is the owners' to change, a
 // team template anyone's who sees its team, and one that names a project anyone's who sees that project too. A person
 // who can't see a template gets `not_found`, as for one that does not exist.
 //
 // Lock order: the projects in id order, then the template, the same as the job that makes the issues of a schedule
-// (`jobs/recurring-issues.ts`), then the assignees' memberships, and the change writer's counter last.
+// (`jobs/recurring-issues.ts`), then the labels and their groups, the assignees' memberships, and the change writer's
+// counter last. `label.merge` and `label.delete` take the templates that have the label before the label itself.
 
 /** Locks the rows of this workspace's projects among `ids`, in id order. Visibility is checked after. */
 async function lockProjects({ tx, actor }: MutationContext, ids: readonly (string | null)[]) {
@@ -60,22 +61,29 @@ async function assertTemplateProject(
 }
 
 /**
- * The labels are the workspace's, and each assignee is a current member who can see the project the template names (with
- * none, any current member: the project is chosen when the template is used).
+ * The labels as they are stored: the workspace's, without the groups and the ones deleted since they were picked, one of
+ * each group, as `issue.create` puts them on an issue. A label the workspace never had is `not_found`.
+ *
+ * Each assignee is a current member who can see the project the template names (with none, any current member: the
+ * project is chosen when the template is used).
  */
-async function assertReferences(context: MutationContext, fields: IssueTemplateFields): Promise<void> {
+async function checkedReferences(context: MutationContext, fields: IssueTemplateFields): Promise<IssueTemplateFields> {
   const { tx, actor, permissions } = context;
   const presets = [fields, ...fields.sub_issues];
-  const labelIds = [...new Set(presets.flatMap((preset) => preset.label_ids))];
-  if (labelIds.length > 0) {
-    const found = await tx
-      .select({ id: label.id })
-      .from(label)
-      .where(and(eq(label.workspaceId, actor.workspaceId), isAnyUuid(label.id, labelIds)));
-    if (found.length !== labelIds.length) throw new NotFoundException();
-  }
+  const labels = await lockNewLabels(
+    context,
+    presets.flatMap((preset) => preset.label_ids),
+  );
+  const byId = new Map(labels.map((found) => [found.id, found]));
+  const kept = (ids: readonly string[]) => oneOfEachGroup(ids.flatMap((id) => byId.get(id) ?? []));
+  const stored = {
+    ...fields,
+    label_ids: kept(fields.label_ids),
+    sub_issues: fields.sub_issues.map((sub) => ({ ...sub, label_ids: kept(sub.label_ids) })),
+  };
+
   const assigneeIds = [...new Set(presets.flatMap((preset) => preset.assignee_id ?? []))].sort();
-  if (assigneeIds.length === 0) return;
+  if (assigneeIds.length === 0) return stored;
   const members = await permissions.lockCurrentMembers(tx, actor.workspaceId, assigneeIds);
   let allowed = members.length === assigneeIds.length;
   if (allowed && fields.project_id !== null) {
@@ -85,6 +93,7 @@ async function assertReferences(context: MutationContext, fields: IssueTemplateF
     }
   }
   if (!allowed) throw new MutationRejection('assignee_no_access', "The assignee can't see this project");
+  return stored;
 }
 
 /**
@@ -149,7 +158,7 @@ export const issueTemplateCreate: MutationHandler<'issue_template.create'> = asy
   if ((held?.count ?? 0) >= ISSUE_TEMPLATE_LIMIT) {
     throw new MutationRejection('validation_failed', `At most ${ISSUE_TEMPLATE_LIMIT} templates`);
   }
-  await assertReferences(context, fields);
+  const stored = await checkedReferences(context, fields);
 
   const created = await tx
     .insert(issueTemplate)
@@ -158,7 +167,7 @@ export const issueTemplateCreate: MutationHandler<'issue_template.create'> = asy
       workspaceId: actor.workspaceId,
       teamId,
       createdBy: actor.userId,
-      ...columnsOf(context, fields, null),
+      ...columnsOf(context, stored, null),
     })
     .onConflictDoNothing()
     .returning({ id: issueTemplate.id });
@@ -181,9 +190,7 @@ export const issueTemplateUpdate: MutationHandler<'issue_template.update'> = asy
     }
     await assertTemplateProject(context, current.teamId, fields.project_id);
   }
-  await assertReferences(context, fields);
-
-  const next = columnsOf(context, fields, current);
+  const next = columnsOf(context, await checkedReferences(context, fields), current);
   const same = Object.entries(next).every(
     ([key, value]) => canonical(current[key as keyof IssueTemplate]) === canonical(value),
   );
@@ -201,3 +208,63 @@ export const issueTemplateDelete: MutationHandler<'issue_template.delete'> = asy
   await changes.delete(tx, 'issue_template', removed);
   return {};
 };
+
+/** The templates of the workspace that preset the label, on the issue or on a sub-issue. */
+const withLabel = (workspaceId: string, labelId: string) =>
+  and(
+    eq(issueTemplate.workspaceId, workspaceId),
+    or(
+      arrayContains(issueTemplate.labelIds, [labelId]),
+      sql`${issueTemplate.subIssues} @> ${JSON.stringify([{ label_ids: [labelId] }])}::jsonb`,
+    ),
+  );
+
+/** Locks the templates that preset the label, in id order, before the label itself: see the lock order above. */
+export async function lockTemplatesWith({ tx, actor }: MutationContext, labelId: string): Promise<void> {
+  await tx
+    .select({ id: issueTemplate.id })
+    .from(issueTemplate)
+    .where(withLabel(actor.workspaceId, labelId))
+    .orderBy(issueTemplate.id)
+    .for('update');
+}
+
+/**
+ * The label is going: the templates that preset it get `into` instead, or nothing. One that has `into` already, or
+ * another label of its group, keeps what it has, as an issue does in a merge.
+ */
+export async function replaceTemplateLabel(
+  { tx, actor }: MutationContext,
+  labelId: string,
+  into: { id: string; parentId: string | null } | null,
+): Promise<void> {
+  const held = await tx.select().from(issueTemplate).where(withLabel(actor.workspaceId, labelId));
+  if (held.length === 0) return;
+  const slot = new Set<string>();
+  if (into) {
+    slot.add(into.id);
+    if (into.parentId) {
+      const siblings = await tx.select({ id: label.id }).from(label).where(eq(label.parentId, into.parentId));
+      for (const sibling of siblings) slot.add(sibling.id);
+    }
+  }
+  const replaced = (ids: readonly string[]) => {
+    if (!ids.includes(labelId)) return [...ids];
+    const rest = ids.filter((id) => id !== labelId);
+    return into && !rest.some((id) => slot.has(id)) ? [...rest, into.id].sort() : rest;
+  };
+  for (const template of held) {
+    await tx
+      .update(issueTemplate)
+      .set({
+        labelIds: replaced(template.labelIds),
+        subIssues: template.subIssues.map((sub) => ({ ...sub, label_ids: replaced(sub.label_ids) })),
+      })
+      .where(eq(issueTemplate.id, template.id));
+  }
+  await changes.upsert(
+    tx,
+    'issue_template',
+    held.map((template) => template.id),
+  );
+}

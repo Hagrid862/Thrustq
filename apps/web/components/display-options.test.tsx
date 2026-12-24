@@ -18,6 +18,10 @@ import { LazyIssueBoard, loadIssueBoard } from './lazy-issue-board';
 
 const createIssue = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => createIssue }));
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 
 const panelState = {
   options: DEFAULT_DISPLAY_OPTIONS,

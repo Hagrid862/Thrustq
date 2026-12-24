@@ -146,12 +146,24 @@ describe('selectors', () => {
     expect(run(store, (query) => selectNewAssignmentIssueIds(query, BEN))).toEqual([]);
   });
 
+  it('counts no new assignment on an archived issue, which My issues does not list', () => {
+    const store = storeWith({
+      issue: [{ ...issue('d1', WEB, 1), archived_at: '2026-12-08T10:00:00.000Z' }],
+      assignment_marker: [rows.marker(id('e1'), id('d1'))],
+    });
+    expect(run(store, (query) => selectNewAssignmentCount(query, ANA))).toBe(0);
+    expect(run(store, (query) => selectNewAssignmentIssueIds(query, ANA))).toEqual([]);
+  });
+
   it('gives an issue’s labels by name', () => {
     const label = (suffix: string, name: string): SyncRow<'label'> => ({
       id: id(suffix),
       workspace_id: id('1'),
       name,
       color: 'red',
+      description: '',
+      parent_id: null,
+      is_group: false,
       created_at: '2026-12-08T09:00:00.000Z',
       updated_at: '2026-12-08T09:00:00.000Z',
     });
@@ -171,6 +183,9 @@ describe('selectors', () => {
       workspace_id: id('1'),
       name,
       color: 'green',
+      description: '',
+      parent_id: null,
+      is_group: false,
       created_at: '2026-12-08T09:00:00.000Z',
       updated_at: '2026-12-08T09:00:00.000Z',
     });

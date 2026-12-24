@@ -10,6 +10,7 @@ import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
 import { createIssueTemplateSchema, updateIssueTemplateSchema } from '../issue-template.js';
+import { lifecycleMonthsSchema } from '../lifecycle.js';
 import { notificationTypeSchema } from '../notification.js';
 import { personNameSchema, projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
 import { projectHealthSchema, projectIconSchema, projectStatusSchema } from '../project.js';
@@ -19,6 +20,7 @@ import { savedViewFiltersSchema } from './rows.js';
 import {
   bodySchema,
   dateSchema,
+  labelDescriptionSchema,
   savedViewLayoutSchema,
   syncNameSchema,
   textSchema,
@@ -143,6 +145,40 @@ export const issueMove = defineMutation({
 });
 
 /**
+ * Moves an issue to the trash. It leaves every list, search and local copy; it can be restored for 30 days and is then
+ * removed for good. Its sub-issues stay, as top-level issues until it is restored.
+ */
+export const issueDelete = defineMutation({
+  name: 'issue.delete',
+  args: issueField({}),
+  result: empty,
+  online: false,
+});
+
+/** Takes an issue out of the trash. Online: the trash is read from the server, not from the local copy. */
+export const issueRestore = defineMutation({
+  name: 'issue.restore',
+  args: issueField({}),
+  result: empty,
+  online: true,
+});
+
+/** Puts an issue away: it stays readable but leaves the lists and boards. */
+export const issueArchive = defineMutation({
+  name: 'issue.archive',
+  args: issueField({}),
+  result: empty,
+  online: false,
+});
+
+export const issueUnarchive = defineMutation({
+  name: 'issue.unarchive',
+  args: issueField({}),
+  result: empty,
+  online: false,
+});
+
+/**
  * A relation between two issues (P15). `issue_id` blocks, or is a duplicate of, `related_issue_id`; for `related` the
  * order does not matter. Needs both issues visible; an issue is not related to itself. The row's id is the server's.
  */
@@ -219,9 +255,53 @@ export const reactionRemove = defineMutation({
   online: false,
 });
 
+/** `is_group` makes a group of labels instead of a label; `parent_id` puts the label in one. A group is in none. */
 export const labelCreate = defineMutation({
   name: 'label.create',
-  args: z.strictObject({ id: uuid7Schema, name: syncNameSchema, color: labelColorSchema }),
+  args: z
+    .strictObject({
+      id: uuid7Schema,
+      name: syncNameSchema,
+      color: labelColorSchema,
+      description: labelDescriptionSchema.optional(),
+      parent_id: uuidSchema.nullable().optional(),
+      is_group: z.boolean().optional(),
+    })
+    .refine((args) => !args.is_group || !args.parent_id, { message: 'A group is in no group', path: ['parent_id'] }),
+  result: empty,
+  online: true,
+});
+
+/** A key left out keeps its value; `parent_id: null` takes the label out of its group. */
+export const labelUpdate = defineMutation({
+  name: 'label.update',
+  args: z
+    .strictObject({
+      label_id: uuidSchema,
+      name: syncNameSchema.optional(),
+      color: labelColorSchema.optional(),
+      description: labelDescriptionSchema.optional(),
+      parent_id: uuidSchema.nullable().optional(),
+    })
+    .refine((args) => Object.keys(args).length > 1, {
+      message: 'Needs at least one of name, color, description, parent_id',
+    }),
+  result: empty,
+  online: true,
+});
+
+/** Takes the label off every issue and removes it. The labels of a deleted group stay, in no group. Owners only. */
+export const labelDelete = defineMutation({
+  name: 'label.delete',
+  args: z.strictObject({ label_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+/** Puts `into_label_id` on every issue that has `label_id`, then removes `label_id`. Owners only. */
+export const labelMerge = defineMutation({
+  name: 'label.merge',
+  args: z.strictObject({ label_id: uuidSchema, into_label_id: uuidSchema }),
   result: empty,
   online: true,
 });
@@ -517,6 +597,25 @@ export const teamSetCycleSettings = defineMutation({
   online: true,
 });
 
+/**
+ * The team's automations, both off (`null`) until an owner turns them on: close open issues, and archive closed ones,
+ * after so many months without activity. A key left out keeps its value.
+ */
+export const teamSetLifecycleSettings = defineMutation({
+  name: 'team.set_lifecycle_settings',
+  args: z
+    .strictObject({
+      team_id: uuidSchema,
+      auto_close_months: lifecycleMonthsSchema.nullable().optional(),
+      auto_archive_months: lifecycleMonthsSchema.nullable().optional(),
+    })
+    .refine((args) => args.auto_close_months !== undefined || args.auto_archive_months !== undefined, {
+      message: 'Needs at least one of auto_close_months, auto_archive_months',
+    }),
+  result: empty,
+  online: true,
+});
+
 /** `name: null` removes the name: the cycle is then just "Cycle {number}". */
 export const cycleRename = defineMutation({
   name: 'cycle.rename',
@@ -715,6 +814,10 @@ export const mutationRegistry = createMutationRegistry([
   issueSetCycle,
   issueSetMilestone,
   issueMove,
+  issueDelete,
+  issueRestore,
+  issueArchive,
+  issueUnarchive,
   issueRelationAdd,
   issueRelationRemove,
   commentCreate,
@@ -724,6 +827,9 @@ export const mutationRegistry = createMutationRegistry([
   reactionAdd,
   reactionRemove,
   labelCreate,
+  labelUpdate,
+  labelDelete,
+  labelMerge,
   assignmentMarkSeen,
   assignmentMarkAllSeen,
   savedViewCreate,
@@ -753,6 +859,7 @@ export const mutationRegistry = createMutationRegistry([
   teamMemberAdd,
   teamMemberRemove,
   teamSetCycleSettings,
+  teamSetLifecycleSettings,
   cycleRename,
   projectCreate,
   projectRename,

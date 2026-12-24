@@ -1,7 +1,7 @@
 {
   "format": 1,
   "protocol_version": 1,
-  "name": "33-issue-templates",
+  "name": "35-issue-templates",
   "title": "Issue templates: workspace and team templates, a project one only for who sees the project, and issues made from one while offline",
   "source": "Linear parity (#703)",
   "today": "2026-12-09",
@@ -283,6 +283,9 @@
                 "cycle_length_weeks": 2,
                 "cycle_start_weekday": 1,
                 "cycle_settings_by": null,
+                "auto_close_months": null,
+                "auto_archive_months": null,
+                "lifecycle_settings_by": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -965,6 +968,7 @@
                 "due_date": "2027-01-11",
                 "cycle_id": null,
                 "milestone_id": null,
+                "archived_at": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1014,6 +1018,7 @@
                 "due_date": null,
                 "cycle_id": null,
                 "milestone_id": null,
+                "archived_at": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }

@@ -165,7 +165,14 @@ export class WorkspaceCatalog {
     return this.database.snapshot(async (tx) => {
       await this.permissions.assertMember(tx, { userId, workspaceId });
       const rows = await tx
-        .select({ id: label.id, name: label.name, color: label.color })
+        .select({
+          id: label.id,
+          name: label.name,
+          color: label.color,
+          description: label.description,
+          parent_id: label.parentId,
+          is_group: label.isGroup,
+        })
         .from(label)
         .where(eq(label.workspaceId, workspaceId))
         .orderBy(asc(label.name), asc(label.id));

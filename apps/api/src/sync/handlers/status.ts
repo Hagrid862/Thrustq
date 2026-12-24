@@ -1,7 +1,7 @@
 import { DEFAULT_TEAM_STATUS_NAMES, type IssueStatus } from '@thrustq/shared';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
-import { project, teamStatus } from '../../database/schema.js';
+import { activityEvent, notification, project, teamStatus } from '../../database/schema.js';
 import { type MutationContext, MutationRejection } from '../mutation.js';
 
 // The team status of an issue mutation (docs/product/statuses.md). `issue.status` is the category; the database fills
@@ -50,4 +50,20 @@ export async function statusChangeNames(
   const fromName = said(from);
   const toName = said(to);
   return { ...(fromName !== undefined && { from_name: fromName }), ...(toName !== undefined && { to_name: toName }) };
+}
+
+/**
+ * Takes the team's status names out of an issue's Activity and notifications, when it leaves the team. They are team
+ * data: the people of the new team need not see the old one. The entries keep their categories. The move records the
+ * rows again (`changes.issueMoved`), so every copy gets them without the names.
+ */
+export async function forgetStatusNames(tx: Transaction, issueId: string): Promise<void> {
+  await tx
+    .update(activityEvent)
+    .set({ data: sql`${activityEvent.data} - 'from_name' - 'to_name'` })
+    .where(and(eq(activityEvent.issueId, issueId), eq(activityEvent.kind, 'status_changed')));
+  await tx
+    .update(notification)
+    .set({ data: sql`${notification.data} - 'from_name' - 'to_name'` })
+    .where(and(eq(notification.issueId, issueId), eq(notification.type, 'status_changed')));
 }

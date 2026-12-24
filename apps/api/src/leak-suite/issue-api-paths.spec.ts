@@ -634,6 +634,8 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
         const response = await get(viewer, `${base()}/statuses`);
         expect(response.status).toBe(200);
         expect(response.body.statuses.map((entry: { id: string }) => entry.id)).toContain('in_progress');
+        // The statuses of a team are named only to those who see the team.
+        expectNothingHidden(viewer, response.text, 'the statuses');
       }
       for (const viewer of OUTSIDE) expect((await get(viewer, `${base()}/statuses`)).status, label(viewer)).toBe(404);
     });

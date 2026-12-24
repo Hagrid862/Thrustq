@@ -31,6 +31,8 @@ export function summarizeIssue(issue: IssueSummary, links: Links) {
     key: issue.key,
     title: issue.title,
     status: issue.status,
+    // The team's own status, for `set_issue_status`; absent from a server without team statuses.
+    ...(issue.status_id !== null && { status_id: issue.status_id, status_name: issue.status_name }),
     priority: issue.priority,
     assignee: person(issue.assignee),
     labels: issue.labels.map((label) => label.name),

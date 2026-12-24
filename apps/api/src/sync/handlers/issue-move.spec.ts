@@ -526,6 +526,31 @@ describe.runIf(hasTestDatabase)('issue.move', () => {
       expect(await issueRow(inPublic.id)).toMatchObject({ projectId: elsewhere.id });
     });
 
+    it('leaves the status names of the team behind, in the history every copy holds (#714)', async () => {
+      const other = await createTeam(database.db, { workspaceId: workspaceId() });
+      const elsewhere = await createProject(database.db, { teamId: other.id });
+      const moving = await create(publicProject().id);
+      const qa = uuid7();
+      const added = await run(owner(), 'team_status.create', {
+        id: qa,
+        team_id: fixture.team.id,
+        category: 'in_progress',
+        name: 'zq-private stage',
+      });
+      expect(added).toMatchObject({ status: 'applied' });
+      await run(owner(), 'issue.set_status', { issue_id: moving.id, status: 'in_progress', status_id: qa });
+      expect((await eventsOf(moving.id, 'status_changed'))[0]?.data).toMatchObject({ to_name: 'zq-private stage' });
+      const { state } = await firstSync(owner());
+
+      expect(await move(owner(), moving.id, elsewhere.id)).toMatchObject({ status: 'applied' });
+
+      const [event] = await eventsOf(moving.id, 'status_changed');
+      expect(event?.data).toEqual({ from: 'backlog', to: 'in_progress' });
+      const next = await pullSince(owner(), state);
+      expect(rowsOf(next, 'activity_event').map((row) => row.id)).toContain(event?.id);
+      expectNone(next, ['zq-private stage']);
+    });
+
     it('unassigns an assignee of the first team who cannot see the other (D9), and keeps one who can', async () => {
       const other = await createTeam(database.db, { workspaceId: workspaceId() });
       const elsewhere = await createProject(database.db, { teamId: other.id });

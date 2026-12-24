@@ -1,12 +1,14 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconPlus, IconRefresh, IconSquareRounded, IconTag, IconUser } from '@tabler/icons-react';
+import { IconCalendar, IconPlus, IconRefresh, IconSquareRounded, IconTag, IconUser } from '@tabler/icons-react';
 import { cycleLabel, ISSUE_TITLE_MAX_LENGTH, labelColorSchema, MARKDOWN_MAX_LENGTH, nameSchema } from '@thrustq/shared';
 import { type KeyboardEvent, type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { dueLabel } from '../lib/board/format-due';
 import { cx } from '../lib/cx';
 import { cycleRange } from '../lib/cycle/cycles';
 import { useFindIssues } from '../lib/editor/issue-options';
+import { isArchived } from '../lib/issue/archived';
 import {
   announceCreated,
   assigneeAfterMove,
@@ -14,10 +16,12 @@ import {
   type Draft,
   hasContent,
   NUMBER_WAIT_MS,
+  nextDraft,
   titleProblem,
   writeLastProject,
 } from '../lib/issue/create-issue';
 import { pickedLabels } from '../lib/issue/label-groups';
+import { addRelationArgs } from '../lib/issue/relations';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { matchesShortcut } from '../lib/shortcuts/definitions';
@@ -43,7 +47,9 @@ import { assigneeOfValue, assigneeSections } from './assignee-picker';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { ParentChip, RelationChips } from './create-issue-links';
 import { cycleSections, NO_CYCLE, useCycleChoices } from './cycle-picker';
+import { DueDateChoice } from './due-date-picker';
 import { Icon } from './icon';
 import { LabelDot } from './label-chip';
 import { labelItems, nextLabelColor } from './labels-picker';
@@ -56,6 +62,7 @@ import { projectSections } from './project-picker';
 import { RefusedChangeLine } from './refused-change';
 import { StatusIcon, statusNames } from './status-icon';
 import { statusItems } from './status-picker';
+import { Toggle } from './toggle';
 
 type Props = {
   open: boolean;
@@ -77,7 +84,8 @@ const chipName = (kind: string, value: string) => `${kind}: ${value}`;
 /**
  * `create-issue` (components.md, F6 and F7): the quick create form on `overlay/scrim`, 640 wide at 18 % of the window
  * (the command menu's place). Collapsed: the title and a project chip, "Add details" `⇧Enter` and "Create issue"
- * `Enter`. Expanded: the description and the five properties as chips that open the pickers, "Create issue" `⌘Enter`.
+ * `Enter`. Expanded: the description and the properties as chips that open the pickers (with the due date, the parent and
+ * relations, #702), "Create more" and "Create issue" `⌘Enter`. "Create more" keeps the form open for the next issue.
  *
  * `⌘Enter` creates from any field, `Tab` in the collapsed title opens the project picker (type to filter, `Esc`
  * returns to the chip; a pick returns to the title, so `Enter` creates). Create waits for a title. The issue is in the local copy before `mutate` returns, so it
@@ -96,6 +104,9 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const myId = identity?.userId;
   const { canEdit, online, mutate } = useIssueMutation();
   const [draft, setDraft] = useState<Draft>(restored ?? initial);
+  /** What the form holds that the person didn't put there: `initial`, and after "Create more" what stayed. */
+  const [baseline, setBaseline] = useState<Draft>(initial);
+  const [createMore, setCreateMore] = useState(false);
   const [expanded, setExpanded] = useState(restored !== undefined);
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState('');
@@ -133,7 +144,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
 
   // The page is about to load again: what is in the form waits in this tab and opens again. `CreateIssueProvider`
   // forgets it when the form closes.
-  useKeptForm('issue', () => (open ? (hasContent(draft, initial) ? draft : 'empty') : null));
+  useKeptForm('issue', () => (open ? (hasContent(draft, baseline) ? draft : 'empty') : null));
 
   // Expanding with "Add details" puts the caret in the description, where the person goes next.
   useEffect(() => {
@@ -177,9 +188,11 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
         ? ''
         : `${personLabel(assignee)} was unassigned: they can't see ${next.name}.`,
       cycleGone ? `The cycle was removed: it belongs to another team than ${next.name}.` : '',
+      // A sub-issue is in its parent's project.
+      draft.parentId === null ? '' : 'The parent was removed: it is in another project.',
     ];
     setNote(notes.filter(Boolean).join(' '));
-    set({ projectId: next.id, assigneeId, cycleId: cycleGone ? null : draft.cycleId });
+    set({ projectId: next.id, assigneeId, cycleId: cycleGone ? null : draft.cycleId, parentId: null });
   };
 
   const pickAssignee = (value: string | null) => {
@@ -214,13 +227,37 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     const id = uuid7();
     const prefix = project?.prefix ?? '';
     try {
-      // A cycle that left the local copy meanwhile (an owner removed it) is not sent: the server would drop the issue.
+      // A cycle, a parent or a related issue that left the local copy meanwhile is not sent: the server would drop the
+      // issue (the parent and the cycle) or refuse the relation. An archived project's issue takes no relation either.
+      const query = new Query(store);
+      const parent = draft.parentId === null ? undefined : query.row('issue', draft.parentId);
+      const parentId = parent && parent.project_id === draft.projectId && parent.parent_id === null ? parent.id : null;
+      const relations = draft.relations.filter(
+        ({ issueId }) => query.row('issue', issueId) && !isArchived(query, issueId),
+      );
+      // A parent or a relation that can't be had any more is taken off and said before anything is sent: the issue would
+      // be made without it, and a duplicate canceled with nothing saying of what.
+      const parentGone = draft.parentId !== null && parentId === null;
+      const relationGone = relations.length < draft.relations.length;
+      if (parentGone || relationGone) {
+        const notes = [
+          parentGone ? 'The parent was removed: a sub-issue can no longer go under it.' : '',
+          relationGone ? 'A relation was removed: its issue can no longer be related.' : '',
+        ];
+        setNote(notes.filter(Boolean).join(' '));
+        set({ parentId, relations });
+        return;
+      }
+      // A duplicate is canceled, as when the relation is added later (P15).
+      const duplicate = relations.some((relation) => relation.action === 'duplicate_of');
       const handle = await mutate(
         'issue.create',
         createArgs(
           {
             ...draft,
             cycleId: chosenCycle ? draft.cycleId : null,
+            parentId,
+            status: duplicate ? 'canceled' : draft.status,
             // A label deleted or merged while the form was open is left out, not a reason to refuse the issue.
             labelIds: draft.labelIds.filter(
               // One made in this form may not have been pulled yet.
@@ -232,8 +269,20 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
       );
       // No handle: sync isn't running or the queue write failed, and the hook said so. The form stays as it is.
       if (!handle) return;
+      // Queued after the issue, so the server has it by the time it reads them.
+      for (const relation of relations) {
+        await mutate('issue_relation.add', addRelationArgs(relation.action, id, relation.issueId));
+      }
       if (identity) writeLastProject(identity.workspaceId, draft.projectId);
-      onOpenChange(false);
+      if (createMore && expanded) {
+        const next = nextDraft(draft);
+        setDraft(next);
+        setBaseline(next);
+        setNote('');
+        titleRef.current?.focus();
+      } else {
+        onOpenChange(false);
+      }
       void announceCreated(handle, { prefix, open: (key) => onOpenIssue(key, id) }, online ? NUMBER_WAIT_MS : 0);
     } finally {
       sending.current = false;
@@ -306,7 +355,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
         open={open}
         onOpenChange={(next, details) => {
           if (next) return;
-          if (hasContent(draft, initial)) {
+          if (hasContent(draft, baseline)) {
             // `Esc` with content asks first (F6); nothing is lost until the person says so.
             details.cancel();
             setConfirming(true);
@@ -501,9 +550,38 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                       {...picker('cycle')}
                     />
                   )}
+                  <DueDateChoice
+                    label="Set due date"
+                    value={draft.dueDate}
+                    onPick={(dueDate) => set({ dueDate })}
+                    trigger={
+                      <Button
+                        size="small"
+                        aria-label={chipName('Due date', draft.dueDate ? dueLabel(draft.dueDate) : 'none')}
+                      >
+                        <Icon as={IconCalendar} className="text-text-secondary" />
+                        {draft.dueDate ? dueLabel(draft.dueDate) : 'Due date'}
+                      </Button>
+                    }
+                    {...picker('due')}
+                  />
+                  <ParentChip
+                    projectId={draft.projectId}
+                    value={draft.parentId}
+                    onChange={(parentId) => set({ parentId })}
+                  />
+                  <RelationChips value={draft.relations} onChange={(relations) => set({ relations })} />
                 </>
               )}
               <div className="ml-auto flex items-center gap-8">
+                {expanded && (
+                  <Toggle
+                    label="Create more"
+                    checked={createMore}
+                    onChange={(event) => setCreateMore(event.target.checked)}
+                    className="mr-4"
+                  />
+                )}
                 {!expanded && (
                   <Button variant="text" size="small" shortcut="add-details" onClick={expand}>
                     Add details
@@ -555,7 +633,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   );
 }
 
-type PickerName = 'project' | 'status' | 'priority' | 'assignee' | 'labels' | 'cycle';
+type PickerName = 'project' | 'status' | 'priority' | 'assignee' | 'labels' | 'cycle' | 'due';
 
 /** The labels chip: "Labels" with a tag, one label with its dot and name, several as a count. */
 function LabelsChipContent({ labels }: { labels: readonly { name: string; color: string }[] }) {

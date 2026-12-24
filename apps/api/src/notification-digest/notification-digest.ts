@@ -95,7 +95,9 @@ function describeChange(row: Pick<ClaimedRow, 'type' | 'data' | 'actor_name'>): 
         : `${actor} reacted`;
     case 'status_changed': {
       const to = issueStatusSchema.safeParse(row.data.to);
-      return to.success ? `${actor} moved it to ${STATUS_LABELS[to.data]}` : `${actor} changed the status`;
+      // The team's own name for it, where it says more than the category (#714).
+      const name = typeof row.data.to_name === 'string' ? row.data.to_name : undefined;
+      return to.success ? `${actor} moved it to ${name ?? STATUS_LABELS[to.data]}` : `${actor} changed the status`;
     }
   }
 }

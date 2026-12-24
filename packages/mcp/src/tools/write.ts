@@ -82,6 +82,9 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         parent: issueRef.optional().describe('Make this a sub-issue of this issue (key or id)'),
         description: textSchema.optional().describe('Markdown'),
         status: issueStatusSchema.optional().describe('Default: the project’s default (backlog or todo)'),
+        status_id: uuidSchema
+          .optional()
+          .describe('A status of the project’s team (list_statuses: team_statuses), in place of status'),
         priority: issuePrioritySchema.optional(),
         assignee_id: person.nullable().optional(),
         label_ids: z.array(uuidSchema).max(100).optional().describe('Label ids from list_labels'),
@@ -107,6 +110,7 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         team_id: args.team_id,
         description: args.description,
         status: args.status,
+        status_id: args.status_id,
         priority: args.priority,
         assignee_id: await resolvePerson(ctx, args.assignee_id),
         label_ids: args.label_ids,
@@ -225,8 +229,9 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
     'set_issue_status',
     {
       title: 'Set the status of an issue',
-      description: 'Move an issue to a status: backlog, todo, in_progress, in_review, done or canceled.',
-      inputSchema: { issue: issueRef, status: issueStatusSchema },
+      description:
+        'Move an issue to a status. Give status (backlog, todo, in_progress, in_review, done or canceled) for the team’s default one of that category, or status_id for one of the team’s own statuses (list_statuses: team_statuses). Exactly one of the two.',
+      inputSchema: { issue: issueRef, status: issueStatusSchema.optional(), status_id: uuidSchema.optional() },
       annotations: WRITE_IDEMPOTENT,
     },
     async (args) => {
@@ -234,7 +239,7 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
       const route = await ctx.issueRoute(args.issue);
       const issue = await ctx.api.send('PATCH', route.path, issueSchema, {
         query: route.query,
-        body: { status: args.status },
+        body: checked<UpdateIssueBody>(updateIssueBodySchema, { status: args.status, status_id: args.status_id }),
       });
       return describeIssue(issue, links);
     },

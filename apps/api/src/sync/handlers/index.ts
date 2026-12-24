@@ -60,6 +60,7 @@ import {
   teamSetEstimateScale,
   teamSetLifecycleSettings,
 } from './team.js';
+import { teamStatusCreate, teamStatusDelete, teamStatusReorder, teamStatusUpdate } from './team-status.js';
 import { userSetName } from './user.js';
 import { workspaceDelete, workspaceRename, workspaceRestore } from './workspace.js';
 import { workspaceLeave, workspaceMemberRemove, workspaceMemberSetRole } from './workspace-member.js';
@@ -140,6 +141,10 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'team_member.add': teamMemberAdd,
   'team_member.remove': teamMemberRemove,
   'team.set_cycle_settings': teamSetCycleSettings,
+  'team_status.create': teamStatusCreate,
+  'team_status.update': teamStatusUpdate,
+  'team_status.delete': teamStatusDelete,
+  'team_status.reorder': teamStatusReorder,
   'team.set_estimate_scale': teamSetEstimateScale,
   'team.set_lifecycle_settings': teamSetLifecycleSettings,
   'cycle.rename': cycleRename,

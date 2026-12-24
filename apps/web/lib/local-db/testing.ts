@@ -153,6 +153,7 @@ export const rows = {
     due_date: null,
     cycle_id: null,
     milestone_id: null,
+    status_id: null,
     estimate: null,
     archived_at: null,
     created_at: at,

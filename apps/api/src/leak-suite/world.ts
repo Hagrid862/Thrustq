@@ -27,6 +27,7 @@ import {
   projectMember,
   reaction,
   teamMember,
+  teamStatus,
   workspaceMember,
 } from '../database/schema.js';
 import { changes } from '../sync/change-writer.js';
@@ -159,6 +160,8 @@ export interface World {
     readonly teamB: string;
     /** The cycle of team T. */
     readonly cycleT: string;
+    /** A status of team T with a name of its own. */
+    readonly statusT: string;
     readonly projectP: string;
     readonly projectS: string;
     readonly projectA: string;
@@ -399,6 +402,25 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     .from(teamMember)
     .where(inArray(teamMember.teamId, [teamT.id, teamB.id]))) {
     track('team_member', row.id, `member of team ${row.teamId}`, row.teamId === teamT.id ? inP : inB);
+  }
+  // Statuses (#714) are in the team scope: the six every team gets, and one with a name of its own per team.
+  const addStatus = async (teamId: string, name: string) => {
+    const [row] = await db
+      .insert(teamStatus)
+      .values({ workspaceId, teamId, category: 'todo', name, position: 1 })
+      .returning();
+    if (!row) throw new Error('The status was not written');
+    return row;
+  };
+  const statusOfT = await addStatus(teamT.id, 'Status zq-status-t');
+  const statusOfB = await addStatus(teamB.id, 'Status zq-status-b');
+  for (const row of await db
+    .select()
+    .from(teamStatus)
+    .where(inArray(teamStatus.teamId, [teamT.id, teamB.id]))) {
+    const own = row.id === statusOfT.id || row.id === statusOfB.id;
+    const to = row.teamId === teamT.id ? inP : inB;
+    track('team_status', row.id, `status of team ${row.teamId}`, to, own ? { needles: [row.name] } : {});
   }
   // Cycles (#419) are in the team scope too: a cycle's name is the text a leak would show.
   const cycleOfT = await createCycle(db, { teamId: teamT.id, name: 'Cycle zq-cycle-t' });
@@ -850,6 +872,7 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
       teamT: teamT.id,
       teamB: teamB.id,
       cycleT: cycleOfT.id,
+      statusT: statusOfT.id,
       projectP: projectP.id,
       projectS: projectS.id,
       projectA: projectA.id,

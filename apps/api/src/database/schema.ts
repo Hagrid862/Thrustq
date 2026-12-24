@@ -68,6 +68,7 @@ import {
   savedViewScopeSchema,
   syncChangeOpSchema,
   syncEntities,
+  TEAM_STATUS_NAME_MAX,
   TEMPLATE_DUE_IN_DAYS_MAX,
   TEMPLATE_REPEAT_EVERY_MAX,
   TEMPLATE_SUB_ISSUE_LIMIT,
@@ -326,6 +327,41 @@ export const teamMember = pgTable(
   (t) => [
     unique('team_member_team_id_user_id_unique').on(t.teamId, t.userId),
     index('team_member_user_id_idx').on(t.userId),
+  ],
+);
+
+/**
+ * A team's workflow statuses (#714, docs/product/statuses.md). Every team has at least one in each category: the
+ * `team_default_statuses` trigger writes the first six, and `team_status.delete` keeps the last one.
+ */
+export const teamStatus = pgTable(
+  'team_status',
+  {
+    id: id(),
+    /** Copied from the team, for the change log. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    teamId: uuid().notNull(),
+    category: text().$type<IssueStatus>().notNull(),
+    name: text().notNull(),
+    /** Null draws the category's own color. */
+    color: text().$type<LabelColor>(),
+    /** The order inside the category. */
+    position: integer().notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'team_status_team_fk',
+      columns: [t.teamId, t.workspaceId],
+      foreignColumns: [team.id, team.workspaceId],
+    }).onDelete('cascade'),
+    uniqueIndex('team_status_team_id_lower_name_unique').on(t.teamId, sql`lower(${t.name})`),
+    check('team_status_category_check', isOneOf(t.category, issueStatusSchema.options)),
+    check('team_status_name_check', hasTrimmedLength(t.name, TEAM_STATUS_NAME_MAX)),
+    check('team_status_color_check', isOneOf(t.color, labelColorSchema.options)),
   ],
 );
 
@@ -592,6 +628,11 @@ export const issue = pgTable(
     /** +1 on every description change (ADR 0002 conflicts). */
     descriptionVersion: integer().notNull().default(0),
     status: text().$type<IssueStatus>().notNull().default('backlog'),
+    /**
+     * The team's status inside the category `status` (#714). The `issue_status_assign` trigger fills it for a writer
+     * that names only the category, and replaces one that doesn't fit the category or the team.
+     */
+    statusId: uuid().references(() => teamStatus.id, { onDelete: 'restrict' }),
     priority: text().$type<IssuePriority>().notNull().default('none'),
     /** Must be able to see the project (D9): a service rule. */
     assigneeId: uuid().references(() => user.id, { onDelete: 'restrict' }),
@@ -647,6 +688,7 @@ export const issue = pgTable(
       foreignColumns: [t.id, t.projectId],
     }).onDelete('restrict'),
     index('issue_project_id_status_idx').on(t.projectId, t.status),
+    index('issue_status_id_idx').on(t.statusId).where(sql`${t.statusId} is not null`),
     index('issue_assignee_id_idx').on(t.assigneeId).where(sql`${t.assigneeId} is not null`),
     index('issue_parent_id_idx').on(t.parentId).where(sql`${t.parentId} is not null`),
     // The page order of the API's issue list, one per sort key, read in either direction (#608). The due date has a

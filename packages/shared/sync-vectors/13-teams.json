@@ -350,6 +350,12 @@
                 "cycle_length_weeks": 2,
                 "cycle_start_weekday": 1,
                 "cycle_settings_by": null,
+                "cycle_cooldown_weeks": 0,
+                "cycle_auto_add": false,
+                "estimate_scale": "none",
+                "auto_close_months": null,
+                "auto_archive_months": null,
+                "lifecycle_settings_by": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -423,6 +429,7 @@
                 "description": "",
                 "description_version": 0,
                 "status": "todo",
+                "status_id": null,
                 "priority": "medium",
                 "assignee_id": null,
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
@@ -430,6 +437,8 @@
                 "due_date": null,
                 "cycle_id": null,
                 "milestone_id": null,
+                "estimate": null,
+                "archived_at": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -618,6 +627,12 @@
                 "cycle_length_weeks": 2,
                 "cycle_start_weekday": 1,
                 "cycle_settings_by": null,
+                "cycle_cooldown_weeks": 0,
+                "cycle_auto_add": false,
+                "estimate_scale": "none",
+                "auto_close_months": null,
+                "auto_archive_months": null,
+                "lifecycle_settings_by": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -691,6 +706,7 @@
                 "description": "",
                 "description_version": 0,
                 "status": "todo",
+                "status_id": null,
                 "priority": "medium",
                 "assignee_id": null,
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
@@ -698,6 +714,8 @@
                 "due_date": null,
                 "cycle_id": null,
                 "milestone_id": null,
+                "estimate": null,
+                "archived_at": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -886,6 +904,12 @@
                 "cycle_length_weeks": 2,
                 "cycle_start_weekday": 1,
                 "cycle_settings_by": null,
+                "cycle_cooldown_weeks": 0,
+                "cycle_auto_add": false,
+                "estimate_scale": "none",
+                "auto_close_months": null,
+                "auto_archive_months": null,
+                "lifecycle_settings_by": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -959,6 +983,7 @@
                 "description": "",
                 "description_version": 0,
                 "status": "todo",
+                "status_id": null,
                 "priority": "medium",
                 "assignee_id": null,
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
@@ -966,6 +991,8 @@
                 "due_date": null,
                 "cycle_id": null,
                 "milestone_id": null,
+                "estimate": null,
+                "archived_at": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -1528,6 +1555,12 @@
                 "cycle_length_weeks": 2,
                 "cycle_start_weekday": 1,
                 "cycle_settings_by": null,
+                "cycle_cooldown_weeks": 0,
+                "cycle_auto_add": false,
+                "estimate_scale": "none",
+                "auto_close_months": null,
+                "auto_archive_months": null,
+                "lifecycle_settings_by": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1563,6 +1596,102 @@
                 "team_id": "01939000-0000-7000-8000-000000000b20",
                 "user_id": "01939000-0000-7000-8000-0000000000a2",
                 "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000004",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000004",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "backlog",
+                "name": "Backlog",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000005",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000005",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "todo",
+                "name": "Todo",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000006",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000006",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "in_progress",
+                "name": "In Progress",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000007",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000007",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "in_review",
+                "name": "In Review",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000008",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000008",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "done",
+                "name": "Done",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000009",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000009",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "canceled",
+                "name": "Canceled",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
               }
             },
             {
@@ -1634,6 +1763,12 @@
                 "cycle_length_weeks": 2,
                 "cycle_start_weekday": 1,
                 "cycle_settings_by": null,
+                "cycle_cooldown_weeks": 0,
+                "cycle_auto_add": false,
+                "estimate_scale": "none",
+                "auto_close_months": null,
+                "auto_archive_months": null,
+                "lifecycle_settings_by": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1669,6 +1804,102 @@
                 "team_id": "01939000-0000-7000-8000-000000000b20",
                 "user_id": "01939000-0000-7000-8000-0000000000a2",
                 "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000004",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000004",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "backlog",
+                "name": "Backlog",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000005",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000005",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "todo",
+                "name": "Todo",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000006",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000006",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "in_progress",
+                "name": "In Progress",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000007",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000007",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "in_review",
+                "name": "In Review",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000008",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000008",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "done",
+                "name": "Done",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000009",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000009",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "canceled",
+                "name": "Canceled",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
               }
             },
             {
@@ -1740,6 +1971,12 @@
                 "cycle_length_weeks": 2,
                 "cycle_start_weekday": 1,
                 "cycle_settings_by": null,
+                "cycle_cooldown_weeks": 0,
+                "cycle_auto_add": false,
+                "estimate_scale": "none",
+                "auto_close_months": null,
+                "auto_archive_months": null,
+                "lifecycle_settings_by": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1775,6 +2012,102 @@
                 "team_id": "01939000-0000-7000-8000-000000000b20",
                 "user_id": "01939000-0000-7000-8000-0000000000a2",
                 "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000004",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000004",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "backlog",
+                "name": "Backlog",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000005",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000005",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "todo",
+                "name": "Todo",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000006",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000006",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "in_progress",
+                "name": "In Progress",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000007",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000007",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "in_review",
+                "name": "In Review",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000008",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000008",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "done",
+                "name": "Done",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000009",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000009",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "canceled",
+                "name": "Canceled",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
               }
             },
             {
@@ -1846,6 +2179,12 @@
                 "cycle_length_weeks": 2,
                 "cycle_start_weekday": 1,
                 "cycle_settings_by": null,
+                "cycle_cooldown_weeks": 0,
+                "cycle_auto_add": false,
+                "estimate_scale": "none",
+                "auto_close_months": null,
+                "auto_archive_months": null,
+                "lifecycle_settings_by": null,
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1881,6 +2220,102 @@
                 "team_id": "01939000-0000-7000-8000-000000000b20",
                 "user_id": "01939000-0000-7000-8000-0000000000a2",
                 "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000004",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000004",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "backlog",
+                "name": "Backlog",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000005",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000005",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "todo",
+                "name": "Todo",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000006",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000006",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "in_progress",
+                "name": "In Progress",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000007",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000007",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "in_review",
+                "name": "In Review",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000008",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000008",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "done",
+                "name": "Done",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193b000-0000-7000-8000-000000000009",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000009",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-000000000b20",
+                "category": "canceled",
+                "name": "Canceled",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
               }
             },
             {
@@ -2319,6 +2754,12 @@
   "server_values": [
     "0193b000-0000-7000-8000-000000000001",
     "0193b000-0000-7000-8000-000000000002",
-    "0193b000-0000-7000-8000-000000000003"
+    "0193b000-0000-7000-8000-000000000003",
+    "0193b000-0000-7000-8000-000000000004",
+    "0193b000-0000-7000-8000-000000000005",
+    "0193b000-0000-7000-8000-000000000006",
+    "0193b000-0000-7000-8000-000000000007",
+    "0193b000-0000-7000-8000-000000000008",
+    "0193b000-0000-7000-8000-000000000009"
   ]
 }

@@ -99,7 +99,11 @@ export const issueSummarySchema = z.object({
   number: z.int().positive(),
   workspace_id: z.uuid(),
   title: z.string(),
+  /** The category of the status: what filters and automations read. */
   status: issueStatusSchema,
+  /** The team's own status inside that category, and its name (GET /api/workspaces/{id}/statuses). */
+  status_id: z.uuid().nullable().default(null),
+  status_name: z.string().nullable().default(null),
   priority: issuePrioritySchema,
   assignee: personRefSchema.nullable(),
   labels: z.array(labelRefSchema),
@@ -291,6 +295,18 @@ export type LabelList = z.infer<typeof labelListSchema>;
 export const statusListSchema = z.object({
   statuses: z.array(z.object({ id: issueStatusSchema, name: z.string() })),
   priorities: z.array(z.object({ id: issuePrioritySchema, name: z.string() })),
+  /** The statuses of each team the caller can see, in workflow order. `statuses` are their categories. */
+  team_statuses: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        team_id: z.uuid(),
+        category: issueStatusSchema,
+        name: z.string(),
+        color: labelColorSchema.nullable(),
+      }),
+    )
+    .default([]),
 });
 export type StatusList = z.infer<typeof statusListSchema>;
 
@@ -478,6 +494,8 @@ export const createIssueBodySchema = z
     team_id: uuidSchema.optional(),
     description: textSchema.optional(),
     status: issueStatusSchema.optional(),
+    /** A status of the project's team, in place of `status`. */
+    status_id: uuidSchema.optional(),
     priority: issuePrioritySchema.optional(),
     assignee_id: uuidSchema.nullable().optional(),
     label_ids: uniqueList(uuidSchema).optional(),
@@ -487,6 +505,10 @@ export const createIssueBodySchema = z
     cycle_id: uuidSchema.nullable().optional(),
     /** A value of the team's estimate scale: 1, 2, 4, 8, 16 (exponential), and so on. */
     estimate: estimateSchema.nullable().optional(),
+  })
+  .refine((body) => !(body.status !== undefined && body.status_id !== undefined), {
+    message: 'Name the status or the status_id, not both',
+    path: ['status_id'],
   })
   .refine((body) => !(body.project_id !== undefined && body.team_id !== undefined), {
     message: 'Name the project or the team, not both',
@@ -512,12 +534,18 @@ export const updateIssueBodySchema = z
     /** The `description_version` the new text is based on. Required with `description`. */
     description_version: z.int().nonnegative().optional(),
     status: issueStatusSchema.optional(),
+    /** A status of the issue's team, in place of `status`. */
+    status_id: uuidSchema.optional(),
     priority: issuePrioritySchema.optional(),
     assignee_id: uuidSchema.nullable().optional(),
     due_date: dateSchema.nullable().optional(),
     parent_id: uuidSchema.nullable().optional(),
     cycle_id: uuidSchema.nullable().optional(),
     estimate: estimateSchema.nullable().optional(),
+  })
+  .refine((body) => !(body.status !== undefined && body.status_id !== undefined), {
+    message: 'Name the status or the status_id, not both',
+    path: ['status_id'],
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     message: 'Needs at least one field to change',

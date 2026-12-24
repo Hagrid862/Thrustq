@@ -96,6 +96,18 @@ export const syncRowSchemas = {
     updated_at: timestampSchema,
   }),
   team_member: z.object({ id, team_id: uuidSchema, user_id: uuidSchema, created_at: timestampSchema }),
+  // A team's workflow statuses (#714). `color` null draws the category's own; `position` orders them inside it.
+  team_status: z.object({
+    id,
+    workspace_id: uuidSchema,
+    team_id: uuidSchema,
+    category: issueStatusSchema,
+    name: z.string(),
+    color: labelColorSchema.nullable(),
+    position: z.int(),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
   /** `starts_on` and `ends_on` are whole days in UTC; the end day belongs to the cycle. */
   cycle: z.object({
     id,
@@ -162,6 +174,8 @@ export const syncRowSchemas = {
     description: z.string(),
     description_version: z.int().nonnegative(),
     status: issueStatusSchema,
+    /** The team's status inside the category `status` (#714). A row from a server before it has none. */
+    status_id: uuidSchema.nullable().default(null),
     priority: issuePrioritySchema,
     assignee_id: uuidSchema.nullable(),
     creator_id: uuidSchema,

@@ -123,6 +123,8 @@ export const rejectionCodeSchema = z.enum([
   'invalid_cycle',
   'invalid_label',
   'label_name_taken',
+  'status_name_taken',
+  'last_status',
   'prefix_taken',
   'last_owner',
   'triage_project',

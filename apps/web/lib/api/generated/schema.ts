@@ -1021,7 +1021,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -1144,6 +1144,27 @@ export interface components {
                     user_id: string;
                     /** Format: date-time */
                     created_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "team_status";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    team_id: string;
+                    /** @enum {string} */
+                    category: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                    name: string;
+                    /** @enum {string|null} */
+                    color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                    position: number;
+                    /** Format: date-time */
+                    created_at: string;
+                    /** Format: date-time */
+                    updated_at: string;
                 };
             } | {
                 /** @enum {string} */
@@ -1283,6 +1304,8 @@ export interface components {
                     description_version: number;
                     /** @enum {string} */
                     status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                    /** @default null */
+                    status_id: string | null;
                     /** @enum {string} */
                     priority: "urgent" | "high" | "medium" | "low" | "none";
                     assignee_id: string | null;
@@ -2286,7 +2309,7 @@ export interface components {
                 /** @enum {string} */
                 status: "rejected";
                 /** @enum {string} */
-                code: "unknown_mutation" | "validation_failed" | "not_found" | "forbidden" | "archived" | "description_conflict" | "comment_deleted" | "assignee_no_access" | "id_conflict" | "invalid_parent" | "invalid_cycle" | "invalid_label" | "label_name_taken" | "prefix_taken" | "last_owner" | "triage_project" | "membership_invalid";
+                code: "unknown_mutation" | "validation_failed" | "not_found" | "forbidden" | "archived" | "description_conflict" | "comment_deleted" | "assignee_no_access" | "id_conflict" | "invalid_parent" | "invalid_cycle" | "invalid_label" | "label_name_taken" | "status_name_taken" | "last_status" | "prefix_taken" | "last_owner" | "triage_project" | "membership_invalid";
                 message: string;
                 details?: {
                     issues?: {
@@ -2315,6 +2338,7 @@ export interface components {
             description?: string;
             /** @enum {string} */
             status?: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+            status_id?: string;
             /** @enum {string} */
             priority?: "urgent" | "high" | "medium" | "low" | "none";
             assignee_id?: string | null;
@@ -2347,6 +2371,7 @@ export interface components {
             issue_id: string;
             /** @enum {string} */
             status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+            status_id?: string;
         };
         "SyncMutationResult.issue.set_status": Record<string, never>;
         "SyncMutationArgs.issue.set_priority": {
@@ -5073,6 +5098,35 @@ export interface components {
             cycle_start_weekday?: number;
         };
         "SyncMutationResult.team.set_cycle_settings": Record<string, never>;
+        "SyncMutationArgs.team_status.create": {
+            id: string;
+            team_id: string;
+            /** @enum {string} */
+            category: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+            name: string;
+            /** @enum {string|null} */
+            color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+        };
+        "SyncMutationResult.team_status.create": Record<string, never>;
+        "SyncMutationArgs.team_status.update": {
+            id: string;
+            name?: string;
+            /** @enum {string|null} */
+            color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+        };
+        "SyncMutationResult.team_status.update": Record<string, never>;
+        "SyncMutationArgs.team_status.delete": {
+            id: string;
+            move_to_id?: string;
+        };
+        "SyncMutationResult.team_status.delete": Record<string, never>;
+        "SyncMutationArgs.team_status.reorder": {
+            team_id: string;
+            /** @enum {string} */
+            category: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+            ids: string[];
+        };
+        "SyncMutationResult.team_status.reorder": Record<string, never>;
         "SyncMutationArgs.team.set_estimate_scale": {
             team_id: string;
             /** @enum {string} */
@@ -7107,6 +7161,13 @@ export interface operations {
                             title: string;
                             /** @enum {string} */
                             status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            status_id: string | null;
+                            /** @default null */
+                            status_name: string | null;
                             /** @enum {string} */
                             priority: "urgent" | "high" | "medium" | "low" | "none";
                             assignee: {
@@ -7239,6 +7300,7 @@ export interface operations {
                     description?: string;
                     /** @enum {string} */
                     status?: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                    status_id?: string;
                     /** @enum {string} */
                     priority?: "urgent" | "high" | "medium" | "low" | "none";
                     assignee_id?: string | null;
@@ -7269,6 +7331,13 @@ export interface operations {
                         title: string;
                         /** @enum {string} */
                         status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        status_id: string | null;
+                        /** @default null */
+                        status_name: string | null;
                         /** @enum {string} */
                         priority: "urgent" | "high" | "medium" | "low" | "none";
                         assignee: {
@@ -7334,6 +7403,13 @@ export interface operations {
                             title: string;
                             /** @enum {string} */
                             status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            status_id: string | null;
+                            /** @default null */
+                            status_name: string | null;
                             /** @enum {string} */
                             priority: "urgent" | "high" | "medium" | "low" | "none";
                             assignee: {
@@ -7726,6 +7802,13 @@ export interface operations {
                         title: string;
                         /** @enum {string} */
                         status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        status_id: string | null;
+                        /** @default null */
+                        status_name: string | null;
                         /** @enum {string} */
                         priority: "urgent" | "high" | "medium" | "low" | "none";
                         assignee: {
@@ -7791,6 +7874,13 @@ export interface operations {
                             title: string;
                             /** @enum {string} */
                             status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            status_id: string | null;
+                            /** @default null */
+                            status_name: string | null;
                             /** @enum {string} */
                             priority: "urgent" | "high" | "medium" | "low" | "none";
                             assignee: {
@@ -8020,6 +8110,7 @@ export interface operations {
                     description_version?: number;
                     /** @enum {string} */
                     status?: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                    status_id?: string;
                     /** @enum {string} */
                     priority?: "urgent" | "high" | "medium" | "low" | "none";
                     assignee_id?: string | null;
@@ -8049,6 +8140,13 @@ export interface operations {
                         title: string;
                         /** @enum {string} */
                         status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        status_id: string | null;
+                        /** @default null */
+                        status_name: string | null;
                         /** @enum {string} */
                         priority: "urgent" | "high" | "medium" | "low" | "none";
                         assignee: {
@@ -8114,6 +8212,13 @@ export interface operations {
                             title: string;
                             /** @enum {string} */
                             status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            status_id: string | null;
+                            /** @default null */
+                            status_name: string | null;
                             /** @enum {string} */
                             priority: "urgent" | "high" | "medium" | "low" | "none";
                             assignee: {
@@ -8693,6 +8798,13 @@ export interface operations {
                         title: string;
                         /** @enum {string} */
                         status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        status_id: string | null;
+                        /** @default null */
+                        status_name: string | null;
                         /** @enum {string} */
                         priority: "urgent" | "high" | "medium" | "low" | "none";
                         assignee: {
@@ -8758,6 +8870,13 @@ export interface operations {
                             title: string;
                             /** @enum {string} */
                             status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            status_id: string | null;
+                            /** @default null */
+                            status_name: string | null;
                             /** @enum {string} */
                             priority: "urgent" | "high" | "medium" | "low" | "none";
                             assignee: {
@@ -8952,6 +9071,13 @@ export interface operations {
                         title: string;
                         /** @enum {string} */
                         status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        status_id: string | null;
+                        /** @default null */
+                        status_name: string | null;
                         /** @enum {string} */
                         priority: "urgent" | "high" | "medium" | "low" | "none";
                         assignee: {
@@ -9017,6 +9143,13 @@ export interface operations {
                             title: string;
                             /** @enum {string} */
                             status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            status_id: string | null;
+                            /** @default null */
+                            status_name: string | null;
                             /** @enum {string} */
                             priority: "urgent" | "high" | "medium" | "low" | "none";
                             assignee: {
@@ -9218,6 +9351,13 @@ export interface operations {
                         title: string;
                         /** @enum {string} */
                         status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        status_id: string | null;
+                        /** @default null */
+                        status_name: string | null;
                         /** @enum {string} */
                         priority: "urgent" | "high" | "medium" | "low" | "none";
                         assignee: {
@@ -9283,6 +9423,13 @@ export interface operations {
                             title: string;
                             /** @enum {string} */
                             status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            status_id: string | null;
+                            /** @default null */
+                            status_name: string | null;
                             /** @enum {string} */
                             priority: "urgent" | "high" | "medium" | "low" | "none";
                             assignee: {
@@ -9477,6 +9624,13 @@ export interface operations {
                         title: string;
                         /** @enum {string} */
                         status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        status_id: string | null;
+                        /** @default null */
+                        status_name: string | null;
                         /** @enum {string} */
                         priority: "urgent" | "high" | "medium" | "low" | "none";
                         assignee: {
@@ -9542,6 +9696,13 @@ export interface operations {
                             title: string;
                             /** @enum {string} */
                             status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            status_id: string | null;
+                            /** @default null */
+                            status_name: string | null;
                             /** @enum {string} */
                             priority: "urgent" | "high" | "medium" | "low" | "none";
                             assignee: {
@@ -10281,6 +10442,13 @@ export interface operations {
                             title: string;
                             /** @enum {string} */
                             status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            /**
+                             * Format: uuid
+                             * @default null
+                             */
+                            status_id: string | null;
+                            /** @default null */
+                            status_name: string | null;
                             /** @enum {string} */
                             priority: "urgent" | "high" | "medium" | "low" | "none";
                             assignee: {
@@ -10747,6 +10915,18 @@ export interface operations {
                             id: "urgent" | "high" | "medium" | "low" | "none";
                             name: string;
                         }[];
+                        /** @default [] */
+                        team_statuses: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            team_id: string;
+                            /** @enum {string} */
+                            category: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            name: string;
+                            /** @enum {string|null} */
+                            color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                        }[];
                     };
                 };
             };
@@ -10830,6 +11010,13 @@ export interface operations {
                                 title: string;
                                 /** @enum {string} */
                                 status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                                /**
+                                 * Format: uuid
+                                 * @default null
+                                 */
+                                status_id: string | null;
+                                /** @default null */
+                                status_name: string | null;
                                 /** @enum {string} */
                                 priority: "urgent" | "high" | "medium" | "low" | "none";
                                 assignee: {

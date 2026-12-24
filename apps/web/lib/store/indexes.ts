@@ -2,7 +2,13 @@
  * The in-memory indexes over the visible rows (confirmed copy plus optimistic layers). Each is updated per changed
  * row, never rebuilt, and says which topics a change touched so only the selectors reading them recompute.
  */
-import { type IssuePriority, issuePrioritySchema, type SyncEntity, type SyncRow } from '@thrustq/shared';
+import {
+  compareTeamStatuses,
+  type IssuePriority,
+  issuePrioritySchema,
+  type SyncEntity,
+  type SyncRow,
+} from '@thrustq/shared';
 import type { AnyRow, ReadonlyTables } from './tables';
 
 const priorityRank = new Map<IssuePriority, number>(
@@ -156,6 +162,13 @@ export const INDEX_DEFINITIONS = {
   }),
   teamMembersByTeam: group({ entity: 'team_member', key: (row) => row.team_id }),
   teamMembersByUser: group({ entity: 'team_member', key: (row) => row.user_id }),
+  /** A team's statuses in workflow order (#714). */
+  statusesByTeam: group({
+    entity: 'team_status',
+    key: (row) => row.team_id,
+    compare: compareTeamStatuses,
+    watch: ['category', 'position'],
+  }),
   projectMembersByProject: group({ entity: 'project_member', key: (row) => row.project_id }),
   workspaceMemberByUser: unique('workspace_member', (row) => row.user_id),
   /** Current members (not removed) by workspace. Former members stay in the table for their names. */

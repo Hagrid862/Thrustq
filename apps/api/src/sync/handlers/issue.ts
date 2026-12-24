@@ -23,6 +23,7 @@ import { cycleToJoin } from './cycle-layout.js';
 import { unassignLostAccess } from './lost-access.js';
 import { notifyMentions, recordMentions } from './mention.js';
 import { createNotifications, recordNotifications } from './notify.js';
+import { chosenStatus, statusChangeNames } from './status.js';
 
 /** Locks the issue row, then checks visibility (step 3) and `archived` (step 5). Returns the issue as it is now. */
 async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, issueId: string) {
@@ -164,8 +165,10 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
       estimateDropped = true;
     }
   }
+  const chosen = await chosenStatus(context, projectId, args.status_id);
+  const status = chosen?.category ?? args.status ?? 'backlog';
   // Without a cycle of its own, an issue created as started joins the running one, where the team asks for that.
-  const joins = cycleId ?? (await cycleToJoin(context, projectId, null, args.status ?? 'backlog'));
+  const joins = cycleId ?? (await cycleToJoin(context, projectId, null, status));
   const labelIds = oneOfEachGroup(wantedLabels);
 
   // The counter is not synced data: `updated_at` stays, so the project's row on the wire doesn't change.
@@ -187,7 +190,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
       number,
       title,
       description: args.description ?? '',
-      status: args.status ?? 'backlog',
+      status,
+      statusId: chosen?.id,
       priority: args.priority ?? 'none',
       assigneeId,
       creatorId: actor.userId,
@@ -313,25 +317,38 @@ export const issueSetTitle: MutationHandler<'issue.set_title'> = async ({ issue_
  * `issue.set_status`, last write wins (ADR 0002): both changes are in Activity. Every subscriber but the person gets a
  * `status_changed` notification with `{ from, to }` (P7).
  */
-export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issue_id, status }, context) => {
+export const issueSetStatus: MutationHandler<'issue.set_status'> = async (args, context) => {
+  const { issue_id } = args;
   const current = await lockVisibleIssue(context, issue_id);
-  if (current.status === status) return {};
+  // A status of the team wins over the category the client thought it had.
+  const chosen = await chosenStatus(context, current.projectId, args.status_id);
+  const status = chosen?.category ?? args.status;
+  if (current.status === status && (!chosen || chosen.id === current.statusId)) return {};
 
   // Reopening an archived issue takes it out of the archive: open work doesn't hide.
   const reopened = current.archivedAt !== null && !isClosedStatus(status);
   const joins = current.cycleId === null ? await cycleToJoin(context, current.projectId, current.status, status) : null;
-  await context.tx
+  const [updated] = await context.tx
     .update(issue)
-    .set({ status, ...(reopened && { archivedAt: null }), ...(joins && { cycleId: joins }) })
-    .where(eq(issue.id, issue_id));
-  const eventId = await writeActivity(context, issue_id, 'status_changed', { from: current.status, to: status });
+    .set({
+      status,
+      ...(chosen && { statusId: chosen.id }),
+      ...(reopened && { archivedAt: null }),
+      ...(joins && { cycleId: joins }),
+    })
+    .where(eq(issue.id, issue_id))
+    .returning({ statusId: issue.statusId });
+  if (!updated) throw new Error(`Issue ${issue_id} does not exist`);
+  const names = await statusChangeNames(context.tx, current, { status, statusId: updated.statusId });
+  const change = { from: current.status, to: status, ...names };
+  const eventId = await writeActivity(context, issue_id, 'status_changed', change);
   const unarchivedId = reopened ? await writeActivity(context, issue_id, 'unarchived', {}) : null;
   const joinedId = joins ? await writeActivity(context, issue_id, 'cycle_changed', { from: null, to: joins }) : null;
   const notified = await createNotifications(context, {
     issueId: issue_id,
     projectId: current.projectId,
     type: 'status_changed',
-    data: { from: current.status, to: status },
+    data: change,
   });
   await changes.upsert(context.tx, 'issue', issue_id);
   const eventIds = [eventId, unarchivedId, joinedId].filter((id) => id !== null);

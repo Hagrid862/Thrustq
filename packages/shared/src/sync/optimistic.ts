@@ -6,8 +6,9 @@ import { CYCLE_ACTIVE_STATUSES, utcDate } from '../cycle.js';
 import { isEstimateOnScale } from '../estimate.js';
 import { FAVORITE_LIMIT, reorderFavorites } from '../favorite.js';
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
-import { isClosedStatus } from '../issue-status.js';
+import { type IssueStatus, isClosedStatus } from '../issue-status.js';
 import { notificationPreferenceOf, typesWithInAppOff } from '../notification.js';
+import { statusOfIssue } from '../team-status.js';
 import type { MutationResult, OfflineMutationName, ParsedMutationArgs } from './mutations.js';
 import type { SyncEntity, SyncRow } from './rows.js';
 
@@ -126,6 +127,7 @@ type IssueRow = SyncRow<'issue'>;
 type IssueField =
   | 'title'
   | 'status'
+  | 'status_id'
   | 'priority'
   | 'assignee_id'
   | 'due_date'
@@ -326,6 +328,30 @@ function setSubscribed(
   }
 }
 
+/** The statuses of the team that owns a project, as far as the copy holds them. */
+function teamStatusesOf(view: SyncView, projectId: string): SyncRow<'team_status'>[] {
+  const teamId = view.get('project', projectId)?.team_id;
+  return [...view.rows('team_status')].filter((status) => status.team_id === teamId);
+}
+
+/**
+ * The category and status an issue gets, as the server decides them: a `status_id` of the team wins over `status`;
+ * without one an issue keeps its status inside the category, else gets the category's first.
+ */
+function statusAfter(
+  view: SyncView,
+  projectId: string,
+  args: { status?: IssueStatus; status_id?: string },
+  issue?: Pick<SyncRow<'issue'>, 'status' | 'status_id'>,
+): { status: IssueStatus; status_id: string | null } {
+  const statuses = teamStatusesOf(view, projectId);
+  const chosen = statuses.find((status) => status.id === args.status_id);
+  if (chosen) return { status: chosen.category, status_id: chosen.id };
+  const status = args.status ?? 'backlog';
+  if (issue?.status === status) return { status, status_id: issue.status_id };
+  return { status, status_id: statusOfIssue(statuses, { status })?.id ?? null };
+}
+
 /**
  * The mutators. They write only what the person sees change and the client can know: no Activity entries, aliases
  * or markers the server writes (those come with the next pull), no issue number until the result has it.
@@ -333,6 +359,7 @@ function setSubscribed(
 export const optimisticMutators: OptimisticMutators = {
   'issue.create': (view, args, { userId, mutationId, at, result }) => {
     if (view.get('issue', args.id)) return;
+    const { status, status_id } = statusAfter(view, args.project_id, args);
     view.put('issue', {
       id: args.id,
       project_id: args.project_id,
@@ -340,7 +367,8 @@ export const optimisticMutators: OptimisticMutators = {
       title: args.title,
       description: args.description ?? '',
       description_version: 0,
-      status: args.status ?? 'backlog',
+      status,
+      status_id,
       priority: args.priority ?? 'none',
       assignee_id: args.assignee_id ?? null,
       creator_id: userId,
@@ -351,7 +379,7 @@ export const optimisticMutators: OptimisticMutators = {
           ? canBeInCycle(view, args.project_id, args.cycle_id)
             ? args.cycle_id
             : null
-          : CYCLE_ACTIVE_STATUSES.includes(args.status ?? 'backlog')
+          : CYCLE_ACTIVE_STATUSES.includes(status)
             ? autoCycleOf(view, args.project_id, at)
             : null,
       milestone_id: null,
@@ -379,12 +407,15 @@ export const optimisticMutators: OptimisticMutators = {
   // Reopening an archived issue takes it out of the archive, as the server does.
   'issue.set_status': (view, args, { at }) => {
     const issue = view.get('issue', args.issue_id);
-    if (!issue || issue.status === args.status) return;
-    const started = CYCLE_ACTIVE_STATUSES.includes(args.status) && !CYCLE_ACTIVE_STATUSES.includes(issue.status);
+    if (!issue) return;
+    const { status, status_id } = statusAfter(view, issue.project_id, args, issue);
+    if (issue.status === status && issue.status_id === status_id) return;
+    const started = CYCLE_ACTIVE_STATUSES.includes(status) && !CYCLE_ACTIVE_STATUSES.includes(issue.status);
     const cycleId = started && issue.cycle_id === null ? autoCycleOf(view, issue.project_id, at) : null;
-    setIssueField(view, args.issue_id, 'status', args.status, at);
+    setIssueField(view, args.issue_id, 'status', status, at);
+    setIssueField(view, args.issue_id, 'status_id', status_id, at);
     if (cycleId) setIssueField(view, args.issue_id, 'cycle_id', cycleId, at);
-    if (!isClosedStatus(args.status) && issue.archived_at) {
+    if (!isClosedStatus(status) && issue.archived_at) {
       setIssueField(view, args.issue_id, 'archived_at', null, at);
     }
   },

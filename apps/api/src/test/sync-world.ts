@@ -163,6 +163,10 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     rows.team_member.filter((row) => teams.has(row.team_id)),
   );
   add(
+    'team_status',
+    rows.team_status.filter((row) => teams.has(row.team_id)),
+  );
+  add(
     'cycle',
     rows.cycle.filter((row) => teams.has(row.team_id)),
   );
@@ -335,6 +339,7 @@ export class LocalCopy {
     this.removeWhere('issue_alias', (row) => projects.has(row.project_id as string));
     this.removeWhere('team', (row) => teams.has(row.id as string));
     this.removeWhere('team_member', (row) => teams.has(row.team_id as string));
+    this.removeWhere('team_status', (row) => teams.has(row.team_id as string));
     this.removeWhere('cycle', (row) => teams.has(row.team_id as string));
     // A shared view comes with its team, and its project: losing either loses it, as in the web client (#444).
     this.removeWhere(
@@ -440,6 +445,7 @@ function outOfScope(
       return seen.teams.has(row.id as string) ? null : 'a team the person cannot see';
     case 'team_member':
       return seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
+    case 'team_status':
     case 'cycle':
       return seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
     case 'project':

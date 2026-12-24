@@ -48,7 +48,7 @@
 | **Old ID** (redirect) | A previous ID of a moved issue. Opening it goes to the current ID, if you can see the issue (D4). | Not a second issue. Not reusable: a number is never given to another issue. | `issue_alias` (`prefix`, `number` → `issue_id`) | UI: "Moved to API-7". Docs: "old ID". Never "alias" in the UI. |
 | **Title** | One-line name of the issue. Required. | Not "summary" or "name". | `issue.title` | Placeholder "Issue title". |
 | **Description** | Markdown body of the issue. Optional. | Not "body", "details" or "notes". | `issue.description` | Placeholder "Add a description…". |
-| **Status** | Where the issue is in the one fixed workflow. Every issue has exactly one. | Not "state", "stage" or "column". Board columns *show* statuses. | `issue.status` | Label "Status". Values below. |
+| **Status** | Where the issue is in its team's workflow ([statuses](statuses.md)). Every issue has exactly one. Each belongs to one of six fixed categories, the values below. | Not "state", "stage" or "column". Board columns *show* statuses. | `issue.status` | Label "Status". Values below. |
 | **Priority** | How urgent the issue is. | Not "severity" or "importance". | `issue.priority` | Label "Priority". Values below. |
 | **Label** | A colored, workspace-wide tag. Anyone can create one (D14, D22). An issue can have several. | Not "tag", "category", "type" or "component". | `label`, join `issue_label` | "label", plural "labels". Label names as typed. Button "Create label". |
 | **Label group** | A named set of labels of which an issue has at most one, e.g. Type: Bug, Feature ([labels](labels.md), #697). | Not "category" or "folder". | `label` with `is_group`, members by `label.parent_id` |
@@ -72,7 +72,7 @@
 
 ### Statuses
 
-One fixed workflow for the whole workspace. The table is the **workflow order**, used in pickers, filters, menus and the board. **Issue list groups are the one exception:** they show active work first: In Progress, In Review, Todo, Backlog, Done, Canceled (owner decision, #19). Status names are fixed names, capitalized like proper nouns ("In Progress", not "In progress"), even inside sentences (N5).
+The six categories, which are also what every team's statuses are called to start with ([statuses per team](statuses.md)). The table is the **workflow order**, used in pickers, filters, menus and the board. **Issue list groups are the one exception:** they show active work first: In Progress, In Review, Todo, Backlog, Done, Canceled (owner decision, #19). Status names are fixed names, capitalized like proper nouns ("In Progress", not "In progress"), even inside sentences (N5).
 
 | UI name | Meaning | Code |
 | --- | --- | --- |

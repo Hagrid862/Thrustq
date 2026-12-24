@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   type ActivityEventRefSide,
+  compareTeamStatuses,
   WORKSPACE_EXPORT_FORMAT,
   WORKSPACE_EXPORT_VERSION,
   type WorkspaceExport,
@@ -24,6 +25,7 @@ import {
   projectUpdate,
   reaction,
   team,
+  teamStatus,
   workspace,
 } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
@@ -155,6 +157,11 @@ export class WorkspaceExportService {
       .from(projectUpdate)
       .where(and(eq(projectUpdate.workspaceId, workspaceId), projectVisibleTo(userId, projectUpdate.projectId)))
       .orderBy(asc(projectUpdate.createdAt), asc(projectUpdate.id));
+    const statuses = await tx
+      .select()
+      .from(teamStatus)
+      .where(and(eq(teamStatus.workspaceId, workspaceId), teamVisibleTo(userId, teamStatus.teamId)));
+    statuses.sort(compareTeamStatuses);
     const teamMembers = await this.permissions.teamMemberIds(
       tx,
       teams.map((row) => row.id),
@@ -201,6 +208,9 @@ export class WorkspaceExportService {
             cycleCooldownWeeks: row.cycleCooldownWeeks,
             cycleAutoAdd: row.cycleAutoAdd,
             estimateScale: row.estimateScale,
+            statuses: statuses
+              .filter((status) => status.teamId === row.id)
+              .map(({ id, category, name, color }) => ({ id, category, name, color })),
             createdAt: iso(row.createdAt),
           })),
         )}\n  ],`,
@@ -429,6 +439,7 @@ export class WorkspaceExportService {
         title: row.title,
         description: row.description,
         status: row.status,
+        statusId: row.statusId,
         priority: row.priority,
         assigneeId: row.assigneeId,
         creatorId: row.creatorId,

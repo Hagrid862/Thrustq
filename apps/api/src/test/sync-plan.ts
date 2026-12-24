@@ -234,6 +234,11 @@ class Planner {
     return this.world.rows.team.filter((row) => row.workspace_id === this.workspaceId);
   }
 
+  statuses() {
+    const teams = new Set(this.teams().map((row) => row.id));
+    return this.world.rows.team_status.filter((row) => teams.has(row.team_id));
+  }
+
   cycles() {
     const teams = new Set(this.teams().map((row) => row.id));
     return this.world.rows.cycle.filter((row) => teams.has(row.team_id));
@@ -387,6 +392,11 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     }),
   ],
   [6, field('issue.set_status', (p) => ({ status: p.rng.pick(STATUSES) }))],
+  // A status by id: one of the issue's team, or of another, which falls back to the category.
+  [
+    3,
+    field('issue.set_status', (p) => ({ status: p.rng.pick(STATUSES), status_id: p.rng.maybePick(p.statuses())?.id })),
+  ],
   [4, field('issue.set_priority', (p) => ({ priority: p.rng.pick(PRIORITIES) }))],
   [
     5,
@@ -1024,6 +1034,49 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
       },
     }),
   ],
+  [
+    3,
+    (p) => ({
+      name: 'team_status.create',
+      args: {
+        id: p.rng.uuid7(),
+        team_id: p.rng.pick(p.teams()).id,
+        category: p.rng.pick(STATUSES),
+        name: p.rng.chance(0.2) ? 'Todo' : `Status ${p.rng.hex(4)}`,
+      },
+    }),
+  ],
+  [
+    1,
+    (p) => {
+      const target = p.rng.maybePick(p.statuses());
+      return target ? { name: 'team_status.update', args: { id: target.id, name: `Status ${p.rng.hex(4)}` } } : null;
+    },
+  ],
+  [
+    5,
+    (p, userId) => {
+      // Mostly an owner, who may, or the run has too few that apply.
+      if (!p.owners.includes(userId) && p.rng.chance(0.8)) return null;
+      // Mostly one that can go: its category has another.
+      const all = p.statuses();
+      const spare = all.filter((row) =>
+        all.some((other) => other.id !== row.id && other.team_id === row.team_id && other.category === row.category),
+      );
+      const target = p.rng.maybePick(spare.length > 0 ? spare : all);
+      return target ? { name: 'team_status.delete', args: { id: target.id } } : null;
+    },
+  ],
+  [
+    1,
+    (p) => {
+      const target = p.rng.maybePick(p.statuses());
+      if (!target) return null;
+      const { team_id, category } = target;
+      const ids = p.statuses().filter((row) => row.team_id === team_id && row.category === category);
+      return { name: 'team_status.reorder', args: { team_id, category, ids: ids.map((row) => row.id).reverse() } };
+    },
+  ],
   [1, (p) => ({ name: 'team.rename', args: { team_id: p.rng.pick(p.teams()).id, name: `Team ${p.rng.hex(4)}` } })],
   [
     1,
@@ -1033,7 +1086,7 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
     }),
   ],
   [
-    2,
+    4,
     (p) => ({
       name: 'team.set_cycle_settings',
       args: {
@@ -1045,7 +1098,7 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
     }),
   ],
   [
-    3,
+    5,
     (p) => {
       const target = p.rng.maybePick(p.cycles());
       return target

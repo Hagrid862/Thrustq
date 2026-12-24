@@ -113,6 +113,13 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public."user"', 'share row exclusive'],
     ['public.change', 'access exclusive'],
   ],
+  // The team and the issue before the change log, the order a write takes them.
+  '0049_team-statuses': [
+    ['public.team', 'share row exclusive'],
+    ['public.issue', 'access exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public.change', 'access exclusive'],
+  ],
 };
 
 /**

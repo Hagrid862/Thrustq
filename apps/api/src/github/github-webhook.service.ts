@@ -12,6 +12,8 @@ import { pullRequestEventSchema, pushEventSchema } from './github-payload.js';
 import { decryptGithubSecret } from './github-secret.js';
 import { verifyGithubSignature } from './github-signature.js';
 import { isTrusted } from './github-trust.js';
+import { readGitlabPush, readMergeRequest } from './gitlab-payload.js';
+import { verifyGitlabToken } from './gitlab-token.js';
 
 /** Deliveries with a valid signature that one integration may send. */
 export const GITHUB_DELIVERY_LIMIT: RateLimit = { name: 'github_delivery', limit: 600, windowSeconds: 60 };
@@ -26,6 +28,7 @@ export interface GithubRequest {
   /** The bytes as received: the signature is over them. */
   readonly body: Buffer;
   readonly contentType: string | undefined;
+  /** GitHub's signature of the body, or GitLab's token. */
   readonly signature: string | undefined;
   readonly event: string | undefined;
   readonly ip: string | undefined;
@@ -44,7 +47,13 @@ function payloadOf(body: Buffer, contentType: string | undefined): unknown {
   }
 }
 
-/** The public endpoint GitHub sends to: the signature, the limits, then what the event does. */
+/** Whether the delivery proves it knows the integration's secret. */
+type Proof = (secret: string, request: GithubRequest) => boolean;
+
+const signedByGithub: Proof = (secret, request) => verifyGithubSignature(secret, request.body, request.signature);
+const sentByGitlab: Proof = (secret, request) => verifyGitlabToken(secret, request.signature);
+
+/** The public endpoints GitHub and GitLab send to: the proof, the limits, then what the event does. */
 @Injectable()
 export class GithubWebhookService {
   private readonly logger = new Logger(GithubWebhookService.name);
@@ -57,8 +66,23 @@ export class GithubWebhookService {
     @Inject(WEBHOOK_SECRET_KEY) private readonly key: Buffer,
   ) {}
 
+  async receiveGitlab(request: GithubRequest): Promise<{ status: 'ok' }> {
+    const delivery = await this.verify(request, sentByGitlab);
+    const payload = payloadOf(request.body, request.contentType);
+    if (request.event === 'Merge Request Hook') {
+      const read = readMergeRequest(payload);
+      if (read) await this.events.pullRequest(delivery, read.event, read.reviewed);
+      else this.unread(request);
+    } else if (request.event === 'Push Hook') {
+      const read = readGitlabPush(payload);
+      if (read) await this.events.push(delivery, read);
+      else this.unread(request);
+    }
+    return { status: 'ok' };
+  }
+
   async receive(request: GithubRequest): Promise<{ status: 'ok' }> {
-    const delivery = await this.verify(request);
+    const delivery = await this.verify(request, signedByGithub);
     const payload = payloadOf(request.body, request.contentType);
     if (request.event === 'pull_request' || request.event === 'pull_request_review') {
       const parsed = pullRequestEventSchema.safeParse(payload);
@@ -84,9 +108,9 @@ export class GithubWebhookService {
   }
 
   /**
-   * Whose delivery this is, once its signature is checked. An unknown integration and a wrong signature answer alike.
+   * Whose delivery this is, once its proof is checked. An unknown integration and a wrong proof answer alike.
    */
-  private async verify(request: GithubRequest): Promise<Delivery> {
+  private async verify(request: GithubRequest, proof: Proof): Promise<Delivery> {
     const [row] = await this.database.db
       .select()
       .from(githubIntegration)
@@ -94,7 +118,7 @@ export class GithubWebhookService {
     const secret = row ? decryptGithubSecret(this.key, row.id, row.secretEncrypted) : null;
     if (row && secret === null) this.logger.warn(`github integration ${row.id}: its secret can not be read`);
     // Computed for an unknown integration too, so the answer takes as long.
-    const signed = verifyGithubSignature(secret ?? 'no secret', request.body, request.signature);
+    const signed = proof(secret ?? 'no secret', request);
     if (!row || secret === null || !signed) {
       await this.limiter.enforce(GITHUB_FAILURE_LIMIT, ipRateLimitSubject(request.ip ?? 'unknown'));
       throw new UnauthorizedException('The signature does not match');

@@ -19,6 +19,7 @@ import {
   issue,
   issueGitLink,
   project,
+  rateLimitCounter,
   team,
   workspaceMember,
 } from '../database/schema.js';
@@ -607,5 +608,109 @@ describe.runIf(hasTestDatabase)('github integration', { timeout: 60_000 }, () =>
     expect(await statusOf(mine.first.id)).toBe('todo');
     expect(await linksOf(mine.first.id)).toHaveLength(0);
     expect(await statusChanges(mine.first.id)).toEqual([]);
+  });
+
+  describe('GitLab', () => {
+    const project = {
+      path_with_namespace: 'group/sub/app',
+      web_url: 'https://gitlab.com/group/sub/app',
+      default_branch: 'main',
+      visibility_level: 20,
+    };
+
+    async function gitlab(userId: string) {
+      const rotated = await as(app, userId).post('/api/integrations/github/rotate-secret');
+      const { integration, secret, gitlabToken } = githubIntegrationWithSecretSchema.parse(rotated.body);
+      return { path: new URL(integration.gitlabWebhookUrl).pathname, token: gitlabToken, secret };
+    }
+
+    const send = (connection: { path: string; token: string }, event: string, payload: unknown) =>
+      http()
+        .post(connection.path)
+        .set('content-type', 'application/json')
+        .set('x-gitlab-event', event)
+        .set('x-gitlab-token', connection.token)
+        .send(JSON.stringify(payload));
+
+    const mergeRequest = (attributes: Record<string, unknown> = {}, userId = 1) => ({
+      object_kind: 'merge_request',
+      user: { id: userId, username: userId === 1 ? 'kim' : 'sam' },
+      project,
+      object_attributes: {
+        iid: 7,
+        title: 'A change',
+        description: '',
+        state: 'opened',
+        action: 'open',
+        draft: false,
+        source_branch: 'web-1-a-change',
+        target_branch: 'main',
+        source_project_id: 10,
+        target_project_id: 10,
+        author_id: 1,
+        url: 'https://gitlab.com/group/sub/app/-/merge_requests/7',
+        updated_at: tick()
+          .replace('T', ' ')
+          .replace(/\.\d+Z$/, ' UTC'),
+        ...attributes,
+      },
+      reviewers: [],
+    });
+
+    it('follows a merge request from opened to approved to merged, keeping its author', async () => {
+      const { owner, first } = await setup();
+      const connection = await gitlab(owner);
+      expect((await send(connection, 'Merge Request Hook', mergeRequest())).body).toEqual({ status: 'ok' });
+      expect(await statusOf(first.id)).toBe('in_progress');
+      expect(await linksOf(first.id)).toMatchObject([
+        { kind: 'pull_request', number: 7, repository: 'gitlab.com/group/sub/app', state: 'open', author: 'kim' },
+      ]);
+
+      await send(connection, 'Merge Request Hook', mergeRequest({ action: 'approved' }, 2));
+      expect(await statusOf(first.id)).toBe('in_review');
+      expect(await linksOf(first.id)).toMatchObject([{ state: 'in_review', author: 'kim' }]);
+
+      await send(connection, 'Merge Request Hook', mergeRequest({ action: 'merge', state: 'merged' }, 2));
+      expect(await statusOf(first.id)).toBe('done');
+      expect(await linksOf(first.id)).toMatchObject([{ state: 'merged', author: 'kim' }]);
+    });
+
+    it('takes nothing from a fork of a public project until it is merged', async () => {
+      const { owner, first } = await setup();
+      const connection = await gitlab(owner);
+      const fork = { source_project_id: 99 };
+      await send(connection, 'Merge Request Hook', mergeRequest(fork, 2));
+      expect(await linksOf(first.id)).toHaveLength(0);
+      expect(await statusOf(first.id)).toBe('todo');
+      await send(connection, 'Merge Request Hook', mergeRequest({ ...fork, action: 'merge', state: 'merged' }, 3));
+      expect(await statusOf(first.id)).toBe('done');
+    });
+
+    it('links the commits of a push', async () => {
+      const { owner, first } = await setup();
+      const connection = await gitlab(owner);
+      const url = `https://gitlab.com/group/sub/app/-/commit/${sha(5)}`;
+      await send(connection, 'Push Hook', {
+        ref: 'refs/heads/main',
+        after: sha(5),
+        project,
+        commits: [{ id: sha(5), message: 'fixes WEB-1', url, author: { name: 'Kim', email: 'kim@example.com' } }],
+      });
+      expect(await statusOf(first.id)).toBe('done');
+      expect(await linksOf(first.id)).toMatchObject([{ kind: 'commit', state: 'merged', author: 'Kim' }]);
+    });
+
+    it('refuses a wrong token, the GitHub secret, and a token from before a rotation', async () => {
+      const { owner, first } = await setup();
+      const old = await gitlab(owner);
+      const connection = await gitlab(owner);
+      // The test of the limit on bad deliveries used it up for the address every test sends from.
+      await database.db.delete(rateLimitCounter);
+      for (const token of ['', 'nonsense', connection.secret, old.token]) {
+        const response = await send({ path: connection.path, token }, 'Merge Request Hook', mergeRequest());
+        expect(response.status, token).toBe(401);
+      }
+      expect(await linksOf(first.id)).toHaveLength(0);
+    });
   });
 });

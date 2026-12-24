@@ -897,6 +897,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/integrations/gitlab/{integrationId}/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GitlabWebhookController_receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/avatar": {
         parameters: {
             query?: never;
@@ -12604,6 +12620,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             webhookUrl: string;
+                            gitlabWebhookUrl: string;
                             linkCommits: boolean;
                             /** Format: date-time */
                             lastDeliveryAt: string | null;
@@ -12682,6 +12699,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             webhookUrl: string;
+                            gitlabWebhookUrl: string;
                             linkCommits: boolean;
                             /** Format: date-time */
                             lastDeliveryAt: string | null;
@@ -12690,6 +12708,7 @@ export interface operations {
                             createdAt: string;
                         };
                         secret: string;
+                        gitlabToken: string;
                     };
                 };
             };
@@ -12770,6 +12789,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             webhookUrl: string;
+                            gitlabWebhookUrl: string;
                             linkCommits: boolean;
                             /** Format: date-time */
                             lastDeliveryAt: string | null;
@@ -12853,6 +12873,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         webhookUrl: string;
+                        gitlabWebhookUrl: string;
                         linkCommits: boolean;
                         /** Format: date-time */
                         lastDeliveryAt: string | null;
@@ -12939,6 +12960,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             webhookUrl: string;
+                            gitlabWebhookUrl: string;
                             linkCommits: boolean;
                             /** Format: date-time */
                             lastDeliveryAt: string | null;
@@ -12947,6 +12969,7 @@ export interface operations {
                             createdAt: string;
                         };
                         secret: string;
+                        gitlabToken: string;
                     };
                 };
             };
@@ -13317,6 +13340,66 @@ export interface operations {
                 };
             };
             /** @description Signed, but whoever made the secret is no longer an owner of the workspace */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    GitlabWebhookController_receive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integrationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "ok";
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token does not match, or there is no such integration */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Whoever made the secret is no longer an owner of the workspace */
             403: {
                 headers: {
                     [name: string]: unknown;

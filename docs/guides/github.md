@@ -1,4 +1,4 @@
-# GitHub integration
+# GitHub and GitLab integration
 
 Pull requests and commits of your repositories link to issues and move their status ([#693](https://github.com/Hagrid862/Thrustq/issues/693)). It uses a **repository webhook**, so there is no GitHub App to install and Thrustq never calls GitHub: it only reads what GitHub sends. The behaviour follows Linear's GitHub integration where a webhook can.
 
@@ -90,9 +90,24 @@ GitHub lists at most 2,048 commits in one push; Thrustq reads the newest 500, an
 
 The format is the workspace's (the GitHub page), `{username}/{key}-{title}` by default. It must contain `{key}`, separated from letters, digits and the other variables; besides `{username}`, `{key}` and `{title}` only letters, digits and `. _ / -` are allowed. The parts are cut to lowercase ASCII words joined by `-`, so `kim/web-42-filter-chips`.
 
+## GitLab
+
+Merge requests and pushes of GitLab projects (gitlab.com or your own server) link and move issues the same way ([#707](https://github.com/Hagrid862/Thrustq/issues/707)). They use the same connection, so everything above applies: connect on the GitHub page first.
+
+1. Copy the **GitLab URL** and the **GitLab secret token** from the GitHub page. The token is shown when you connect or rotate the secret. If you connected before, **Rotate secret** (and give GitHub the new secret).
+2. In the GitLab project or group, open **Settings → Webhooks → Add new webhook**: paste the URL, paste the token into **Secret token**, choose **Push events** and **Merge request events**, and save.
+
+What differs from GitHub:
+
+- GitLab does not sign a delivery; it sends the token in `X-Gitlab-Token`. The token is its own, made from the secret, so it can't sign a GitHub delivery.
+- A repository is shown with its host (`gitlab.com/group/app`), and a merge request as `!12`.
+- A **review** is a merge request with reviewers, or an approval by someone other than its author.
+- A merge request from a **fork** of a public or internal project does nothing until it is merged: GitLab doesn't say whether its author belongs to the project.
+- GitLab names who did something, not who opened the merge request: the author shows once one of the author's own events has arrived.
+
 ## The endpoint
 
-`POST /api/integrations/github/{integrationId}/webhook` is public: the signature is the only proof.
+`POST /api/integrations/github/{integrationId}/webhook` is public: the signature is the only proof. `POST /api/integrations/gitlab/{integrationId}/webhook` is the same for GitLab, with the token as the proof and the same limits.
 
 - `X-Hub-Signature-256` is checked against the raw body, in constant time. A wrong or missing signature and an unknown integration answer the same `401`.
 - A body over 5 MB is refused (`400`).

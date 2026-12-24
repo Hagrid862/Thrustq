@@ -165,7 +165,8 @@ export class GithubEvents {
             title: pr.title,
             url: pr.html_url,
             state,
-            author: pr.user?.login ?? null,
+            // GitLab names the author only in the author's own events: what an earlier one said stays.
+            author: pr.user?.login ?? current?.author ?? null,
             branch: pr.head.ref,
           };
           await this.writeLink(tx, current, written, {

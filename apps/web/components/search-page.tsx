@@ -5,6 +5,7 @@ import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type DocumentHit, searchDocuments } from '../lib/document/documents';
 import { filtersKey } from '../lib/filters/model';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
@@ -20,9 +21,10 @@ import {
   useRecentSearches,
 } from '../lib/search/recent';
 import { type ProjectHit, SEARCH_PAGE_SIZE, useSearchResults } from '../lib/search/results';
-import { useStoreStatus } from '../lib/store';
+import { useQuery, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Button } from './button';
+import { DocumentGlyph } from './document-glyph';
 import { FilterBar } from './filter-bar';
 import { FilterToggle } from './filter-toggle';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
@@ -79,6 +81,9 @@ function useSearchText(): [string, (text: string) => void, () => void] {
   return [text, setText, () => write(text)];
 }
 
+/** How many documents the page lists: more, and the person types on. */
+const DOCUMENT_LIMIT = 10;
+
 const resultLink =
   'flex min-h-row w-full items-center gap-8 rounded-6 px-12 py-6 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover max-md:min-h-44';
 
@@ -129,6 +134,28 @@ function ProjectResult({ hit, workspace, onOpen }: { hit: ProjectHit; workspace:
         <span className="shrink-0 text-small text-text-tertiary">
           {project.archived_at === null ? teamName : 'Archived'}
         </span>
+      </Link>
+    </li>
+  );
+}
+
+function DocumentResult({ hit, workspace, onOpen }: { hit: DocumentHit; workspace: string; onOpen: () => void }) {
+  const { document, place, titleRanges, match } = hit;
+  return (
+    <li>
+      <Link data-result href={routes.document(workspace, document.id)} onClick={onOpen} className={resultLink}>
+        <DocumentGlyph document={document} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate">
+            <HighlightedText text={document.title} ranges={titleRanges} />
+          </span>
+          {match && (
+            <span className="truncate text-small text-text-tertiary">
+              <HighlightedText text={match.snippet} ranges={match.ranges} />
+            </span>
+          )}
+        </span>
+        <span className="max-w-160 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{place}</span>
       </Link>
     </li>
   );
@@ -236,7 +263,11 @@ export function SearchPage({ workspace }: { workspace: string }) {
   const waiting = kind === 'loading' || kind === 'offline' || kind === 'error';
 
   const idle = text.trim() === '' && !filterState.active;
-  const nothing = !idle && issues.length === 0 && projects.length === 0;
+  // Documents (#710) are found by the words alone: the filters are about issues.
+  const documents = useQuery(`search-documents:${userId}:${text}`, (query) =>
+    userId ? searchDocuments(query, userId, text, DOCUMENT_LIMIT) : [],
+  );
+  const nothing = !idle && issues.length === 0 && projects.length === 0 && documents.length === 0;
 
   useEffect(() => {
     input.current?.focus();
@@ -352,6 +383,13 @@ export function SearchPage({ workspace }: { workspace: string }) {
                         )}
                       </Section>
                     )}
+                    {documents.length > 0 && (
+                      <Section title="Documents">
+                        {documents.map((hit) => (
+                          <DocumentResult key={hit.document.id} hit={hit} workspace={workspace} onOpen={remember} />
+                        ))}
+                      </Section>
+                    )}
                     {issues.length > 0 && (
                       <Section title="Issues" action={<span className="text-small text-text-tertiary">{count}</span>}>
                         {issues.map((hit) => (
@@ -366,7 +404,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
                           onClick={() => {
                             setShown({ search, limit: limit + SEARCH_PAGE_SIZE });
                             // With the last page the button goes: focus moves to the first row it brought.
-                            focusRow(projects.length + issues.length);
+                            focusRow(projects.length + documents.length + issues.length);
                           }}
                         >
                           Show more

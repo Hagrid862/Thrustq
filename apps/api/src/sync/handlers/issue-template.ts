@@ -1,13 +1,21 @@
 import { NotFoundException } from '@nestjs/common';
-import { ISSUE_TEMPLATE_LIMIT, type IssueTemplateFields, nextRepeatDate, utcDate } from '@thrustq/shared';
+import {
+  ISSUE_TEMPLATE_LIMIT,
+  type IssueStatus,
+  type IssueTemplateFields,
+  nextRepeatDate,
+  utcDate,
+  workflowStatusSchema,
+} from '@thrustq/shared';
 import { and, arrayContains, eq, or, sql } from 'drizzle-orm';
-import { type IssueTemplate, issueTemplate, label, project } from '../../database/schema.js';
+import type { Transaction } from '../../database/database.js';
+import { type IssueTemplate, issueTemplate, label, project, teamStatus } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { assertProjectNotArchived } from './checks.js';
 import { lockNewLabels, oneOfEachGroup } from './issue.js';
 
-// `issue_template.create`, `.update` and `.delete` (#703; online). A workspace template is the owners' to change, a
+// `issue_template.create`, `.update` and `.delete` (#703; online). A workspace template is the owners' and admins' to change, a
 // team template anyone's who sees its team, and one that names a project anyone's who sees that project too. A person
 // who can't see a template gets `not_found`, as for one that does not exist.
 //
@@ -45,7 +53,11 @@ async function lockTemplate(context: MutationContext, templateId: string, alsoLo
   const [current] = await tx.select().from(issueTemplate).where(ofThisWorkspace).for('update');
   if (!current) throw new NotFoundException();
   await assertSees(context, current);
-  if (current.teamId === null) await permissions.assertOwner(tx, actor);
+  if (current.teamId === null) {
+    // A guest never gets a workspace template, so for them it does not exist.
+    if ((await permissions.assertMember(tx, actor)).role === 'guest') throw new NotFoundException();
+    await permissions.assertAdmin(tx, actor);
+  }
   return current;
 }
 
@@ -112,6 +124,7 @@ function columnsOf(context: MutationContext, fields: IssueTemplateFields, curren
     title: fields.title,
     description: fields.description,
     status: fields.status,
+    statusId: fields.status_id ?? null,
     priority: fields.priority,
     assigneeId: fields.assignee_id,
     labelIds: fields.label_ids,
@@ -146,7 +159,7 @@ export const issueTemplateCreate: MutationHandler<'issue_template.create'> = asy
   const { tx, actor, permissions } = context;
   const { id, team_id: teamId, ...fields } = args;
   await lockProjects(context, [fields.project_id]);
-  if (teamId === null) await permissions.assertOwner(tx, actor);
+  if (teamId === null) await permissions.assertAdmin(tx, actor);
   else await permissions.assertCanSeeTeam(tx, actor, teamId);
   if (fields.project_id !== null) await assertTemplateProject(context, teamId, fields.project_id);
 
@@ -159,7 +172,7 @@ export const issueTemplateCreate: MutationHandler<'issue_template.create'> = asy
   if ((held?.count ?? 0) >= ISSUE_TEMPLATE_LIMIT) {
     throw new MutationRejection('validation_failed', `At most ${ISSUE_TEMPLATE_LIMIT} templates`);
   }
-  const stored = await checkedReferences(context, fields);
+  const stored = await checkedStatuses(context, teamId, await checkedReferences(context, fields), null);
 
   const created = await tx
     .insert(issueTemplate)
@@ -191,7 +204,8 @@ export const issueTemplateUpdate: MutationHandler<'issue_template.update'> = asy
     }
     await assertTemplateProject(context, current.teamId, fields.project_id);
   }
-  const next = columnsOf(context, await checkedReferences(context, fields), current);
+  const stored = await checkedStatuses(context, current.teamId, await checkedReferences(context, fields), current);
+  const next = columnsOf(context, stored, current);
   const same = Object.entries(next).every(
     ([key, value]) => canonical(current[key as keyof IssueTemplate]) === canonical(value),
   );
@@ -209,6 +223,104 @@ export const issueTemplateDelete: MutationHandler<'issue_template.delete'> = asy
   await changes.delete(tx, 'issue_template', removed);
   return {};
 };
+
+/**
+ * The team's templates, locked in id order: `team_status.delete` takes them before the status, the order
+ * `issue_template.*` takes the two in.
+ */
+export async function lockTeamTemplates(tx: Transaction, teamId: string): Promise<IssueTemplate[]> {
+  return tx
+    .select()
+    .from(issueTemplate)
+    .where(eq(issueTemplate.teamId, teamId))
+    .orderBy(issueTemplate.id)
+    .for('update');
+}
+
+/**
+ * The status is going: the templates that preset it, on the issue or on a sub-issue, get `into`, a status of the same
+ * category. Returns the ids of the ones it changed, for the change log.
+ */
+export async function moveTemplateStatus(
+  tx: Transaction,
+  templates: readonly IssueTemplate[],
+  statusId: string,
+  into: string,
+): Promise<string[]> {
+  const changed: string[] = [];
+  for (const template of templates) {
+    const ofSubIssue = template.subIssues.some((sub) => sub.status_id === statusId);
+    if (template.statusId !== statusId && !ofSubIssue) continue;
+    await tx
+      .update(issueTemplate)
+      .set({
+        statusId: template.statusId === statusId ? into : template.statusId,
+        subIssues: template.subIssues.map((sub) => (sub.status_id === statusId ? { ...sub, status_id: into } : sub)),
+      })
+      .where(eq(issueTemplate.id, template.id));
+    changed.push(template.id);
+  }
+  return changed;
+}
+
+/** A preset of a status as it is stored: the category, and the team's status inside it when one is named. */
+type StatusPreset = { status: IssueStatus | null; status_id?: string | null | undefined };
+
+/**
+ * The statuses of a template and its sub-issues as they are stored (#775). A status of the team wins over the category;
+ * one the team doesn't have (any more), and any on a template of the workspace, leaves the category alone. A client from
+ * before team statuses leaves the key out: the status the template has stays while the category is the same.
+ */
+async function checkedStatuses(
+  { tx }: MutationContext,
+  teamId: string | null,
+  fields: IssueTemplateFields,
+  current: IssueTemplate | null,
+): Promise<IssueTemplateFields> {
+  const statuses =
+    teamId === null
+      ? []
+      : await tx
+          .select({ id: teamStatus.id, category: teamStatus.category })
+          .from(teamStatus)
+          .where(eq(teamStatus.teamId, teamId))
+          .orderBy(teamStatus.id)
+          .for('key share');
+  // A template presets work: the team's `triage` and `duplicate` statuses are not among them (#708).
+  const byId = new Map(
+    statuses.flatMap((row) => {
+      const category = workflowStatusSchema.safeParse(row.category).data;
+      return category ? [[row.id, category] as const] : [];
+    }),
+  );
+  const resolved = <T extends StatusPreset>(preset: T, prior: string | null | undefined): T => {
+    const wanted = preset.status_id === undefined ? prior : preset.status_id;
+    const category = wanted ? byId.get(wanted) : undefined;
+    // Named by this client: its category wins. Kept for an older one: only while it names the same category.
+    if (wanted && category && (preset.status_id !== undefined || category === preset.status)) {
+      return { ...preset, status: category, status_id: wanted };
+    }
+    // No key, as a sub-issue was stored before statuses: the row then reads as it did.
+    const { status_id: _, ...plain } = preset;
+    return plain as T;
+  };
+  const before = current?.subIssues ?? [];
+  // A client that names no status may have removed or moved sub-issues: each is found by its title, so that none takes
+  // a neighbour's status. A renamed one is found by its place, while the list is as long as it was.
+  const priorOf = (title: string, index: number) => {
+    const inPlace = before[index];
+    if (inPlace?.title === title) return inPlace.status_id;
+    const named = before.find((sub) => sub.title === title);
+    if (named) return named.status_id;
+    const renamed =
+      before.length === fields.sub_issues.length && !fields.sub_issues.some((s) => s.title === inPlace?.title);
+    return renamed ? inPlace?.status_id : undefined;
+  };
+  return {
+    ...resolved(fields, current?.statusId),
+    sub_issues: fields.sub_issues.map((sub, index) => resolved(sub, priorOf(sub.title, index))),
+  };
+}
 
 /** The templates of the workspace that preset the label, on the issue or on a sub-issue. */
 const withLabel = (workspaceId: string, labelId: string) =>

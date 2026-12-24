@@ -1,4 +1,4 @@
-// Files attached to issues and comments (#701). The text holds a Markdown link to the file; the bytes are stored by the
+// Files attached to issues, documents and comments (#701, #710). The text holds a Markdown link to the file; the bytes are stored by the
 // API (in the database, or in an S3-compatible bucket) and read through it, with a permission check on every read.
 import { z } from 'zod';
 import { uuidSchema } from './sync/types.js';
@@ -40,6 +40,9 @@ export type AttachmentParams = z.infer<typeof attachmentParamsSchema>;
 export const issueAttachmentParamsSchema = z.object({ issueId: uuidSchema });
 export type IssueAttachmentParams = z.infer<typeof issueAttachmentParamsSchema>;
 
+export const documentAttachmentParamsSchema = z.object({ documentId: uuidSchema });
+export type DocumentAttachmentParams = z.infer<typeof documentAttachmentParamsSchema>;
+
 export const workspaceAttachmentParamsSchema = z.object({ workspaceId: uuidSchema });
 export type WorkspaceAttachmentParams = z.infer<typeof workspaceAttachmentParamsSchema>;
 
@@ -72,7 +75,7 @@ export const workspaceFilePageSchema = z.object({
 });
 export type WorkspaceFilePage = z.infer<typeof workspaceFilePageSchema>;
 
-/** Where a file is read, by the people who may see the issue it is on. */
+/** Where a file is read, by the people who may see the issue or document it is on. */
 export const attachmentPath = (attachmentId: string): string => `/api/attachments/${attachmentId}`;
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';

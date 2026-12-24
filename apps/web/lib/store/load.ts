@@ -1,6 +1,13 @@
 import type { SyncEntity, SyncRow } from '@thrustq/shared';
 import { Dexie, type Table } from 'dexie';
-import { ENTITY_TABLES, getSyncState, type LocalDatabase, type QueueEntry, type SyncState } from '../local-db';
+import {
+  ENTITY_TABLES,
+  getSyncState,
+  type LocalDatabase,
+  parseLocalDatabaseName,
+  type QueueEntry,
+  type SyncState,
+} from '../local-db';
 import type { Store } from './store';
 import type { TableRows } from './tables';
 import type { OptimisticLayer } from './view';
@@ -57,6 +64,7 @@ export async function loadStore(
   layersOf?: (queue: QueueEntry[]) => OptimisticLayer[],
   onShown?: (state: SyncState) => void,
 ): Promise<SyncState> {
+  store.viewerId = parseLocalDatabaseName(db.name)?.userId ?? null;
   return db.transaction('r', [...ENTITY_TABLES.map((entity) => db[entity]), db.queue, db.meta], async () => {
     const [queue, state] = await Promise.all([
       layersOf ? db.queue.orderBy('seq').toArray() : ([] as QueueEntry[]),

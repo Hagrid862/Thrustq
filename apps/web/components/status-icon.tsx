@@ -4,21 +4,25 @@ import { cx } from '../lib/cx';
 
 /** The status names as the UI writes them (glossary). Also each icon's accessible name. */
 export const statusNames: Record<IssueStatus, string> = {
+  triage: 'Triage',
   backlog: 'Backlog',
   todo: 'Todo',
   in_progress: 'In Progress',
   in_review: 'In Review',
   done: 'Done',
   canceled: 'Canceled',
+  duplicate: 'Duplicate',
 };
 
 const colors: Record<IssueStatus, string> = {
+  triage: 'text-label-orange',
   backlog: 'text-status-backlog',
   todo: 'text-status-todo',
   in_progress: 'text-status-in-progress',
   in_review: 'text-status-in-review',
   done: 'text-status-done',
   canceled: 'text-status-canceled',
+  duplicate: 'text-status-canceled',
 };
 
 // On the 24-unit grid at 14 px, a ring of radius 9 with a 1.5 px stroke is 12 px across.
@@ -27,6 +31,12 @@ const disc = <circle cx="12" cy="12" r="9" fill="currentColor" />;
 
 /** The shape carries the meaning (icons.md); the color only reinforces it. */
 const shapes: Record<IssueStatus, ReactNode> = {
+  triage: (
+    <>
+      {disc}
+      <path d="M8 12h8M10 9.5L7.5 12l2.5 2.5M14 9.5l2.5 2.5l-2.5 2.5" className="stroke-surface-panel" />
+    </>
+  ),
   // Eight dashes: `pathLength` makes each dash and gap pair one unit long.
   backlog: <circle cx="12" cy="12" r="9" pathLength="8" strokeDasharray="0.27 0.73" />,
   todo: ring,
@@ -52,6 +62,12 @@ const shapes: Record<IssueStatus, ReactNode> = {
     <>
       {disc}
       <path d="M9 9l6 6M15 9l-6 6" className="stroke-surface-panel" />
+    </>
+  ),
+  duplicate: (
+    <>
+      {disc}
+      <path d="M8.5 13l4.5-4.5M11 15.5l4.5-4.5" className="stroke-surface-panel" />
     </>
   ),
 };

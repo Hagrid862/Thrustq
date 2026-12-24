@@ -76,7 +76,7 @@ describe('CreateIssueDialog: due date, parent, relations, create more', () => {
     );
   });
 
-  it('adds the relations once the issue exists, and cancels a duplicate', async () => {
+  it('adds the relations once the issue exists, and gives a duplicate its status', async () => {
     const { user, mutate } = setup();
     await full(user, 'Same bug again');
     await user.click(chip('Relation'));
@@ -89,7 +89,7 @@ describe('CreateIssueDialog: due date, parent, relations, create more', () => {
     await user.keyboard('{Control>}{Enter}{/Control}');
     await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
     const [create, relation] = mutate.mock.calls;
-    expect(create?.[1]).toMatchObject({ status: 'canceled' });
+    expect(create?.[1]).toMatchObject({ status: 'duplicate' });
     expect(relation).toEqual([
       'issue_relation.add',
       { issue_id: create?.[1].id, related_issue_id: ISSUE, type: 'duplicate_of' },

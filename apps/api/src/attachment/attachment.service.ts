@@ -12,6 +12,7 @@ import {
   ATTACHMENT_PAGE_SIZE,
   type Attachment,
   type AttachmentListQuery,
+  isWorkspaceAdmin,
   type WorkspaceFilePage,
 } from '@thrustq/shared';
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
@@ -24,10 +25,12 @@ import {
   type AttachmentStorageKind,
   attachment,
   attachmentTrash,
+  document,
   issue,
   project,
   user,
 } from '../database/schema.js';
+import { findVisibleDocument } from '../document/document-rows.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo } from '../permission/visibility.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
@@ -51,8 +54,11 @@ export const UNCLAIMED_MAX_BYTES = 100 * 1024 * 1024;
 
 type NewFile = Pick<AttachmentRow, 'id' | 'name' | 'contentType' | 'size' | 'storage'>;
 
-/** Where a new file goes: on an issue, or, for an issue that isn't made yet, only in a workspace. */
-export type UploadTarget = { issueId: string } | { workspaceId: string };
+/** Where a new file goes: on an issue or a document, or, for one that isn't made yet, only in a workspace. */
+export type UploadTarget = { issueId: string } | { documentId: string } | { workspaceId: string };
+
+/** What a file's row says of where it is. All three: null for a file that waits for its issue or document. */
+type FilePlace = { workspaceId: string; issueId: string | null; documentId: string | null };
 
 /** What a workspace's files take up: bytes that several rows name (a duplicate's) count once. */
 export async function storedBytes(client: Client, workspaceId: string): Promise<number> {
@@ -76,9 +82,10 @@ function decodeCursor(cursor: string): { at: string; id: string } {
 }
 
 /**
- * Attached files (#701; data-model.md, `attachment`). A file belongs to one issue: whoever may see the issue may read
- * it, checked on every read, and whoever may comment on the issue may add one. A link in a text decides nothing. A
- * file uploaded before its issue exists is its uploader's alone until `issue.create` claims it (`claim.ts`).
+ * Attached files (#701; data-model.md, `attachment`). A file belongs to one issue or one document (#710): whoever may
+ * see that may read it, checked on every read, and whoever may comment there may add one. A link in a text decides
+ * nothing. A file uploaded before its issue or document exists is its uploader's alone until the one that links to it
+ * claims it (`claim.ts`).
  */
 @Injectable()
 export class AttachmentService {
@@ -130,18 +137,23 @@ export class AttachmentService {
   /** The file's row, if the person may still add it and the workspace has room; takes its note out of the trash. */
   private async record(userId: string, target: UploadTarget, row: NewFile): Promise<void> {
     await this.database.transaction(async (tx) => {
-      const { workspaceId, issueId } = await this.assertMayAdd(tx, userId, target, tx);
+      const { workspaceId, issueId, documentId } = await this.assertMayAdd(tx, userId, target, tx);
       // One upload of a workspace at a time from here to the commit, so two can't both fit in the last room.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`attachment:${workspaceId}`}, 0))`);
       if ((await storedBytes(tx, workspaceId)) + row.size > this.workspaceLimit) {
         throw refuseFile('The workspace has no room for more files');
       }
-      if (issueId === null) {
+      if (issueId === null && documentId === null) {
         const [waiting] = await tx
           .select({ bytes: sql<string>`coalesce(sum(${attachment.size}), 0)` })
           .from(attachment)
           .where(
-            and(eq(attachment.workspaceId, workspaceId), eq(attachment.uploaderId, userId), isNull(attachment.issueId)),
+            and(
+              eq(attachment.workspaceId, workspaceId),
+              eq(attachment.uploaderId, userId),
+              isNull(attachment.issueId),
+              isNull(attachment.documentId),
+            ),
           );
         if (Number(waiting?.bytes ?? 0) + row.size > UNCLAIMED_MAX_BYTES) {
           throw refuseFile('Too many files are waiting for their issue to be created');
@@ -153,7 +165,7 @@ export class AttachmentService {
         .returning({ id: attachmentTrash.id });
       // The cleanup took the bytes away: only an upload that hung for an hour.
       if (noted.length === 0) throw new Error('The upload took too long');
-      await tx.insert(attachment).values({ ...row, workspaceId, issueId, uploaderId: userId });
+      await tx.insert(attachment).values({ ...row, workspaceId, issueId, documentId, uploaderId: userId });
     });
   }
 
@@ -240,17 +252,18 @@ export class AttachmentService {
     return data;
   }
 
-  /** Removes a file for good: by the person who sent it, or an owner, as far as they can see it. */
+  /** Removes a file for good: by the person who sent it, an owner or an admin, as far as they can see it. */
   async remove(userId: string, attachmentId: string): Promise<Attachment> {
     return this.database.transaction(async (tx) => {
       const row = await this.visible(tx, userId, attachmentId);
       const actor = { userId, workspaceId: row.workspaceId };
       await this.permissions.lockCurrentMembers(tx, row.workspaceId, [userId]);
       const membership = await this.permissions.assertMember(tx, actor);
-      if (row.uploaderId !== userId && membership.role !== 'owner') {
-        throw new ForbiddenException('Only the person who added a file, or an owner, can delete it');
+      if (row.uploaderId !== userId && !isWorkspaceAdmin(membership.role)) {
+        throw new ForbiddenException('Only the person who added a file, an owner or an admin can delete it');
       }
       if (row.issueId !== null) await this.assertNotArchived(tx, row.issueId);
+      if (row.documentId !== null) await this.assertDocumentNotArchived(tx, row.documentId);
       // The trigger releases the bytes.
       await tx.delete(attachment).where(eq(attachment.id, row.id));
       return { id: row.id, name: row.name, contentType: row.contentType, size: row.size };
@@ -261,24 +274,26 @@ export class AttachmentService {
     const [row] = await client.select().from(attachment).where(eq(attachment.id, attachmentId));
     if (!row) throw new NotFoundException();
     const actor: Actor = { userId, workspaceId: row.workspaceId };
-    const may =
-      row.issueId === null
-        ? row.uploaderId === userId && (await this.permissions.findMembership(client, actor)) !== null
-        : await this.permissions.canSeeIssue(client, actor, row.issueId);
+    let may: boolean;
+    if (row.issueId !== null) may = await this.permissions.canSeeIssue(client, actor, row.issueId);
+    else if (row.documentId !== null) {
+      may = (await findVisibleDocument(client, this.permissions, actor, row.documentId)) !== null;
+    } else may = row.uploaderId === userId && (await this.permissions.findMembership(client, actor)) !== null;
     if (!may) throw new NotFoundException();
     return row;
   }
 
   /**
-   * The person may add a file there: an issue they see, in a project that isn't archived, or their own workspace.
-   * With `tx` the membership and the issue are held until its commit, so a removal or a deletion waits.
+   * The person may add a file there: an issue or a document they see, in a project that isn't archived, or their own
+   * workspace. With `tx` the membership and the issue or document are held until its commit, so a removal or a deletion
+   * waits.
    */
   private async assertMayAdd(
     client: Client,
     userId: string,
     target: UploadTarget,
     tx?: Transaction,
-  ): Promise<{ workspaceId: string; issueId: string | null }> {
+  ): Promise<FilePlace> {
     let workspaceId: string;
     if ('issueId' in target) {
       const [found] = await client
@@ -288,19 +303,35 @@ export class AttachmentService {
         .where(eq(issue.id, target.issueId));
       if (!found) throw new NotFoundException();
       workspaceId = found.workspaceId;
+    } else if ('documentId' in target) {
+      const [found] = await client
+        .select({ workspaceId: document.workspaceId })
+        .from(document)
+        .where(eq(document.id, target.documentId));
+      if (!found) throw new NotFoundException();
+      workspaceId = found.workspaceId;
     } else {
       workspaceId = target.workspaceId;
     }
     const actor = { userId, workspaceId };
     if (tx) await this.permissions.lockCurrentMembers(tx, workspaceId, [userId]);
-    if (!('issueId' in target)) {
-      await this.permissions.assertMember(client, actor);
-      return { workspaceId, issueId: null };
+    if ('issueId' in target) {
+      if (tx) await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, target.issueId)).for('key share');
+      const current = await this.permissions.assertCanSeeIssue(client, actor, target.issueId);
+      await this.assertNotArchived(client, current.id);
+      return { workspaceId, issueId: current.id, documentId: null };
     }
-    if (tx) await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, target.issueId)).for('key share');
-    const current = await this.permissions.assertCanSeeIssue(client, actor, target.issueId);
-    await this.assertNotArchived(client, current.id);
-    return { workspaceId, issueId: current.id };
+    if ('documentId' in target) {
+      // `share`: a move to the trash changes the row without touching its key.
+      if (tx)
+        await tx.select({ id: document.id }).from(document).where(eq(document.id, target.documentId)).for('share');
+      const current = await findVisibleDocument(client, this.permissions, actor, target.documentId);
+      if (!current) throw new NotFoundException();
+      await this.assertDocumentNotArchived(client, current.id);
+      return { workspaceId, issueId: null, documentId: current.id };
+    }
+    await this.permissions.assertMember(client, actor);
+    return { workspaceId, issueId: null, documentId: null };
   }
 
   /** The files of an archived project stay as they are, as its issues and comments do. */
@@ -310,6 +341,15 @@ export class AttachmentService {
       .from(issue)
       .innerJoin(project, eq(project.id, issue.projectId))
       .where(eq(issue.id, issueId));
+    if (place?.archivedAt) throw new ConflictException('The project is archived');
+  }
+
+  private async assertDocumentNotArchived(client: Client, documentId: string): Promise<void> {
+    const [place] = await client
+      .select({ archivedAt: project.archivedAt })
+      .from(document)
+      .innerJoin(project, eq(project.id, document.projectId))
+      .where(eq(document.id, documentId));
     if (place?.archivedAt) throw new ConflictException('The project is archived');
   }
 }

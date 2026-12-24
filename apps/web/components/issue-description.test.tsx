@@ -289,6 +289,19 @@ describe('IssueDescription', () => {
       ]);
     });
 
+    it('does not save on a pause while an issue ID is still being typed', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const { mutate } = setup();
+      await open(user);
+      await user.type(field(), 'See WEB-1');
+      await act(() => vi.advanceTimersByTimeAsync(1100));
+      expect(mutate).not.toHaveBeenCalled();
+      await user.type(field(), '2 ');
+      await act(() => vi.advanceTimersByTimeAsync(1100));
+      expect(mutate).toHaveBeenCalledTimes(1);
+    });
+
     it('sends nothing when the text did not change', async () => {
       const { user, mutate } = setup({ description: 'Same' });
       await user.click(screen.getByText('Same'));

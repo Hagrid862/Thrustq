@@ -1,34 +1,27 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { cx } from '../lib/cx';
+import { recordsBehind } from '../lib/insights/compute';
 import {
+  type BarPart,
   type BarsResult,
   type Cell,
   formatValue,
   type InsightResult,
-  type Row,
+  PLAIN_COLOR,
+  partsOf,
   type Series,
 } from '../lib/insights/select';
 import { CycleChart } from './cycle-chart';
+import { LazyInsightIssuesDialog, LazyInsightScatter } from './lazy-insight-parts';
 
-/** The one colour of bars without segments. */
-const PLAIN = 'bg-label-blue';
+/** The part of a chart whose issues are asked for: a bar, one of its segments, or (neither) all of it. */
+type Behind = { slice: string | null; segments: readonly string[] | null; heading: string };
+type Show = (behind: Behind) => void;
 
-/** `value` is what the piece counts, `size` how much of the bar it takes. */
-type Part = { key: string; name: string; color: string; value: number; size: number };
-
-/** The coloured pieces of a bar: the legend's series, or the whole value without segments. */
-function partsOf(row: Row, series: readonly Series[]): Part[] {
-  if (series.length === 0) return [{ key: 'all', name: row.name, color: PLAIN, value: row.value, size: row.value }];
-  const parts = series.flatMap(({ key, name, color, keys }) => {
-    const value = row.cells.reduce((total, cell) => (keys.includes(cell.key) ? total + cell.value : total), 0);
-    return value > 0 ? [{ key, name, color, value }] : [];
-  });
-  // An issue with two labels is in two pieces but in the row once: the pieces share the row's own length.
-  const counted = parts.reduce((total, part) => total + part.value, 0);
-  return parts.map((part) => ({ ...part, size: (part.value * row.value) / counted }));
-}
+/** A figure or a name that opens the issues behind it. */
+const openable = 'cursor-pointer rounded-4 underline-offset-2 hover:underline';
 
 /** At least a sliver for a value above zero, so a small group still shows. */
 const share = (value: number, top: number) => (value > 0 ? `${Math.max(1, (value / top) * 100)}%` : '0%');
@@ -50,20 +43,40 @@ function Legend({ series }: { series: readonly Series[] }) {
   );
 }
 
-function Bar({ name, parts, top, value }: { name: string; parts: readonly Part[]; top: number; value: string }) {
+type BarProps = {
+  name: string;
+  parts: readonly BarPart[];
+  top: number;
+  value: string;
+  /** Opens the issues of the whole bar, or of one of its pieces. */
+  onShow: (piece?: BarPart) => void;
+};
+
+function Bar({ name, parts, top, value, onShow }: BarProps) {
   return (
     <>
       <span className="w-160 shrink-0 truncate text-text-secondary max-md:w-96" title={name}>
-        {name}
+        <button
+          type="button"
+          aria-label={`Show the issues of ${name}`}
+          className={cx(openable, 'max-w-full truncate max-md:min-h-44')}
+          onClick={() => onShow()}
+        >
+          {name}
+        </button>
       </span>
+      {/* The pointer's way to one piece; the keyboard has the name above and the cells of "Show numbers". */}
       <span aria-hidden className="flex h-12 min-w-0 flex-1 gap-2">
         {parts.map((part) => (
+          // biome-ignore lint/a11y/noStaticElementInteractions: hidden from assistive technology, see above
+          // biome-ignore lint/a11y/useKeyWithClickEvents: the same
           <span
             key={part.key}
             data-part={part.key}
-            className={cx('h-full min-w-0 last:rounded-r-4', part.color)}
+            className={cx('h-full min-w-0 cursor-pointer last:rounded-r-4', part.color)}
             style={{ width: share(part.size, top) }}
             title={`${name}, ${part.name}: ${part.value}`}
+            onClick={() => onShow(part)}
           />
         ))}
       </span>
@@ -76,14 +89,16 @@ function Bar({ name, parts, top, value }: { name: string; parts: readonly Part[]
  * Horizontal bars, one per slice. Counts and points stack their segments; a median can't be stacked, so for days each
  * segment is a bar of its own under its slice.
  */
-function Bars({ result }: { result: BarsResult }) {
+function Bars({ result, onShow }: { result: BarsResult; onShow: Show }) {
   const { rows, series, unit } = result;
   const grouped = unit === 'days' && rows.some((row) => row.cells.length > 0);
   const top = Math.max(
     Number.MIN_VALUE,
     ...rows.map((row) => (grouped ? Math.max(row.value, ...row.cells.map((cell) => cell.value)) : row.value)),
   );
-  const plain = (key: string, name: string, value: number): Part[] => [{ key, name, color: PLAIN, value, size: value }];
+  const plain = (key: string, name: string, value: number, color = PLAIN_COLOR): BarPart[] => [
+    { key, name, color, value, size: value, keys: null },
+  ];
 
   return (
     <ul aria-label="Bars" className="m-0 flex list-none flex-col gap-6 p-0 text-small">
@@ -95,6 +110,13 @@ function Bars({ result }: { result: BarsResult }) {
               parts={grouped ? plain('all', row.name, row.value) : partsOf(row, series)}
               top={top}
               value={formatValue(row.value, unit)}
+              onShow={(piece) =>
+                onShow({
+                  slice: row.key,
+                  segments: piece?.keys ?? null,
+                  heading: piece?.keys ? `${row.name} · ${piece.name}` : row.name,
+                })
+              }
             />
           </div>
           {grouped && (
@@ -103,11 +125,12 @@ function Bars({ result }: { result: BarsResult }) {
                 <li key={cell.key} className="flex min-h-20 items-center gap-12">
                   <Bar
                     name={cell.name}
-                    parts={[
-                      { key: cell.key, name: cell.name, color: 'bg-label-purple', value: cell.value, size: cell.value },
-                    ]}
+                    parts={plain(cell.key, cell.name, cell.value, 'bg-label-purple')}
                     top={top}
                     value={formatValue(cell.value, unit)}
+                    onShow={() =>
+                      onShow({ slice: row.key, segments: [cell.key], heading: `${row.name} · ${cell.name}` })
+                    }
                   />
                 </li>
               ))}
@@ -120,7 +143,7 @@ function Bars({ result }: { result: BarsResult }) {
 }
 
 /** Throughput: one column per week or month, the segments stacked. */
-function Columns({ result }: { result: BarsResult }) {
+function Columns({ result, onShow }: { result: BarsResult; onShow: Show }) {
   const { rows, series, unit } = result;
   const top = Math.max(1, ...rows.map((row) => row.value));
   const ticks = [...new Set([0, Math.floor((rows.length - 1) / 2), rows.length - 1])];
@@ -144,13 +167,26 @@ function Columns({ result }: { result: BarsResult }) {
               <span className="sr-only">
                 {row.name}: {formatValue(row.value, unit)}
               </span>
+              <button
+                type="button"
+                aria-label={`Show the issues of ${row.name}`}
+                className="absolute inset-0 cursor-pointer rounded-4"
+                onClick={() => onShow({ slice: row.key, segments: null, heading: row.name })}
+              />
               {partsOf(row, series).map((part) => (
                 <span
                   key={part.key}
                   aria-hidden
                   data-part={part.key}
-                  className={cx('w-full shrink-0 last:rounded-t-4', part.color)}
+                  className={cx('relative w-full shrink-0 cursor-pointer last:rounded-t-4', part.color)}
                   style={{ height: share(part.size, top) }}
+                  onClick={() =>
+                    onShow({
+                      slice: row.key,
+                      segments: part.keys,
+                      heading: part.keys ? `${row.name} · ${part.name}` : row.name,
+                    })
+                  }
                 />
               ))}
             </li>
@@ -167,7 +203,9 @@ function Columns({ result }: { result: BarsResult }) {
 }
 
 /** The exact numbers, every segment on its own: what the colours and the folded "Other" don't say. */
-function Numbers({ result, slice, caption }: { result: BarsResult; slice: string; caption: string }) {
+type NumbersProps = { result: BarsResult; slice: string; caption: string; onShow: Show };
+
+function Numbers({ result, slice, caption, onShow }: NumbersProps) {
   const { rows, segments, unit } = result;
   const value = unit === 'days' ? 'Median' : unit === 'points' ? 'Points' : null;
   // The table has a cell for every row and segment, so it is only built while it is shown.
@@ -200,11 +238,25 @@ function Numbers({ result, slice, caption }: { result: BarsResult; slice: string
                   </th>
                   <td className="py-4 pr-12 tabular-nums">{row.issues}</td>
                   {value && <td className="py-4 pr-12 tabular-nums">{formatValue(row.value, unit)}</td>}
-                  {segments.map(({ key }) => {
+                  {segments.map(({ key, name }) => {
                     const cell = row.cells.find((each) => each.key === key);
                     return (
                       <td key={key} className="py-4 pr-12 tabular-nums">
-                        {cell ? formatValue(cell.value, unit) : unit === 'days' ? '–' : 0}
+                        {cell ? (
+                          <button
+                            type="button"
+                            className={openable}
+                            onClick={() =>
+                              onShow({ slice: row.key, segments: [key], heading: `${row.name} · ${name}` })
+                            }
+                          >
+                            {formatValue(cell.value, unit)}
+                          </button>
+                        ) : unit === 'days' ? (
+                          '–'
+                        ) : (
+                          0
+                        )}
                       </td>
                     );
                   })}
@@ -218,7 +270,7 @@ function Numbers({ result, slice, caption }: { result: BarsResult; slice: string
   );
 }
 
-function Figures({ result }: { result: BarsResult }) {
+function Figures({ result }: { result: Pick<BarsResult, 'stats' | 'unit' | 'issues'> & { total?: number } }) {
   const { stats, unit, total, issues } = result;
   const figures = stats
     ? [
@@ -245,8 +297,17 @@ function Figures({ result }: { result: BarsResult }) {
   );
 }
 
+function Notes({ notes }: { notes: readonly string[] }) {
+  return notes.map((note) => (
+    <p key={note} className="m-0 text-small text-text-tertiary">
+      {note}
+    </p>
+  ));
+}
+
 type Props = {
   result: InsightResult;
+  workspace: string;
   /** The name of the slice column of the table ("Assignee", "Week"). */
   slice: string;
   /** The chart's heading, the table's caption. */
@@ -254,7 +315,10 @@ type Props = {
 };
 
 /** One chart and its numbers. Drawn with boxes and the burn-up's SVG: no chart library. */
-export function InsightChart({ result, slice, title }: Props) {
+export function InsightChart({ result, workspace, slice, title }: Props) {
+  const [behind, setBehind] = useState<Behind | null>(null);
+  const close = useCallback(() => setBehind(null), []);
+
   if (result.kind === 'loading') {
     return (
       <p role="status" className="m-0 text-small text-text-tertiary">
@@ -273,11 +337,17 @@ export function InsightChart({ result, slice, title }: Props) {
     return (
       <div className="flex flex-col gap-4">
         <p className="m-0 text-body text-text-tertiary">No issues to show.</p>
-        {result.notes.map((note) => (
-          <p key={note} className="m-0 text-small text-text-tertiary">
-            {note}
-          </p>
-        ))}
+        <Notes notes={result.notes} />
+      </div>
+    );
+  }
+  if (result.kind === 'scatter') {
+    return (
+      <div className="flex flex-col gap-16">
+        <Figures result={result} />
+        <Legend series={result.series} />
+        <LazyInsightScatter result={result} workspace={workspace} />
+        <Notes notes={result.notes} />
       </div>
     );
   }
@@ -285,13 +355,23 @@ export function InsightChart({ result, slice, title }: Props) {
     <div className="flex flex-col gap-16">
       <Figures result={result} />
       <Legend series={result.series} />
-      {result.kind === 'columns' ? <Columns result={result} /> : <Bars result={result} />}
-      {result.notes.map((note) => (
-        <p key={note} className="m-0 text-small text-text-tertiary">
-          {note}
-        </p>
-      ))}
-      <Numbers result={result} slice={slice} caption={title} />
+      {result.kind === 'columns' ? (
+        <Columns result={result} onShow={setBehind} />
+      ) : (
+        <Bars result={result} onShow={setBehind} />
+      )}
+      <Notes notes={result.notes} />
+      <Numbers result={result} slice={slice} caption={title} onShow={setBehind} />
+      {behind && (
+        <LazyInsightIssuesDialog
+          workspace={workspace}
+          heading={behind.heading}
+          unit={result.unit}
+          // Read from the result on screen, so a change that arrives while it is open shows.
+          issues={recordsBehind(result.records, behind.slice, behind.segments)}
+          onClose={close}
+        />
+      )}
     </div>
   );
 }

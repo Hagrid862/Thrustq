@@ -18,6 +18,10 @@ export function notificationWhat(notification: Pick<SyncRow<'notification'>, 'ty
     reminder: 'Reminder',
     due_soon: 'Due soon',
   };
+  // A job's notices about triage and SLAs share the types of a reminder and a due date (#708).
+  if (notification.type === 'reminder' && notification.data.snooze === true) return 'Back in triage';
+  if (notification.type === 'due_soon' && notification.data.sla === 'at_risk') return 'SLA at risk';
+  if (notification.type === 'due_soon' && notification.data.sla === 'breached') return 'SLA breached';
   if (notification.type === 'due_soon' && notification.data.overdue === true) return 'Overdue';
   if (notification.type === 'commented' && typeof notification.data.parent_id === 'string') return 'replied';
   const { emoji } = notification.data;

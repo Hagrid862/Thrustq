@@ -10,6 +10,23 @@ import {
   teamSetCycleOptions,
   teamSetCycleSettings,
 } from './cycle.js';
+import {
+  documentCreate,
+  documentDelete,
+  documentMove,
+  documentReact,
+  documentRestore,
+  documentSetAppearance,
+  documentSetContent,
+  documentSetTitle,
+} from './document.js';
+import {
+  documentCommentCreate,
+  documentCommentDelete,
+  documentCommentEdit,
+  documentCommentReact,
+  documentCommentSetResolved,
+} from './document-comment.js';
 import { favoriteAdd, favoriteMove, favoriteRemove } from './favorite.js';
 import { preferenceSetGroupCollapsed } from './group-collapse.js';
 import {
@@ -35,10 +52,11 @@ import {
   issueSetPriority,
   issueSetStatus,
   issueSetTitle,
+  issueSnooze,
 } from './issue.js';
 import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
 import { issueArchive, issueDelete, issueRestore, issueUnarchive } from './issue-lifecycle.js';
-import { issueRelationAdd, issueRelationRemove } from './issue-relation.js';
+import { issueMarkDuplicate, issueRelationAdd, issueRelationRemove } from './issue-relation.js';
 import { issueTemplateCreate, issueTemplateDelete, issueTemplateUpdate } from './issue-template.js';
 import { labelCreate, labelDelete, labelMerge, labelUpdate } from './label.js';
 import { milestoneCreate, milestoneDelete, milestoneUpdate } from './milestone.js';
@@ -58,6 +76,13 @@ import { projectArchive, projectCreate, projectRename, projectSetAccess, project
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
 import { projectSetOverview } from './project-overview.js';
 import { projectUpdateCreate, projectUpdateDelete, projectUpdateEdit } from './project-update.js';
+import {
+  projectUpdateCommentCreate,
+  projectUpdateCommentDelete,
+  projectUpdateCommentEdit,
+  projectUpdateReactionAdd,
+  projectUpdateReactionRemove,
+} from './project-update-comment.js';
 import { reactionAdd, reactionRemove } from './reaction.js';
 import {
   savedViewCreate,
@@ -68,11 +93,17 @@ import {
 } from './saved-view.js';
 import {
   teamCreate,
+  teamJoin,
+  teamLeave,
   teamMemberAdd,
   teamMemberRemove,
   teamRename,
+  teamSetAccess,
   teamSetEstimateScale,
   teamSetLifecycleSettings,
+  teamSetParent,
+  teamSetSlaRules,
+  teamSetTriage,
 } from './team.js';
 import { teamStatusCreate, teamStatusDelete, teamStatusReorder, teamStatusUpdate } from './team-status.js';
 import { userSetName } from './user.js';
@@ -103,6 +134,8 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.set_cycle': issueSetCycle,
   'issue.set_milestone': issueSetMilestone,
   'issue.set_estimate': issueSetEstimate,
+  'issue.snooze': issueSnooze,
+  'issue.mark_duplicate': issueMarkDuplicate,
   'issue.move': issueMove,
   'issue.delete': issueDelete,
   'issue.restore': issueRestore,
@@ -141,6 +174,19 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'favorite.add': favoriteAdd,
   'favorite.remove': favoriteRemove,
   'favorite.move': favoriteMove,
+  'document.create': documentCreate,
+  'document.set_title': documentSetTitle,
+  'document.set_content': documentSetContent,
+  'document.set_appearance': documentSetAppearance,
+  'document.react': documentReact,
+  'document.move': documentMove,
+  'document.delete': documentDelete,
+  'document.restore': documentRestore,
+  'document_comment.create': documentCommentCreate,
+  'document_comment.edit': documentCommentEdit,
+  'document_comment.delete': documentCommentDelete,
+  'document_comment.set_resolved': documentCommentSetResolved,
+  'document_comment.react': documentCommentReact,
   'project.create': projectCreate,
   'project.rename': projectRename,
   'project.set_access': projectSetAccess,
@@ -155,6 +201,10 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'workspace_member.set_role': workspaceMemberSetRole,
   'workspace_member.remove': workspaceMemberRemove,
   'team.create': teamCreate,
+  'team.set_access': teamSetAccess,
+  'team.set_parent': teamSetParent,
+  'team.join': teamJoin,
+  'team.leave': teamLeave,
   'team.rename': teamRename,
   'team_member.add': teamMemberAdd,
   'team_member.remove': teamMemberRemove,
@@ -164,6 +214,8 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'team_status.delete': teamStatusDelete,
   'team_status.reorder': teamStatusReorder,
   'team.set_estimate_scale': teamSetEstimateScale,
+  'team.set_triage': teamSetTriage,
+  'team.set_sla_rules': teamSetSlaRules,
   'team.set_lifecycle_settings': teamSetLifecycleSettings,
   'cycle.rename': cycleRename,
   'team.set_cycle_options': teamSetCycleOptions,
@@ -186,6 +238,11 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'initiative_update.create': initiativeUpdateCreate,
   'initiative_update.edit': initiativeUpdateEdit,
   'initiative_update.delete': initiativeUpdateDelete,
+  'project_update_comment.create': projectUpdateCommentCreate,
+  'project_update_comment.edit': projectUpdateCommentEdit,
+  'project_update_comment.delete': projectUpdateCommentDelete,
+  'project_update_reaction.add': projectUpdateReactionAdd,
+  'project_update_reaction.remove': projectUpdateReactionRemove,
   'issue_template.create': issueTemplateCreate,
   'issue_template.update': issueTemplateUpdate,
   'issue_template.delete': issueTemplateDelete,

@@ -44,7 +44,7 @@ export async function linkedAttachmentIds(client: Client, ids: readonly string[]
  */
 export async function sweepUnlinkedAttachments(client: Client): Promise<number> {
   const waiting = await client.execute<{ id: string }>(
-    sql`select id from ${attachment} where linked_at is null and issue_id is not null`,
+    sql`select id from ${attachment} where linked_at is null and num_nonnulls(issue_id, document_id) = 1`,
   );
   if (waiting.rows.length === 0) return 0;
   const ids = waiting.rows.map((row) => row.id);
@@ -63,6 +63,10 @@ export async function sweepUnlinkedAttachments(client: Client): Promise<number> 
       and not exists (
         select 1 from issue i join project p on p.id = i.project_id
         where i.id = ${attachment.issueId} and p.archived_at is not null
+      )
+      and not exists (
+        select 1 from document d join project p on p.id = d.project_id
+        where d.id = ${attachment.documentId} and p.archived_at is not null
       )`);
   return removed.rowCount ?? 0;
 }

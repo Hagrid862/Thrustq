@@ -18,6 +18,7 @@ import {
   type IssueRelationEntry,
   type IssueRelationKey,
   issueFilterClock,
+  issueFilterConditions,
   issueRelationSide,
   parseIssueFilterParam,
   type ReactionSummary,
@@ -277,7 +278,7 @@ export class IssueReader {
   /** `GET /api/workspaces/{workspaceId}/issues`. 404 when the caller is not a current member of the workspace. */
   list(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
     // A text query may scan every visible text: it takes a turn at the gate, the other lists don't.
-    return query.q
+    return looksForText(query)
       ? expensiveReads.run(userId, () => this.listNow(userId, workspaceId, query))
       : this.listNow(userId, workspaceId, query);
   }
@@ -285,7 +286,7 @@ export class IssueReader {
   private listNow(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
     const actor: Actor = { userId, workspaceId };
     return this.database.snapshot(async (tx) => {
-      if (query.q) await beginTextRead(tx);
+      if (looksForText(query)) await beginTextRead(tx);
       await this.permissions.assertMember(tx, actor);
       const sort = SORTS[query.sort ?? 'updated_at'];
       const order = query.order ?? sort.defaultOrder;
@@ -827,6 +828,17 @@ async function textPage(
       limit ${take}`,
   );
   return rows;
+}
+
+/** Whether the list has to read texts: `q`, or a content condition of the `filter` (#775). */
+function looksForText({ q, filter }: IssueListQuery): boolean {
+  if (q) return true;
+  if (!filter) return false;
+  const parsed = parseIssueFilterParam(filter);
+  if ('error' in parsed) return false;
+  return issueFilterConditions(parsed.filter).some(
+    (condition) => condition.field === 'content' && 'values' in condition,
+  );
 }
 
 /** The other filters of the list query, besides the workspace and the visible projects, which the caller adds. */

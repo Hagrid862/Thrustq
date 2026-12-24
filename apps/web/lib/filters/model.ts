@@ -12,12 +12,15 @@
 import {
   compileIssueFilter,
   EMPTY_ISSUE_FILTER,
+  ESTIMATE_MAX,
   type FilterableIssue,
   ISSUE_FILTER_AGE_VALUES,
+  ISSUE_FILTER_CONTENT_MAX_LENGTH,
   ISSUE_FILTER_CYCLE_KEYWORDS,
   ISSUE_FILTER_DUE_VALUES,
   ISSUE_FILTER_FIELDS,
   ISSUE_FILTER_RELATION_VALUES,
+  ISSUE_FILTER_SUBSCRIBER_VALUES,
   type IssueFilter,
   type IssueFilterCondition,
   type IssueFilterContext,
@@ -132,10 +135,13 @@ export function sameFilters(a: IssueFilters, b: IssueFilters): boolean {
 const statusOrder = issueStatusSchema.options as readonly IssueStatus[];
 const priorityOrder = issuePrioritySchema.options as readonly IssuePriority[];
 
+export type DateFilterField = 'due_date' | 'created' | 'updated' | 'completed';
+
 const dueValues: readonly string[] = ISSUE_FILTER_DUE_VALUES;
 const ageValues: readonly string[] = ISSUE_FILTER_AGE_VALUES;
 const cycleKeywords: readonly string[] = ISSUE_FILTER_CYCLE_KEYWORDS;
 const relationValues: readonly string[] = ISSUE_FILTER_RELATION_VALUES;
+const subscriberValues: readonly string[] = ISSUE_FILTER_SUBSCRIBER_VALUES;
 
 /** Whether a value of a date field is a custom range, `2026-01-01..2026-01-31`. */
 export const isRange = (value: string) => parseIssueFilterDateRange(value) !== null;
@@ -158,7 +164,14 @@ function validValue(field: FilterField, value: string): boolean {
     case 'team':
     case 'milestone':
     case 'parent':
+    case 'team_status':
       return isId(value);
+    case 'estimate':
+      return /^\d+$/.test(value) && Number(value) <= ESTIMATE_MAX;
+    case 'subscriber':
+      return subscriberValues.includes(value);
+    case 'content':
+      return value.trim() !== '' && value.length <= ISSUE_FILTER_CONTENT_MAX_LENGTH;
     case 'relation':
       return relationValues.includes(value);
     case 'cycle':
@@ -167,6 +180,7 @@ function validValue(field: FilterField, value: string): boolean {
       return dueValues.includes(value) || isRange(value);
     case 'created':
     case 'updated':
+    case 'completed':
       return ageValues.includes(value) || isRange(value);
   }
 }
@@ -277,6 +291,12 @@ const OPERATORS_BY_CODE = Object.fromEntries(
 
 type ParamsReader = { getAll(name: string): string[] };
 
+/** The content field looks for a text the person typed, which may hold the comma that separates values. */
+const toParam = (field: FilterField, value: string) =>
+  field === 'content' ? value.replaceAll('%', '%25').replaceAll(',', '%2C') : value;
+const fromParam = (field: FilterField, value: string) =>
+  field === 'content' ? value.replaceAll('%2C', ',').replaceAll('%25', '%') : value;
+
 /** `?status=todo&status=done` and `?status=todo,done` read the same. */
 function splitValues(raw: string): string[] {
   return raw.split(',').filter((value) => value !== '');
@@ -302,7 +322,9 @@ function conditionOfParam(raw: string): IssueFilterCondition | undefined {
   if (!operator) return undefined;
   const filterField = field as FilterField;
   if (operator === 'is_empty' || operator === 'is_not_empty') return makeCondition(filterField, operator, []);
-  const values = splitValues(rest).filter((value) => validValue(filterField, value));
+  const values = splitValues(rest)
+    .map((value) => fromParam(filterField, value))
+    .filter((value) => validValue(filterField, value));
   return values.length > 0 ? makeCondition(filterField, operator, values) : undefined;
 }
 
@@ -359,7 +381,9 @@ export function writeFilters(base: URLSearchParams | string, filters: IssueFilte
   const { match, conditions, groups = [] } = filterOf(filters.match, filters.conditions, filters.groups);
   const plain = new Set<FilterField>();
   for (const condition of conditions) {
-    const values = conditionValues(condition).join(',');
+    const values = conditionValues(condition)
+      .map((value) => toParam(condition.field, value))
+      .join(',');
     if (condition.op === 'is_any_of' && PLAIN_FIELDS.includes(condition.field) && !plain.has(condition.field)) {
       plain.add(condition.field);
       params.set(condition.field, values);
@@ -381,6 +405,8 @@ const NONE_FIELDS: readonly FilterField[] = [
   'milestone',
   'parent',
   'relation',
+  'estimate',
+  'completed',
 ];
 const hasNoneValue = (field: FilterField) => NONE_FIELDS.includes(field);
 /** The one value that is "none" in every field that has such a row. */
@@ -391,8 +417,13 @@ const noneValue = (_field: FilterField) => 'none';
  * them: Unassigned is the value `null`, and "Ana or unassigned" is one `is any of`.
  */
 const hasExclusiveNone = (field: FilterField) => field !== 'assignee' && hasNoneValue(field);
-/** Created and updated take one window or range: "last 7 days" and "last 24 hours" together would only be the wider one. */
-const isSingleChoice = (field: FilterField) => field === 'created' || field === 'updated';
+/** A time field takes one window or range: "last 7 days" and "last 24 hours" together would only be the wider one. */
+export const isSingleChoice = (field: FilterField) =>
+  field === 'created' || field === 'updated' || field === 'completed';
+
+/** The fields that take a custom range. */
+export const isDateField = (field: FilterField): field is DateFilterField =>
+  field === 'due_date' || isSingleChoice(field);
 
 /** What a condition is in the panel's terms, or `undefined` for one the panel shows no checkmarks for. */
 function sectionOf(
@@ -518,7 +549,7 @@ export function filterRange(filters: IssueFilters, field: FilterField): IssueFil
  */
 export function setFilterRange(
   filters: IssueFilters,
-  field: 'due_date' | 'created' | 'updated',
+  field: DateFilterField,
   range: IssueFilterDateRange | undefined,
   operator: SectionOperator = 'is',
 ): IssueFilters {

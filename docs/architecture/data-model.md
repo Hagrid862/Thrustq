@@ -59,6 +59,10 @@ erDiagram
   project ||--o{ issue_alias : "prefix of"
   workspace ||--o{ label : has
   workspace ||--o{ issue_template : has
+  workspace ||--o{ document : has
+  document ||--o{ document : "nests"
+  document ||--o{ document_comment : has
+  document ||--o{ document_version : "history"
   team ||--o{ issue_template : "has (optional)"
   issue ||--o{ issue_label : has
   label ||--o{ issue_label : "applied as"
@@ -143,17 +147,18 @@ The bytes of an avatar or a workspace logo (#700), kept in the database.
 One row per person or workspace that has a picture: an upload inserts a new row, points `avatar_id` or `logo_id` at it and deletes the old one in the same transaction, so what a picture's address shows never changes and browsers may keep it. The server stores the bytes as sent; the web app sends a 256 × 256 square it has drawn anew, on white, which leaves a photo's metadata behind. A person may upload 20 pictures in ten minutes.
 
 - **Who reads it** (`GET /api/pictures/{pictureId}`, session only): an avatar, its person and the current members of a workspace the person is or was in; a logo, the workspace's current members. Anyone else gets 404, as for a picture that doesn't exist.
-- **Who writes it:** a person their own avatar (`PUT`, `DELETE /api/me/avatar`), an owner the logo (`PUT`, `DELETE /api/workspaces/{workspaceId}/logo`). Plain endpoints, online; the body of a `PUT` is the file. The change reaches clients as an upsert of the `user` or `workspace` row.
+- **Who writes it:** a person their own avatar (`PUT`, `DELETE /api/me/avatar`), an owner or admin the logo (`PUT`, `DELETE /api/workspaces/{workspaceId}/logo`). Plain endpoints, online; the body of a `PUT` is the file. The change reaches clients as an upsert of the `user` or `workspace` row.
 
 #### `attachment`, `attachment_blob`, `attachment_trash`
 
-A file attached to an issue (#701), for its description or a comment. Not synced: the text holds a Markdown link to it (`![name](/api/attachments/{id})` for an image, `[name](/api/attachments/{id})` for any other file), and the file is read through the API.
+A file attached to an issue (#701) or a [document](#document-document_comment-document_version) (#710), for its text or a comment. Not synced: the text holds a Markdown link to it (`![name](/api/attachments/{id})` for an image, `[name](/api/attachments/{id})` for any other file), and the file is read through the API.
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | `uuid` | PK. Made by the server |
 | `workspace_id` | `uuid` | FK `workspace` |
 | `issue_id` | `uuid` | Null. FK `issue`, `ON DELETE CASCADE`. Null while the issue it was uploaded for isn't made |
+| `document_id` | `uuid` | Null. FK `document`, `ON DELETE CASCADE`. Never set together with `issue_id` |
 | `uploader_id` | `uuid` | FK `user` |
 | `name` | `text` | 1 to 255 characters. Control characters, direction marks and path separators are taken out |
 | `content_type` | `text` | `image/png`, `image/jpeg`, `image/gif`, `image/webp` or `application/octet-stream`. Told by the file's first bytes, never by the upload's name or type. No SVG: it can carry script. An image that declares more than 16,384 pixels a side or 64 million in all is `application/octet-stream` |
@@ -165,16 +170,17 @@ A file attached to an issue (#701), for its description or a comment. Not synced
 
 - **Who reads it** (`GET /api/attachments/{attachmentId}`, session only): whoever can see its issue **now**, checked on every request. A file with no issue: its uploader, while a current member. Anyone else gets 404. A link decides nothing: a link copied into another issue shows the file only to who can see the file's own issue.
 - **Who adds one:** whoever can see the issue, in a project that isn't archived (`POST /api/issues/{issueId}/attachments`); any current member for an issue that isn't made yet (`POST /api/workspaces/{workspaceId}/attachments`). Plain endpoints, online; the body is the file's bytes, the name is in the `X-File-Name` header.
+- **Documents:** the same rules with the document in place of the issue (`POST /api/documents/{documentId}/attachments`); `document.create` and `document.set_content` claim.
 - **Claiming:** `issue.create` gives the new issue every file without an issue that its description links to, if the person who creates it uploaded it in this workspace.
-- **A duplicate's files** (#776): `issue.create` with `attachment_copies` (`{id, source_id}`) makes a row under each new `id` that names the source's bytes, for every source the actor may read. The link of any other goes back to the source's id. The bytes are stored once and count once against the workspace's limit.
+- **A duplicate's files** (#776): `issue.create` with `attachment_copies` (`{id, source_id}`) makes a row under each new `id` that names the source's bytes, for every source the actor may read: a file of an issue or a document they see, or their own upload that is on neither. The link of any other goes back to the source's id. The bytes are stored once and count once against the workspace's limit.
 - **Photo metadata** (#776): taken out of JPEG, PNG, WebP and GIF files before they are stored: EXIF (the place and camera included; the orientation stays), XMP, IPTC, comments, and whatever follows the image's end. The color profile stays. A file that can't be parsed or has more than 65,536 parts, and any other type (HEIC, video), is stored as sent. Files uploaded before stay as they are.
-- **The list** (`GET /api/workspaces/{workspaceId}/attachments`, owners, session only): the files on the issues the owner sees, the newest first, 50 a page, with the room used and whether a text links to each now. Uploads without an issue and files of trashed issues aren't listed.
-- **Who deletes one** (`DELETE /api/attachments/{attachmentId}`): its uploader or an owner, who can see it, in a project that isn't archived (`409`). The link in the text stays and stops working.
+- **The list** (`GET /api/workspaces/{workspaceId}/attachments`, owners, session only): the files on the issues the owner sees (not the documents' files), the newest first, 50 a page, with the room used and whether a text links to each now. Uploads without an issue and files of trashed issues aren't listed.
+- **Who deletes one** (`DELETE /api/attachments/{attachmentId}`): its uploader or an owner or admin, who can see it, in a project that isn't archived (`409`). The link in the text stays and stops working.
 - **Served as:** an image with its type, `Content-Disposition: inline`; anything else `application/octet-stream`, `attachment`. Always `nosniff`, `Content-Security-Policy: … sandbox`, `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: private, no-cache`, so a browser asks again, and is checked again, before showing a file it kept.
 - **Limits:** 10 MiB a file, `ATTACHMENT_WORKSPACE_LIMIT_MB` (1024) a workspace, 60 uploads a person in ten minutes, and per API process 8 uploads read at once, 3 of one person (`503` over that), and 24 downloads sent at once, 6 of one person (the next one waits up to 15 s, then `503`; an answer not taken within 2 minutes is cut off). One person can keep 100 MiB per workspace for issues that aren't made yet.
 - **Storage:** in `attachment_blob` (`id`, `data bytea`), or, when `S3_*` is set, in an S3-compatible bucket under `attachments/{id}`. New files go to the configured place; old ones are read from where their row says.
 - **Release:** a trigger on delete of the last row that names the bytes removes the `attachment_blob` row, or writes the id to `attachment_trash` (`id`, `storage`, `created_at`) for the cleanup job to delete from the bucket. So a file goes with its issue (cascade), its workspace (purge) or a delete, with nothing else to remember. An upload also writes its id to `attachment_trash` before storing the bytes and removes it in the transaction that writes the row, so an upload that dies is cleaned up after an hour.
-- **Cleanup:** a file without an issue is deleted 7 days after its upload. A file on an issue that no text has ever linked to is deleted 30 days after its upload (not in an archived project). A file whose link was taken out later stays, and the owner's list shows it as not linked. Whether a text links to a file is read from every text and JSON column of the database, so a new feature's texts count without being listed.
+- **Cleanup:** a file without an issue or a document is deleted 7 days after its upload. A file on an issue or a document that no text has ever linked to is deleted 30 days after its upload (not in an archived project). A file whose link was taken out later stays, and the owner's list shows it as not linked. Whether a text links to a file is read from every text and JSON column of the database, so a new feature's texts count without being listed.
 
 #### `workspace_member`
 
@@ -185,7 +191,7 @@ Who is in a workspace, and their role (D3).
 | `id` | `uuid` | PK |
 | `workspace_id` | `uuid` | FK `workspace` |
 | `user_id` | `uuid` | FK `user` |
-| `role` | `text` | `owner`, `member` |
+| `role` | `text` | `owner`, `admin`, `member`, `guest` ([permissions](permissions.md), #715) |
 | `removed_at` | `timestamptz` | Null. Set when the person is removed. They are then a **former member** |
 | `created_at`, `updated_at` | `timestamptz` | |
 
@@ -202,20 +208,24 @@ Who is in a workspace, and their role (D3).
 | `id` | `uuid` | PK |
 | `workspace_id` | `uuid` | FK `workspace` |
 | `name` | `text` | Not unique |
+| `access` | `text` | `private` (default) or `public` (check). Everyone in the workspace but guests sees a public team and its public projects, and can work there and join it ([permissions](permissions.md), #715) |
+| `parent_id` | `uuid` | Null, or the team this is a sub-team of. FK `(parent_id, workspace_id)` → `team (id, workspace_id)`, `RESTRICT`; not itself (check). One level, and a sub-team of a private team is private: the mutations keep both (`invalid_team`) |
 | `default_project_id` | `uuid` | U. The team's Triage project (D8, D21, glossary code name). FK `(default_project_id, id)` → `project (id, team_id)`, `DEFERRABLE INITIALLY DEFERRED`, so team and project are inserted in one transaction and the project must belong to this team |
 | `cycles_enabled` | `boolean` | Default `false`. Cycles are on for this team ([cycles](../product/cycles.md), P1). Set by `team.set_cycle_settings` |
 | `cycle_length_weeks` | `smallint` | Default `2`. 1 to 8 (check). Applies from the next cycle that has not started; a change made on a day between two cycles leaves the planned ones as they are ([cycles](../product/cycles.md)) |
 | `cycle_start_weekday` | `smallint` | Default `1` (Monday). 0 (Sunday) to 6 (Saturday) (check), as `extract(dow …)` |
 | `cycle_cooldown_weeks` | `smallint` | Default `0`. 0 to 4 (check): weeks without a cycle after each one ([#705](https://github.com/Hagrid862/Thrustq/issues/705)) |
 | `cycle_auto_add` | `boolean` | Default `false`. An issue that gets an active status and is in no cycle joins the running one |
-| `cycle_settings_by` | `uuid` | Null until the settings are first changed. FK `user`. The owner who last changed the cycle settings: the person named by the Activity entry of a rollover (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)) |
+| `cycle_settings_by` | `uuid` | Null until the settings are first changed. FK `user`. The owner or admin who last changed the cycle settings: the person named by the Activity entry of a rollover (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)) |
 | `auto_close_months`, `auto_archive_months` | `integer` | Null (off). 1, 3, 6, 9 or 12 (checks). The team's [automations](../product/issue-lifecycle.md#auto-close-and-auto-archive) |
-| `lifecycle_settings_by` | `uuid` | Null until first set. FK `user`. The owner named by the automations' Activity entries |
+| `lifecycle_settings_by` | `uuid` | Null until first set. FK `user`. The owner or admin named by the automations' Activity entries |
 | `estimate_scale` | `text` | Default `none` (estimates off), else `exponential`, `fibonacci`, `linear` or `tshirt` (check). Set by `team.set_estimate_scale` ([estimates](../product/estimates.md), [#702](https://github.com/Hagrid862/Thrustq/issues/702)) |
+| `triage_enabled` | `boolean` | Default `false`. The team's [triage queue](../product/triage.md) is on. Set by `team.set_triage` (#708) |
+| `sla_urgent_hours`, `sla_high_hours`, `sla_medium_hours`, `sla_low_hours` | `integer` | Null (no rule). 1 to 8760 (check). Set by `team.set_sla_rules` |
 | `created_at`, `updated_at` | `timestamptz` | |
 
-- U `(id, workspace_id)`, the target of the composite foreign key from `project` and from `cycle`.
-- Index `(workspace_id)`.
+- U `(id, workspace_id)`, the target of the composite foreign key from `project`, `cycle` and `team.parent_id`.
+- Index `(workspace_id)`, `(parent_id)`.
 
 #### `team_member`
 
@@ -230,7 +240,7 @@ U `(team_id, user_id)`. Index `(user_id)`. Removing someone deletes the row. Onl
 
 #### `team_status`
 
-A team's workflow statuses ([statuses](../product/statuses.md), [#714](https://github.com/Hagrid862/Thrustq/issues/714)). The team's rows are made by the `team_default_statuses` trigger when the team is, one per category, and changed by the `team_status.*` mutations.
+A team's workflow statuses ([statuses](../product/statuses.md), [#714](https://github.com/Hagrid862/Thrustq/issues/714)). The team's rows are made by the `team_default_statuses` trigger when the team is, one per category (eight, with Triage and Duplicate), and changed by the `team_status.*` mutations.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -313,6 +323,7 @@ A step of a project, with a target date. Its progress is the share of its issues
 | `project_id` | `uuid` | FK `project`. Never changes |
 | `name` | `text` | 1 to 80 characters after trimming |
 | `target_date` | `date` | Null |
+| `description` | `text` | Default `''`. Markdown ([#775](https://github.com/Hagrid862/Thrustq/issues/775)) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 U `(id, project_id)`, the target of the foreign key from `issue`. Index `(project_id)`. Listed by target date (none last), then by `created_at`.
@@ -334,6 +345,37 @@ A note on how a project is going.
 
 Index `(project_id)`. A project's health is the health of its newest update.
 
+#### `project_update_comment`
+
+A comment on a project update ([#775](https://github.com/Hagrid862/Thrustq/issues/775)): one flat list per update, without Activity or notifications. Deleted for real.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. From the client |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `project_id` | `uuid` | FK `project`. The update's project |
+| `project_update_id` | `uuid` | FK `project_update` |
+| `author_id` | `uuid` | FK `user` |
+| `body` | `text` | Markdown, not empty |
+| `edited_at` | `timestamptz` | Null until the author changes it |
+| `created_at` | `timestamptz` | |
+
+#### `project_update_reaction`
+
+One person's one emoji on a project update or on one of its comments.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. From the client |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `project_id` | `uuid` | FK `project`. The update's project |
+| `project_update_id` | `uuid` | FK `project_update` |
+| `comment_id` | `uuid` | Null for a reaction on the update itself. FK `project_update_comment` |
+| `user_id` | `uuid` | FK `user` |
+| `emoji` | `text` | One emoji |
+| `created_at` | `timestamptz` | |
+
+One per person, emoji and target: unique on the update for reactions without a comment, and on the comment for those with one.
 #### `initiative`, `initiative_project`, `initiative_update`
 
 A goal of the workspace that groups projects ([initiatives](../product/initiatives.md), #709).
@@ -369,7 +411,7 @@ U `(id, workspace_id)`. Index `(workspace_id)`.
 | `title` | `text` | |
 | `description` | `text` | Default `''`. Markdown |
 | `description_version` | `integer` | Default `0`. +1 on every description change. `issue.set_description` carries the version it was based on (ADR 0002 conflicts) |
-| `status` | `text` | Default `backlog`. `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled` |
+| `status` | `text` | Default `backlog`. `triage`, `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled`, `duplicate` |
 | `status_id` | `uuid` | FK `team_status`, `ON DELETE RESTRICT`. The team's status inside the category `status` ([#714](https://github.com/Hagrid862/Thrustq/issues/714)). The `issue_status_assign` trigger keeps it fitting for every writer: a write of the category alone, or a move to another team, gets the status of the same name, else the category's first. Index `(status_id) WHERE status_id IS NOT NULL` |
 | `priority` | `text` | Default `none`. `urgent`, `high`, `medium`, `low`, `none` |
 | `assignee_id` | `uuid` | Null. FK `user`. Must be able to see the project (D9) |
@@ -380,15 +422,45 @@ U `(id, workspace_id)`. Index `(workspace_id)`.
 | `estimate` | `smallint` | Null. 1 to 100 (check). Checked against the team's scale when it is set; a scale change or a move keeps it ([estimates](../product/estimates.md)) |
 | `milestone_id` | `uuid` | Null. A milestone of the issue's own project: FK `(milestone_id, project_id)` → `milestone (id, project_id)`, `ON DELETE RESTRICT`. Index `(milestone_id) WHERE milestone_id IS NOT NULL` |
 | `archived_at` | `timestamptz` | Null. Set while the issue is archived ([issue lifecycle](../product/issue-lifecycle.md), #697) |
+| `sla_started_at`, `sla_breaches_at`, `sla_completed_at` | `timestamptz` | Null. The issue's [SLA](../product/triage.md#sla-rules), written by the `issue_triage_sla` trigger from the rules of the team that owns it (#708) |
+| `snoozed_until` | `timestamptz` | Null. Set while an issue in triage is snoozed; the same trigger clears it outside triage |
+| `snoozed_by`, `sla_risk_noticed_for`, `sla_breach_noticed_for` | `uuid`, `timestamptz`, `timestamptz` | Null. Server only, for the `notification.triage` job: who snoozed, until they are told it is back, and the SLA deadline each notice was made for |
+| `completed_at` | `timestamptz` | Null unless `status` is `done`: when it last became so. The `issue_completed_at` trigger writes it for every writer ([#775](https://github.com/Hagrid862/Thrustq/issues/775)); issues done before it got the time of their last change to Done in Activity, else `created_at` |
 | `deleted_at`, `deleted_by` | `timestamptz`, `uuid` | Null. Set while the issue is in the trash; FK `user`. Not sent to clients |
 | `detached_parent_id` | `uuid` | Null. The parent a sub-issue had before that parent was deleted, so a restore can link them again. No foreign key; the purge clears it. Not sent to clients |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 - U `(project_id, number)`. U `(id, project_id)` for the parent foreign key.
-- Indexes: `(project_id, status)` for lists and boards, `(assignee_id) WHERE assignee_id IS NOT NULL` for My issues, `(parent_id) WHERE parent_id IS NOT NULL`, `(cycle_id) WHERE cycle_id IS NOT NULL`, `(deleted_at, id)` and `(detached_parent_id)` where set (the trash and the restore). One per sort of the API's issue list, its page order (#608): `(updated_at, id)`, `(created_at, id)`, `(array_position(<priorities>, priority), id)`, `(coalesce(due_date, 'infinity'), id)` and, for the due date descending, `(coalesce(due_date, '-infinity'), id)`.
+- Indexes: `(project_id, status)` for lists and boards, `(assignee_id) WHERE assignee_id IS NOT NULL` for My issues, `(parent_id) WHERE parent_id IS NOT NULL`, `(cycle_id) WHERE cycle_id IS NOT NULL`, `(deleted_at, id)` and `(detached_parent_id)` where set (the trash and the restore). One per sort of the API's issue list, its page order (#608): `(updated_at, id)`, `(created_at, id)`, `(array_position(<priorities>, priority), id)`, `(coalesce(due_date, 'infinity'), id)` and, for the due date descending, `(coalesce(due_date, '-infinity'), id)`. Two for the `notification.triage` job (#708): `(snoozed_until)` where `snoozed_by` is set, and `(sla_breaches_at)` of the SLAs still running whose breach was not told.
 - The issue ID (`WEB-42`) is not stored. It's `project.prefix || '-' || issue.number`.
 - One level of sub-issues: a parent can't have a parent. The mutation checks it.
 - Deleting is soft: `deleted_at`. Every reader leaves such an issue out, and the [lifecycle job](../guides/setup.md#the-lifecycle-job) removes it, with every row under it, 30 days later.
+
+#### `document`, `document_comment`, `document_version`
+
+[Documents](../product/documents.md) (#710). `document` and `document_comment` sync; `document_version` doesn't.
+
+| `document` column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK, from the client |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `team_id`, `project_id` | `uuid` | Null. The place; at most one is set, neither is the workspace |
+| `parent_id` | `uuid` | Null. FK `document`, a document of the same place, 10 levels at most |
+| `title` | `text` | 1 to 255 characters |
+| `content` | `text` | Markdown, up to 100,000 characters |
+| `content_version` | `integer` | +1 on every change of `content` |
+| `icon`, `color` | `text` | Null. A project icon name and a label color |
+| `reactions` | `jsonb` | `[{ "emoji", "user_id" }]`, at most 500 |
+| `creator_id`, `updated_by` | `uuid` | FK `user` |
+| `created_at`, `updated_at` | `timestamptz` | |
+| `deleted_at`, `deleted_by` | | Set while in the trash |
+| `deleted_root_id` | `uuid` | The document whose deletion took this one: restoring that one brings it back |
+
+`document_comment`: `id`, `workspace_id`, `document_id` (`ON DELETE CASCADE`), `parent_id` (the first comment of the thread; no FK), `author_id`, `body` (empty only when deleted), `reactions` (`jsonb`, `[{ "emoji", "user_id" }]`, at most 500), `edited_at`, `resolved_at`, `resolved_by`, `created_at`, `deleted_at`. A deleted comment stays as an empty row until its document goes.
+
+`document_version`: `id`, `document_id` (`ON DELETE CASCADE`), `title`, `content`, `author_id`, `client_id` (the device that saved it), `created_at`, `updated_at`. At most 200 a document.
+
+The advisory lock `documents:{workspace_id}` is taken before any document row by what changes the tree (create under a parent, move, delete, restore), so two such changes can't make a loop.
 
 #### `issue_template`
 
@@ -402,12 +474,13 @@ A preset of an issue and its sub-issues (#703), of the workspace or of one team.
 | `name` | `text` | 1–80 |
 | `title`, `description` | `text` | The preset title (may be empty) and description, with the issue's limits |
 | `status`, `priority` | `text` | Null presets nothing |
+| `status_id` | `uuid` | Null. FK `team_status`, `ON DELETE SET NULL`. A status of the template's team inside `status` ([#775](https://github.com/Hagrid862/Thrustq/issues/775)); deleting a status moves it with the issues |
 | `assignee_id` | `uuid` | Null. FK `user` |
 | `label_ids` | `uuid[]` | No foreign keys: the server stores labels as `issue.create` puts them on an issue (no group, one of each group), and `label.merge` and `label.delete` rewrite them, on sub-issues too |
 | `project_id` | `uuid` | Null. FK `project`. A project of the team; only a team template has one |
 | `due_in_days` | `integer` | Null. The issue is due this many days after it is made (0–365) |
 | `estimate` | `smallint` | Null. 1–100 (check). Used where the scale of the issue's team has it, else left out, so changing a scale never blocks a template |
-| `sub_issues` | `jsonb` | At most 20 of `{ title, description, status, priority, estimate, assignee_id, label_ids }` |
+| `sub_issues` | `jsonb` | At most 20 of `{ title, description, status, status_id?, priority, estimate, assignee_id, label_ids }` |
 | `repeat_unit`, `repeat_every`, `repeat_from` | `text`, `integer`, `date` | The schedule, or all null: every 1–99 days, weeks, months or years from a day, 1970 or later. Needs `project_id` |
 | `repeat_next` | `date` | The day of the next issue (UTC). Set with the schedule |
 | `repeat_last` | `date` | Null. The day the job last made one |
@@ -477,6 +550,8 @@ A relation between two issues (post-MVP, decision P15 of the [roadmap](../roadma
 | `created_at` | `timestamptz` | |
 
 U `(issue_id, related_issue_id, type)`. Index `(related_issue_id)`. Checks: `issue_id <> related_issue_id` (an issue is not related to itself), and for `related` `issue_id < related_issue_id`: a related pair has no direction, so it is put in id order and `A related B` and `B related A` are one row. `blocks` and `duplicate_of` keep their direction, and the opposite direction is another row. The other side reads `blocks` as "blocked by" and `duplicate_of` as "duplicated by". Issues are in any project or team of the workspace; a person receives the row only when they can see **both** issues ([sync scopes](#sync-scopes)). The ids of the issues never change, so a move keeps the relations. Nothing deletes an issue, so the foreign keys restrict. `issue_relation.add` and `issue_relation.remove` write and delete the rows, each with an Activity entry on both issues.
+
+**Named in a text** (#776): an issue ID written in a description or a comment (`issue.create`, `issue.set_description`, `comment.create`, `comment.edit`) adds a `related` relation, with its Activity, when the writer can see the named issue, neither project is archived, the two have no relation of any type yet, and the text did not already name it. Removing the relation therefore holds. IDs in code, in links and in addresses don't count, at most 20 relations come from one write, and a write through the [issue API](../guides/api.md) (REST, MCP, the importers) adds none: it often carries the IDs of another system. Neither does a text nobody is writing now, `issue.create` and `comment.create` with `references: false` (a CSV import) and the issues of a Sentry event or a recurring template. The web app holds back the autosave of a description while an ID is still being typed.
 
 #### `comment`
 
@@ -627,8 +702,8 @@ How a view's list or board is drawn ([#694](https://github.com/Hagrid862/Thrustq
 | Key | Values |
 | --- | --- |
 | `version` | `1` |
-| `group_by` | `status`, `assignee`, `priority`, `project`, `label`, `cycle`, `none` |
-| `order_by` | `priority`, `created`, `updated`, `due_date`, `title` |
+| `group_by` | `status`, `assignee`, `priority`, `project`, `label`, `cycle`, `estimate` ([#775](https://github.com/Hagrid862/Thrustq/issues/775)), `none` |
+| `order_by` | `priority`, `created`, `updated`, `due_date`, `title`, `estimate` (#775) |
 | `reverse` | `false` is the ordering's own direction: most urgent, newest, latest change, earliest due date (no date stays last), A to Z |
 | `show_completed` | Whether Done and Canceled issues show |
 | `show_empty_groups` | `true`, `false`, or `null`: only statuses and priorities show their empty ones |
@@ -641,11 +716,11 @@ A page offers only the groupings that make sense on it (a project's none by proj
 
 Post-MVP decision P5 ([roadmap](../roadmap-post-mvp.md#decisions)), [#444](https://github.com/Hagrid862/Thrustq/issues/444), [sync decision 53](sync-protocol.md#decisions-made-here).
 
-- **Who.** The creator (`user_id`) shares a view with the team it is a view of, or of whose project it is a view of, with `saved_view.set_sharing`, and takes it back with the same mutation. Only the creator edits, shares or deletes it, a shared view only while they see its project or team (`not_found` otherwise), and sharing needs that access too; everybody else who receives it is `forbidden` on all three. An owner of the workspace may delete a shared view whose creator no longer sees it. The mutation is offline, like its siblings.
+- **Who.** The creator (`user_id`) shares a view with the team it is a view of, or of whose project it is a view of, with `saved_view.set_sharing`, and takes it back with the same mutation. Only the creator edits, shares or deletes it, a shared view only while they see its project or team (`not_found` otherwise), and sharing needs that access too; everybody else who receives it is `forbidden` on all three. An owner or admin who sees it may delete a shared view whose creator no longer does. The mutation is offline, like its siblings.
 - **Who receives it.** A shared view is a row of the team scope ([sync scopes](#sync-scopes)): every current member of the team and every owner of the workspace; for a view of a project, only those of them who also see the project, so a private project's id and a view's name are not sent to a team member outside it. A person who leaves the team (or loses the project) is told to purge it, the creator too, and gets it back by bootstrap when they return. A personal view stays personal: nobody else receives it.
 - **What it shows.** Issues the reader can see, whatever the creator sees: the view is a set of filters and a scope, evaluated on the reader's own copy. The ids inside `filters` (labels, people, projects) are not checked at all, as before.
 - **Older clients** ignore the new column, and (the user scope being what they know) list only the views whose `user_id` is the person's.
-- **A creator who loses the team (or the project)** no longer receives the view, and the server answers `not_found` to their change, share and delete. The team keeps it. An owner of the workspace may delete it (the web app offers no button for this yet); nobody takes it over.
+- **A creator who loses the team (or the project)** no longer receives the view, and the server answers `not_found` to their change, share and delete. The team keeps it. An owner or admin who sees it may delete it (the web app offers no button for this yet); nobody takes it over.
 - **Left open (P5 says nothing).** Ids of private projects, labels and people inside the `filters` of a view shared with a team are sent to every reader of the view.
 
 ##### Filters v2
@@ -682,6 +757,12 @@ Added by [#706](https://github.com/Hagrid862/Thrustq/issues/706). No migration (
 - **Groups.** `groups: [{ match, conditions, groups? }]` beside the conditions of the outermost level: three levels in all, at most 10 groups and 20 conditions over all levels. A group counts as one condition of the level it is in; a group with nothing in it is left out.
 - **Custom ranges.** `due_date`, `created` and `updated` also take `from..to` (`2026-01-01..2026-01-31`, both days included, either side may be open). The days of `created` and `updated` are read in the viewer's time zone, which is not stored.
 - **Fields.** `team` (the team of the issue's project), `milestone` and `parent` (ids; `is_empty` is none) and `relation`: `blocked`, `blocking`, `related`, `duplicate`, `has_sub_issues`, several of which an issue can be at once; `is_empty` is none of them. "Blocked" and "blocking" count open issues only, like the blocked mark; only issues the viewer can see count at the other end.
+- **Fields added by [#775](https://github.com/Hagrid862/Thrustq/issues/775).**
+  - `team_status`: ids of team statuses; `is_empty` is an issue without one.
+  - `estimate`: the numbers as text (`"3"`), whatever the scale calls them; `is_empty` is no estimate.
+  - `subscriber`: only `me`, the person reading the filter: their own subscribe or unsubscribe, and without one whether they created the issue, are its assignee or commented on it. Other people's subscriptions are not in anyone's copy, so there is no value for them.
+  - `content`: texts looked for in the title and the first 50,000 characters of the description, ignoring case and accents; any of them matches, and `is_none_of` none of them. `is_empty` is an issue without a description.
+  - `completed`: the age windows and custom ranges of `created`, on `completed_at`; `is_empty` is an issue that is not done.
 - **Which version is written.** `normalizeIssueFilter` writes v2 whenever v2 can say the filter, so a view that uses nothing new reads the same in every client, and a client from before #706 is not affected. A v3 view reads as `filters: {}` in such a client (see above): it shows the view unfiltered until it is reloaded, and keeps the stored filters unless the person presses "Update view" there.
 
 The layout remembered per project, the last-used project of quick create and the collapsed filter sections are per browser in the MVP, not in the database. The saved group collapse state ([#41](group-collapse-state.md)) has its own table, [`group_collapse`](#group_collapse) (post-MVP, #449).
@@ -699,7 +780,7 @@ One line of a person's Inbox (post-MVP, decisions P7 to P11 of the [roadmap](../
 | `type` | `text` | `assigned`, `mentioned`, `commented`, `status_changed`, `reacted`, `reminder`, `due_soon`. Check |
 | `actor_id` | `uuid` | FK `user`. Who did it. For `reminder` and `due_soon`, which nobody does, the recipient; the app then names no person |
 | `comment_id` | `uuid` | Null. For `mentioned`, `commented` and a `reacted` on a comment. **No foreign key**, like `activity_event.comment_id`: a deleted comment leaves the notification, and what it then shows is left to the Inbox screen |
-| `data` | `jsonb` | An object, default `{}`. Small, per type: `{ from, to }` (with `from_name`, `to_name` as in Activity) for `status_changed`, `{ parent_id }` for `commented` on a reply, `{ emoji }` for `reacted`, `{ due_date, overdue }` for `due_soon` |
+| `data` | `jsonb` | An object, default `{}`. Small, per type: `{ from, to }` (with `from_name`, `to_name` as in Activity) for `status_changed`, `{ parent_id }` for `commented` on a reply, `{ emoji }` for `reacted`, `{ due_date, overdue }` for `due_soon`. A job's [triage and SLA](../product/triage.md#notifications) notices are a `reminder` with `{ snooze: true }` and a `due_soon` with `{ sla }` |
 | `read_at` | `timestamptz` | Null. Null means unread (P10) |
 | `snoozed_until` | `timestamptz` | Null. Until then the notification is not shown (#704) |
 | `emailed_at` | `timestamptz` | Null. When the email digest took it in (P11, #445): set in the transaction that decides to send, put back to null when the send fails, never set again for a row that has a value. **Not on the wire**: the server's own record |
@@ -804,8 +885,8 @@ An issue, project, saved view or cycle one person keeps at hand (#699), listed i
 | `id` | `uuid` | |
 | `workspace_id` | `uuid` | |
 | `user_id` | `uuid` | |
-| `kind` | `text` | `issue`, `project`, `view` or `cycle` |
-| `target_id` | `uuid` | A row of the table `kind` names. No foreign key: a favorite may lose sight of its target, and the client then leaves it out. Deleting a saved view or a cycle deletes its favorites |
+| `kind` | `text` | `issue`, `project`, `view`, `cycle` or `document` |
+| `target_id` | `uuid` | A row of the table `kind` names. No foreign key: a favorite may lose sight of its target, and the client then leaves it out. Deleting a saved view or a cycle, or purging a document, deletes its favorites |
 | `position` | `integer` | The place in the person's list, from 1 |
 
 Unique on (`user_id`, `workspace_id`, `kind`, `target_id`).
@@ -951,7 +1032,7 @@ PK `(key, window_start)`. Incremented with `INSERT … ON CONFLICT DO UPDATE SET
 
 #### `invitation`
 
-An offer to join a workspace, team or project (D18). It gives the workspace role chosen when it was made (#700): Member unless an owner chose Owner for an email invitation. A link always gives Member.
+An offer to join a workspace, team or project (D18). It gives the workspace role chosen when it was made (#700, #715): Member unless an email invitation says otherwise. Only an owner invites an owner; a guest invitation names a team or project. A link always gives Member.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -961,7 +1042,7 @@ An offer to join a workspace, team or project (D18). It gives the workspace role
 | `project_id` | `uuid` | Null. Set for project invitations. FK `(project_id, team_id)` → `project (id, team_id)` |
 | `kind` | `text` | `email`, `link` |
 | `email` | `text` | Null. Required when `kind = email`, null when `kind = link` |
-| `role` | `text` | `owner`, `member`. `member` by default. The role accepting gives to someone joining, or joining again; a current member keeps the role they have. Resending with a role changes it, resending without one keeps it |
+| `role` | `text` | `owner`, `admin`, `member`, `guest`. `member` by default. The role accepting gives to someone joining, or joining again; a current member keeps the role they have. Resending with a role changes it, resending without one keeps it |
 | `token_hash` | `bytea` | Null, U. Null until the worker makes the token of an email invitation (ADR 0003). A link invitation gets it at creation, and the link is shown once |
 | `invited_by_id` | `uuid` | FK `user` |
 | `expires_at` | `timestamptz` | `created_at` + 7 days. "Resend" makes a new token and sets it to now + 7 days |
@@ -971,10 +1052,10 @@ An offer to join a workspace, team or project (D18). It gives the workspace role
 | `excluded_user_ids` | `uuid[]` | The people a link invitation is no longer for. Empty by default |
 | `created_at` | `timestamptz` | |
 
-- Checks: `kind` matches `email`; `project_id` set means `team_id` set; `role` is `owner` or `member`, and `member` for a link (a link is for whoever holds it, so it never makes an owner).
+- Checks: `kind` matches `email`; `project_id` set means `team_id` set; `role` is one of the four, and `member` for a link (a link is for whoever holds it, so it never makes an owner).
 - Scope: workspace when `team_id` is null, team when only `team_id` is set, project when `project_id` is set.
 - State: **Pending** when not accepted, not revoked and not expired; then **Expired**, **Revoked** or accepted.
-- **The sender must still be an owner.** An invitation whose `invited_by_id` is not a current owner of the workspace answers `revoked` on lookup and accept, and lets nobody sign in. `workspace_member.remove` and a demotion (`set_role` to member) set `revoked_at` on the pending invitations the person sent, in the same transaction.
+- **The sender must still be able to send it** (#715, [permissions](permissions.md#invitations)). An invitation whose sender is no longer a current owner, or an admin for a role below owner, or no longer sees its team, parent team or project, answers `revoked` on lookup and accept, and lets nobody sign in. `workspace_member.remove` and a demotion also set `revoked_at` on pending invitations the person sent, in the same transaction.
 - **A removal takes back what was open to the person.** Its scope is the workspace (`workspace_member.remove`), the team and its projects (`team_member.remove`) or the project (`project_member.remove`). In that scope the pending email invitations to their address are revoked. A link invitation has no address and stays for whoever else it is given to: the pending links in the scope are closed to the person (`excluded_user_ids`), who gets `revoked` from them, also after joining again. A link made after the removal invites them again. While the person is still out of the workspace, a link made before their removal is refused to them by its date as well, and joining again first records them on those links: so a removal made while migration 0034 was applied, by the API still serving then, holds too.
 - **A project that becomes private** revokes every pending invitation for it, by email and by link (`project.set_access`). The owner invites again who should join.
 - Sending and accepting invitations take a per-workspace advisory lock shared, removals, demotions and a project becoming private take it exclusively, before any row lock. So none of them runs alongside sending or accepting.
@@ -1046,6 +1127,7 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | What | How |
 | --- | --- |
 | User, team, project | Not deleted on their own. Projects are archived. They go only with their workspace |
+| Document (#710) | `deleted_at` set, with everything under it. The rows, their comments, history and files are deleted 30 days later by the lifecycle job, not in an archived project |
 | Issue | `deleted_at` set ([trash](../product/issue-lifecycle.md)). The row and every row under it are deleted 30 days later by the lifecycle job; the project's number counter keeps its ID from being given out again |
 | Workspace (#700) | `workspace.delete` sets `delete_after`, 14 days ahead (`WORKSPACE_DELETION_GRACE_DAYS`). Until then it works as before, every member sees the date, and any owner can take it back (`workspace.restore`). After it, the cleanup job deletes the workspace and every row in it in one transaction: issues and what hangs off them, projects, teams, cycles, labels, milestones, project updates, initiatives, reactions, memberships, invitations, webhooks, the GitHub integration with its settings and links, saved views, notifications, its change log and counter, its attached files and its logo. Accounts, sessions, avatars and API tokens stay. There is no way back after that |
 | Workspace member | `removed_at` set. Their `team_member` and `project_member` rows are deleted |
@@ -1083,7 +1165,7 @@ The cleanup job is a pg-boss schedule, hourly by default (`CLEANUP_CRON`, [setup
 
 ## The permission rule
 
-**One rule, everywhere** ([MVP scope](../product/mvp-scope.md#decisions)): you see an issue if you can see its project. You see a project if it's public and you're in its team, or it's private and you're one of its project members. Owners see everything in their workspace.
+**One rule, everywhere** ([MVP scope](../product/mvp-scope.md#decisions)): you see an issue if you can see its project. You see a project if it's public and you're in its team, or it's private and you're one of its project members, or it's a public project of a public team and you're not a guest. Owners see everything in their workspace. Roles, public teams, sub-teams and who may do what are in [permissions](permissions.md).
 
 ### `visible_project`
 
@@ -1113,6 +1195,18 @@ WHERE p.access = 'public'
 
 UNION
 
+-- Public project of a public team: everyone in the workspace but guests.
+SELECT p.id, wm.user_id
+FROM project p
+JOIN team t ON t.id = p.team_id AND t.access = 'public'
+JOIN workspace_member wm
+  ON wm.workspace_id = p.workspace_id
+ AND wm.removed_at IS NULL
+ AND wm.role IN ('owner', 'admin', 'member')
+WHERE p.access = 'public'
+
+UNION
+
 -- Private: its project members, who are also in the team.
 SELECT p.id, pm.user_id
 FROM project p
@@ -1133,7 +1227,7 @@ EXISTS (SELECT 1 FROM visible_project v WHERE v.project_id = $p AND v.user_id = 
 
 And for any row under an issue: join `issue` and test `issue.project_id`. Archived projects stay visible; archiving only stops writes.
 
-`visible_team` is its companion for the team scope: a person sees a team if they're a current owner of its workspace or a member of the team.
+`visible_team` is its companion for the team scope: a person sees a team if they're a current owner of its workspace, a member of the team, or a current member who is not a guest and the team is public.
 
 ```sql
 CREATE VIEW visible_team AS
@@ -1146,7 +1240,13 @@ SELECT t.id, tm.user_id
 FROM team t
 JOIN team_member tm ON tm.team_id = t.id
 JOIN workspace_member wm
-  ON wm.workspace_id = t.workspace_id AND wm.user_id = tm.user_id AND wm.removed_at IS NULL;
+  ON wm.workspace_id = t.workspace_id AND wm.user_id = tm.user_id AND wm.removed_at IS NULL
+UNION
+SELECT t.id, wm.user_id
+FROM team t
+JOIN workspace_member wm
+  ON wm.workspace_id = t.workspace_id AND wm.removed_at IS NULL AND wm.role IN ('owner', 'admin', 'member')
+WHERE t.access = 'public';
 ```
 
 ### Read paths that must use it
@@ -1167,6 +1267,7 @@ Every path below filters with `visible_project` (and `visible_team` for team row
 | Saved views | The issues they match, like any list |
 | Impact counts in owner dialogs (F5, F15) | The same view, computed before and after the change |
 | Export (owner only) | Owners see everything, through the same view |
+| The people a guest may know of | Pull, the members list and avatars, on top of the views ([permissions](permissions.md#guests-and-people)) |
 | Every write | A mutation first checks the target is visible to the actor; then the role rules below |
 
 The command menu, list, board, search and filters read the local copy. They are safe because the pull never sends what the view excludes (ADR 0002 guarantee).
@@ -1187,21 +1288,23 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 
 | Scope | Columns set | Rows it carries | Who gets them |
 | --- | --- | --- | --- |
-| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings`, `initiative`, `initiative_update`, `issue_template` of the workspace | Every current member |
-| **Team** | `team_id` | `team`, `team_member`, `team_status`, `cycle`, `issue_template` of the team that names no project | Members of the team, and owners |
-| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, `initiative_project` (so only who sees a project learns that an initiative holds it), and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link`, `issue_template` that names the project | People who can see the project. For rows under an issue, the project is the issue's **current** project |
+| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings`, `initiative`, `initiative_update`, `issue_template` of the workspace, `document` of the workspace with its `document_comment` rows | Every current member. A guest gets no initiative, no initiative update, no workspace template and no document of the workspace, and only the `user` and `workspace_member` rows of the people they may know of ([permissions](permissions.md#guests-and-people)) |
+| **Team** | `team_id` | `team`, `team_member`, `team_status`, `cycle`, `issue_template` of the team that names no project, `document` of the team with its comments | People who can see the team (`visible_team`) |
+| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, `project_update_comment`, `project_update_reaction`, `initiative_project` (so only who sees a project learns that an initiative holds it), and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link`, `issue_template` that names the project, `document` of the project with its comments | People who can see the project; a guest gets no `initiative_project`. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
 | **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `favorite`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 | **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
 
-Not synced: `sign_in_request`, `session`, `api_token`, `webhook`, `webhook_delivery` (owners manage webhooks through plain endpoints, online), `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`, `issue_search`, `comment_search`.
+Not synced: `sign_in_request`, `session`, `api_token`, `webhook`, `webhook_delivery` (owners manage webhooks through plain endpoints, online), `rate_limit_counter`, `invitation` (owners and admins read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`, `issue_search`, `comment_search`, `document_version`.
 
 Rules for the change writer, so the scopes stay right:
 
 - **A move** writes a `delete` change for the issue under the **old** project, then `upsert` changes for the issue and every row under it under the **new** project. A client that sees only the old project drops the issue and its rows. A client that sees both ends with the issue, because changes apply in `seq` order. The issue's relations, on either end, are written again too, because their scope names the issue's project; a client that no longer sees both ends drops them with the issue's `delete` (a relation is held only while both of its issues are). The person's own markers, notifications and subscriptions of the issue are written again too, under the new project.
 - **A saved view** is in the user scope while personal and in the team scope (with its project, for a view of one) while shared. Sharing writes one `upsert`; making it personal again writes a `delete` in the team scope it had and then an `upsert` in the user scope, so the people who held it drop it. A `delete` of a shared view is team-scoped, from the row `delete … returning` gave.
+- **A document** that moves to another place is written as a `delete` under the old one and an `upsert` under the new one, with its comments. In the trash, every change of it is a `delete`.
 - **A `user` row change** is written once to every workspace where the person is a current or former member.
-- **Gaining access** (joined a team, added to a project, a project made public, an issue moved in) is handled by the pull's bootstrap: the client receives the newly visible project or team in full. That includes `activity_event_ref` and `issue_alias` rows of visible issues that name the new project, which the client didn't have before.
+- **A guest's people** follow memberships, not a scope column. A change that could alter them answers the guest's pull with `reset`, and a guest who is promoted is sent the rows that were kept from them ([permissions](permissions.md#guests-and-people)).
+- **Gaining access** (joined a team, added to a project, a project or team made public, an issue moved in) is handled by the pull's bootstrap: the client receives the newly visible project or team in full. That includes `activity_event_ref` and `issue_alias` rows of visible issues that name the new project, which the client didn't have before.
 - **Losing access** is handled by the pull's purge: the client deletes the project's or team's rows, its queued mutations for them, and every `activity_event_ref` and `issue_alias` that names the project ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)). A relation goes with the issues of the project: the client deletes every `issue_relation` that names one of the deleted issues on either end.
 
 ## Named mutations
@@ -1212,10 +1315,12 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 
 | Mutation | Arguments | Offline | Notes |
 | --- | --- | --- | --- |
-| `issue.create` | `id`, `project_id`, `title`, and optional `description`, `status`, `status_id`, `priority`, `assignee_id`, `label_ids`, `due_date`, `parent_id`, `cycle_id`, `estimate` | yes | Server assigns `number`, writes the first `issue_alias` and `issue_created` |
+| `issue.create` | `id`, `project_id`, `title`, and optional `description`, `status`, `status_id`, `priority`, `assignee_id`, `label_ids`, `due_date`, `parent_id`, `cycle_id`, `estimate`, `created_at`, `references` | yes | Server assigns `number`, writes the first `issue_alias` and `issue_created` |
 | `issue.set_title` | `issue_id`, `title` | yes | Last write wins |
 | `issue.set_description` | `issue_id`, `description`, `base_version` | yes | Rejected if `base_version` ≠ `description_version`; the client keeps a draft |
 | `issue.set_status` | `issue_id`, `status`, and optional `status_id` | yes | A `status_id` of the issue's team wins over `status`; one it doesn't have falls back to `status` |
+| `issue.snooze` | `issue_id`, `until` | yes | Only an issue in [triage](../product/triage.md) is changed. No Activity |
+| `issue.mark_duplicate` | `issue_id`, `duplicate_of_id` | yes | The status Duplicate and the `duplicate_of` relation |
 | `issue.set_priority` | `issue_id`, `priority` | yes | |
 | `issue.set_assignee` | `issue_id`, `assignee_id` or null | yes | Rejected if the assignee can't see the project. Updates `assignment_marker` |
 | `issue.add_label` | `issue_id`, `label_id` | yes | No-op if present. A second label of a group replaces the first; a group is refused |
@@ -1228,7 +1333,7 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `issue.move` | `issue_id`, `project_id` | **online** | Needs the target visible. New number, new alias, `moved` with its refs. Applies D9. Clears `milestone_id` with a `milestone_changed` entry (`reason: 'moved'`, no ids). Clears `parent_id` and the sub-issues' `parent_id`, each with a `parent_changed` entry (the moved issue's own too, when it had a parent). A move to a project of another team clears `cycle_id` with a `cycle_changed` entry (P2, like D9 for the assignee; before `moved`, `{ from: null, to: null, reason: 'moved' }`). Moving into the project it is in answers its number and writes nothing |
 | `issue_relation.add` | `issue_id`, `related_issue_id`, `type` | yes | Post-MVP (P15). Needs **both** issues visible (`not_found` for either, as for an issue that does not exist) and neither project archived. `issue_id` blocks, or is a duplicate of, `related_issue_id`; for `related` the order does not matter. An issue is not related to itself (`validation_failed`). A relation that exists is a no-op. `relation_added` on both issues, with a ref to the other |
 | `issue_relation.remove` | `issue_id`, `related_issue_id`, `type` | yes | Same arguments and checks. A relation that is not there is a no-op. `relation_removed` on both issues |
-| `comment.create` | `id`, `issue_id`, `body`, `parent_id?` | yes | `parent_id` makes a reply to a thread's first comment |
+| `comment.create` | `id`, `issue_id`, `body`, `parent_id?`, `references?` | yes | `parent_id` makes a reply to a thread's first comment |
 | `comment.edit` | `comment_id`, `body` | yes | Author only. Rejected if deleted |
 | `comment.delete` | `comment_id` | yes | Author only |
 | `comment.set_resolved` | `comment_id`, `resolved` | yes | Anyone who sees the issue. The thread's first comment only. `comment_resolved` or `comment_unresolved` |
@@ -1248,7 +1353,7 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `saved_view.create` | `id`, `name`, `scope`, `project_id` / `team_id`, `filters`, `layout` | yes | Should. Always personal |
 | `saved_view.update` | `saved_view_id`, any of `name`, `filters`, `layout` | yes | Should. Creator only: `forbidden` for somebody a view is shared with. A shared view needs access to its project or team, else `not_found` |
 | `saved_view.set_display` | `saved_view_id`, `display` or null | yes | [#694](https://github.com/Hagrid862/Thrustq/issues/694). As `saved_view.update`: creator only. Stores the view's [display options](#display-options); `null` is the default |
-| `saved_view.delete` | `saved_view_id` | yes | Should. The creator (a personal view also after losing its project or team), or an owner of the workspace for a shared view whose creator lost access to it |
+| `saved_view.delete` | `saved_view_id` | yes | Should. The creator (a personal view also after losing its project or team), or an owner or admin for a shared view whose creator lost access to it |
 | `saved_view.set_sharing` | `saved_view_id`, `team_id` or null | yes | Post-MVP (P5). Creator only. Shares the view with its own team (or its project's), or `null` makes it personal again. Another team, or any team for My issues, is `validation_failed`; a team the person can't see is `not_found`. Needs access to the view's project or team, else `not_found`. Setting what it is is a no-op |
 
 ### Notifications: the person's own rows
@@ -1274,13 +1379,17 @@ All offline, and all about the person's own rows only: another person's notifica
 
 ### Issue templates: online
 
-A workspace template is the owners'; a team template is anyone's who sees its team, and one that names a project anyone's who sees that project too. Using a template is `issue.create`, not a mutation of its own. Details: [sync protocol, decision 72](sync-protocol.md#decisions-made-here).
+A workspace template is the owners' and admins' (guests don't receive it); a team template is anyone's who sees its team, and one that names a project anyone's who sees that project too. Using a template is `issue.create`, not a mutation of its own. Details: [sync protocol, decision 72](sync-protocol.md#decisions-made-here).
 
 | Mutation | Arguments | Notes |
 | --- | --- | --- |
 | `issue_template.create` | `id`, `team_id` or null, the template's fields | A named project must be of the team; a schedule needs one |
 | `issue_template.update` | `template_id`, the template's fields | Replaces them. The workspace or team stays |
 | `issue_template.delete` | `template_id` | |
+
+### Documents and their comments: anyone who sees the place
+
+`document.create`, `.set_title`, `.set_content`, `.set_appearance`, `.react`, `.delete`, `document_comment.create`, `.edit`, `.delete` (author), `.set_resolved` and `.react` are offline; `document.move` and `document.restore` are online. Arguments: [sync protocol](sync-protocol.md#arguments-and-results).
 
 ### Your own account: any member, online
 
@@ -1299,38 +1408,46 @@ A workspace template is the owners'; a team template is anyone's who sees its te
 | `milestone.delete` | `milestone_id` | Its issues stay, without a milestone, each with `milestone_changed` (`reason: 'deleted'`) |
 | `project_update.create` | `id`, `project_id`, `health`, `body` | |
 | `project_update.edit` | `project_update_id`, `health` and/or `body` | Author only. Sets `edited_at` |
-| `project_update.delete` | `project_update_id` | The author, or an owner |
+| `project_update.delete` | `project_update_id` | The author, or an owner or admin |
 
 All are `archived` in an archived project.
 
-### Initiatives: any member, all online
+### Initiatives: any member but a guest, all online
 
 | Mutation | Arguments | Notes |
 | --- | --- | --- |
-| `initiative.create` | `id`, `name`, and optionally `description`, `icon`, `color`, `status`, `owner_id`, `target_date` | An owner who is not a current member is `membership_invalid` |
+| `initiative.create` | `id`, `name`, and optionally `description`, `icon`, `color`, `status`, `owner_id`, `target_date` | An owner who is not a current member, or is a guest, is `membership_invalid` |
 | `initiative.update` | `initiative_id`, and at least one of the fields of `create` | Only the fields sent are written |
-| `initiative.delete` | `initiative_id` | Its creator or a workspace owner, else `forbidden` |
+| `initiative.delete` | `initiative_id` | Its creator, an owner or an admin, else `forbidden` |
 | `initiative.add_project` | `initiative_id`, `project_id` | The person must see the project (`not_found`). Already there is a no-op. An archived project too |
 | `initiative.remove_project` | `initiative_id`, `project_id` | As above. Not there is a no-op |
 | `initiative_update.create` | `id`, `initiative_id`, `health`, `body` | |
 | `initiative_update.edit` | `initiative_update_id`, `health` and/or `body` | Author only. Sets `edited_at` |
-| `initiative_update.delete` | `initiative_update_id` | The author, or a workspace owner |
+| `initiative_update.delete` | `initiative_update_id` | The author, an owner or an admin |
 
-### Workspace, teams, projects, members: owners only, all online
+### Workspace, teams, projects, members: owners and admins, all online
+
+Owners and admins, within what they see; only an owner deletes the workspace or touches an owner ([permissions](permissions.md), #715). `team.join` and `team.leave` are for anyone.
 
 | Mutation | Arguments | Notes |
 | --- | --- | --- |
 | `workspace.rename` | `name` | The slug stays |
 | `workspace.delete` | `name` | Schedules the deletion ([deletion](#deletion), #700). `name` is the workspace's name, typed by the person and compared on the server. Already scheduled is a no-op: the date doesn't move |
 | `workspace.restore` | | Takes a scheduled deletion back (#700). Nothing scheduled is a no-op |
-| `workspace_member.set_role` | `user_id`, `role` | Keeps at least one owner (D10). Owner to member revokes the pending invitations the person sent, and applies D9: a demoted owner no longer sees projects they aren't in through a team or project membership. A person never in the workspace is `not_found`, a former member `membership_invalid` |
+| `workspace_member.set_role` | `user_id`, `role` | Keeps at least one owner (D10). An admin can't change an owner or grant `owner`. Losing a role revokes the pending invitations the person sent that they could no longer send, and applies D9 (a demoted owner, or a new guest, sees less). A person never in the workspace is `not_found`, a former member `membership_invalid` |
 | `workspace_member.remove` | `user_id` | Keeps at least one owner. Sets `removed_at`, deletes their team and project memberships. Sessions stay; their next pull is refused and the client deletes the local copy (F15). Revokes the pending invitations the person sent or was sent, and closes the pending links to them. Applies D9. Removing a former member is a no-op |
-| `team.create` | `id`, `name`, `default_project` (`id`, `prefix`), `member_ids` | Creates the Triage project ("Triage", public) in the same transaction |
+| `team.create` | `id`, `name`, `default_project` (`id`, `prefix`), `member_ids`, `access?` (`private`), `parent_id?` | Creates the Triage project ("Triage", public) in the same transaction. `invalid_team` for a parent that has a parent, or a public sub-team of a private one |
+| `team.set_access` | `team_id`, `access` | Going private: refused (`invalid_team`) with a public sub-team, and `membership_invalid` for an admin who isn't in the team; applies D9. A public sub-team of a private team is `invalid_team` |
+| `team.set_parent` | `team_id`, `parent_id` (`null` for none) | One level. Its members who are not guests join the parent. `invalid_team` for a second level or a public team under a private one |
+| `team.join` | `team_id` | Anyone, for a team they see. In a sub-team it joins the parent too |
+| `team.leave` | `team_id` | Anyone, themself. As `team_member.remove` |
 | `team.rename` | `team_id`, `name` | |
-| `team_member.add` | `team_id`, `user_id` | The person must be a current workspace member |
-| `team_member.remove` | `team_id`, `user_id` | Also removes their project memberships in the team. Revokes the pending invitations to their address for the team and its projects, and closes the pending links for them to the person. Applies D9 |
+| `team_member.add` | `team_id`, `user_id` | The person must be a current workspace member. In a sub-team a person who is not a guest joins the parent too (`forbidden` if the actor can't see it) |
+| `team_member.remove` | `team_id`, `user_id` | Also removes them from the sub-teams, and their project memberships in all of them. Revokes the pending invitations to their address for the team and its projects, and closes the pending links for them to the person. Applies D9 |
 | `team.set_cycle_settings` | `team_id`, and at least one of `cycles_enabled`, `cycle_length_weeks` (1 to 8), `cycle_start_weekday` (0 to 6) | A key left out keeps its value; no change, no write. Records the actor in `team.cycle_settings_by`. Turning on creates the current cycle and the next two; a new length or start day applies from the next cycle that has not started (except on a day between two cycles: the planned cycles keep their dates and only missing upcoming ones are added); turning off deletes the cycles that have not started and have no issue ([cycles](../product/cycles.md)). Takes the team row's lock |
 | `team.set_estimate_scale` | `team_id`, `scale` | Keeps the estimates already set. The same scale is a no-op. No Activity |
+| `team.set_triage` | `team_id`, `enabled` | Owners and admins, online. Moves no issue. No Activity |
+| `team.set_sla_rules` | `team_id`, and at least one of `urgent`, `high`, `medium`, `low` | Owners and admins, online. Existing issues keep their deadlines. No Activity |
 | `team_status.create` | `id`, `team_id`, `category`, `name`, `color?` | Owners, online. A name the team has is `status_name_taken`; at most 30 per team. No Activity |
 | `team_status.update` | `id`, `name?`, `color?` | Owners, online |
 | `team_status.delete` | `id`, `move_to_id?` | Owners, online. Its issues move to another status of the category; the last one stays (`last_status`) |
@@ -1359,10 +1476,10 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 | Sign out | Signed in | `session.revoked_at` |
 | List one's sessions, end one, end all (#700) | Signed in, browser session only, one's own | `session.revoked_at` |
 | Create workspace (F1) | First user or allowlisted (D17), not in a workspace | `workspace`, `workspace_counter`, `workspace_member` (owner), first `team` with its Triage project, `team_member` |
-| Create invitation, resend, revoke; list pending | Owners | `invitation`. Inviting someone already in the workspace adds them to the team or project directly (F2) |
+| Create invitation, resend, revoke; list pending | Owners and admins, within what they see; only owners invite owners | `invitation`. Inviting someone already in the workspace adds them to the team or project directly (F2) |
 | Accept invitation | The invitee | `invitation`, memberships |
-| Impact of a team removal (F15 confirm, dry run of `team_member.remove`) | Owners | Nothing: the removal runs in a transaction that is rolled back, and the same D9 rule counts what it would unassign |
-| Impact of an access change (F5 confirm, dry run of `project.set_access`) | Owners | Nothing: the change runs in a transaction that is rolled back, and the same D9 rule counts who would lose access and what it would unassign. `POST` with the mutation's arguments, because the "who stays" list can hold 500 ids |
+| Impact of a team removal (F15 confirm, dry run of `team_member.remove`) | Owners and admins | Nothing: the removal runs in a transaction that is rolled back, and the same D9 rule counts what it would unassign |
+| Impact of an access change (F5 confirm, dry run of `project.set_access`) | Owners and admins | Nothing: the change runs in a transaction that is rolled back, and the same D9 rule counts who would lose access and what it would unassign. `POST` with the mutation's arguments, because the "who stays" list can hold 500 ids |
 | Make, list, revoke API tokens (#404) | Signed in, browser session only | `api_token` |
 | Manage webhooks (#440, #446) | Owners, browser session only | `webhook`, `webhook_delivery` |
 | One-click unsubscribe (#445) | Anyone with a signed link | `notification_preference` |
@@ -1375,7 +1492,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 
 - **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then, when a cycle is named (`issue.create` with `cycle_id`, `issue.set_cycle`), the cycle's team row (`FOR NO KEY UPDATE`, the lock `team.set_cycle_settings` takes before it removes empty upcoming cycles, so that the delete never meets the `restrict` foreign key; `issue.set_cycle` holds no project row, so the team row comes before its issue row), then the workspace row when owner counts matter, then `workspace_counter` last. A GitHub delivery (#693) locks its `github_pull_request` row, then the issues it names in id order, then the counter. `issue_relation.add` and `.remove` lock the two issue rows in one statement, in id order, like `issue.move`, and nothing before them. The change writer takes `workspace_counter` before it reads the scope of the rows it records, so a scope that another transaction changed is read after its commit, and holds it to commit ([sync protocol](sync-protocol.md#decisions-made-here), decision 55). A project row is locked `FOR NO KEY UPDATE`, not `FOR UPDATE`: rows that point at the project (a move's `from` reference) take `KEY SHARE` on it through their foreign key, and `FOR UPDATE` would make two moves in opposite directions deadlock.
 - **At least one owner (D10).** `workspace_member.set_role`, `workspace_member.remove` and `workspace.leave` lock the `workspace` row, then refuse if no other current owner would remain.
-- **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `workspace.leave`, `workspace_member.set_role` from owner to member, `team_member.remove`, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction clears the `lead_id` of each affected project whose lead no longer passes `visible_project`, and finds the affected issues whose `assignee_id` no longer passes it. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
+- **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `workspace.leave`, `workspace_member.set_role` from owner or to guest, `team_member.remove`, `team.leave`, `team.set_access` to private, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction clears the `lead_id` of each affected project whose lead no longer passes `visible_project`, and finds the affected issues whose `assignee_id` no longer passes it. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
 - **Triage project (D8, D21).** `team.default_project_id` is never null and points to a project of the same team (deferred foreign key). `project.set_access` and `project.archive` refuse it. Nothing deletes it.
 - **Fixed values (D12, D15).** No mutation changes `project.team_id`, `project.prefix` or `workspace.slug`.
 - **Archived projects** accept no issue or comment mutations, and can't be a move target. A relation changes both issues, so `issue_relation.add` and `.remove` need both projects open.
@@ -1437,3 +1554,4 @@ Open points the earlier documents left, decided for the MVP.
 17. **Per-browser settings** (layout per project, last-used project, collapsed filter sections) aren't in the database in the MVP. The collapsed groups of the issue list moved to the account after it (`group_collapse`, #449).
 18. **Retention:** the change log is kept for the whole MVP; mutation results for 30 days; expired sign-in requests and unaccepted invitations are deleted by the cleanup job, and rate limit windows older than a day by the rate limiter.
 19. **Length limits:** names 1–80, titles 1–255, descriptions and comments up to 100,000 characters.
+- **Roles, public teams and sub-teams (#715).** The choices where Linear leaves room or where Thrustq is stricter (admins don't see private teams they are not in, one level of sub-teams, teams private by default) are listed in [permissions](permissions.md).

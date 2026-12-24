@@ -30,7 +30,9 @@ export async function setLifecycleSettings(
   try {
     const outcome = await (await engine.mutate('team.set_lifecycle_settings', { team_id: teamId, ...change })).settled;
     if (outcome.status === 'applied' || outcome.status === 'elsewhere') return null;
-    return outcome.status === 'rejected' && outcome.code === 'forbidden' ? 'Only owners can change this.' : failed;
+    return outcome.status === 'rejected' && outcome.code === 'forbidden'
+      ? 'Only owners and admins can change this.'
+      : failed;
   } catch {
     return failed;
   }

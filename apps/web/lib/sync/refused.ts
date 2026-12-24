@@ -4,6 +4,7 @@
  */
 import { ApiRequestError } from '../api/error';
 import { type LocalDatabase, type QueueEntry, readQueue, removeMutations } from '../local-db';
+import { savedTextOf } from '../local-db/drafts';
 import { anchorsOf, createdIds } from './dangling';
 
 /**
@@ -46,7 +47,7 @@ export function planDiscard(queue: readonly QueueEntry[], mutationId: string): D
   const root = queue[at];
   if (!root) return null;
   const lost = new Set(createdIds(root));
-  const savedIssue = root.name === 'issue.set_description' ? root.args.issue_id : undefined;
+  const savedText = savedTextOf(root);
   const savedVersion = root.args.base_version;
   const dependents: QueueEntry[] = [];
   const rewritten: QueueEntry[] = [];
@@ -67,9 +68,8 @@ export function planDiscard(queue: readonly QueueEntry[], mutationId: string): D
     if (name === 'issue.create' && Array.isArray(labels) && labels.some((id) => lost.has(id as string))) {
       rewritten.push({ ...entry, args: { ...args, label_ids: labels.filter((id) => !lost.has(id as string)) } });
     } else if (
-      name === 'issue.set_description' &&
-      savedIssue !== undefined &&
-      args.issue_id === savedIssue &&
+      savedText !== null &&
+      savedTextOf(entry) === savedText &&
       typeof savedVersion === 'number' &&
       typeof args.base_version === 'number' &&
       args.base_version > savedVersion

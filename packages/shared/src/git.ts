@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { issueStatusSchema } from './issue-status.js';
+import { workflowStatusSchema } from './issue-status.js';
 import { timestampSchema } from './sync/types.js';
 
 // The GitHub integration (#693): a repository webhook that links pull requests and commits to issues and moves their
@@ -33,7 +33,7 @@ export const gitAutomationEvents = ['draft', 'open', 'review', 'merged'] as cons
 export type GitAutomationEvent = (typeof gitAutomationEvents)[number];
 
 /** The status to set at a moment, or `none` to leave the issue as it is. */
-export const gitStatusRuleSchema = z.union([issueStatusSchema, z.literal('none')]);
+export const gitStatusRuleSchema = z.union([workflowStatusSchema, z.literal('none')]);
 export type GitStatusRule = z.infer<typeof gitStatusRuleSchema>;
 
 /** What a team has before an owner changes it: Linear's defaults, plus In Review when a review is asked for. */

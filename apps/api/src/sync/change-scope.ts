@@ -8,6 +8,8 @@ import {
   assignmentMarker,
   comment,
   cycle,
+  document,
+  documentComment,
   favorite,
   gitSettings,
   groupCollapse,
@@ -29,6 +31,8 @@ import {
   project,
   projectMember,
   projectUpdate,
+  projectUpdateComment,
+  projectUpdateReaction,
   reaction,
   savedView,
   team,
@@ -66,8 +70,9 @@ export interface ChangeTarget extends ChangeScope {
  * team's members and the owners. `project`: who can see the project, and with a reference, the named project too.
  * `user`: that person only, and for a row under an issue, only while they can see its project. `shared`: a saved view
  * (P5, #444), in the user scope while it is personal and in the team scope (with its project, when it is a view of
- * one) while it is shared with a team. `template`: an issue template (#703), in the project scope when it names a
- * project, else in the team scope when it is a team's, else in the workspace scope.
+ * one) while it is shared with a team. `template`: an issue template (#703), a document or a comment on one (#710),
+ * in the project scope when it names a project, else in the team scope when it is a team's, else in the workspace
+ * scope.
  */
 export type SyncScope = 'workspace' | 'team' | 'project' | 'user' | 'shared' | 'template';
 
@@ -108,6 +113,8 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   project_member: 'project',
   milestone: 'project',
   project_update: 'project',
+  project_update_comment: 'project',
+  project_update_reaction: 'project',
   initiative: 'workspace',
   // The project's, not the initiative's: who can't see a project never learns that an initiative holds it (#709).
   initiative_project: 'project',
@@ -131,6 +138,8 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   issue_git_link: 'project',
   git_settings: 'workspace',
   issue_template: 'template',
+  document: 'template',
+  document_comment: 'template',
 };
 
 /**
@@ -192,6 +201,8 @@ export interface ScopeRows {
   project_member: { id: string; projectId: string };
   milestone: { id: string; workspaceId: string; projectId: string };
   project_update: { id: string; workspaceId: string; projectId: string };
+  project_update_comment: { id: string; workspaceId: string; projectId: string };
+  project_update_reaction: { id: string; workspaceId: string; projectId: string };
   initiative: { id: string; workspaceId: string };
   initiative_project: { id: string; workspaceId: string; projectId: string };
   initiative_update: { id: string; workspaceId: string };
@@ -229,6 +240,16 @@ export interface ScopeRows {
   issue_git_link: { id: string; issueId: string };
   git_settings: { id: string; workspaceId: string };
   issue_template: { id: string; workspaceId: string; teamId: string | null; projectId: string | null };
+  /** `teamId` and `projectId` are the place the change is for: the old one for a move's delete. */
+  document: {
+    id: string;
+    workspaceId: string;
+    teamId: string | null;
+    projectId: string | null;
+    deletedAt?: Date | null;
+  };
+  /** The scope is its document's **current** place. */
+  document_comment: { id: string; documentId: string; deletedAt?: Date | null };
 }
 
 // Every synced entity has a scope rule: this fails to compile when the shared list gains one.
@@ -517,6 +538,30 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         .where(isAnyUuid(initiativeUpdate.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId)),
   },
+  project_update_comment: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: projectUpdateComment.id,
+          workspaceId: projectUpdateComment.workspaceId,
+          projectId: projectUpdateComment.projectId,
+        })
+        .from(projectUpdateComment)
+        .where(isAnyUuid(projectUpdateComment.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.projectId })),
+  },
+  project_update_reaction: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: projectUpdateReaction.id,
+          workspaceId: projectUpdateReaction.workspaceId,
+          projectId: projectUpdateReaction.projectId,
+        })
+        .from(projectUpdateReaction)
+        .where(isAnyUuid(projectUpdateReaction.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.projectId })),
+  },
   issue: {
     load: (client, ids) =>
       client
@@ -744,6 +789,60 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         target(row.id, row.workspaceId, row.projectId !== null ? { projectId: row.projectId } : { teamId: row.teamId }),
       ),
   },
+  // A document: who sees its project, else who sees its team, else the workspace. In the trash, in no copy.
+  document: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: document.id,
+          workspaceId: document.workspaceId,
+          teamId: document.teamId,
+          projectId: document.projectId,
+          deletedAt: document.deletedAt,
+        })
+        .from(document)
+        .where(isAnyUuid(document.id, ids)),
+    targets: async (_client, rows) =>
+      rows.map((row) =>
+        target(
+          row.id,
+          row.workspaceId,
+          { teamId: row.teamId, projectId: row.projectId },
+          (row.deletedAt ?? null) !== null,
+        ),
+      ),
+  },
+  document_comment: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: documentComment.id,
+          documentId: documentComment.documentId,
+          deletedAt: documentComment.deletedAt,
+        })
+        .from(documentComment)
+        .where(isAnyUuid(documentComment.id, ids)),
+    async targets(client, rows) {
+      const documents = rows.length
+        ? await client
+            .select({
+              id: document.id,
+              workspaceId: document.workspaceId,
+              teamId: document.teamId,
+              projectId: document.projectId,
+              deletedAt: document.deletedAt,
+            })
+            .from(document)
+            .where(isAnyUuid(document.id, unique(rows.map((row) => row.documentId))))
+        : [];
+      const places = new Map(documents.map((row) => [row.id, row]));
+      return rows.map((row) => {
+        const place = found(places, row.documentId, 'document');
+        const gone = place.deletedAt !== null || (row.deletedAt ?? null) !== null;
+        return target(row.id, place.workspaceId, { teamId: place.teamId, projectId: place.projectId }, gone);
+      });
+    },
+  },
 };
 
 /**
@@ -838,6 +937,10 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
     sql`${scopeColumns(initiativeProject.id, initiativeProject.workspaceId, { projectId: initiativeProject.projectId })} from ${initiativeProject}`,
   initiative_update: () =>
     sql`${scopeColumns(initiativeUpdate.id, initiativeUpdate.workspaceId)} from ${initiativeUpdate}`,
+  project_update_comment: () =>
+    sql`${scopeColumns(projectUpdateComment.id, projectUpdateComment.workspaceId, { projectId: projectUpdateComment.projectId })} from ${projectUpdateComment}`,
+  project_update_reaction: () =>
+    sql`${scopeColumns(projectUpdateReaction.id, projectUpdateReaction.workspaceId, { projectId: projectUpdateReaction.projectId })} from ${projectUpdateReaction}`,
   issue: (also) =>
     sql`${scopeColumns(issue.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} from ${issue} join ${project} on ${project.id} = ${issue.projectId}`,
   issue_alias: (also) =>
@@ -925,6 +1028,24 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
       projectId: issueTemplate.projectId,
       teamId: sql`case when ${issueTemplate.projectId} is null then ${issueTemplate.teamId} end`,
     })} from ${issueTemplate}`,
+  document: (also) =>
+    sql`${scopeColumns(
+      document.id,
+      document.workspaceId,
+      { projectId: document.projectId, teamId: document.teamId, gone: sql`${document.deletedAt} is not null` },
+      also,
+    )} from ${document}`,
+  document_comment: (also) =>
+    sql`${scopeColumns(
+      documentComment.id,
+      documentComment.workspaceId,
+      {
+        projectId: document.projectId,
+        teamId: document.teamId,
+        gone: sql`(${document.deletedAt} is not null or ${documentComment.deletedAt} is not null)`,
+      },
+      also,
+    )} from ${documentComment} join ${document} on ${document.id} = ${documentComment.documentId}`,
 };
 
 /**

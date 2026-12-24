@@ -9,13 +9,21 @@ import type { AttachmentTarget } from './upload';
 export type AttachFile = (file: File) => Promise<string | null>;
 
 /** What the editor adds files with (#701). `undefined` without a target: the editor then takes no files. */
-export function useAttach(target: { issueId?: string; workspaceId?: string }): AttachFile | undefined {
-  const { issueId, workspaceId } = target;
+export function useAttach(target: {
+  issueId?: string;
+  documentId?: string;
+  workspaceId?: string;
+}): AttachFile | undefined {
+  const { issueId, documentId, workspaceId } = target;
   const attach = useCallback(
     async (file: File) => {
       try {
         const { uploadAttachment } = await import('./upload');
-        const where: AttachmentTarget = issueId ? { issueId } : { workspaceId: workspaceId as string };
+        const where: AttachmentTarget = issueId
+          ? { issueId }
+          : documentId
+            ? { documentId }
+            : { workspaceId: workspaceId as string };
         const outcome = await uploadAttachment(where, file);
         if (outcome.kind === 'done') return outcome.markdown;
         toast(outcome.message, { kind: 'rollback' });
@@ -26,7 +34,7 @@ export function useAttach(target: { issueId?: string; workspaceId?: string }): A
       }
       return null;
     },
-    [issueId, workspaceId],
+    [issueId, documentId, workspaceId],
   );
-  return issueId || workspaceId ? attach : undefined;
+  return issueId || documentId || workspaceId ? attach : undefined;
 }

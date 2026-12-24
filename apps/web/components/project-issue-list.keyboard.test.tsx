@@ -190,6 +190,14 @@ describe('the issue list by keyboard', () => {
     }
   });
 
+  it('opens the due date with ⇧D, and leaves ⇧E alone where the team does not estimate (#775)', async () => {
+    const { user } = await open([issue(1), issue(2)]);
+    await user.keyboard('j{Shift>}E{/Shift}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    await user.keyboard('{Shift>}D{/Shift}');
+    expect(await screen.findByRole('listbox', { name: /due date/i })).toBeDefined();
+  });
+
   it('picks with the keyboard alone, and acts on the selected row only', async () => {
     const { user, store } = await open([issue(1), issue(2)]);
     await user.keyboard('jjp');

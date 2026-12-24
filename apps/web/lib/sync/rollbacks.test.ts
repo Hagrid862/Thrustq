@@ -107,6 +107,15 @@ describe('rollback notices', () => {
     vi.unstubAllGlobals();
   });
 
+  it('says an issue was saved without the milestone the server left out, or without both', () => {
+    const create = { mutationId: 'm-create', name: 'issue.create' as const, args: {}, issue: web42 };
+    const milestone: Rollback = { ...create, reason: { kind: 'milestone_dropped' } };
+    expect(rollbackNotices([milestone])).toEqual(['Saved WEB-42 without its milestone: that milestone is gone.']);
+    expect(rollbackNotices([{ ...create, reason: { kind: 'estimate_dropped' } }, milestone])).toEqual([
+      'Saved WEB-42 without its estimate and milestone.',
+    ]);
+  });
+
   it('raises rollback toasts and reports rejections that mean a bug here', () => {
     const report = vi.fn();
     vi.stubGlobal('reportError', report);

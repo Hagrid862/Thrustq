@@ -17,13 +17,14 @@ import { initiativeStatusSchema } from '../initiative.js';
 import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
-import { issueStatusSchema } from '../issue-status.js';
+import { issueStatusSchema, workflowStatusSchema } from '../issue-status.js';
 import { createIssueTemplateSchema, updateIssueTemplateSchema } from '../issue-template.js';
 import { lifecycleMonthsSchema } from '../lifecycle.js';
 import { notificationTypeSchema } from '../notification.js';
-import { personNameSchema, projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
+import { personNameSchema, projectPrefixSchema, teamAccessSchema, workspaceRoleSchema } from '../organization.js';
 import { projectHealthSchema, projectIconSchema, projectStatusSchema } from '../project.js';
 import { emojiSchema } from '../reaction.js';
+import { slaHoursSchema } from '../sla.js';
 import { teamStatusNameSchema } from '../team-status.js';
 import { createMutationRegistry, defineMutation } from './registry.js';
 import { savedViewFiltersSchema } from './rows.js';
@@ -43,8 +44,14 @@ import {
 
 const empty = z.object({});
 const issueNumber = z.object({ number: z.int().positive() });
-/** `estimate_dropped`: the create's estimate was no longer on the team's scale, so the issue was made without it. */
-const createdIssue = issueNumber.extend({ estimate_dropped: z.literal(true).optional() });
+/**
+ * `estimate_dropped`: the create's estimate was no longer on the team's scale, so the issue was made without it.
+ * `milestone_dropped`: its milestone was deleted, or is not one of the project's, so the issue has none.
+ */
+const createdIssue = issueNumber.extend({
+  estimate_dropped: z.literal(true).optional(),
+  milestone_dropped: z.literal(true).optional(),
+});
 const memberIds = uniqueList(uuidSchema, 500);
 
 const issueField = <Shape extends z.ZodRawShape>(shape: Shape) => z.strictObject({ issue_id: uuidSchema, ...shape });
@@ -76,6 +83,12 @@ export const issueCreate = defineMutation({
       .array(z.strictObject({ id: uuidSchema, source_id: uuidSchema }))
       .max(ATTACHMENT_COPIES_MAX)
       .optional(),
+    /** A milestone of the project. One that is gone is left out, and the result says so. */
+    milestone_id: uuidSchema.nullable().optional(),
+    /** When the issue was first written, for an import (#776). A time still to come is read as now. */
+    created_at: z.iso.datetime().optional(),
+    /** `false` for a text nobody is writing now (an import, a schedule): the IDs in it relate nothing (#776). */
+    references: z.boolean().optional(),
   }),
   result: createdIssue,
   online: false,
@@ -143,6 +156,25 @@ export const issueSetDueDate = defineMutation({
 export const issueSetEstimate = defineMutation({
   name: 'issue.set_estimate',
   args: issueField({ estimate: estimateSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
+/** Takes an issue in triage out of the queue until `until`; `null` brings it back. An issue not in triage is left. */
+export const issueSnooze = defineMutation({
+  name: 'issue.snooze',
+  args: issueField({ until: timestampSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
+/** Marks the issue as a duplicate of another: the `duplicate_of` relation and the Duplicate status in one. */
+export const issueMarkDuplicate = defineMutation({
+  name: 'issue.mark_duplicate',
+  args: issueField({ duplicate_of_id: uuidSchema }).refine((args) => args.issue_id !== args.duplicate_of_id, {
+    message: 'An issue is not a duplicate of itself',
+    path: ['duplicate_of_id'],
+  }),
   result: empty,
   online: false,
 });
@@ -245,6 +277,8 @@ export const commentCreate = defineMutation({
     body: bodySchema,
     /** The first comment of the thread this one replies in (#695): threads are one level deep. */
     parent_id: uuidSchema.nullable().optional(),
+    /** `false` for an imported comment: the IDs in it relate nothing (#776). */
+    references: z.boolean().optional(),
   }),
   result: empty,
   online: false,
@@ -553,7 +587,7 @@ export const savedViewSetSharing = defineMutation({
   online: false,
 });
 
-// Workspace, teams, projects, members: owners only, all online.
+// Workspace, teams, projects, members: owners and admins (docs/architecture/permissions.md), all online.
 
 /** The workspace is the push's `workspace_id`. */
 export const workspaceRename = defineMutation({
@@ -615,7 +649,43 @@ export const teamCreate = defineMutation({
     name: syncNameSchema,
     default_project: z.strictObject({ id: uuid7Schema, prefix: projectPrefixSchema }),
     member_ids: memberIds,
+    /** Left out: `private`. */
+    access: teamAccessSchema.optional(),
+    /** Makes the new team a sub-team of this one. */
+    parent_id: uuidSchema.nullable().optional(),
   }),
+  result: empty,
+  online: true,
+});
+
+/** Opens a team to the whole workspace, or closes it to its members (#715). */
+export const teamSetAccess = defineMutation({
+  name: 'team.set_access',
+  args: z.strictObject({ team_id: uuidSchema, access: teamAccessSchema }),
+  result: empty,
+  online: true,
+});
+
+/** Makes a team a sub-team of `parent_id`, or a top-level team again with `null`. One level only. */
+export const teamSetParent = defineMutation({
+  name: 'team.set_parent',
+  args: z.strictObject({ team_id: uuidSchema, parent_id: uuidSchema.nullable() }),
+  result: empty,
+  online: true,
+});
+
+/** The person joins a team they can see. */
+export const teamJoin = defineMutation({
+  name: 'team.join',
+  args: z.strictObject({ team_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+/** The person leaves a team, and its sub-teams. */
+export const teamLeave = defineMutation({
+  name: 'team.leave',
+  args: z.strictObject({ team_id: uuidSchema }),
   result: empty,
   online: true,
 });
@@ -631,6 +701,32 @@ export const teamRename = defineMutation({
 export const teamSetEstimateScale = defineMutation({
   name: 'team.set_estimate_scale',
   args: z.strictObject({ team_id: uuidSchema, scale: estimateScaleSchema }),
+  result: empty,
+  online: true,
+});
+
+/** Turns the team's triage queue on or off. Issues already in triage stay there. */
+export const teamSetTriage = defineMutation({
+  name: 'team.set_triage',
+  args: z.strictObject({ team_id: uuidSchema, enabled: z.boolean() }),
+  result: empty,
+  online: true,
+});
+
+/** The team's SLA rules, hours by priority, `null` for none. A key left out keeps its value. */
+export const teamSetSlaRules = defineMutation({
+  name: 'team.set_sla_rules',
+  args: z
+    .strictObject({
+      team_id: uuidSchema,
+      urgent: slaHoursSchema.nullable().optional(),
+      high: slaHoursSchema.nullable().optional(),
+      medium: slaHoursSchema.nullable().optional(),
+      low: slaHoursSchema.nullable().optional(),
+    })
+    .refine((args) => [args.urgent, args.high, args.medium, args.low].some((hours) => hours !== undefined), {
+      message: 'Needs at least one of urgent, high, medium, low',
+    }),
   result: empty,
   online: true,
 });
@@ -656,7 +752,7 @@ export const teamStatusCreate = defineMutation({
   args: z.strictObject({
     id: uuid7Schema,
     team_id: uuidSchema,
-    category: issueStatusSchema,
+    category: workflowStatusSchema,
     name: teamStatusNameSchema,
     color: labelColorSchema.nullable().optional(),
   }),
@@ -891,6 +987,8 @@ export const milestoneCreate = defineMutation({
     id: uuid7Schema,
     project_id: uuidSchema,
     name: syncNameSchema,
+    /** Markdown. */
+    description: textSchema.optional(),
     target_date: dateSchema.nullable().optional(),
   }),
   result: empty,
@@ -903,11 +1001,10 @@ export const milestoneUpdate = defineMutation({
     .strictObject({
       milestone_id: uuidSchema,
       name: syncNameSchema.optional(),
+      description: textSchema.optional(),
       target_date: dateSchema.nullable().optional(),
     })
-    .refine((args) => args.name !== undefined || args.target_date !== undefined, {
-      message: 'Needs at least one of name, target_date',
-    }),
+    .refine((args) => Object.keys(args).length > 1, { message: 'Needs at least one field to change' }),
   result: empty,
   online: true,
 });
@@ -1032,6 +1129,52 @@ export const initiativeUpdateDelete = defineMutation({
   online: true,
 });
 
+// Comments and reactions on project updates (#775): any member who can see the project.
+
+export const projectUpdateCommentCreate = defineMutation({
+  name: 'project_update_comment.create',
+  args: z.strictObject({ id: uuid7Schema, project_update_id: uuidSchema, body: bodySchema }),
+  result: empty,
+  online: true,
+});
+
+/** By its author. */
+export const projectUpdateCommentEdit = defineMutation({
+  name: 'project_update_comment.edit',
+  args: z.strictObject({ comment_id: uuidSchema, body: bodySchema }),
+  result: empty,
+  online: true,
+});
+
+/** By its author, an owner or an admin. Its reactions go with it. */
+export const projectUpdateCommentDelete = defineMutation({
+  name: 'project_update_comment.delete',
+  args: z.strictObject({ comment_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+/** One person's emoji on a project update, or, with `comment_id`, on a comment of it. */
+const updateReactionTarget = {
+  project_update_id: uuidSchema,
+  comment_id: uuidSchema.nullable().optional(),
+  emoji: emojiSchema,
+};
+
+export const projectUpdateReactionAdd = defineMutation({
+  name: 'project_update_reaction.add',
+  args: z.strictObject({ id: uuid7Schema, ...updateReactionTarget }),
+  result: empty,
+  online: true,
+});
+
+export const projectUpdateReactionRemove = defineMutation({
+  name: 'project_update_reaction.remove',
+  args: z.strictObject(updateReactionTarget),
+  result: empty,
+  online: true,
+});
+
 // Issue templates and their schedules (#703): a workspace template by an owner, a team template by the team's people.
 
 export const issueTemplateCreate = defineMutation({
@@ -1057,7 +1200,163 @@ export const issueTemplateDelete = defineMutation({
 });
 
 /** Every mutation of protocol version 1. Server handlers and client mutators are keyed by these names. */
+// Documents and their comments (#710): anyone who sees the place of the document (the workspace, a team, a project).
+
+const documentField = <Shape extends z.ZodRawShape>(shape: Shape) =>
+  z.strictObject({ document_id: uuidSchema, ...shape });
+
+export const documentCreate = defineMutation({
+  name: 'document.create',
+  args: z
+    .strictObject({
+      id: uuid7Schema,
+      title: titleSchema,
+      content: textSchema.optional(),
+      /** At most one of the two; neither is a document of the workspace. */
+      team_id: uuidSchema.nullable().optional(),
+      project_id: uuidSchema.nullable().optional(),
+      /** A document of the same place to nest under. */
+      parent_id: uuidSchema.nullable().optional(),
+    })
+    .refine((args) => !args.team_id || !args.project_id, {
+      message: 'A document is a team’s or a project’s, not both',
+      path: ['project_id'],
+    }),
+  result: empty,
+  online: false,
+});
+
+/**
+ * `base_title` is the title the person renamed: another one meanwhile refuses the change (`description_conflict`), so
+ * two renames never replace each other unseen.
+ */
+export const documentSetTitle = defineMutation({
+  name: 'document.set_title',
+  args: documentField({ title: titleSchema, base_title: titleSchema }),
+  result: empty,
+  online: false,
+});
+
+/**
+ * Like `issue.set_description`: a `base_version` other than the document's is `description_conflict`. `new_version`
+ * keeps the text it replaces as a version of its own in the history ("Use mine", restoring a version).
+ */
+export const documentSetContent = defineMutation({
+  name: 'document.set_content',
+  args: documentField({
+    content: textSchema,
+    base_version: z.int().nonnegative(),
+    new_version: z.boolean().optional(),
+  }),
+  result: z.object({ content_version: z.int().nonnegative() }),
+  online: false,
+});
+
+/** Moves a document, with everything under it, to a place and a parent in that place. */
+export const documentMove = defineMutation({
+  name: 'document.move',
+  args: documentField({
+    team_id: uuidSchema.nullable(),
+    project_id: uuidSchema.nullable(),
+    parent_id: uuidSchema.nullable(),
+  }).refine((args) => !args.team_id || !args.project_id, {
+    message: 'A document is a team’s or a project’s, not both',
+    path: ['project_id'],
+  }),
+  result: empty,
+  online: true,
+});
+
+/** The icon of a document and its colour; a field left out stays as it is, and `null` takes it off. */
+export const documentSetAppearance = defineMutation({
+  name: 'document.set_appearance',
+  args: documentField({
+    icon: projectIconSchema.nullable().optional(),
+    color: labelColorSchema.nullable().optional(),
+  }).refine((args) => args.icon !== undefined || args.color !== undefined, { message: 'Needs an icon or a colour' }),
+  result: empty,
+  online: false,
+});
+
+/** Puts the person's emoji on a document, or takes it off. */
+export const documentReact = defineMutation({
+  name: 'document.react',
+  args: documentField({ emoji: emojiSchema, reacted: z.boolean() }),
+  result: empty,
+  online: false,
+});
+
+/** To the trash, with everything under it. */
+export const documentDelete = defineMutation({
+  name: 'document.delete',
+  args: documentField({}),
+  result: empty,
+  online: false,
+});
+
+export const documentRestore = defineMutation({
+  name: 'document.restore',
+  args: documentField({}),
+  result: empty,
+  online: true,
+});
+
+export const documentCommentCreate = defineMutation({
+  name: 'document_comment.create',
+  args: z.strictObject({
+    id: uuid7Schema,
+    document_id: uuidSchema,
+    body: bodySchema,
+    /** The first comment of the thread this one replies in: threads are one level deep. */
+    parent_id: uuidSchema.nullable().optional(),
+  }),
+  result: empty,
+  online: false,
+});
+
+export const documentCommentEdit = defineMutation({
+  name: 'document_comment.edit',
+  args: z.strictObject({ document_comment_id: uuidSchema, body: bodySchema }),
+  result: empty,
+  online: false,
+});
+
+export const documentCommentDelete = defineMutation({
+  name: 'document_comment.delete',
+  args: z.strictObject({ document_comment_id: uuidSchema }),
+  result: empty,
+  online: false,
+});
+
+export const documentCommentSetResolved = defineMutation({
+  name: 'document_comment.set_resolved',
+  args: z.strictObject({ document_comment_id: uuidSchema, resolved: z.boolean() }),
+  result: empty,
+  online: false,
+});
+
+/** Puts the person's emoji on a comment, or takes it off. */
+export const documentCommentReact = defineMutation({
+  name: 'document_comment.react',
+  args: z.strictObject({ document_comment_id: uuidSchema, emoji: emojiSchema, reacted: z.boolean() }),
+  result: empty,
+  online: false,
+});
+
 export const mutationRegistry = createMutationRegistry([
+  documentCreate,
+  documentSetTitle,
+  documentSetContent,
+  documentSetAppearance,
+  documentReact,
+  documentMove,
+  documentDelete,
+  documentRestore,
+  documentCommentCreate,
+  documentCommentEdit,
+  documentCommentDelete,
+  documentCommentSetResolved,
+  documentCommentReact,
   issueCreate,
   issueSetTitle,
   issueSetDescription,
@@ -1071,6 +1370,8 @@ export const mutationRegistry = createMutationRegistry([
   issueSetCycle,
   issueSetMilestone,
   issueSetEstimate,
+  issueSnooze,
+  issueMarkDuplicate,
   issueMove,
   issueDelete,
   issueRestore,
@@ -1117,6 +1418,10 @@ export const mutationRegistry = createMutationRegistry([
   workspaceMemberSetRole,
   workspaceMemberRemove,
   teamCreate,
+  teamSetAccess,
+  teamSetParent,
+  teamJoin,
+  teamLeave,
   teamRename,
   teamMemberAdd,
   teamMemberRemove,
@@ -1126,6 +1431,8 @@ export const mutationRegistry = createMutationRegistry([
   teamStatusDelete,
   teamStatusReorder,
   teamSetEstimateScale,
+  teamSetTriage,
+  teamSetSlaRules,
   teamSetLifecycleSettings,
   cycleRename,
   teamSetCycleOptions,
@@ -1146,6 +1453,11 @@ export const mutationRegistry = createMutationRegistry([
   projectUpdateCreate,
   projectUpdateEdit,
   projectUpdateDelete,
+  projectUpdateCommentCreate,
+  projectUpdateCommentEdit,
+  projectUpdateCommentDelete,
+  projectUpdateReactionAdd,
+  projectUpdateReactionRemove,
   initiativeCreate,
   initiativeUpdate,
   initiativeDelete,

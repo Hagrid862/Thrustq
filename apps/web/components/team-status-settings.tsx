@@ -11,13 +11,15 @@ import {
   TEAM_STATUS_NAME_MAX,
   TEAM_STATUSES_MAX,
   teamStatusNameSchema,
+  type WorkflowStatus,
+  workflowStatusSchema,
 } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { sendStatusChange } from '../lib/status/settings';
 import { useTeamStatuses } from '../lib/status/use-statuses';
-import { useQuery } from '../lib/store';
+import { useQuery, useRow } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
@@ -38,7 +40,13 @@ const CATEGORY_COLOR = 'default';
 
 const colorName = (color: string) => `${color[0]?.toUpperCase()}${color.slice(1)}`;
 
-type Editing = { kind: 'new'; category: IssueStatus } | { kind: 'edit'; status: Status };
+type Editing = { kind: 'new'; category: WorkflowStatus } | { kind: 'edit'; status: Status };
+
+/** The category a status can be added to, or `null`: a team has one Triage and one Duplicate status, no more (#708). */
+function addable(category: IssueStatus): WorkflowStatus | null {
+  const parsed = workflowStatusSchema.safeParse(category);
+  return parsed.success ? parsed.data : null;
+}
 
 /**
  * The Statuses section of team settings (#714, docs/product/statuses.md): the team's statuses by category, with their
@@ -50,6 +58,7 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
   const engine = useSyncEngine();
   const { online } = useConnectionGuard();
   const statuses = useTeamStatuses(teamId);
+  const triage = useRow('team', teamId)?.triage_enabled ?? false;
   const [editing, setEditing] = useState<Editing | null>(null);
   const [deleting, setDeleting] = useState<Status | null>(null);
   const sending = useRef(false);
@@ -59,7 +68,9 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
 
   // No statuses on this device: an older copy that has not pulled them yet.
   if (statuses.length === 0) return null;
-  const full = statuses.length >= TEAM_STATUSES_MAX;
+  const full = statuses.filter((status) => addable(status.category) !== null).length >= TEAM_STATUSES_MAX;
+  // Triage is listed only while the queue is on: nothing gets there otherwise.
+  const categories = issueStatusSchema.options.filter((category) => category !== 'triage' || triage);
   const note = online ? undefined : needsConnection;
 
   const move = async (status: Status, by: -1 | 1) => {
@@ -87,30 +98,33 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
         </h2>
       </div>
       <p className="text-body text-text-secondary">
-        The steps of this team's work. Each status is in one of six categories; filters, automations and the API go by
-        the category.
+        The steps of this team's work. Each status is in a category; filters, automations and the API go by the
+        category.
       </p>
       {!online && (
         <p id={noteId} className="text-small text-text-tertiary">
           {needsConnection}
         </p>
       )}
-      {issueStatusSchema.options.map((category) => {
+      {categories.map((category) => {
         const rows = statuses.filter((status) => status.category === category);
         const addInert = !online || full;
+        const open = addable(category);
         return (
           <div key={category} className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-8">
               <h3 className="text-small-medium text-text-tertiary">{statusNames[category]}</h3>
-              <IconButton
-                icon={IconPlus}
-                size="small"
-                label={`Add a status to ${statusNames[category]}`}
-                tooltip={note ?? (full ? `A team has at most ${TEAM_STATUSES_MAX} statuses` : undefined)}
-                aria-disabled={addInert || undefined}
-                aria-describedby={online ? undefined : noteId}
-                onClick={() => !addInert && setEditing({ kind: 'new', category })}
-              />
+              {open && (
+                <IconButton
+                  icon={IconPlus}
+                  size="small"
+                  label={`Add a status to ${statusNames[category]}`}
+                  tooltip={note ?? (full ? `A team has at most ${TEAM_STATUSES_MAX} statuses` : undefined)}
+                  aria-disabled={addInert || undefined}
+                  aria-describedby={online ? undefined : noteId}
+                  onClick={() => !addInert && setEditing({ kind: 'new', category: open })}
+                />
+              )}
             </div>
             <ul aria-label={`${statusNames[category]} statuses`} className="flex flex-col">
               {rows.map((status, index) => (
@@ -182,22 +196,22 @@ function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target:
   const send = () => {
     if (!engine) return null;
     const trimmed = name.trim();
-    if (!existing) {
+    if (target.kind === 'new') {
       return sendStatusChange(engine, 'team_status.create', {
         id: uuid7(),
         team_id: teamId,
-        category,
+        category: target.category,
         name: trimmed,
         color,
       });
     }
     // Only what was changed is sent, so it doesn't undo somebody else's change of the other field.
     const change = {
-      ...(trimmed === existing.name ? {} : { name: trimmed }),
-      ...(color === existing.color ? {} : { color }),
+      ...(trimmed === target.status.name ? {} : { name: trimmed }),
+      ...(color === target.status.color ? {} : { color }),
     };
     if (Object.keys(change).length === 0) return Promise.resolve(null);
-    return sendStatusChange(engine, 'team_status.update', { id: existing.id, ...change });
+    return sendStatusChange(engine, 'team_status.update', { id: target.status.id, ...change });
   };
 
   const submit = async (event: FormEvent) => {

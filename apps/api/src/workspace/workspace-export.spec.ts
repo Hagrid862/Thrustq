@@ -17,6 +17,7 @@ import { CONFIG, loadConfig } from '../config/config.js';
 import {
   activityEvent,
   comment,
+  document,
   issue,
   issueAlias,
   issueLabel,
@@ -200,9 +201,9 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
       subIssues: [subIssue],
     });
     const bytes = Buffer.from([0, 1, 2, 250, 251, 252]);
-    const upload = async (issueId: string, name: string) => {
+    const upload = async (of: string, name: string, place: 'issues' | 'documents' = 'issues') => {
       const response = await request(app.getHttpServer())
-        .post(`/api/issues/${issueId}/attachments`)
+        .post(`/api/${place}/${of}/attachments`)
         .set(TEST_USER_HEADER, userId)
         .set('Content-Type', 'application/octet-stream')
         .set('X-File-Name', encodeURIComponent(name))
@@ -213,6 +214,17 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
     const uploaded = await upload(kept.id, 'numbers.bin');
     await upload(trashed.id, 'gone.bin');
     await database.db.update(issue).set({ deletedAt: new Date() }).where(eq(issue.id, trashed.id));
+    const [written, binned] = await database.db
+      .insert(document)
+      .values(['Written', 'Binned'].map((title) => ({ workspaceId, title, creatorId: userId, updatedBy: userId })))
+      .returning({ id: document.id });
+    if (!written || !binned) throw new Error('The documents were not made');
+    const paper = await upload(written.id, 'paper.bin', 'documents');
+    await upload(binned.id, 'gone-too.bin', 'documents');
+    await database.db
+      .update(document)
+      .set({ deletedAt: new Date(), deletedBy: userId })
+      .where(eq(document.id, binned.id));
 
     const answer = await download(workspaceId, userId);
     const file = workspaceExportSchema.parse(JSON.parse(answer.text));
@@ -225,16 +237,17 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
         repeat: null,
       }),
     ]);
-    expect(file.attachments).toEqual([
-      expect.objectContaining({
-        id: uploaded.id,
-        issueId: kept.id,
-        uploaderId: userId,
-        name: 'numbers.bin',
-        size: bytes.length,
-        data: bytes.toString('base64'),
-      }),
-    ]);
+    const exported = new Map(file.attachments.map((row) => [row.id, row]));
+    expect([...exported.keys()].sort()).toEqual([uploaded.id, paper.id].sort());
+    expect(exported.get(uploaded.id)).toMatchObject({
+      issueId: kept.id,
+      documentId: null,
+      uploaderId: userId,
+      name: 'numbers.bin',
+      size: bytes.length,
+      data: bytes.toString('base64'),
+    });
+    expect(exported.get(paper.id)).toMatchObject({ issueId: null, documentId: written.id, name: 'paper.bin' });
   });
 
   it('carries initiatives, their projects and their updates (#709)', async () => {

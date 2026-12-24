@@ -18,6 +18,9 @@ import {
 } from '@thrustq/shared';
 import { type FilterField, type IssueFilters, restrictFilters, sameFilters } from '../filters/model';
 
+/** The fields of #775 every issue page honours. */
+const DETAIL_FIELDS: readonly FilterField[] = ['team_status', 'estimate', 'subscriber', 'content', 'completed'];
+
 /** A project's list has no project or team filter: every issue is in it. */
 export const PROJECT_FILTER_FIELDS: readonly FilterField[] = [
   'status',
@@ -32,6 +35,7 @@ export const PROJECT_FILTER_FIELDS: readonly FilterField[] = [
   'milestone',
   'parent',
   'relation',
+  ...DETAIL_FIELDS,
 ];
 /** A team's list spans projects, so the project filter belongs to it. */
 export const TEAM_FILTER_FIELDS: readonly FilterField[] = [
@@ -48,6 +52,7 @@ export const TEAM_FILTER_FIELDS: readonly FilterField[] = [
   'milestone',
   'parent',
   'relation',
+  ...DETAIL_FIELDS,
 ];
 /** The assignee is always the person, so My issues has no assignee filter. It spans teams, so it has a team filter. */
 export const MY_ISSUES_FILTER_FIELDS: readonly FilterField[] = [
@@ -64,6 +69,7 @@ export const MY_ISSUES_FILTER_FIELDS: readonly FilterField[] = [
   'milestone',
   'parent',
   'relation',
+  ...DETAIL_FIELDS,
 ];
 /**
  * A cycle's page lists one cycle's issues, so a cycle filter would only narrow it to nothing or to everything: it has

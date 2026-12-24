@@ -7,11 +7,11 @@ import { type MutationContext, type MutationHandler, MutationRejection } from '.
 import { clearLostLeads, unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
 import { assertTeamMembers } from './project.js';
 
-// The members of a private project (data-model.md, "Named mutations": owners only, online). A public project has no
+// The members of a private project (data-model.md, "Named mutations": owners and admins, online). A public project has no
 // member list (D20), and a private one's members are a subset of its team (D2).
 
 /**
- * Locks the project row, then checks the project visible (step 3), the actor an owner (step 4) and the project private
+ * Locks the project row, then checks the project visible (step 3), the actor an owner or admin (step 4) and the project private
  * (`membership_invalid`: a public one has no members). The first lock of both mutations, so each runs one at a time
  * with `team_member.remove`, `issue.move` into the project and the other changes of its members.
  *
@@ -29,7 +29,7 @@ export async function lockPrivateProject(
     .where(and(eq(project.id, projectId), eq(project.workspaceId, actor.workspaceId)))
     .for('no key update');
   const target = await permissions.assertCanSeeProject(tx, actor, projectId);
-  await permissions.assertOwner(tx, actor);
+  await permissions.assertAdmin(tx, actor);
   if (target.access === 'public') throw new MutationRejection('membership_invalid', 'The project is public');
   return target;
 }

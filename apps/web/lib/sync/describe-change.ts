@@ -42,6 +42,14 @@ function savedView(query: Query, id: unknown): string {
   return `saved view${named(typeof id === 'string' ? query.row('saved_view', id)?.name : null)}`;
 }
 
+function documentName(query: Query, id: unknown): string {
+  const title = typeof id === 'string' ? query.row('document', id)?.title : undefined;
+  return title ? `the document “${title}”` : 'a document';
+}
+
+const commentDocument = (query: Query, id: unknown) =>
+  documentName(query, typeof id === 'string' ? query.row('document_comment', id)?.document_id : undefined);
+
 /** Every mutation has words of its own: a new one without them is a type error. */
 const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'issue.create': (query, args) => {
@@ -55,6 +63,11 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
     const status = own ?? statusNames[args.status as IssueStatus];
     return `Status of ${issueName(query, args.issue_id)}${status ? `, changed to ${status}` : ''}`;
   },
+  'issue.snooze': (query, args) =>
+    args.until === null
+      ? `Return of ${issueName(query, args.issue_id)} to the triage queue`
+      : `Snooze of ${issueName(query, args.issue_id)}`,
+  'issue.mark_duplicate': (query, args) => `Duplicate mark on ${issueName(query, args.issue_id)}`,
   'issue.set_priority': (query, args) => {
     const priority = priorityNames[args.priority as IssuePriority];
     return `Priority of ${issueName(query, args.issue_id)}${priority ? `, changed to ${priority}` : ''}`;
@@ -117,6 +130,23 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'issue.unsubscribe': (query, args) => `End of the subscription to ${issueName(query, args.issue_id)}`,
   'notification_preference.set': () => 'A notification setting',
   'preference.set_group_collapsed': () => 'A collapsed or open group of a list',
+  'document.create': (_, args) => `New document${named(text(args.title))}`,
+  'document.set_title': (query, args) => `New title of ${documentName(query, args.document_id)}`,
+  'document.set_content': (query, args) => `Text of ${documentName(query, args.document_id)}`,
+  'document.set_appearance': (query, args) => `Icon of ${documentName(query, args.document_id)}`,
+  'document.react': (query, args) => `Reaction ${text(args.emoji) ?? ''} on ${documentName(query, args.document_id)}`,
+  'document.move': (query, args) => `Move of ${documentName(query, args.document_id)}`,
+  'document.delete': (query, args) => `Deletion of ${documentName(query, args.document_id)}`,
+  'document.restore': (query, args) => `Restoring of ${documentName(query, args.document_id)}`,
+  'document_comment.create': (query, args) =>
+    `${args.parent_id ? 'New reply' : 'New comment'} on ${documentName(query, args.document_id)}`,
+  'document_comment.edit': (query, args) => `Edit of a comment on ${commentDocument(query, args.document_comment_id)}`,
+  'document_comment.delete': (query, args) =>
+    `Deletion of a comment on ${commentDocument(query, args.document_comment_id)}`,
+  'document_comment.set_resolved': (query, args) =>
+    `${args.resolved ? 'Resolving' : 'Reopening'} a thread on ${commentDocument(query, args.document_comment_id)}`,
+  'document_comment.react': (query, args) =>
+    `Reaction ${text(args.emoji) ?? ''} on a comment on ${commentDocument(query, args.document_comment_id)}`,
   'favorite.add': () => 'New favorite',
   'favorite.remove': () => 'Removal of a favorite',
   'favorite.move': () => 'New order of your favorites',
@@ -129,6 +159,10 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'workspace_member.remove': () => 'Removal of a member from the workspace',
   'team.create': (_, args) => `New team${named(text(args.name))}`,
   'team.rename': () => 'New name of a team',
+  'team.set_access': () => 'Who can see a team',
+  'team.set_parent': () => 'Parent of a team',
+  'team.join': () => 'Joining a team',
+  'team.leave': () => 'Leaving a team',
   'team_member.add': () => 'New member of a team',
   'team_member.remove': () => 'Removal of a team member',
   'team.set_cycle_settings': () => 'Cycle settings of a team',
@@ -138,6 +172,8 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'team_status.delete': () => 'Deletion of a status of a team',
   'team_status.reorder': () => 'New order of the statuses of a team',
   'team.set_lifecycle_settings': () => 'Auto-close and auto-archive of a team',
+  'team.set_triage': () => 'Triage queue of a team',
+  'team.set_sla_rules': () => 'SLA rules of a team',
   'cycle.rename': () => 'New name of a cycle',
   'team.set_cycle_options': () => 'Cycle settings of a team',
   'cycle.set_description': () => 'Description of a cycle',
@@ -163,6 +199,11 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'initiative_update.create': () => 'New initiative update',
   'initiative_update.edit': () => 'Edit of an initiative update',
   'initiative_update.delete': () => 'Deletion of an initiative update',
+  'project_update_comment.create': () => 'New comment on a project update',
+  'project_update_comment.edit': () => 'Edit of a comment on a project update',
+  'project_update_comment.delete': () => 'Deletion of a comment on a project update',
+  'project_update_reaction.add': () => 'Reaction on a project update',
+  'project_update_reaction.remove': () => 'Removal of a reaction on a project update',
   'issue_template.create': (_, args) => `New template${named(text(args.name))}`,
   'issue_template.update': (_, args) => `Change of the template${named(text(args.name))}`,
   'issue_template.delete': () => 'Deletion of a template',

@@ -5,7 +5,7 @@ import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
-import { attachment, attachmentBlob, attachmentTrash, issue, project } from '../database/schema.js';
+import { attachment, attachmentBlob, attachmentTrash, document, issue, project } from '../database/schema.js';
 import { cleanUp } from '../jobs/cleanup.js';
 import { push, startApp, uuid7 } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -371,6 +371,52 @@ describe.runIf(hasTestDatabase)('attachments', () => {
     expect(await rows(stolen)).toEqual([]);
     expect(await descriptionOf(id)).toBe(`[x](/api/attachments/${secret.id})`);
     await get(secret.id, member).expect(404);
+  });
+
+  it('treats a document’s files as an issue’s: copied by who sees it, removed when no text ever linked', async () => {
+    const { workspaceId, owner, member, projectId } = await setup();
+    const [shared, hidden] = [uuid7(), uuid7()];
+    await push(app, owner, workspaceId, [
+      { name: 'document.create', args: { id: shared, title: 'Shared' } },
+      { name: 'document.create', args: { id: hidden, title: 'Hidden', project_id: projectId } },
+    ]);
+    const onDocument = (id: string) => `/api/documents/${id}/attachments`;
+    const seen = await added(onDocument(shared), owner, 'seen');
+    const secret = await added(onDocument(hidden), owner, 'secret');
+    const forgotten = await added(onDocument(hidden), owner, 'forgotten');
+    const own = await createProject(database.db, { workspaceId, teamId: (await setupTeamFor(workspaceId, member)).id });
+    const [issueId, copy, stolen] = [uuid7(), uuid7(), uuid7()];
+    const results = await push(app, member, workspaceId, [
+      {
+        name: 'issue.create',
+        args: {
+          id: issueId,
+          project_id: own.id,
+          title: 'Copy',
+          description: `[a](/api/attachments/${copy}) [b](/api/attachments/${stolen})`,
+          attachment_copies: [
+            { id: copy, source_id: seen.id },
+            { id: stolen, source_id: secret.id },
+          ],
+        },
+      },
+    ]);
+    expect(results).toMatchObject([{ status: 'applied' }]);
+    expect(await rows(copy)).toMatchObject([{ issueId, documentId: null, blobId: seen.id }]);
+    expect(await rows(stolen)).toEqual([]);
+
+    await database.db.execute(
+      sql`update attachment set created_at = now() - interval '31 days' where document_id is not null`,
+    );
+    await database.db
+      .update(document)
+      .set({ content: `[a](/api/attachments/${seen.id})` })
+      .where(eq(document.id, shared));
+    expect((await cleanUp(database.db)).unlinkedAttachments).toBe(1);
+    expect(await rows(forgotten.id)).toEqual([]);
+    expect(await rows(seen.id)).toHaveLength(1);
+    // The member's issue links it, although the member may not read it.
+    expect(await rows(secret.id)).toHaveLength(1);
   });
 
   it('removes an upload no text ever linked after 30 days, and keeps one that was linked once', async () => {

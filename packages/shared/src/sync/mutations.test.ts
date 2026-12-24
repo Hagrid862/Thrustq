@@ -21,8 +21,10 @@ describe('the mutation registry', () => {
 
   it('has the named mutations of the data model, with the online ones marked', () => {
     const online = mutationRegistry.definitions.filter((definition) => definition.online).map((d) => d.name);
-    expect(mutationRegistry.names).toHaveLength(99);
+    expect(mutationRegistry.names).toHaveLength(125);
     expect(online).toEqual([
+      'document.move',
+      'document.restore',
       'issue.move',
       'issue.restore',
       'label.create',
@@ -37,6 +39,10 @@ describe('the mutation registry', () => {
       'workspace_member.set_role',
       'workspace_member.remove',
       'team.create',
+      'team.set_access',
+      'team.set_parent',
+      'team.join',
+      'team.leave',
       'team.rename',
       'team_member.add',
       'team_member.remove',
@@ -46,6 +52,8 @@ describe('the mutation registry', () => {
       'team_status.delete',
       'team_status.reorder',
       'team.set_estimate_scale',
+      'team.set_triage',
+      'team.set_sla_rules',
       'team.set_lifecycle_settings',
       'cycle.rename',
       'team.set_cycle_options',
@@ -66,6 +74,11 @@ describe('the mutation registry', () => {
       'project_update.create',
       'project_update.edit',
       'project_update.delete',
+      'project_update_comment.create',
+      'project_update_comment.edit',
+      'project_update_comment.delete',
+      'project_update_reaction.add',
+      'project_update_reaction.remove',
       'initiative.create',
       'initiative.update',
       'initiative.delete',

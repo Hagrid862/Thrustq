@@ -18,6 +18,8 @@ const context: ImportContext = {
   people: [rows.user(BEN, 'Ben Okafor', 'ben@acme.test')],
   labels: issueRows.label,
   scale: 'tshirt',
+  statuses: [],
+  existing: [],
 };
 
 function file(text: string): CsvFile {
@@ -167,8 +169,97 @@ describe('importRequests', () => {
     const requests = importRequests(made, 'project', context.labels, () => `id${++next}`);
     expect(requests).toEqual([
       { name: 'label.create', args: { id: 'id1', name: 'New', color: 'blue' } },
-      { name: 'issue.create', args: { id: 'id2', project_id: 'project', title: 'A', label_ids: [BUG, 'id1'] } },
-      { name: 'issue.create', args: { id: 'id3', project_id: 'project', title: 'B', parent_id: 'id2' } },
+      // The status is named even when it is Backlog, so none of them waits in a triage queue (#708).
+      {
+        name: 'issue.create',
+        args: { id: 'id2', project_id: 'project', title: 'A', status: 'backlog', label_ids: [BUG, 'id1'] },
+      },
+      {
+        name: 'issue.create',
+        args: { id: 'id3', project_id: 'project', title: 'B', status: 'backlog', parent_id: 'id2' },
+      },
     ]);
+  });
+});
+
+describe('planImport of an export', () => {
+  const columns = 'ID,Title,Description,Status,Team status,Created,Blocks,Blocked by,Related to,Duplicate of,Comments';
+  const comments = [
+    '--- Comment by Ana on 2026-03-01T09:00:00.000Z ---',
+    'Why?',
+    '',
+    '--- Reply by Ben on 2026-03-02T09:00:00.000Z ---',
+    'Because.',
+  ].join('\n');
+  const text = [
+    columns,
+    `WEB-1,First,Text,In Progress,Building,2026-01-02T03:04:05.000Z,"WEB-2, OPS-9",,WEB-2,,"${comments}"`,
+    'WEB-2,Second,,Todo,Elsewhere,May 4 2026,,WEB-1,WEB-1,,',
+  ].join('\n');
+  const statuses = [{ id: 'building', name: 'Building', category: 'in_review' as const }];
+  const read = file(text);
+  const planned = (more: Partial<ImportContext> = {}, includeDuplicates = false) =>
+    planImport(read, guessMapping(read.headers), {}, { ...context, statuses, ...more }, { includeDuplicates });
+  const there = {
+    id: 'there',
+    title: 'First',
+    description: 'Text\n',
+    created_at: '2026-01-02T03:04:05+00:00',
+    parent_id: null,
+  };
+
+  it('keeps the day, the team’s status, the comments with their threads and each relation once', () => {
+    const made = planned();
+    expect(made.issues.map((issue) => [issue.status, issue.statusId, issue.createdAt])).toEqual([
+      ['in_review', 'building', '2026-01-02T03:04:05.000Z'],
+      ['todo', null, '2026-05-04T12:00:00.000Z'],
+    ]);
+    expect(made.left).toMatchObject({ teamStatuses: 1, relations: 1 });
+    expect(made.issues[0]?.comments).toEqual([
+      { body: '**Ana** commented on 2026-03-01:\n\nWhy?', parent: null },
+      { body: '**Ben** commented on 2026-03-02:\n\nBecause.', parent: 0 },
+    ]);
+    expect(made.relations).toEqual([
+      { from: 0, to: 1, type: 'blocks' },
+      { from: 0, to: 1, type: 'related' },
+    ]);
+
+    let next = 0;
+    const requests = importRequests(made, 'project', [], () => `new-${++next}`);
+    expect(requests.map((request) => request.name)).toEqual([
+      'issue.create',
+      'issue.create',
+      'comment.create',
+      'comment.create',
+      'issue_relation.add',
+      'issue_relation.add',
+    ]);
+    expect(requests[0]?.args).toMatchObject({ status_id: 'building', created_at: '2026-01-02T03:04:05.000Z' });
+    expect(requests[3]?.args).toMatchObject({ issue_id: 'new-1', parent_id: 'new-3' });
+    expect(requests[4]?.args).toEqual({ issue_id: 'new-1', related_issue_id: 'new-2', type: 'blocks' });
+  });
+
+  it('skips what the project has already, and relates the new issues to it', () => {
+    const made = planned({ existing: [there] });
+    expect(made.duplicates).toBe(1);
+    expect(made.issues.map((issue) => issue.title)).toEqual(['Second']);
+    expect(made.relations).toEqual([
+      { from: 'there', to: 0, type: 'blocks' },
+      { from: 'there', to: 0, type: 'related' },
+    ]);
+    expect(planned({ existing: [there] }, true).issues).toHaveLength(2);
+  });
+
+  it('tells two issues without a description apart by their day', () => {
+    const made = planned({ existing: [{ ...there, title: 'Second', description: '' }] });
+    expect(made.duplicates).toBe(0);
+  });
+
+  it('does not put the writer’s line on a comment twice', () => {
+    const again = file(
+      'Title,Comments\nOne,"--- Comment by Cleo on 2026-04-01T00:00:00.000Z ---\n**Ana** commented on 2026-03-01:\n\nWhy?"',
+    );
+    const made = planImport(again, guessMapping(again.headers), {}, context);
+    expect(made.issues[0]?.comments[0]?.body).toBe('**Ana** commented on 2026-03-01:\n\nWhy?');
   });
 });

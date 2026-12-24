@@ -50,7 +50,7 @@ export function renameProjectMessage(outcome: RenameProjectOutcome): string | un
       if (outcome.reason === 'too-long') return `Use ${NAME_MAX_LENGTH} characters or fewer.`;
       return "This name can't be used. Enter a different one.";
     case 'not-owner':
-      return 'Only owners can rename a project.';
+      return 'Only owners and admins can rename a project.';
     case 'failed':
       return "Couldn't rename the project. Try again.";
     default:
@@ -180,7 +180,7 @@ export function projectFailureText(outcome: MutationOutcome, name: string, actio
       case 'not_found':
         return 'This project no longer exists, or you can no longer see it.';
       case 'forbidden':
-        return 'Only owners can change a project.';
+        return 'Only owners and admins can change a project.';
       case 'triage_project':
         return action === 'archive' ? 'The Triage project can’t be archived.' : 'The Triage project is always public.';
       case 'membership_invalid':

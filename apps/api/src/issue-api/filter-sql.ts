@@ -11,8 +11,18 @@ import {
 import { type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { isAnyUuid } from '../database/database.js';
-import { cycle, issue, issueLabel, issueRelation, project } from '../database/schema.js';
+import {
+  comment,
+  cycle,
+  issue,
+  issueLabel,
+  issueRelation,
+  issueSearch,
+  issueSubscription,
+  project,
+} from '../database/schema.js';
 import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
+import { ownTextWhere } from './fold-sql.js';
 
 // The SQL of an issue filter v2 (#428, product rule P4). `compileIssueFilter` in `packages/shared/src/issue-filter.ts`
 // is the definition of what a filter means: this file says the same thing to PostgreSQL, and the test in
@@ -90,7 +100,7 @@ function ageHolds(column: SQL, values: readonly string[], clock: IssueFilterCloc
 const OTHER = 'filter_other_issue';
 const otherIssue = alias(issue, OTHER);
 
-const isOpen = (status: SQL) => sql`${status} not in ('done', 'canceled')`;
+const isOpen = (status: SQL) => sql`${status} not in ('done', 'canceled', 'duplicate')`;
 
 /**
  * An issue on the other end of a relation, or a sub-issue: only one the caller sees counts, like in their own copy, and
@@ -158,11 +168,76 @@ const COLUMNS = {
   team: { column: sql`${project.teamId}`, asUuid: true },
   milestone: { column: sql`${issue.milestoneId}`, asUuid: true },
   parent: { column: sql`${issue.parentId}`, asUuid: true },
+  team_status: { column: sql`${issue.statusId}`, asUuid: true },
 } as const;
+
+/** "The estimate is one of these", as a plain true or false. */
+function estimateHolds(values: readonly string[]): SQL {
+  return sql`coalesce(${issue.estimate} = any(${sql.param(values.map(Number))}::int[]), false)`;
+}
+
+/**
+ * The caller is subscribed, by the rule of `lib/notification/subscription.ts` in the web app and `notify.ts`: their own
+ * manual choice decides, and without one they created the issue, have it assigned or wrote a comment on it.
+ */
+function subscribed(userId: string): SQL {
+  const own = sql`from ${issueSubscription} where ${issueSubscription.issueId} = ${issue.id} and ${issueSubscription.userId} = ${userId}`;
+  return sql`coalesce(
+    (select ${issueSubscription.subscribed} ${own}),
+    ${issue.creatorId} = ${userId}::uuid
+      or coalesce(${issue.assigneeId} = ${userId}::uuid, false)
+      or exists (select 1 from ${comment} where ${comment.issueId} = ${issue.id} and ${comment.authorId} = ${userId})
+  )`;
+}
+
+/**
+ * The title or the searched part of the description has one of the texts. Both are read folded from `issue_search`
+ * (migration 0031), so that no description is folded again for each value of each condition.
+ */
+function contentHolds(values: readonly string[]): SQL {
+  const alternatives = values.map((value) => {
+    // Folding leaves `\`, `%` and `_` as they are, so they are escaped first.
+    const escaped = value.replace(/[\\%_]/g, (character) => `\\${character}`);
+    const pattern = sql`'%' || "public"."thrustq_fold"(${escaped}) || '%'`;
+    return sql`${issueSearch.title} like ${pattern} or ${issueSearch.description} like ${pattern}`;
+  });
+  // With several texts the description is decompressed once for all of them.
+  return ownTextWhere([sql`(${sql.join(alternatives, sql` or `)})`], values.length > 1);
+}
+
+/** A field with a test of its own and a way to say "none": the four operators built from the two. */
+function operatorSql(condition: IssueFilterCondition, holds: (values: readonly string[]) => SQL, isEmpty: SQL): SQL {
+  switch (condition.op) {
+    case 'is_any_of':
+      return holds(condition.values as string[]);
+    case 'is_none_of':
+      return sql`not ${holds(condition.values as string[])}`;
+    case 'is_empty':
+      return isEmpty;
+    case 'is_not_empty':
+      return sql`not ${isEmpty}`;
+  }
+}
 
 function conditionSql(condition: IssueFilterCondition, { clock, userId }: FilterSqlContext): SQL {
   if (condition.field === 'due_date' || condition.field === 'created' || condition.field === 'updated') {
     return datedSql(condition, clock);
+  }
+  if (condition.field === 'completed') {
+    return operatorSql(
+      condition,
+      (values) => sql`coalesce(${ageHolds(sql`${issue.completedAt}`, values, clock)}, false)`,
+      sql`(${issue.completedAt} is null)`,
+    );
+  }
+  if (condition.field === 'estimate') {
+    return operatorSql(condition, estimateHolds, sql`(${issue.estimate} is null)`);
+  }
+  if (condition.field === 'subscriber') {
+    return operatorSql(condition, () => subscribed(userId), sql`false`);
+  }
+  if (condition.field === 'content') {
+    return operatorSql(condition, contentHolds, sql`(${issue.description} ~ E'^[ \\t\\n\\r]*$')`);
   }
   if (condition.field === 'cycle') {
     switch (condition.op) {

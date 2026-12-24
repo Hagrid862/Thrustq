@@ -4,6 +4,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { type CreateProjectOutcome, createProject, type ProjectAccess } from '../lib/project/create-project';
+import { useSelfOnList } from '../lib/project/use-self-on-list';
 import { personLabel, usePrefixHolder, useTeamMembers, useTeams } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
@@ -52,7 +53,7 @@ const ACCESS_OPTIONS = [
 
 /** The line under the form for outcomes that keep the dialog open and are not about a field. */
 function formMessage(outcome: CreateProjectOutcome): string | undefined {
-  if (outcome.kind === 'refused') return "You can't create a project here. Only owners can.";
+  if (outcome.kind === 'refused') return "You can't create a project here. Only owners and admins can.";
   if (outcome.kind === 'members-changed')
     return 'Someone you picked is no longer in this team. Check the list and try again.';
   if (outcome.kind === 'failed') return "Couldn't create the project. Try again.";
@@ -91,9 +92,8 @@ function TeamSelect({
  *
  * - The prefix is letters only (2–5, D15), so a taken one is not suggested as `WEB2` but as a free one made of letters
  *   (`WEBP`, `WP`), with a button that fills it in.
- * - The creator is **not** preselected as a member: owners see every project without a membership (D20), and
- *   `project.create` doesn't add the creator unless listed. The members list says so. "Owner alone" is a private
- *   project with nobody ticked.
+ * - An owner is **not** preselected as a member: owners see every project without a membership (D20). The members list
+ *   says so, and "Owner alone" is a private project with nobody ticked. An admin is always on the list (#715).
  * - A public project has no member list (D20): the whole team is in.
  *
  * The prefix is proposed from the name until the person types their own, and is fixed after creation (D15); the hint
@@ -196,6 +196,7 @@ function CreateProjectForm({
 
   const teamMembers = useTeamMembers(teamId);
   const memberIds = picked.teamId === teamId ? picked.ids : new Set<string>();
+  const self = useSelfOnList();
 
   const lostConnection = pending && !canCreate;
   const unavailable = !canCreate && !pending;
@@ -266,7 +267,7 @@ function CreateProjectForm({
     setPending(true);
     setErrors({});
     // Only people still in the team: someone ticked who has left it since is dropped, not sent.
-    const ids = teamMembers.filter((user) => memberIds.has(user.id)).map((user) => user.id);
+    const ids = teamMembers.filter((user) => memberIds.has(user.id) || user.id === self).map((user) => user.id);
     const outcome = await createProject({ teamId, name, prefix, access, memberIds: ids }, { engine, holder });
     sending.current = false;
     setPending(false);
@@ -398,6 +399,7 @@ function CreateProjectForm({
             hintId={membersHintId}
             members={teamMembers}
             picked={memberIds}
+            self={self}
             onToggle={toggleMember}
             disabled={pending}
           />
@@ -445,6 +447,7 @@ function CreateProjectForm({
 function MembersField({
   members,
   picked,
+  self,
   onToggle,
   disabled,
   hintId,
@@ -452,11 +455,15 @@ function MembersField({
 }: {
   members: readonly { id: string; name: string | null; email: string }[];
   picked: ReadonlySet<string>;
+  /** The admin creating it, who is on the list; `null` for an owner. */
+  self: string | null;
   onToggle: (userId: string, checked: boolean) => void;
   disabled: boolean;
   hintId: string;
   describedBy: string;
 }): ReactNode {
+  const outside = self !== null && !members.some((user) => user.id === self);
+  const count = picked.size + (self !== null && !outside && !picked.has(self) ? 1 : 0);
   return (
     <fieldset disabled={disabled} aria-describedby={describedBy} className="flex min-w-0 flex-col gap-6">
       <legend className="mb-6 text-small-medium text-text-secondary">Members</legend>
@@ -466,7 +473,8 @@ function MembersField({
             <li key={user.id}>
               <Checkbox
                 label={personLabel(user)}
-                checked={picked.has(user.id)}
+                checked={picked.has(user.id) || user.id === self}
+                disabled={user.id === self}
                 onChange={(event) => onToggle(user.id, event.target.checked)}
               />
             </li>
@@ -474,11 +482,15 @@ function MembersField({
         </ul>
       )}
       <p id={hintId} className="text-small text-text-tertiary">
-        {members.length === 0
-          ? 'This team has no members yet. Only owners will see the project.'
-          : picked.size === 0
-            ? "Nobody picked: only owners will see the project. You don't need to add yourself."
-            : `${picked.size} picked. Owners always see the project, so you don't need to add yourself.`}
+        {outside
+          ? 'Join the team first: as an admin you see a private project only as its member.'
+          : self !== null
+            ? `${count} picked, you included: as an admin you see a private project only as its member.`
+            : members.length === 0
+              ? 'This team has no members yet. Only owners will see the project.'
+              : picked.size === 0
+                ? "Nobody picked: only owners will see the project. You don't need to add yourself."
+                : `${picked.size} picked. Owners always see the project, so you don't need to add yourself.`}
       </p>
     </fieldset>
   );

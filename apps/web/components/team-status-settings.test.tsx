@@ -139,7 +139,9 @@ describe('the status picker with a team’s statuses (#714)', () => {
     );
     await user.click(button('S'));
     const picker = await findPicker('Change status');
-    expect(within(picker).getAllByRole('option')).toHaveLength(teamStatuses.length);
+    // Not Triage or Duplicate: nobody picks those (#708).
+    const pickable = teamStatuses.filter((status) => status.category !== 'triage' && status.category !== 'duplicate');
+    expect(within(picker).getAllByRole('option')).toHaveLength(pickable.length);
     await user.click(within(picker).getByRole('option', { name: /In Review/ }));
     expect(mutate.mock.calls[0]?.slice(0, 2)).toEqual([
       'issue.set_status',

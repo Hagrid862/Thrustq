@@ -13,6 +13,7 @@ import { displayOptionsSchema } from '../display-options.js';
 import { estimateScaleSchema, estimateSchema } from '../estimate.js';
 import { favoriteTargetSchema, moveFavoriteSchema } from '../favorite.js';
 import { setGroupCollapsedSchema } from '../group-collapse.js';
+import { initiativeStatusSchema } from '../initiative.js';
 import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
@@ -950,6 +951,87 @@ export const projectUpdateDelete = defineMutation({
   online: true,
 });
 
+// Initiatives (#709): any member of the workspace. A project is added or taken out only by someone who can see it.
+
+const initiativeFields = {
+  description: textSchema.optional(),
+  icon: projectIconSchema.nullable().optional(),
+  color: labelColorSchema.nullable().optional(),
+  status: initiativeStatusSchema.optional(),
+  owner_id: uuidSchema.nullable().optional(),
+  target_date: dateSchema.nullable().optional(),
+};
+
+export const initiativeCreate = defineMutation({
+  name: 'initiative.create',
+  args: z.strictObject({ id: uuid7Schema, name: syncNameSchema, ...initiativeFields }),
+  result: empty,
+  online: true,
+});
+
+/** The fields to change; a field left out stays as it is. */
+export const initiativeUpdate = defineMutation({
+  name: 'initiative.update',
+  args: z
+    .strictObject({ initiative_id: uuidSchema, name: syncNameSchema.optional(), ...initiativeFields })
+    .refine((args) => Object.keys(args).length > 1, { message: 'Needs at least one field to change' }),
+  result: empty,
+  online: true,
+});
+
+/** By its creator or an owner of the workspace. Its projects stay; its updates go with it. */
+export const initiativeDelete = defineMutation({
+  name: 'initiative.delete',
+  args: z.strictObject({ initiative_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+export const initiativeAddProject = defineMutation({
+  name: 'initiative.add_project',
+  args: z.strictObject({ initiative_id: uuidSchema, project_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+export const initiativeRemoveProject = defineMutation({
+  name: 'initiative.remove_project',
+  args: z.strictObject({ initiative_id: uuidSchema, project_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+export const initiativeUpdateCreate = defineMutation({
+  name: 'initiative_update.create',
+  args: z.strictObject({ id: uuid7Schema, initiative_id: uuidSchema, health: projectHealthSchema, body: bodySchema }),
+  result: empty,
+  online: true,
+});
+
+/** By its author. */
+export const initiativeUpdateEdit = defineMutation({
+  name: 'initiative_update.edit',
+  args: z
+    .strictObject({
+      initiative_update_id: uuidSchema,
+      health: projectHealthSchema.optional(),
+      body: bodySchema.optional(),
+    })
+    .refine((args) => args.health !== undefined || args.body !== undefined, {
+      message: 'Needs at least one of health, body',
+    }),
+  result: empty,
+  online: true,
+});
+
+/** By its author or an owner. */
+export const initiativeUpdateDelete = defineMutation({
+  name: 'initiative_update.delete',
+  args: z.strictObject({ initiative_update_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
 // Issue templates and their schedules (#703): a workspace template by an owner, a team template by the team's people.
 
 export const issueTemplateCreate = defineMutation({
@@ -1064,6 +1146,14 @@ export const mutationRegistry = createMutationRegistry([
   projectUpdateCreate,
   projectUpdateEdit,
   projectUpdateDelete,
+  initiativeCreate,
+  initiativeUpdate,
+  initiativeDelete,
+  initiativeAddProject,
+  initiativeRemoveProject,
+  initiativeUpdateCreate,
+  initiativeUpdateEdit,
+  initiativeUpdateDelete,
   issueTemplateCreate,
   issueTemplateUpdate,
   issueTemplateDelete,

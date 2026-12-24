@@ -30,11 +30,13 @@ import {
   gitLinkKindSchema,
   gitLinkRelationSchema,
   gitLinkStateSchema,
+  type InitiativeStatus,
   type InvitationKind,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
   type IssueRelationType,
   type IssueStatus,
+  initiativeStatusSchema,
   invitationKindSchema,
   issuePrioritySchema,
   issueRelationTypeSchema,
@@ -54,6 +56,7 @@ import {
   PROJECT_PREFIX_PATTERN,
   type ProjectAccess,
   type ProjectHealth,
+  type ProjectIcon,
   type ProjectStatus,
   PUSH_ENDPOINT_MAX_LENGTH,
   projectAccessSchema,
@@ -519,6 +522,99 @@ export const projectUpdate = pgTable(
     index('project_update_project_id_idx').on(t.projectId),
     check('project_update_health_check', isOneOf(t.health, projectHealthSchema.options)),
     check('project_update_body_check', sql`char_length(${t.body}) between 1 and ${number(MARKDOWN_MAX_LENGTH)}`),
+  ],
+);
+
+/** A goal of the workspace that groups projects (#709). The whole workspace sees it. */
+export const initiative = pgTable(
+  'initiative',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    name: text().notNull(),
+    /** Markdown. */
+    description: text().notNull().default(''),
+    icon: text().$type<ProjectIcon>(),
+    color: text().$type<LabelColor>(),
+    status: text().$type<InitiativeStatus>().notNull().default('planned'),
+    ownerId: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    creatorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    targetDate: date({ mode: 'string' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // The target of the foreign keys of its projects and updates: both are of its workspace.
+    unique('initiative_id_workspace_id_unique').on(t.id, t.workspaceId),
+    index('initiative_workspace_id_idx').on(t.workspaceId),
+    check('initiative_name_check', isName(t.name)),
+    check('initiative_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
+    check('initiative_icon_check', isOneOf(t.icon, projectIconSchema.options)),
+    check('initiative_color_check', isOneOf(t.color, labelColorSchema.options)),
+    check('initiative_status_check', isOneOf(t.status, initiativeStatusSchema.options)),
+  ],
+);
+
+/**
+ * A project of an initiative. Its sync scope is the **project's**, so only the people who see the project learn that
+ * it belongs: a count, progress, health or date of an initiative is never more than what the person can see.
+ */
+export const initiativeProject = pgTable(
+  'initiative_project',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    initiativeId: uuid().notNull(),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // `restrict`, not `cascade`: every row that goes has to be in the change log, so the writer deletes them itself.
+    foreignKey({
+      name: 'initiative_project_initiative_fk',
+      columns: [t.initiativeId, t.workspaceId],
+      foreignColumns: [initiative.id, initiative.workspaceId],
+    }).onDelete('restrict'),
+    unique('initiative_project_initiative_id_project_id_unique').on(t.initiativeId, t.projectId),
+    index('initiative_project_project_id_idx').on(t.projectId),
+  ],
+);
+
+/** A status report on an initiative. The newest one gives the initiative's health. */
+export const initiativeUpdate = pgTable(
+  'initiative_update',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    initiativeId: uuid().notNull(),
+    authorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    health: text().$type<ProjectHealth>().notNull(),
+    /** Markdown. */
+    body: text().notNull(),
+    editedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'initiative_update_initiative_fk',
+      columns: [t.initiativeId, t.workspaceId],
+      foreignColumns: [initiative.id, initiative.workspaceId],
+    }).onDelete('restrict'),
+    index('initiative_update_initiative_id_idx').on(t.initiativeId),
+    check('initiative_update_health_check', isOneOf(t.health, projectHealthSchema.options)),
+    check('initiative_update_body_check', sql`char_length(${t.body}) between 1 and ${number(MARKDOWN_MAX_LENGTH)}`),
   ],
 );
 
@@ -1706,6 +1802,9 @@ export type NewTeamMember = typeof teamMember.$inferInsert;
 export type Project = typeof project.$inferSelect;
 export type Milestone = typeof milestone.$inferSelect;
 export type ProjectUpdateRow = typeof projectUpdate.$inferSelect;
+export type Initiative = typeof initiative.$inferSelect;
+export type InitiativeProject = typeof initiativeProject.$inferSelect;
+export type InitiativeUpdateRow = typeof initiativeUpdate.$inferSelect;
 export type NewMilestone = typeof milestone.$inferInsert;
 export type NewProjectUpdate = typeof projectUpdate.$inferInsert;
 export type NewProject = typeof project.$inferInsert;

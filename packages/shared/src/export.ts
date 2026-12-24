@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { estimateScaleSchema } from './estimate.js';
+import { initiativeStatusSchema } from './initiative.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from './issue.js';
 import { issuePrioritySchema } from './issue-priority.js';
 import { issueRelationTypeSchema } from './issue-relation.js';
@@ -100,6 +101,34 @@ export const exportedMilestoneSchema = z.object({
 export const exportedProjectUpdateSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid(),
+  authorId: z.uuid(),
+  health: projectHealthSchema,
+  /** Markdown. */
+  body: z.string(),
+  createdAt: timestamp,
+  editedAt: timestamp.nullable(),
+});
+
+export const exportedInitiativeSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  /** Markdown. */
+  description: z.string(),
+  icon: z.string().nullable(),
+  color: labelColorSchema.nullable(),
+  status: initiativeStatusSchema,
+  ownerId: z.uuid().nullable(),
+  creatorId: z.uuid(),
+  /** `YYYY-MM-DD`. */
+  targetDate: z.string().nullable(),
+  /** The `id`s of entries of `projects` that belong to it. */
+  projectIds: z.array(z.uuid()),
+  createdAt: timestamp,
+});
+
+export const exportedInitiativeUpdateSchema = z.object({
+  id: z.uuid(),
+  initiativeId: z.uuid(),
   authorId: z.uuid(),
   health: projectHealthSchema,
   /** Markdown. */
@@ -283,6 +312,9 @@ export const workspaceExportSchema = z.object({
   projectUpdates: z.array(exportedProjectUpdateSchema).default([]),
   /** Before `issues`, with the small lists. A file made before templates were exported has none. */
   templates: z.array(exportedTemplateSchema).default([]),
+  /** A file made before initiatives has none. */
+  initiatives: z.array(exportedInitiativeSchema).default([]),
+  initiativeUpdates: z.array(exportedInitiativeUpdateSchema).default([]),
   issues: z.array(exportedIssueSchema),
   /** After `issues`, the one list that can be as long. */
   relations: z.array(exportedRelationSchema).default([]),

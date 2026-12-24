@@ -49,13 +49,15 @@ The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/e
   "milestones": [ /* … */ ],
   "projectUpdates": [ /* … */ ],
   "templates": [ /* … */ ],
+  "initiatives": [ /* … */ ],
+  "initiativeUpdates": [ /* … */ ],
   "issues": [ /* … */ ],
   "relations": [ /* … */ ],
   "attachments": [ /* … */ ]
 }
 ```
 
-The file starts with the small lists (`members`, `teams`, `projects`, `labels`, `cycles`, `milestones`, `projectUpdates`, `templates`), then `issues`, the large one, `relations`, which can be long too, and ends with `attachments`, which with the bytes of the files is often most of the file. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
+The file starts with the small lists (`members`, `teams`, `projects`, `labels`, `cycles`, `milestones`, `projectUpdates`, `templates`, `initiatives`, `initiativeUpdates`), then `issues`, the large one, `relations`, which can be long too, and ends with `attachments`, which with the bytes of the files is often most of the file. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
 
 All ids are UUIDs. All timestamps are UTC, ISO 8601 with milliseconds. A reference to a person or a row is its `id`.
 
@@ -122,6 +124,14 @@ Every status report, oldest first: `id`, `projectId`, `authorId`, `health` (`on_
 ### `templates`
 
 Every [issue template](../product/issue-templates.md), oldest first: `id`, `teamId` (null for a workspace template), `projectId`, `name`, `title`, `description`, `status`, `priority`, `assigneeId`, `labelIds`, `dueInDays`, `estimate`, `subIssues` (each `title`, `description`, `status`, `priority`, `estimate`, `assignee_id`, `label_ids`), `repeat` (`unit`, `every`, `from`, `next`, `byId`, or null), `createdBy`, `createdAt`, `updatedAt`.
+
+### `initiatives`
+
+Every [initiative](../product/initiatives.md), oldest first: `id`, `name`, `description` (Markdown), `icon`, `color`, `status` (`planned`, `active`, `completed`), `ownerId` (a `userId` or null), `creatorId`, `targetDate` (`YYYY-MM-DD` or null), `projectIds` (the `id`s of the entries of `projects` in it), `createdAt`.
+
+### `initiativeUpdates`
+
+Every status report on an initiative, oldest first: `id`, `initiativeId`, `authorId`, `health`, `body` (Markdown), `createdAt`, `editedAt`.
 
 ### `labels`
 

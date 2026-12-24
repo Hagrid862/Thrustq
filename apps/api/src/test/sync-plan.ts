@@ -8,13 +8,16 @@ import {
 } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import type { Db } from '../database/database.js';
-import { label } from '../database/schema.js';
+import { label, project } from '../database/schema.js';
 import { changes } from '../sync/change-writer.js';
 import { syncTableOf } from '../sync/sync-rows.js';
 import {
   createComment,
   createFavorite,
   createGitSettings,
+  createInitiative,
+  createInitiativeProject,
+  createInitiativeUpdate,
   createIssue,
   createIssueGitLink,
   createIssueLabel,
@@ -145,6 +148,17 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
     }
   }
 
+  // Initiatives (#709) over the projects, so the runs have links and updates to change, delete and lose from the start.
+  // Not drawn from `rng`.
+  const allProjects = await db.select({ id: project.id }).from(project).where(eq(project.workspaceId, workspaceId));
+  for (const [index, creatorId] of [owners[0], members[0]].entries()) {
+    const goal = await createInitiative(db, { workspaceId, creatorId: creatorId as string });
+    for (const [n, { id: projectId }] of allProjects.entries()) {
+      if (n % 2 === index) await createInitiativeProject(db, { initiativeId: goal.id, projectId });
+    }
+    await createInitiativeUpdate(db, { initiativeId: goal.id, authorId: creatorId as string });
+  }
+
   for (const userId of rng.subset(members, 0.4)) {
     await createNotificationPreference(db, {
       userId,
@@ -254,6 +268,14 @@ class Planner {
 
   labels() {
     return this.world.rows.label.filter((row) => row.workspace_id === this.workspaceId);
+  }
+
+  initiative() {
+    return this.rng.maybePick(this.world.rows.initiative.filter((row) => row.workspace_id === this.workspaceId));
+  }
+
+  reports() {
+    return this.world.rows.initiative_update.filter((row) => row.workspace_id === this.workspaceId);
   }
 
   /** A row of a project the person can see (nine times in ten), else any such row of the workspace. */
@@ -930,6 +952,113 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       const own = p.world.rows.project_update.filter((row) => row.author_id === userId);
       const target = p.inProjectFor(userId, p.rng.chance(0.8) && own.length > 0 ? own : p.world.rows.project_update);
       return target ? { name: 'project_update.delete', args: { project_update_id: target.id } } : null;
+    },
+  ],
+  // Initiatives (#709): the initiative is everyone's, each link is its project's.
+  [
+    2,
+    (p, userId) => ({
+      name: 'initiative.create',
+      args: {
+        id: p.rng.uuid7(),
+        name: `Initiative ${p.rng.hex(6)}`,
+        ...(p.rng.chance(0.5) && { owner_id: p.rng.maybePick(p.members) ?? userId }),
+      },
+    }),
+  ],
+  [
+    2,
+    (p, userId) => {
+      const target = p.initiative();
+      return target
+        ? {
+            name: 'initiative.update',
+            args: {
+              initiative_id: target.id,
+              name: `Initiative ${p.rng.hex(6)}`,
+              status: p.rng.pick(['planned', 'active', 'completed'] as const),
+              owner_id: p.rng.chance(0.5) ? null : (p.rng.maybePick(p.members) ?? userId),
+            },
+          }
+        : null;
+    },
+  ],
+  [
+    2,
+    (p, userId) => {
+      const target = p.initiative();
+      return target
+        ? {
+            userId: p.asOwner(target.creator_id, userId),
+            name: 'initiative.delete',
+            args: { initiative_id: target.id },
+          }
+        : null;
+    },
+  ],
+  [
+    5,
+    (p, userId) => {
+      const target = p.initiative();
+      const project = p.projectFor(userId);
+      return target && project
+        ? { name: 'initiative.add_project', args: { initiative_id: target.id, project_id: project.id } }
+        : null;
+    },
+  ],
+  [
+    3,
+    (p, userId) => {
+      const link = p.inProjectFor(userId, p.world.rows.initiative_project);
+      return link
+        ? {
+            name: 'initiative.remove_project',
+            args: { initiative_id: link.initiative_id, project_id: link.project_id },
+          }
+        : null;
+    },
+  ],
+  [
+    2,
+    (p) => {
+      const target = p.initiative();
+      return target
+        ? {
+            name: 'initiative_update.create',
+            args: {
+              id: p.rng.uuid7(),
+              initiative_id: target.id,
+              health: p.rng.pick(HEALTH),
+              body: `I ${p.rng.hex(6)}`,
+            },
+          }
+        : null;
+    },
+  ],
+  [
+    2,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.reports());
+      return target
+        ? {
+            userId: p.asOwner(target.author_id, userId),
+            name: 'initiative_update.edit',
+            args: { initiative_update_id: target.id, health: p.rng.pick(HEALTH), body: `Edited ${p.rng.hex(6)}` },
+          }
+        : null;
+    },
+  ],
+  [
+    2,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.reports());
+      return target
+        ? {
+            userId: p.asOwner(target.author_id, userId),
+            name: 'initiative_update.delete',
+            args: { initiative_update_id: target.id },
+          }
+        : null;
     },
   ],
   // Issue templates (#703): one's scope follows the project it names, so updates move rows between scopes.

@@ -18,6 +18,9 @@ import {
   attachmentBlob,
   comment,
   cycle,
+  initiative,
+  initiativeProject,
+  initiativeUpdate,
   issue,
   issueAlias,
   issueLabel,
@@ -162,6 +165,21 @@ export class WorkspaceExportService {
       .from(projectUpdate)
       .where(and(eq(projectUpdate.workspaceId, workspaceId), projectVisibleTo(userId, projectUpdate.projectId)))
       .orderBy(asc(projectUpdate.createdAt), asc(projectUpdate.id));
+    const initiatives = await tx
+      .select()
+      .from(initiative)
+      .where(eq(initiative.workspaceId, workspaceId))
+      .orderBy(asc(initiative.createdAt), asc(initiative.id));
+    const initiativeLinks = await tx
+      .select()
+      .from(initiativeProject)
+      .where(and(eq(initiativeProject.workspaceId, workspaceId), projectVisibleTo(userId, initiativeProject.projectId)))
+      .orderBy(asc(initiativeProject.createdAt), asc(initiativeProject.id));
+    const initiativeUpdates = await tx
+      .select()
+      .from(initiativeUpdate)
+      .where(eq(initiativeUpdate.workspaceId, workspaceId))
+      .orderBy(asc(initiativeUpdate.createdAt), asc(initiativeUpdate.id));
     const statuses = await tx
       .select()
       .from(teamStatus)
@@ -323,6 +341,32 @@ export class WorkspaceExportService {
             createdBy: row.createdBy,
             createdAt: iso(row.createdAt),
             updatedAt: iso(row.updatedAt),
+          })),
+        )}\n  ],`,
+        `\n  "initiatives": [${lines(
+          initiatives.map((row) => ({
+            id: row.id,
+            name: row.name,
+            description: row.description,
+            icon: row.icon,
+            color: row.color,
+            status: row.status,
+            ownerId: row.ownerId,
+            creatorId: row.creatorId,
+            targetDate: row.targetDate,
+            projectIds: initiativeLinks.filter((link) => link.initiativeId === row.id).map((link) => link.projectId),
+            createdAt: iso(row.createdAt),
+          })),
+        )}\n  ],`,
+        `\n  "initiativeUpdates": [${lines(
+          initiativeUpdates.map((row) => ({
+            id: row.id,
+            initiativeId: row.initiativeId,
+            authorId: row.authorId,
+            health: row.health,
+            body: row.body,
+            createdAt: iso(row.createdAt),
+            editedAt: row.editedAt ? iso(row.editedAt) : null,
           })),
         )}\n  ],`,
         '\n  "issues": [',

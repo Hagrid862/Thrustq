@@ -73,7 +73,7 @@ export type ActivityLine = {
   /** A job wrote it (a cycle rollover, auto-close, auto-archive): the sentence names nobody. */
   readonly automatic: boolean;
   /** Made by the GitHub integration (#693), not by the person the entry is recorded under. */
-  via?: 'github';
+  via?: 'github' | 'gitlab';
 };
 
 function namesOf(query: Query, issueId: string): ActivityNames {
@@ -131,7 +131,7 @@ export function selectActivityLine(query: Query, eventId: string): ActivityLine 
     automatic: event.kind === 'cycle_rollover' || event.data.reason === 'auto',
     createdAt: event.created_at,
     kind: event.kind,
-    ...(event.data.via === 'github' && { via: 'github' as const }),
+    ...((event.data.via === 'github' || event.data.via === 'gitlab') && { via: event.data.via }),
   };
 }
 

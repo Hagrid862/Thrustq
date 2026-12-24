@@ -95,6 +95,11 @@ export class Query {
   peek<E extends SyncEntity>(entity: E, id: string): SyncRow<E> | undefined {
     return this.store.row(entity, id);
   }
+
+  /** `confirmedRow` without depending on the row, for a selector that already reads the whole table (`rows`). */
+  peekConfirmed<E extends SyncEntity>(entity: E, id: string): SyncRow<E> | undefined {
+    return this.store.confirmed[entity].get(id) as SyncRow<E> | undefined;
+  }
 }
 
 /** Equal results keep the previous one, so `useSyncExternalStore` sees no change: arrays and plain objects, 3 deep. */

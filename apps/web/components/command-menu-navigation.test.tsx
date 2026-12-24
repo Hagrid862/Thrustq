@@ -60,6 +60,8 @@ describe('WorkspaceCommands in the command menu', () => {
       'Go to InboxGI',
       'Go to Search',
       'Go to My issuesGM',
+      'Go to Insights',
+      'Go to Dashboard',
       'Go to Archive',
       'Go to Trash',
       'Go to Labels',

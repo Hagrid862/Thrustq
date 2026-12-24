@@ -18,6 +18,7 @@ import { changes } from '../sync/change-writer.js';
 import { createWebhookSecret, WEBHOOK_SECRET_KEY } from '../webhook/webhook-secret.js';
 import { isPaused } from './github-paused.js';
 import { encryptGithubSecret } from './github-secret.js';
+import { gitlabToken } from './gitlab-token.js';
 
 type IntegrationRow = typeof githubIntegration.$inferSelect;
 
@@ -68,7 +69,7 @@ export class GithubSettings {
         .returning();
       if (!row) throw new ConflictException('GitHub is already connected');
       this.logger.log(`github integration ${row.id} made in workspace ${actor.workspaceId}`);
-      return { integration: this.toIntegration(row, false), secret };
+      return this.withSecret(row, secret);
     });
   }
 
@@ -103,7 +104,7 @@ export class GithubSettings {
         .returning();
       if (!row) throw new NotFoundException();
       this.logger.log(`github integration ${row.id} secret rotated`);
-      return { integration: this.toIntegration(row, false), secret };
+      return this.withSecret(row, secret);
     });
   }
 
@@ -171,10 +172,15 @@ export class GithubSettings {
     return actor;
   }
 
+  private withSecret(row: IntegrationRow, secret: string): GithubIntegrationWithSecret {
+    return { integration: this.toIntegration(row, false), secret, gitlabToken: gitlabToken(secret) };
+  }
+
   private toIntegration(row: IntegrationRow, paused: boolean): GithubIntegration {
     return {
       id: row.id,
       webhookUrl: `${this.appUrl}/api/integrations/github/${row.id}/webhook`,
+      gitlabWebhookUrl: `${this.appUrl}/api/integrations/gitlab/${row.id}/webhook`,
       linkCommits: row.linkCommits,
       lastDeliveryAt: row.lastDeliveryAt?.toISOString() ?? null,
       paused,

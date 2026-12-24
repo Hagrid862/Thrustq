@@ -719,6 +719,7 @@ describe('Sidebar', () => {
         'Inbox',
         'My issues',
         'Projects',
+        'Insights',
         'Create team',
         'Apps',
         'Create project in Apps',

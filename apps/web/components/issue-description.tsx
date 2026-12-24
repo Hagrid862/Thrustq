@@ -1,7 +1,7 @@
 'use client';
 
 import { IconPaperclip } from '@tabler/icons-react';
-import { MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
+import { isTypingIssueKey, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { type FocusEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { carriesFiles } from '../lib/attachment/insert';
 import { useAttach } from '../lib/attachment/use-attach';
@@ -98,6 +98,13 @@ export function IssueDescription({ issue }: Props) {
     },
     [engine, issue.id, mutate],
   );
+
+  // An ID still being typed isn't one yet: saved now, `WEB-1` on the way to `WEB-12` would relate `WEB-1` too (#776).
+  // Leaving the field saves it, as `⌘Enter` and the page going away do.
+  const persistIdle = (next: string) => {
+    const caret = field.current?.selectionStart ?? next.length;
+    if (!isTypingIssueKey(next, caret, session.current.saved)) persist(next);
+  };
 
   const start = () => {
     if (!canEdit) return;
@@ -257,7 +264,7 @@ export function IssueDescription({ issue }: Props) {
           placeholder="Add a description…"
           value={text}
           onChange={setText}
-          onIdle={persist}
+          onIdle={persistIdle}
           idleDelay={1000}
           onSubmit={() => {
             persist(live.current.text);

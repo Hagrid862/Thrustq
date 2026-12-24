@@ -183,7 +183,7 @@ async function lockExpired(tx: Transaction, cutoff: Date, where: SQL | undefined
  * what is under an issue: every local copy dropped those rows when it was deleted. A favorite is its person's own row,
  * still in their copy, so it gets a `delete`. The issue's numbers are not given out again (the project's counter).
  */
-async function removeIssues(tx: Transaction, ids: readonly string[]): Promise<void> {
+export async function removeIssues(tx: Transaction, ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return;
   const events = tx.select({ id: activityEvent.id }).from(activityEvent).where(isAnyUuid(activityEvent.issueId, ids));
   await tx.delete(activityEventRef).where(inArray(activityEventRef.activityEventId, events));

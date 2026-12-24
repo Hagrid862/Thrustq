@@ -5,6 +5,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { Fragment, type ReactNode } from 'react';
 import { dueLabel } from '../lib/board/format-due';
 import { cx } from '../lib/cx';
+import { isOverdue } from '../lib/issue/due-date';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useAriaKeyShortcuts } from '../lib/shortcuts/hooks';
@@ -18,7 +19,7 @@ import {
   BulkPriorityPicker,
   BulkStatusPicker,
 } from './bulk-pickers';
-import { DueDatePicker } from './due-date-picker';
+import { DueDatePicker, useToday } from './due-date-picker';
 import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';
 import { LabelChip } from './label-chip';
@@ -179,9 +180,12 @@ export function LabelsCell({ issue, picker }: { issue: SyncRow<'issue'>; picker:
 }
 
 function DueDateButton({ issue, ...rest }: { issue: SyncRow<'issue'> }) {
+  const today = useToday();
   const label = issue.due_date === null ? 'No due date' : dueLabel(issue.due_date);
+  // The name replaces what the cell shows, so it has to say "overdue" itself (accessibility.md, never color alone).
+  const overdue = isOverdue(issue.due_date, issue.status, today) ? ', overdue' : '';
   return (
-    <CellButton name={`Due date: ${label}`} action="Set due date" {...rest}>
+    <CellButton name={`Due date: ${label}${overdue}`} action="Set due date" {...rest}>
       <span className="flex min-h-18 min-w-16 items-center">
         <DueDateDetail dueDate={issue.due_date} status={issue.status} />
       </span>

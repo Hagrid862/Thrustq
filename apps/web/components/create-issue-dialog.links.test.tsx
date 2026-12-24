@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyDraft } from '../lib/issue/create-issue';
@@ -19,8 +19,9 @@ function setup() {
   const fake = fakeEngine({ status: 'applied', result: { number: 43 } });
   const onOpenChange = vi.fn();
   const user = userEvent.setup();
+  const store = issueStore();
   render(
-    <StoreProvider store={issueStore()}>
+    <StoreProvider store={store}>
       <SyncIdentityProvider value={{ userId: ANA, workspaceId: id('1') }}>
         <SyncEngineProvider value={fake.engine}>
           <CreateIssueDialog open onOpenChange={onOpenChange} initial={emptyDraft(WEB)} onOpenIssue={vi.fn()} />
@@ -28,7 +29,7 @@ function setup() {
       </SyncIdentityProvider>
     </StoreProvider>,
   );
-  return { ...fake, user, onOpenChange };
+  return { ...fake, user, onOpenChange, store };
 }
 
 const dialog = () => screen.getByRole('dialog', { name: 'Create issue' });
@@ -107,6 +108,23 @@ describe('CreateIssueDialog: due date, parent, relations, create more', () => {
     await user.click(chip('Related to WEB-42, remove relation'));
     await user.click(chip(/^Create issue/));
     await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+  });
+
+  it('says that a parent which got a parent of its own meanwhile is taken off, before anything is sent', async () => {
+    const { user, mutate, store } = setup();
+    await full(user, 'Child');
+    await choose(user, /^Parent: none/, 'Set parent', 'WEB-42');
+    const parent = store.row('issue', ISSUE);
+    if (!parent) throw new Error('no parent');
+    act(() => store.batch((tx) => tx.putConfirmed('issue', { ...parent, parent_id: id('998') })));
+    await user.click(chip(/^Create issue/));
+    expect(within(dialog()).getByText(/The parent was removed/)).toBeTruthy();
+    expect(chip('Parent: none')).toBeTruthy();
+    expect(title().value).toBe('Child');
+    expect(mutate).not.toHaveBeenCalled();
+    await user.click(chip(/^Create issue/));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+    expect(mutate.mock.calls[0]?.[1]).not.toHaveProperty('parent_id');
   });
 
   it('stays open with "Create more", keeping the properties and clearing what was that issue', async () => {

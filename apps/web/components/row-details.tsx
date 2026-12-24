@@ -4,7 +4,7 @@
  * The properties a row or a card shows only when asked to (#694, display options). Each reads its own data, so a row
  * that doesn't show one doesn't ask for it.
  */
-import { IconCalendar, IconMessage, IconSubtask } from '@tabler/icons-react';
+import { IconCalendar, IconCalendarExclamation, IconMessage, IconSubtask } from '@tabler/icons-react';
 import { cycleLabel, type IssueStatus } from '@thrustq/shared';
 import { useCommentCount, useSubIssueProgress } from '../lib/board/card-details';
 import { dueLabel } from '../lib/board/format-due';
@@ -20,7 +20,8 @@ export function DueDateDetail({ dueDate, status }: { dueDate: string | null; sta
   const overdue = isOverdue(dueDate, status, today);
   return (
     <CardDetail
-      icon={IconCalendar}
+      // A shape of its own too, so that an overdue date doesn't rest on the color (accessibility.md).
+      icon={overdue ? IconCalendarExclamation : IconCalendar}
       text={dueLabel(dueDate)}
       reading={overdue ? `Due ${dueLabel(dueDate)}, overdue` : `Due ${dueLabel(dueDate)}`}
       tone={overdue ? 'danger' : undefined}

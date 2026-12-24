@@ -414,7 +414,8 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
             run: (menu: CommandRunContext) => {
               menu.close();
               const requests = parentRequests(issues, parent.id, (id) => nested.has(id));
-              sent(requests, parentSetText(key));
+              // Not `sent`: the toast below says how many are left out, so this counts only those that move.
+              void run(requests, bulkAnnouncement(parentSetText(key), requests.length));
               const left = issues.filter((issue) => nested.has(issue.id)).length;
               if (left > 0)
                 toast(`${issuesText(left)} with sub-issues left as ${left === 1 ? 'it was' : 'they were'}.`);

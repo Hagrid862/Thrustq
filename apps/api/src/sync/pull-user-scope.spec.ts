@@ -21,7 +21,10 @@ import {
 import { recordQueries, type SentQuery } from '../test/budget.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createInitiative,
   createIssue,
+  createPageNotification,
+  createPageSubscription,
   createTeam,
   createTeamMember,
   createWorkspace,
@@ -78,6 +81,11 @@ describe.runIf(hasTestDatabase)('pull: the user scope in one read', () => {
   /** One row of Ben's of every user-scope entity in `workspace`, their ids put into `into`. */
   async function seedUserScope(workspace: string, projectId: string, into: Map<SyncEntity, string>) {
     const issueId = (await createIssue(database.db, { projectId })).id;
+    const { id: initiativeId } = await createInitiative(database.db, { workspaceId: workspace, creatorId: ben });
+    const about = { userId: ben, workspaceId: workspace, initiativeId };
+    const news = await createPageNotification(database.db, { ...about, type: 'initiative_updated' });
+    into.set('page_notification', news.id);
+    into.set('page_subscription', (await createPageSubscription(database.db, about)).id);
     await database.db.transaction(async (tx) => {
       const own = { userId: ben, issueId };
       const [marker] = await tx

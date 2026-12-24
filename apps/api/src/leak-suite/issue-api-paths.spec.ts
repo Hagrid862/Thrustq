@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { type ApiTokenScope, addDays, apiErrorSchema, utcDate } from '@thrustq/shared';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
@@ -11,6 +11,7 @@ import {
   issueRelation,
   notification,
   notificationPreference,
+  pageNotification,
   project,
   rateLimitCounter,
   workspaceCounter,
@@ -1012,6 +1013,12 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
       expect(unread.length).toBeGreaterThan(0);
       const userId = unread[0]?.userId ?? '';
       const types = [...new Set(unread.map((row) => row.type))];
+      // "Mark all" takes the ones about documents too (#810): read here, so that the test is about the switch.
+      const pages = await database.db
+        .update(pageNotification)
+        .set({ readAt: new Date() })
+        .where(and(eq(pageNotification.userId, userId), isNull(pageNotification.readAt)))
+        .returning({ id: pageNotification.id });
       const switches = await database.db
         .insert(notificationPreference)
         .values(types.map((type) => ({ userId, workspaceId: world.workspaceId, type, inApp: false, email: true })))
@@ -1026,6 +1033,15 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
         expect(await lastSeq()).toEqual(before);
       } finally {
         // The rest of the file reads the declared world: put it back.
+        await database.db
+          .update(pageNotification)
+          .set({ readAt: null })
+          .where(
+            inArray(
+              pageNotification.id,
+              pages.map((row) => row.id),
+            ),
+          );
         await database.db.delete(notificationPreference).where(
           and(
             eq(notificationPreference.userId, userId),
@@ -1042,7 +1058,13 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
       const reads = await readAts();
       const response = await mark('teamMember', { all: true, workspace_id: world.workspaceId });
       expect(response.status).toBe(200);
-      expect(response.body).toEqual({ marked_read: 1 });
+      // Their one about an issue they see, and their one about the open project's document (#810).
+      expect(response.body).toEqual({ marked_read: 2 });
+      const unreadPages = await database.db
+        .select({ data: pageNotification.data })
+        .from(pageNotification)
+        .where(and(eq(pageNotification.userId, world.people.teamMember), isNull(pageNotification.readAt)));
+      expect(unreadPages).toEqual([{ data: { note: 'zq-page-notification-teamMember-in-secret' } }]);
       const after = await readAts();
       for (const row of notes()) {
         const mine = row.to.includes('teamMember');

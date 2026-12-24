@@ -722,6 +722,7 @@ describe('Sidebar', () => {
         'My issues',
         'Projects',
         'Initiatives',
+        'Documents',
         'Insights',
         'Create team',
         'Apps',

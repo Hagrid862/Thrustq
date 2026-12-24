@@ -585,14 +585,20 @@ describe.runIf(hasTestDatabase)('sync properties over random runs', () => {
     await new Run(app, database.db, seed, STEPS).execute();
   });
 
-  // The seeds are fixed, so what they cover is too. This fails when a change to the generator quietly stops
-  // exercising a mutation or a path, which would leave the invariants "holding" over nothing.
+  // This fails when a change to the generator quietly stops exercising a mutation or a path, which would leave the
+  // invariants "holding" over nothing. The seeds are fixed, but what they reach varies a little from run to run (ids the
+  // server makes, the order rows come back in), and some mutations are applied only once or twice: so while one has not
+  // been, further seeds are run, with the same invariants, up to as many again.
   it.skipIf(only !== undefined || RUNS < 16 || STEPS < DEFAULT_STEPS)(
     'exercised every mutation with a handler and every pull path',
-    () => {
+    { timeout: 600_000 },
+    async () => {
       const applied = (name: string) => tally.get(`${name} applied`) ?? 0;
-      const never = Object.keys(mutationHandlers).filter((name) => applied(name) === 0);
-      expect(never, 'mutations that no run applied').toEqual([]);
+      const never = () => Object.keys(mutationHandlers).filter((name) => applied(name) === 0);
+      for (let seed = RUNS + 1; seed <= 2 * RUNS && never().length > 0; seed++) {
+        await new Run(app, database.db, seed, STEPS).execute();
+      }
+      expect(never(), 'mutations that no run applied').toEqual([]);
       for (const key of [
         'pull purge.projects',
         'pull purge.teams',

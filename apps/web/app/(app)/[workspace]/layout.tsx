@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { AppShell } from '../../../components/app-shell';
 import { AvatarPictures } from '../../../components/avatar-pictures';
+import { DocumentJumpCommands } from '../../../components/command-menu-documents';
 import { IssueJumpCommands } from '../../../components/command-menu-issues';
 import { WorkspaceCommands } from '../../../components/command-menu-navigation';
 import { CommandMenuProvider } from '../../../components/command-menu-provider';
@@ -51,6 +52,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
               <OwnChangeAnnouncer />
               <WorkspaceCommands workspace={workspace} />
               <IssueJumpCommands workspace={workspace} />
+              <DocumentJumpCommands workspace={workspace} />
               <ShellShortcuts workspace={workspace} />
               <KeptDialogs workspace={workspace} />
               <AppShell

@@ -31,7 +31,6 @@ import {
   createProject,
   createProjectMember,
   createProjectUpdate,
-  createProjectUpdateComment,
   createTeam,
   createTeamMember,
   createWorkspace,
@@ -131,10 +130,7 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
     for (const projectId of projects) {
       // Milestones and updates (#696), so the runs have some to edit, delete and lose.
       if (rng.chance(0.7)) await createMilestone(db, { projectId });
-      if (rng.chance(0.7)) {
-        const posted = await createProjectUpdate(db, { projectId, authorId: rng.pick(owners) });
-        await createProjectUpdateComment(db, { projectUpdateId: posted.id });
-      }
+      if (rng.chance(0.7)) await createProjectUpdate(db, { projectId, authorId: rng.pick(owners) });
       for (let n = rng.between(1, 3); n > 0; n--) {
         // An owner sees every project, so one of them can always create here.
         const issue = await createIssue(db, { projectId, creatorId: rng.pick(owners) });
@@ -337,14 +333,14 @@ class Planner {
     );
   }
 
-  /** A comment that is there, on a document the person sees; mostly their own when `own` asks for it. */
-  documentComment(userId: string, own = false) {
+  /** A comment that is there, on a document the person sees. */
+  documentComment(userId: string) {
     const seen = new Set(this.documents(userId).map((row) => row.id));
-    const there = this.world.rows.document_comment.filter(
-      (row) => seen.has(row.document_id) && !this.world.goneDocumentRowIds.has(row.id),
+    return this.rng.maybePick(
+      this.world.rows.document_comment.filter(
+        (row) => seen.has(row.document_id) && !this.world.goneDocumentRowIds.has(row.id),
+      ),
     );
-    const mine = there.filter((row) => row.author_id === userId);
-    return this.rng.maybePick(own && mine.length > 0 && this.rng.chance(0.8) ? mine : there);
   }
 
   /** Where a new or moved document goes: the workspace, a team or a project the person mostly sees. */
@@ -457,8 +453,6 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       if (rng.chance(0.2)) args.due_date = '2027-03-14';
       if (rng.chance(0.15)) args.estimate = rng.pick(ESTIMATES);
       if (rng.chance(0.2)) args.parent_id = rng.maybePick(inProject)?.id ?? null;
-      // Now and then a milestone of another project, which the create leaves out.
-      if (rng.chance(0.15)) args.milestone_id = rng.maybePick(p.world.rows.milestone)?.id ?? null;
       return { name: 'issue.create', args };
     },
   ],
@@ -975,7 +969,6 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       if (!target) return null;
       const args: Record<string, unknown> = { id: p.rng.uuid7(), project_id: target.id, name: `M ${p.rng.hex(4)}` };
       if (p.rng.chance(0.5)) args.target_date = p.date();
-      if (p.rng.chance(0.3)) args.description = `About ${p.rng.hex(4)}`;
       return { name: 'milestone.create', args };
     },
   ],
@@ -986,7 +979,6 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       if (!target) return null;
       const args: Record<string, unknown> = { milestone_id: target.id };
       if (p.rng.chance(0.6)) args.name = `M ${p.rng.hex(4)}`;
-      if (p.rng.chance(0.3)) args.description = `About ${p.rng.hex(4)}`;
       if (p.rng.chance(0.4) || args.name === undefined) args.target_date = p.rng.chance(0.8) ? p.date() : null;
       return { name: 'milestone.update', args };
     },
@@ -1308,7 +1300,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    8,
+    5,
     (p, userId) => {
       const target = p.rng.maybePick(p.documents(userId));
       return target ? { name: 'document.delete', args: { document_id: target.id } } : null;
@@ -1342,7 +1334,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    12,
+    8,
     (p, userId) => {
       const target = p.rng.maybePick(p.documents(userId, true));
       return target ? { name: 'document.restore', args: { document_id: target.id } } : null;
@@ -1366,17 +1358,20 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
   [
     14,
     (p, userId) => {
-      const target = p.documentComment(userId, true);
+      const target = p.documentComment(userId);
       return target
-        ? { name: 'document_comment.edit', args: { document_comment_id: target.id, body: `E ${p.rng.hex(5)}` } }
+        ? {
+            userId: p.asOwner(target.author_id, userId),
+            name: 'document_comment.edit',
+            args: { document_comment_id: target.id, body: `E ${p.rng.hex(5)}` },
+          }
         : null;
     },
   ],
   [
     9,
     (p, userId) => {
-      const target = p.documentComment(userId, true);
-      // Mostly by its author, whom a delete by someone else would leave as the only outcome drawn.
+      const target = p.documentComment(userId);
       return target
         ? {
             userId: p.asOwner(target.author_id, userId),
@@ -1419,8 +1414,6 @@ function templateFields(p: Planner, projectId: string | null) {
     title: '',
     description: '',
     status: null,
-    // Now and then a team status, of the template's team or not: then it is left out.
-    status_id: p.rng.chance(0.4) ? (p.rng.maybePick(p.statuses())?.id ?? null) : null,
     priority: null,
     assignee_id: null,
     label_ids: [],

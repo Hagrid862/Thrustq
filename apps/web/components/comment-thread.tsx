@@ -2,11 +2,13 @@
 
 import { IconCircleCheck } from '@tabler/icons-react';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CommentSubject, resolveComment } from '../lib/comment/subject';
+import { useSubjectComment, useSubjectReplyIds } from '../lib/comment/use-subject';
 import { commentElementId } from '../lib/issue/comment-anchor';
 import { pendingPosts, readCommentDraft } from '../lib/issue/comment-drafts';
 import { useIssueMutate } from '../lib/issue/use-issue-mutation';
 import { keptFormNames } from '../lib/kept-forms';
-import { useCommentAuthor, useReplyIds, useRow } from '../lib/store';
+import { useCommentAuthor } from '../lib/store';
 import { useCanEdit, useSyncIdentity } from '../lib/sync/provider';
 import { Button } from './button';
 import { CommentComposer } from './comment-composer';
@@ -16,7 +18,9 @@ import { IssueComment } from './issue-comment';
 type Props = {
   /** The first comment of the thread. It may be deleted: the thread then stands for its replies. */
   id: string;
-  issueId: string;
+  /** What the thread is on: an issue, or a document (#710). */
+  issueId?: string;
+  documentId?: string;
   myId: string | null;
   /** The project isn't archived. */
   open: boolean;
@@ -29,9 +33,11 @@ type Props = {
  * resolved thread is folded to one line, with Show and Reopen. It opens by itself for the comment the address points
  * at, and for a reply or an edit of the person's that was not sent when the page was left.
  */
-export const CommentThread = memo(function CommentThread({ id, issueId, myId, open, anchor }: Props) {
-  const root = useRow('comment', id);
-  const replyIds = useReplyIds(id);
+export const CommentThread = memo(function CommentThread({ id, issueId, documentId, myId, open, anchor }: Props) {
+  const kind: CommentSubject['kind'] = documentId ? 'document' : 'issue';
+  const subjectId = (documentId ?? issueId) as string;
+  const root = useSubjectComment(kind, id);
+  const replyIds = useSubjectReplyIds(kind, id);
   const identity = useSyncIdentity();
   const writable = useCanEdit() && open;
   const mutate = useIssueMutate();
@@ -60,12 +66,12 @@ export const CommentThread = memo(function CommentThread({ id, issueId, myId, op
   // biome-ignore lint/correctness/useExhaustiveDependencies: a reply that arrives later has nothing kept.
   useEffect(() => {
     if (!identity) return;
-    const box = { userId: identity.userId, workspaceId: identity.workspaceId, issueId, threadId: id };
+    const box = { userId: identity.userId, workspaceId: identity.workspaceId, issueId: subjectId, threadId: id };
     const unsent = readCommentDraft(box) !== '' || pendingPosts(box).length > 0;
     const kept = new Set(keptFormNames(identity, 'comment:'));
     if (unsent) setReplying(true);
     if (unsent || [id, ...replyIds].some((commentId) => kept.has(`comment:${commentId}`))) setExpanded(true);
-  }, [identity, issueId, id]);
+  }, [identity, subjectId, id]);
 
   const folded = resolved && !expanded;
   // Drawn once it has been open, and then only hidden: what is being typed in it stays.
@@ -82,7 +88,7 @@ export const CommentThread = memo(function CommentThread({ id, issueId, myId, op
   };
   const resolve = (value: boolean) => {
     if (value) setExpanded(false);
-    void mutate('comment.set_resolved', { comment_id: id, resolved: value });
+    void resolveComment(mutate, kind, id, value);
   };
   const count = replyIds.length;
   // A reply to a deleted comment is refused: no new box, only one that still holds text.
@@ -148,7 +154,14 @@ export const CommentThread = memo(function CommentThread({ id, issueId, myId, op
             >
               {replyIds.map((replyId) => (
                 <li key={replyId}>
-                  <Reply id={replyId} myId={myId} open={open} onReply={onReply} highlighted={anchor === replyId} />
+                  <Reply
+                    id={replyId}
+                    kind={kind}
+                    myId={myId}
+                    open={open}
+                    onReply={onReply}
+                    highlighted={anchor === replyId}
+                  />
                 </li>
               ))}
             </ul>
@@ -157,6 +170,7 @@ export const CommentThread = memo(function CommentThread({ id, issueId, myId, op
             <div className="ml-16 pl-12">
               <CommentComposer
                 issueId={issueId}
+                documentId={documentId}
                 parentId={id}
                 archived={!open}
                 request={request}
@@ -175,14 +189,16 @@ export const CommentThread = memo(function CommentThread({ id, issueId, myId, op
 
 function Reply({
   id,
+  kind,
   ...props
 }: {
   id: string;
+  kind: CommentSubject['kind'];
   myId: string | null;
   open: boolean;
   onReply?: (quote?: string) => void;
   highlighted: boolean;
 }) {
-  const comment = useRow('comment', id);
+  const comment = useSubjectComment(kind, id);
   return comment ? <IssueComment comment={comment} {...props} /> : null;
 }

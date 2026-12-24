@@ -44,6 +44,7 @@ interface Targets {
   documentComment: string;
   template: string;
   view: string;
+  dashboard: string;
   team: string;
   status: string;
   cycle: string;
@@ -375,6 +376,20 @@ const CASES: readonly Case[] = [
     'DELETE /api/views/{viewId}',
     at((t) => `/api/views/${t.view}`),
   ),
+  shared('GET /api/workspaces/{workspaceId}/dashboards', at(inWorkspace('/dashboards'))),
+  shared('POST /api/workspaces/{workspaceId}/dashboards', at(inWorkspace('/dashboards'), { name: 'x' })),
+  secret(
+    'GET /api/dashboards/{dashboardId}',
+    at((t) => `/api/dashboards/${t.dashboard}`),
+  ),
+  secret(
+    'PATCH /api/dashboards/{dashboardId}',
+    at((t) => `/api/dashboards/${t.dashboard}`, { name: 'x' }),
+  ),
+  secret(
+    'DELETE /api/dashboards/{dashboardId}',
+    at((t) => `/api/dashboards/${t.dashboard}`),
+  ),
   secret(
     'PUT /api/notifications/{notificationId}/snooze',
     at((t) => `/api/notifications/${t.notification}/snooze`, { until: '2030-01-01T00:00:00.000Z' }),
@@ -438,6 +453,7 @@ describe.runIf(hasTestDatabase)('leak suite: the resource API, with API tokens',
       documentComment: world.ids.documentCommentS,
       template: world.ids.templateS,
       view: row('saved_view', 'saved view of S'),
+      dashboard: row('dashboard', 'dashboard of a member of S'),
       team: world.ids.teamB,
       status: status?.id ?? '',
       cycle: row('cycle', 'cycle of team B'),
@@ -568,6 +584,7 @@ describe.runIf(hasTestDatabase)('leak suite: the resource API, with API tokens',
     const page = await made('/documents', { title: 'In X' });
     const filters = { version: 2, match: 'all', conditions: [] };
     const view = await made('/views', { name: 'In X', scope: 'my_issues', filters });
+    const board = await made('/dashboards', { name: 'In X' });
     const before = await lastSeq();
     const writes: [string, 'post' | 'put' | 'patch', string, object][] = [
       ['a document in a team of W', 'post', `${x}/documents`, { title: 'x', team_id: world.ids.teamB }],
@@ -578,6 +595,12 @@ describe.runIf(hasTestDatabase)('leak suite: the resource API, with API tokens',
       ['a template of a team of W', 'post', `${x}/templates`, { name: 'x', team_id: world.ids.teamB }],
       ['a view of a team of W', 'post', `${x}/views`, { name: 'x', scope: 'team', team_id: world.ids.teamB, filters }],
       ['a view shared with a team of W', 'patch', `/api/views/${view}`, { shared_with_team_id: world.ids.teamB }],
+      [
+        'a dashboard shared with a team of W',
+        'patch',
+        `/api/dashboards/${board}`,
+        { shared_with_team_id: world.ids.teamB },
+      ],
       [
         'a project of W in an initiative of X',
         'put',
@@ -611,6 +634,7 @@ describe.runIf(hasTestDatabase)('leak suite: the resource API, with API tokens',
       ['initiatives', 'initiative'],
       ['templates', 'issue_template'],
       ['views', 'saved_view'],
+      ['dashboards', 'dashboard'],
     ] as const;
 
     it.each(lists)(

@@ -146,26 +146,26 @@ async function clearOwnedInitiatives(tx: Transaction, workspaceId: string, userI
   return rows.map((row) => row.id);
 }
 
-/** The initiatives, their projects and their updates. `key share`: none of them is deleted before the commit. */
+/**
+ * The initiatives, their projects and their updates. No row locks, as in `resendDocuments`: a `key share` here would
+ * wait for a delete that holds its row and itself waits for the counter this transaction holds.
+ */
 async function resendInitiatives(tx: Transaction, workspaceId: string): Promise<void> {
   const goals = await tx
     .select({ id: initiative.id })
     .from(initiative)
     .where(eq(initiative.workspaceId, workspaceId))
-    .orderBy(initiative.id)
-    .for('key share');
+    .orderBy(initiative.id);
   const links = await tx
     .select({ id: initiativeProject.id })
     .from(initiativeProject)
     .where(eq(initiativeProject.workspaceId, workspaceId))
-    .orderBy(initiativeProject.id)
-    .for('key share');
+    .orderBy(initiativeProject.id);
   const reports = await tx
     .select({ id: initiativeUpdate.id })
     .from(initiativeUpdate)
     .where(eq(initiativeUpdate.workspaceId, workspaceId))
-    .orderBy(initiativeUpdate.id)
-    .for('key share');
+    .orderBy(initiativeUpdate.id);
   for (const [entity, rows] of [
     ['initiative', goals],
     ['initiative_project', links],
@@ -184,6 +184,9 @@ async function resendInitiatives(tx: Transaction, workspaceId: string): Promise<
  * Writes the rows a guest doesn't get, again: the people, the workspace templates and documents, the initiatives, and
  * the person's own notifications and subscriptions of those. For someone who stops being a guest, whose next pull then
  * brings what they were never sent.
+ *
+ * The caller holds the workspace's counter already, so nothing here may lock a row or another workspace's counter: a
+ * writer that holds it and waits for this counter would deadlock.
  */
 export async function resendHiddenFromGuests(tx: Transaction, workspaceId: string, userId: string): Promise<void> {
   const members = await tx
@@ -198,7 +201,11 @@ export async function resendHiddenFromGuests(tx: Transaction, workspaceId: strin
       and(eq(issueTemplate.workspaceId, workspaceId), isNull(issueTemplate.teamId), isNull(issueTemplate.projectId)),
     )
     .orderBy(issueTemplate.id);
-  for (const { userId } of members) await changes.upsert(tx, 'user', userId);
+  await changes.usersResent(
+    tx,
+    workspaceId,
+    members.map((row) => row.userId),
+  );
   await changes.upsert(
     tx,
     'workspace_member',

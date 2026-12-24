@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '../api/error';
 import { discardedText, forgetOthers } from '../auth/forget-others';
 import { redirectToSignIn } from '../auth/redirect';
+import { legacyDashboard, legacyKey } from '../insights/dashboard';
 import { readCommentDraft, writeCommentDraft } from '../issue/comment-drafts';
 import { emptyDraft, keepCreateDraft, readKeptCreateDraft } from '../issue/create-issue';
 import { enqueueMutation, listLocalDatabases, openLocalDatabase, uuid7 } from '../local-db';
@@ -44,9 +45,16 @@ const hint = (slug: string) => localStorage.getItem(`thrustq:workspace:${slug}`)
 const opened: SyncIdentity[] = [];
 const stopped: SyncIdentity[] = [];
 const sent: string[] = [];
+const opening: Promise<unknown>[] = [];
 
 /** The real open, with endpoints that never answer. */
-async function open(identity: SyncIdentity, store: Store, options: StartOptions = {}) {
+function open(identity: SyncIdentity, store: Store, options: StartOptions = {}) {
+  const copy = openCopy(identity, store, options);
+  opening.push(copy);
+  return copy;
+}
+
+async function openCopy(identity: SyncIdentity, store: Store, options: StartOptions) {
   opened.push(identity);
   const copy = await openWorkspaceSync(identity, store, {
     ...options,
@@ -120,8 +128,12 @@ beforeEach(() => {
   sent.length = 0;
   navigate.mockClear();
 });
-afterEach(() => {
+// A test may end while a copy is still opening. The unmounted provider stops it once it is open: that has to happen
+// here, not in the next test, where it would count as a stop of that test's copy.
+afterEach(async () => {
   cleanup();
+  await Promise.allSettled(opening.splice(0));
+  await sleep(0);
   vi.unstubAllGlobals();
 });
 
@@ -161,6 +173,8 @@ describe('once a person is confirmed', () => {
     keepCreateDraft(ana, { ...emptyDraft(id('d2')), title: 'Ana had a form open' });
     keepCreateDraft(ben, { ...emptyDraft(id('d2')), title: 'Ben had a form open' });
     localStorage.setItem('thrustq-quick-markdown', JSON.stringify({ owner: `${ANA}:${WORKSPACE}`, texts: ['1:2'] }));
+    localStorage.setItem(legacyKey(ana), '["slice=project"]');
+    localStorage.setItem(legacyKey(ben), '["slice=project"]');
 
     renderProvider(async () => ben);
     await waitFor(() => expect(probe()).toBe(`${BEN} syncing`));
@@ -172,6 +186,8 @@ describe('once a person is confirmed', () => {
     expect(readKeptCreateDraft(ana)).toBeNull();
     expect(readKeptCreateDraft(ben)?.title).toBe('Ben had a form open');
     expect(localStorage.getItem('thrustq-quick-markdown')).toBeNull();
+    expect(legacyDashboard(ana)).toBeNull();
+    expect(legacyDashboard(ben)).toEqual(['slice=project']);
   });
 
   it('deletes the copy of a workspace the person is no longer in', async () => {

@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   attachmentListSchema,
   cycleDetailSchema,
+  dashboardPageSchema,
   documentCommentPageSchema,
   documentPageSchema,
   documentSchema,
@@ -32,7 +33,7 @@ import { clipped, TEXT_MAX, textPart } from '../shape.js';
 import { asResult, defineTool, READ_ONLY, type ToolSetup } from './helpers.js';
 
 // The read tools for everything around issues (#713): projects and their updates, initiatives, documents, team
-// settings, templates, saved views, the trash and files. Each is one or two `GET`s of the issue API.
+// settings, templates, saved views, dashboards, the trash and files. Each is one or two `GET`s of the issue API.
 
 export const issueRef = issueRefSchema.describe('The issue key such as WEB-42, or its id');
 const limit = z.int().min(1).max(50).optional().describe('How many to return, 1 to 50 (default 20)');
@@ -256,6 +257,14 @@ export function registerResourceReadTools(server: McpServer, ctx: Context, setup
     'Your saved views and the ones shared with your teams, with their filters. list_issues takes view_id.',
     { limit, cursor },
     async (args) => clipped(await ctx.api.get(await workspace('/views'), viewPageSchema, paging(args))),
+  );
+
+  tool(
+    'list_dashboards',
+    'List dashboards',
+    'Your dashboards of Insights and the ones shared with your teams, with their charts.',
+    { limit, cursor },
+    async (args) => clipped(await ctx.api.get(await workspace('/dashboards'), dashboardPageSchema, paging(args))),
   );
 
   tool(

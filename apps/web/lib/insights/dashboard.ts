@@ -19,8 +19,10 @@ export const BROWSER_DASHBOARD_NAME = 'Dashboard from this browser';
 
 export type DashboardOwner = { userId: string; workspaceId: string };
 
+const PREFIX = 'thrustq:dashboard:';
+
 /** Where the versions before #777 kept the one dashboard of an account and workspace. */
-export const legacyKey = ({ userId, workspaceId }: DashboardOwner) => `thrustq:dashboard:${userId}:${workspaceId}`;
+export const legacyKey = ({ userId, workspaceId }: DashboardOwner) => `${PREFIX}${userId}:${workspaceId}`;
 
 /** A stored list as charts a dashboard takes; `null` when there is nothing readable. */
 export function parseDashboard(raw: string | null): string[] | null {
@@ -53,6 +55,18 @@ export function forgetLegacyDashboard(owner: DashboardOwner): void {
     window.localStorage.removeItem(legacyKey(owner));
   } catch {
     // A browser that keeps nothing has nothing to forget.
+  }
+}
+
+/** Every kept list but those of `keep`: sign-out, and another account signing in on this browser. */
+export function forgetLegacyDashboards(keep: readonly DashboardOwner[] = []): void {
+  try {
+    const kept = new Set(keep.map(legacyKey));
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith(PREFIX) && !kept.has(key)) window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Nothing to forget where storage can't be reached.
   }
 }
 

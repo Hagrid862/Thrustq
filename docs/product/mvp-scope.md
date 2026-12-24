@@ -155,7 +155,7 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 
 These are out of scope for the MVP. Some are out of scope for good.
 
-- **Custom workflows, custom fields, issue templates.** The configuration maze Thrustq exists to avoid.
+- **Custom workflows, custom fields, issue templates.** The configuration maze Thrustq exists to avoid. _Issue templates and recurring issues were built after the MVP, for parity with Linear ([#703](https://github.com/Hagrid862/Thrustq/issues/703))._
 - **Roles beyond owner and member.** No admins, guests, per-project roles or fine-grained permissions.
 - **Cycles and sprints.**
 - **Notifications by email or push**, and any in-app inbox page (D7, D24). Email is only for sign-in and invitations (D25).

@@ -19,6 +19,7 @@ import {
   issueSetCycle,
   issueSetDescription,
   issueSetDueDate,
+  issueSetEstimate,
   issueSetMilestone,
   issueSetParent,
   issueSetPriority,
@@ -28,6 +29,7 @@ import {
 import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
 import { issueArchive, issueDelete, issueRestore, issueUnarchive } from './issue-lifecycle.js';
 import { issueRelationAdd, issueRelationRemove } from './issue-relation.js';
+import { issueTemplateCreate, issueTemplateDelete, issueTemplateUpdate } from './issue-template.js';
 import { labelCreate, labelDelete, labelMerge, labelUpdate } from './label.js';
 import { milestoneCreate, milestoneDelete, milestoneUpdate } from './milestone.js';
 import {
@@ -50,7 +52,14 @@ import {
   savedViewSetSharing,
   savedViewUpdate,
 } from './saved-view.js';
-import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename, teamSetLifecycleSettings } from './team.js';
+import {
+  teamCreate,
+  teamMemberAdd,
+  teamMemberRemove,
+  teamRename,
+  teamSetEstimateScale,
+  teamSetLifecycleSettings,
+} from './team.js';
 import { userSetName } from './user.js';
 import { workspaceDelete, workspaceRename, workspaceRestore } from './workspace.js';
 import { workspaceLeave, workspaceMemberRemove, workspaceMemberSetRole } from './workspace-member.js';
@@ -78,6 +87,7 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.set_parent': issueSetParent,
   'issue.set_cycle': issueSetCycle,
   'issue.set_milestone': issueSetMilestone,
+  'issue.set_estimate': issueSetEstimate,
   'issue.move': issueMove,
   'issue.delete': issueDelete,
   'issue.restore': issueRestore,
@@ -130,6 +140,7 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'team_member.add': teamMemberAdd,
   'team_member.remove': teamMemberRemove,
   'team.set_cycle_settings': teamSetCycleSettings,
+  'team.set_estimate_scale': teamSetEstimateScale,
   'team.set_lifecycle_settings': teamSetLifecycleSettings,
   'cycle.rename': cycleRename,
   'team.set_cycle_options': teamSetCycleOptions,
@@ -144,4 +155,7 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'project_update.create': projectUpdateCreate,
   'project_update.edit': projectUpdateEdit,
   'project_update.delete': projectUpdateDelete,
+  'issue_template.create': issueTemplateCreate,
+  'issue_template.update': issueTemplateUpdate,
+  'issue_template.delete': issueTemplateDelete,
 };

@@ -107,6 +107,7 @@ describe.runIf(hasTestDatabase)('purging a deleted workspace', () => {
       'git_settings',
       'team_git_automation',
       'favorite',
+      'issue_template',
     ];
     for (const table of later) expect(await count(table), `rows of ${table} before`).toBeGreaterThan(0);
     await schedule(world.workspaceId, new Date(Date.now() - 1000));

@@ -36,11 +36,33 @@ export type Draft = {
   cycleId: string | null;
   /** `YYYY-MM-DD`, or `null` for none. */
   dueDate: string | null;
+  /** A value of the estimate scale of the project's team (#702), or `null` for none. */
+  estimate: number | null;
   /** A top-level issue of the project the new one goes under, or `null` (#702). */
   parentId: string | null;
   /** Relations made once the issue exists (#702): `issue_relation.add` needs both issues. */
   relations: readonly DraftRelation[];
+  /** The issue template the form was filled from (#703): its due date and sub-issues come with the issue. */
+  templateId?: string | null;
+  /** What the template wrote over, so another template or "No template" takes back its values and no typed ones. */
+  templateFill?: { before: TemplateFields; after: TemplateFields } | null;
 };
+
+/** The fields of the form a template fills in. */
+export type TemplateFields = Pick<
+  Draft,
+  | 'projectId'
+  | 'title'
+  | 'description'
+  | 'status'
+  | 'priority'
+  | 'estimate'
+  | 'assigneeId'
+  | 'labelIds'
+  | 'cycleId'
+  | 'dueDate'
+  | 'parentId'
+>;
 
 export type DraftRelation = { action: RelationAction; issueId: string };
 
@@ -59,6 +81,7 @@ export function emptyDraft(projectId: string, status: IssueStatus = 'backlog', c
     labelIds: [],
     cycleId,
     dueDate: null,
+    estimate: null,
     parentId: null,
     relations: [],
   };
@@ -69,7 +92,9 @@ export function emptyDraft(projectId: string, status: IssueStatus = 'backlog', c
  * rest stays for the next one.
  */
 export function nextDraft(draft: Draft): Draft {
-  return { ...draft, title: '', description: '', relations: [] };
+  // Not the template: its sub-issues were made with that issue.
+  const { templateId: _made, templateFill: _fill, ...rest } = draft;
+  return { ...rest, title: '', description: '', relations: [] };
 }
 
 /**
@@ -85,6 +110,7 @@ export function hasContent(draft: Draft, initial: Draft): boolean {
     draft.assigneeId !== initial.assigneeId ||
     draft.cycleId !== initial.cycleId ||
     draft.dueDate !== initial.dueDate ||
+    draft.estimate !== initial.estimate ||
     draft.parentId !== initial.parentId ||
     draft.relations.length !== initial.relations.length ||
     draft.labelIds.length !== initial.labelIds.length ||
@@ -117,6 +143,7 @@ export function createArgs(draft: Draft, id: string): MutationArgs<'issue.create
     ...(draft.labelIds.length === 0 ? {} : { label_ids: [...draft.labelIds] }),
     ...(draft.cycleId === null ? {} : { cycle_id: draft.cycleId }),
     ...(draft.dueDate === null ? {} : { due_date: draft.dueDate }),
+    ...(draft.estimate === null ? {} : { estimate: draft.estimate }),
     ...(draft.parentId === null ? {} : { parent_id: draft.parentId }),
   };
 }

@@ -1,5 +1,5 @@
 {
-  "id": "6a02209f-ad67-423d-9c41-43ea881d8ebd",
+  "id": "16e4a669-8bc1-4e2e-81b6-325b1821e0b7",
   "prevId": "91d30085-b8c3-44dd-96c0-215a96b7a9a0",
   "version": "7",
   "dialect": "postgresql",
@@ -126,7 +126,7 @@
       "checkConstraints": {
         "activity_event_kind_check": {
           "name": "activity_event_kind_check",
-          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'comment_resolved', 'comment_unresolved', 'relation_added', 'relation_removed', 'milestone_changed', 'archived', 'unarchived', 'deleted', 'restored')"
+          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'comment_resolved', 'comment_unresolved', 'relation_added', 'relation_removed', 'milestone_changed', 'estimate_changed', 'archived', 'unarchived', 'deleted', 'restored')"
         }
       },
       "isRLSEnabled": false
@@ -465,246 +465,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.attachment": {
-      "name": "attachment",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "issue_id": {
-          "name": "issue_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "uploader_id": {
-          "name": "uploader_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content_type": {
-          "name": "content_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "size": {
-          "name": "size",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "storage": {
-          "name": "storage",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "attachment_workspace_id_idx": {
-          "name": "attachment_workspace_id_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "attachment_issue_id_idx": {
-          "name": "attachment_issue_id_idx",
-          "columns": [
-            {
-              "expression": "issue_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "attachment_unclaimed_idx": {
-          "name": "attachment_unclaimed_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"attachment\".\"issue_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "attachment_workspace_id_workspace_id_fk": {
-          "name": "attachment_workspace_id_workspace_id_fk",
-          "tableFrom": "attachment",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "attachment_issue_id_issue_id_fk": {
-          "name": "attachment_issue_id_issue_id_fk",
-          "tableFrom": "attachment",
-          "tableTo": "issue",
-          "columnsFrom": [
-            "issue_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "attachment_uploader_id_user_id_fk": {
-          "name": "attachment_uploader_id_user_id_fk",
-          "tableFrom": "attachment",
-          "tableTo": "user",
-          "columnsFrom": [
-            "uploader_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "attachment_name_check": {
-          "name": "attachment_name_check",
-          "value": "char_length(\"attachment\".\"name\") between 1 and 255"
-        },
-        "attachment_content_type_check": {
-          "name": "attachment_content_type_check",
-          "value": "\"attachment\".\"content_type\" in ('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/octet-stream')"
-        },
-        "attachment_size_check": {
-          "name": "attachment_size_check",
-          "value": "\"attachment\".\"size\" between 1 and 10485760"
-        },
-        "attachment_storage_check": {
-          "name": "attachment_storage_check",
-          "value": "\"attachment\".\"storage\" in ('database', 's3')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.attachment_blob": {
-      "name": "attachment_blob",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "data": {
-          "name": "data",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "attachment_blob_size_check": {
-          "name": "attachment_blob_size_check",
-          "value": "octet_length(\"attachment_blob\".\"data\") <= 10485760"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.attachment_trash": {
-      "name": "attachment_trash",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "storage": {
-          "name": "storage",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "attachment_trash_storage_check": {
-          "name": "attachment_trash_storage_check",
-          "value": "\"attachment_trash\".\"storage\" in ('database', 's3')"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.change": {
@@ -2136,6 +1896,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "estimate": {
+          "name": "estimate",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "cycle_id": {
           "name": "cycle_id",
           "type": "uuid",
@@ -2550,6 +2316,10 @@
         "issue_priority_check": {
           "name": "issue_priority_check",
           "value": "\"issue\".\"priority\" in ('urgent', 'high', 'medium', 'low', 'none')"
+        },
+        "issue_estimate_check": {
+          "name": "issue_estimate_check",
+          "value": "\"issue\".\"estimate\" between 1 and 100"
         }
       },
       "isRLSEnabled": false
@@ -5146,6 +4916,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "estimate_scale": {
+          "name": "estimate_scale",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'none'"
+        },
         "auto_close_months": {
           "name": "auto_close_months",
           "type": "smallint",
@@ -5295,6 +5072,10 @@
         "team_name_check": {
           "name": "team_name_check",
           "value": "char_length(btrim(\"team\".\"name\", E' \\t\\n\\r')) between 1 and 80"
+        },
+        "team_estimate_scale_check": {
+          "name": "team_estimate_scale_check",
+          "value": "\"team\".\"estimate_scale\" in ('none', 'exponential', 'fibonacci', 'linear', 'tshirt')"
         }
       },
       "isRLSEnabled": false

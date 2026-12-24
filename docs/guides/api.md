@@ -54,7 +54,7 @@ All need a token of either scope.
 | `GET /api/issues/{idOrKey}` | One issue with its description, sub-issues, [relations](#relations), and the first page of its comments and Activity |
 | `GET /api/issues/{idOrKey}/comments` | The comments, oldest first, paged, with their [threads and reactions](#threads-and-reactions) |
 | `GET /api/issues/{idOrKey}/activity` | The Activity, oldest first, paged. A `moved` entry has `moved: { from, to }`: the keys, and `null` for a project you may not see. A `cycle_rollover` entry has `rollover: { from, to, text }` ([cycles](#cycles)) |
-| `GET /api/workspaces/{workspaceId}/teams` | The teams you may see (an owner sees all, a member their own) |
+| `GET /api/workspaces/{workspaceId}/teams` | The teams you may see (an owner sees all, a member their own), each with its `estimate_scale` ([estimates](../product/estimates.md): `none`, `exponential`, `fibonacci`, `linear` or `tshirt`). Every issue has `estimate`, a number or `null` |
 | `GET /api/workspaces/{workspaceId}/projects` | The projects you may see, archived ones too. `?team_id=` narrows it |
 | `GET /api/workspaces/{workspaceId}/cycles` | The [cycles](#cycles) of the teams you may see, newest first within a team. `?team_id=` (one or more ids) and `?current=true\|false` narrow it |
 | `GET /api/workspaces/{workspaceId}/members` | The current members, with `user_id`, name, address and role |
@@ -85,6 +85,7 @@ curl -s "$TQ/api/workspaces/$WS/issues?assignee_id=me&status=todo,in_progress&te
       "parent": null,
       "cycle": { "id": "019e…", "number": 5, "name": null, "starts_on": "2026-12-14", "ends_on": "2026-12-27", "current": true },
       "due_date": null,
+      "estimate": 3,
       "created_at": "2026-12-01T09:00:00.000Z", "updated_at": "2026-12-14T08:30:00.000Z"
     }
   ],
@@ -196,8 +197,8 @@ All need a token made with **Read and write**; a `read` token is `403` before an
 
 | Route | Mutation | Notes |
 | --- | --- | --- |
-| `POST /api/workspaces/{workspaceId}/issues` | `issue.create` | `201`. Name `project_id`, or `team_id` for the team's Triage project; a sub-issue (`parent_id`) may name neither and goes to its parent's project. `cycle_id` puts the issue in a [cycle](#cycles) of the project's team |
-| `PATCH /api/issues/{idOrKey}` | `issue.set_title`, `…_description`, `…_status`, `…_priority`, `…_assignee`, `…_due_date`, `…_parent`, `…_cycle` | The fields of the body, in that order. `assignee_id: null` unassigns, `due_date: null`, `parent_id: null` and `cycle_id: null` clear |
+| `POST /api/workspaces/{workspaceId}/issues` | `issue.create` | `201`. Name `project_id`, or `team_id` for the team's Triage project; a sub-issue (`parent_id`) may name neither and goes to its parent's project. `cycle_id` puts the issue in a [cycle](#cycles) of the project's team, `estimate` sizes it on the team's scale |
+| `PATCH /api/issues/{idOrKey}` | `issue.set_title`, `…_description`, `…_status`, `…_priority`, `…_assignee`, `…_due_date`, `…_estimate`, `…_parent`, `…_cycle` | The fields of the body, in that order. `assignee_id: null` unassigns, `due_date: null`, `estimate: null`, `parent_id: null` and `cycle_id: null` clear |
 | `POST /api/issues/{idOrKey}/labels` | `issue.add_label` | `{ "label_id" }`. Adding one the issue has is fine. A second label of a [group](../product/labels.md) replaces the first; a group itself is `409` |
 | `DELETE /api/issues/{idOrKey}/labels/{labelId}` | `issue.remove_label` | Removing one it doesn't have is fine |
 | `POST /api/issues/{idOrKey}/relations` | `issue_relation.add` | `{ "type", "related_issue" }`, answers the issue with its [relations](#relations). Adding one that exists is fine |
@@ -236,7 +237,7 @@ curl -s -X DELETE "$TQ/api/issues/WEB-42/labels/$BUG" -H "Authorization: Bearer 
 ```
 
 - **The description is the one field that is not last-write-wins.** Send the `description_version` you read with the issue (`description_version` in the answer). If the issue changed since, the answer is `409` with `current_version`, and nobody's text is replaced: read the issue again and merge. The other fields are last-write-wins and each change is in the Activity with its old and new value, as in the web app.
-- **A `PATCH` of several fields is several mutations**, each in its own transaction (the change log and the handlers' lock order are written for one mutation at a time). They run in the order title, description, status, priority, assignee, due date, parent, cycle, and the first one the rules refuse stops the request: the fields before it stay changed. The error says which rule, `applied_fields` names the fields that were changed (empty when none) and `failed_field` the one that was refused; the fields after it were not tried. A `500` part way has them too, `failed_field` being the one that failed (left out when every field was changed and only reading the answer failed). Send one field per request when that matters.
+- **A `PATCH` of several fields is several mutations**, each in its own transaction (the change log and the handlers' lock order are written for one mutation at a time). They run in the order title, description, status, priority, assignee, due date, estimate, parent, cycle, and the first one the rules refuse stops the request: the fields before it stay changed. The error says which rule, `applied_fields` names the fields that were changed (empty when none) and `failed_field` the one that was refused; the fields after it were not tried. A `500` part way has them too, `failed_field` being the one that failed (left out when every field was changed and only reading the answer failed). Send one field per request when that matters.
 - An assignee must be a current member who can see the project (`409` otherwise). Assigning someone else makes the "new" marker for them, as in the app; assigning yourself does not.
 - Writing to an issue or comment in a project you may not see is `404`, whatever the body.
 

@@ -9,12 +9,14 @@ import {
   daysBetween,
 } from '../cycle.js';
 import { displayOptionsSchema } from '../display-options.js';
+import { estimateScaleSchema, estimateSchema } from '../estimate.js';
 import { favoriteTargetSchema, moveFavoriteSchema } from '../favorite.js';
 import { setGroupCollapsedSchema } from '../group-collapse.js';
 import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
+import { createIssueTemplateSchema, updateIssueTemplateSchema } from '../issue-template.js';
 import { lifecycleMonthsSchema } from '../lifecycle.js';
 import { notificationTypeSchema } from '../notification.js';
 import { personNameSchema, projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
@@ -37,6 +39,8 @@ import {
 
 const empty = z.object({});
 const issueNumber = z.object({ number: z.int().positive() });
+/** `estimate_dropped`: the create's estimate was no longer on the team's scale, so the issue was made without it. */
+const createdIssue = issueNumber.extend({ estimate_dropped: z.literal(true).optional() });
 const memberIds = uniqueList(uuidSchema, 500);
 
 const issueField = <Shape extends z.ZodRawShape>(shape: Shape) => z.strictObject({ issue_id: uuidSchema, ...shape });
@@ -57,8 +61,9 @@ export const issueCreate = defineMutation({
     due_date: dateSchema.nullable().optional(),
     parent_id: uuidSchema.nullable().optional(),
     cycle_id: uuidSchema.nullable().optional(),
+    estimate: estimateSchema.nullable().optional(),
   }),
-  result: issueNumber,
+  result: createdIssue,
   online: false,
 });
 
@@ -114,6 +119,14 @@ export const issueRemoveLabel = defineMutation({
 export const issueSetDueDate = defineMutation({
   name: 'issue.set_due_date',
   args: issueField({ due_date: dateSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
+/** A value of the team's estimate scale, or `null` to take the estimate away. */
+export const issueSetEstimate = defineMutation({
+  name: 'issue.set_estimate',
+  args: issueField({ estimate: estimateSchema.nullable() }),
   result: empty,
   online: false,
 });
@@ -560,6 +573,14 @@ export const teamRename = defineMutation({
   online: true,
 });
 
+/** Which estimates the team's issues take; `none` turns them off. Estimates already set stay. */
+export const teamSetEstimateScale = defineMutation({
+  name: 'team.set_estimate_scale',
+  args: z.strictObject({ team_id: uuidSchema, scale: estimateScaleSchema }),
+  result: empty,
+  online: true,
+});
+
 export const teamMemberAdd = defineMutation({
   name: 'team_member.add',
   args: z.strictObject({ team_id: uuidSchema, user_id: uuidSchema }),
@@ -829,6 +850,30 @@ export const projectUpdateDelete = defineMutation({
   online: true,
 });
 
+// Issue templates and their schedules (#703): a workspace template by an owner, a team template by the team's people.
+
+export const issueTemplateCreate = defineMutation({
+  name: 'issue_template.create',
+  args: createIssueTemplateSchema,
+  result: empty,
+  online: true,
+});
+
+/** Replaces what a person edits of a template; where it belongs stays. */
+export const issueTemplateUpdate = defineMutation({
+  name: 'issue_template.update',
+  args: updateIssueTemplateSchema,
+  result: empty,
+  online: true,
+});
+
+export const issueTemplateDelete = defineMutation({
+  name: 'issue_template.delete',
+  args: z.strictObject({ template_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
 /** Every mutation of protocol version 1. Server handlers and client mutators are keyed by these names. */
 export const mutationRegistry = createMutationRegistry([
   issueCreate,
@@ -843,6 +888,7 @@ export const mutationRegistry = createMutationRegistry([
   issueSetParent,
   issueSetCycle,
   issueSetMilestone,
+  issueSetEstimate,
   issueMove,
   issueDelete,
   issueRestore,
@@ -889,6 +935,7 @@ export const mutationRegistry = createMutationRegistry([
   teamMemberAdd,
   teamMemberRemove,
   teamSetCycleSettings,
+  teamSetEstimateScale,
   teamSetLifecycleSettings,
   cycleRename,
   teamSetCycleOptions,
@@ -909,6 +956,9 @@ export const mutationRegistry = createMutationRegistry([
   projectUpdateCreate,
   projectUpdateEdit,
   projectUpdateDelete,
+  issueTemplateCreate,
+  issueTemplateUpdate,
+  issueTemplateDelete,
 ]);
 
 type Definition = (typeof mutationRegistry.definitions)[number];

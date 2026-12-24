@@ -38,6 +38,7 @@ export function summarizeIssue(issue: IssueSummary, links: Links) {
     parent: issue.parent?.key ?? null,
     cycle: issue.cycle ? describeCycle(issue.cycle) : null,
     due_date: issue.due_date,
+    estimate: issue.estimate,
     updated_at: issue.updated_at,
     url: links.issueUrl(issue.key),
   };

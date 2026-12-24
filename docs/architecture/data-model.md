@@ -57,6 +57,8 @@ erDiagram
   issue ||--o{ issue_alias : "IDs it ever had"
   project ||--o{ issue_alias : "prefix of"
   workspace ||--o{ label : has
+  workspace ||--o{ issue_template : has
+  team ||--o{ issue_template : "has (optional)"
   issue ||--o{ issue_label : has
   label ||--o{ issue_label : "applied as"
   issue ||--o{ issue_relation : "blocks, related, duplicate of"
@@ -199,6 +201,7 @@ Who is in a workspace, and their role (D3).
 | `cycle_settings_by` | `uuid` | Null until the settings are first changed. FK `user`. The owner who last changed the cycle settings: the person named by the Activity entry of a rollover (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)) |
 | `auto_close_months`, `auto_archive_months` | `integer` | Null (off). 1, 3, 6, 9 or 12 (checks). The team's [automations](../product/issue-lifecycle.md#auto-close-and-auto-archive) |
 | `lifecycle_settings_by` | `uuid` | Null until first set. FK `user`. The owner named by the automations' Activity entries |
+| `estimate_scale` | `text` | Default `none` (estimates off), else `exponential`, `fibonacci`, `linear` or `tshirt` (check). Set by `team.set_estimate_scale` ([estimates](../product/estimates.md), [#702](https://github.com/Hagrid862/Thrustq/issues/702)) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 - U `(id, workspace_id)`, the target of the composite foreign key from `project` and from `cycle`.
@@ -324,6 +327,7 @@ Index `(project_id)`. A project's health is the health of its newest update.
 | `parent_id` | `uuid` | Null. Sub-issues (Should). FK `(parent_id, project_id)` → `issue (id, project_id)`, so a parent is always in the same project |
 | `due_date` | `date` | Null. Should. A date without time zone |
 | `cycle_id` | `uuid` | Null. FK `cycle`, `ON DELETE RESTRICT`. The issue's cycle, in the team that owns its project (P2). The column exists from [#419](https://github.com/Hagrid862/Thrustq/issues/419). `issue.set_cycle` sets it and it is in the `issue` row of the [sync protocol](sync-protocol.md#rows-on-the-wire) from [#421](https://github.com/Hagrid862/Thrustq/issues/421) on. Index `(cycle_id) WHERE cycle_id IS NOT NULL` |
+| `estimate` | `smallint` | Null. 1 to 100 (check). Checked against the team's scale when it is set; a scale change or a move keeps it ([estimates](../product/estimates.md)) |
 | `milestone_id` | `uuid` | Null. A milestone of the issue's own project: FK `(milestone_id, project_id)` → `milestone (id, project_id)`, `ON DELETE RESTRICT`. Index `(milestone_id) WHERE milestone_id IS NOT NULL` |
 | `archived_at` | `timestamptz` | Null. Set while the issue is archived ([issue lifecycle](../product/issue-lifecycle.md), #697) |
 | `deleted_at`, `deleted_by` | `timestamptz`, `uuid` | Null. Set while the issue is in the trash; FK `user`. Not sent to clients |
@@ -335,6 +339,33 @@ Index `(project_id)`. A project's health is the health of its newest update.
 - The issue ID (`WEB-42`) is not stored. It's `project.prefix || '-' || issue.number`.
 - One level of sub-issues: a parent can't have a parent. The mutation checks it.
 - Deleting is soft: `deleted_at`. Every reader leaves such an issue out, and the [lifecycle job](../guides/setup.md#the-lifecycle-job) removes it, with every row under it, 30 days later.
+
+#### `issue_template`
+
+A preset of an issue and its sub-issues (#703), of the workspace or of one team. Deleted for real.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `team_id` | `uuid` | Null for a workspace template. FK `team` |
+| `name` | `text` | 1–80 |
+| `title`, `description` | `text` | The preset title (may be empty) and description, with the issue's limits |
+| `status`, `priority` | `text` | Null presets nothing |
+| `assignee_id` | `uuid` | Null. FK `user` |
+| `label_ids` | `uuid[]` | No foreign keys: the server stores labels as `issue.create` puts them on an issue (no group, one of each group), and `label.merge` and `label.delete` rewrite them, on sub-issues too |
+| `project_id` | `uuid` | Null. FK `project`. A project of the team; only a team template has one |
+| `due_in_days` | `integer` | Null. The issue is due this many days after it is made (0–365) |
+| `estimate` | `smallint` | Null. 1–100 (check). Used where the scale of the issue's team has it, else left out, so changing a scale never blocks a template |
+| `sub_issues` | `jsonb` | At most 20 of `{ title, description, status, priority, estimate, assignee_id, label_ids }` |
+| `repeat_unit`, `repeat_every`, `repeat_from` | `text`, `integer`, `date` | The schedule, or all null: every 1–99 days, weeks, months or years from a day, 1970 or later. Needs `project_id` |
+| `repeat_next` | `date` | The day of the next issue (UTC). Set with the schedule |
+| `repeat_last` | `date` | Null. The day the job last made one |
+| `repeat_by` | `uuid` | FK `user`. Who saved the schedule: the job makes the issues as them |
+| `created_by` | `uuid` | FK `user` |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+**Recurring issues.** A job (`template.recur`, every 15 minutes) takes each template whose `repeat_next` is today or earlier and, in one transaction, locks the project and the template, makes the issue and its sub-issues as `repeat_by` with the `issue.create` handler, and moves `repeat_next` past today. The issues and the new date commit together, so running twice never makes a date's issue twice. After downtime **one** issue is made, of the latest date missed, not one for each. Labels that are gone, assignees who can't see the project and estimates off the team's scale are left out. A date is passed over, with no issue, while the project is archived or `repeat_by` can't see it (for the second, someone who sees the project takes the schedule over by saving the template). A workspace scheduled for deletion is left alone. At most 200 templates a workspace.
 
 #### `issue_alias`
 
@@ -470,6 +501,7 @@ Index `(issue_id, created_at)`, and `(comment_id)` where it isn't null: a delete
 | `assignee_changed` | `{ from, to, reason }`: user IDs or null; `reason` is `lost_access` for D9, else null |
 | `label_added`, `label_removed` | `{ label_id }` |
 | `due_date_changed` | `{ from, to }` (`YYYY-MM-DD` or null) |
+| `estimate_changed` | `{ from, to }`: numbers or null ([estimates](../product/estimates.md)) |
 | `parent_changed` | `{ from, to }` (issue IDs as UUIDs, always the same project) |
 | `cycle_changed` | `{ from, to }`: cycle IDs or null. When a move to a project of another team clears the cycle: `{ from: null, to: null, reason: 'moved' }`, with no cycle ID, because its readers are the new team's and cycle rows are team data |
 | `milestone_changed` | `{ from, to }`: milestone IDs or null. With `reason: 'deleted'` when `milestone.delete` took the issue out, and `{ from: null, to: null, reason: 'moved' }` when a move to another project cleared it |
@@ -1064,9 +1096,9 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 
 | Scope | Columns set | Rows it carries | Who gets them |
 | --- | --- | --- | --- |
-| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings` | Every current member |
-| **Team** | `team_id` | `team`, `team_member`, `cycle` | Members of the team, and owners |
-| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
+| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings`, `issue_template` of the workspace | Every current member |
+| **Team** | `team_id` | `team`, `team_member`, `cycle`, `issue_template` of the team that names no project | Members of the team, and owners |
+| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link`, `issue_template` that names the project | People who can see the project. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
 | **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `favorite`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 | **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
@@ -1089,7 +1121,7 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 
 | Mutation | Arguments | Offline | Notes |
 | --- | --- | --- | --- |
-| `issue.create` | `id`, `project_id`, `title`, and optional `description`, `status`, `priority`, `assignee_id`, `label_ids`, `due_date`, `parent_id`, `cycle_id` | yes | Server assigns `number`, writes the first `issue_alias` and `issue_created` |
+| `issue.create` | `id`, `project_id`, `title`, and optional `description`, `status`, `priority`, `assignee_id`, `label_ids`, `due_date`, `parent_id`, `cycle_id`, `estimate` | yes | Server assigns `number`, writes the first `issue_alias` and `issue_created` |
 | `issue.set_title` | `issue_id`, `title` | yes | Last write wins |
 | `issue.set_description` | `issue_id`, `description`, `base_version` | yes | Rejected if `base_version` ≠ `description_version`; the client keeps a draft |
 | `issue.set_status` | `issue_id`, `status` | yes | |
@@ -1099,6 +1131,7 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `issue.remove_label` | `issue_id`, `label_id` | yes | No-op if absent |
 | `issue.set_due_date` | `issue_id`, `due_date` or null | yes | Should |
 | `issue.set_parent` | `issue_id`, `parent_id` or null | yes | Should. Same project, one level: `invalid_parent` for a parent in another project, the issue itself, a sub-issue, or an issue that has sub-issues (so no cycle). `parent_changed` with `{ from, to }`. No-op for the parent it has |
+| `issue.set_estimate` | `issue_id`, `estimate` or null | yes | [Estimates](../product/estimates.md). On the scale of the team of the issue's project, else `validation_failed`; null is always allowed. Writes `estimate_changed` |
 | `issue.set_cycle` | `issue_id`, `cycle_id` or null | yes | P2. The cycle must belong to the team of the issue's project: `invalid_cycle` for a cycle of another team the person can see, `not_found` for one of a team they can't see or that doesn't exist. Cycles being off and a cycle that has ended are not refused. `cycle_changed` with `{ from, to }`. No-op for the cycle it has. Takes the cycle's team row lock first |
 | `issue.set_milestone` | `issue_id`, `milestone_id` or null | yes | A milestone of the issue's project, else `not_found`. `milestone_changed` with `{ from, to }`. No-op for the milestone it has |
 | `issue.move` | `issue_id`, `project_id` | **online** | Needs the target visible. New number, new alias, `moved` with its refs. Applies D9. Clears `milestone_id` with a `milestone_changed` entry (`reason: 'moved'`, no ids). Clears `parent_id` and the sub-issues' `parent_id`, each with a `parent_changed` entry (the moved issue's own too, when it had a parent). A move to a project of another team clears `cycle_id` with a `cycle_changed` entry (P2, like D9 for the assignee; before `moved`, `{ from: null, to: null, reason: 'moved' }`). Moving into the project it is in answers its number and writes nothing |
@@ -1144,6 +1177,16 @@ All offline, and all about the person's own rows only: another person's notifica
 | `favorite.remove` | `kind`, `target_id` | yes | Takes it out. Needs no access to the target |
 | `favorite.move` | `kind`, `target_id`, `before_target_id` | yes | Puts it before another one, or last |
 
+### Issue templates: online
+
+A workspace template is the owners'; a team template is anyone's who sees its team, and one that names a project anyone's who sees that project too. Using a template is `issue.create`, not a mutation of its own. Details: [sync protocol, decision 72](sync-protocol.md#decisions-made-here).
+
+| Mutation | Arguments | Notes |
+| --- | --- | --- |
+| `issue_template.create` | `id`, `team_id` or null, the template's fields | A named project must be of the team; a schedule needs one |
+| `issue_template.update` | `template_id`, the template's fields | Replaces them. The workspace or team stays |
+| `issue_template.delete` | `template_id` | |
+
 ### Your own account: any member, online
 
 | Mutation | Arguments | Notes |
@@ -1179,6 +1222,7 @@ All are `archived` in an archived project.
 | `team_member.add` | `team_id`, `user_id` | The person must be a current workspace member |
 | `team_member.remove` | `team_id`, `user_id` | Also removes their project memberships in the team. Revokes the pending invitations to their address for the team and its projects, and closes the pending links for them to the person. Applies D9 |
 | `team.set_cycle_settings` | `team_id`, and at least one of `cycles_enabled`, `cycle_length_weeks` (1 to 8), `cycle_start_weekday` (0 to 6) | A key left out keeps its value; no change, no write. Records the actor in `team.cycle_settings_by`. Turning on creates the current cycle and the next two; a new length or start day applies from the next cycle that has not started (except on a day between two cycles: the planned cycles keep their dates and only missing upcoming ones are added); turning off deletes the cycles that have not started and have no issue ([cycles](../product/cycles.md)). Takes the team row's lock |
+| `team.set_estimate_scale` | `team_id`, `scale` | Keeps the estimates already set. The same scale is a no-op. No Activity |
 | `cycle.rename` | `cycle_id`, `name` (`null` removes it) | The same name is a no-op. A cycle of a team the person can't see is `not_found` |
 | `team.set_cycle_options` | `team_id`, and at least one of `cooldown_weeks` (0 to 4), `auto_add` | Like `team.set_cycle_settings`: a new cooldown applies from the next cycle that has not started |
 | `cycle.set_description` | `cycle_id`, `description` | The same text is a no-op |

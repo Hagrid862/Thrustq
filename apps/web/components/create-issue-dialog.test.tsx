@@ -14,6 +14,9 @@ import { clearToasts, getToasts } from '../lib/toast';
 import { CreateIssueDialog } from './create-issue-dialog';
 import { fakeEngine, OFFLINE } from './issue-picker-testing';
 
+const upload = vi.hoisted(() => vi.fn());
+vi.mock('../lib/attachment/upload', () => ({ uploadAttachment: upload }));
+
 function setup({
   answer = { status: 'applied' as const, result: { number: 43 } },
   status,
@@ -412,5 +415,36 @@ describe('CreateIssueDialog', () => {
     const { user, onOpenChange } = setup();
     await user.click(document.body);
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('CreateIssueDialog attachments (#701)', () => {
+  beforeEach(() => window.localStorage.clear());
+  afterEach(() => {
+    cleanup();
+    clearToasts();
+    vi.clearAllMocks();
+  });
+
+  it('sends a file to the workspace, and does not create the issue before it has arrived', async () => {
+    let done: (outcome: unknown) => void = () => {};
+    upload.mockImplementation(() => new Promise((resolve) => (done = resolve)));
+    const { user, mutate } = setup();
+    await user.type(title(), 'With a file');
+    await user.click(within(dialog()).getByRole('button', { name: /^Add details/ }));
+    expect(within(dialog()).getByRole('button', { name: 'Attach a file' })).toBeDefined();
+    const file = new File(['x'], 'log.txt', { type: 'text/plain' });
+    await user.upload(document.querySelector('input[type="file"]') as HTMLInputElement, file);
+    await waitFor(() => expect(upload).toHaveBeenCalledWith({ workspaceId: id('1') }, file));
+
+    await user.click(create());
+    expect(mutate).not.toHaveBeenCalled();
+
+    await act(async () => done({ kind: 'done', markdown: '[log.txt](/api/attachments/1)' }));
+    await user.click(create());
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
+    expect(mutate.mock.calls[0]?.[1]).toMatchObject({
+      description: expect.stringContaining('[log.txt](/api/attachments/1)'),
+    });
   });
 });

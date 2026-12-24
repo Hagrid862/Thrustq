@@ -252,7 +252,7 @@ describe('WorkspaceSettings', () => {
       await user.type(nameField(), ' Labs');
       await user.click(save());
       const alert = await screen.findByRole('alert');
-      expect(alert.textContent).toBe('Only owners can rename the workspace.');
+      expect(alert.textContent).toBe('Only owners and admins can rename the workspace.');
       expect(nameField().value).toBe('Acme Labs');
       expect(toast).not.toHaveBeenCalled();
     });
@@ -446,5 +446,23 @@ describe('WorkspaceSettings', () => {
       expect(menu().getByRole('button', { name: 'Acme Labs' })).toBeDefined();
       expect(menu().queryByRole('button', { name: 'Acme' })).toBeNull();
     });
+  });
+});
+
+describe('WorkspaceSettings for an admin (#715)', () => {
+  afterEach(cleanup);
+
+  it('renames the workspace, but has no export and no deletion', () => {
+    setup({
+      userId: BEN,
+      store: sidebarStore({
+        workspace_member: sidebarRows.workspace_member.map((row) =>
+          row.user_id === BEN ? { ...row, role: 'admin' as const } : row,
+        ),
+      }),
+    });
+    expect(screen.getByRole('textbox', { name: 'Workspace name' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Export data' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Delete workspace/ })).toBeNull();
   });
 });

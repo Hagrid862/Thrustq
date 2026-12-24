@@ -211,6 +211,8 @@ export type ImportContext = {
   statuses: readonly Pick<SyncRow<'team_status'>, 'id' | 'name' | 'category'>[];
   /** The project's issues, to tell a file that was imported before. */
   existing: readonly Pick<SyncRow<'issue'>, 'id' | 'title' | 'description' | 'created_at' | 'parent_id'>[];
+  /** `false` for a guest, who can't make labels (#715): only the ones that are there are put on. */
+  makesLabels?: boolean;
 };
 
 export type PlannedIssue = {
@@ -480,7 +482,8 @@ export function planImport(
       const key = label.name.toLowerCase();
       if (labels.includes(key)) continue;
       const there = known.get(key);
-      const room = there ? !there.is_group : newLabels.has(key) || newLabels.size < IMPORT_MAX_NEW_LABELS;
+      const most = context.makesLabels === false ? 0 : IMPORT_MAX_NEW_LABELS;
+      const room = there ? !there.is_group : newLabels.has(key) || newLabels.size < most;
       if (!room || labels.length >= MAX_LABELS_PER_ISSUE) {
         left.labels++;
         continue;

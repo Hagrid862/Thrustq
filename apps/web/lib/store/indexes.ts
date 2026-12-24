@@ -175,6 +175,27 @@ export const INDEX_DEFINITIONS = {
     compare: (a, b) => compareText(b.created_at, a.created_at) || compareText(b.id, a.id),
     watch: ['created_at'],
   }),
+  /** The projects of an initiative (#709), in the order they were added. Only those of visible projects are held. */
+  linksByInitiative: group({
+    entity: 'initiative_project',
+    key: (row) => row.initiative_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  /** The initiatives a project is in (#709). */
+  linksByProject: group({
+    entity: 'initiative_project',
+    key: (row) => row.project_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  /** An initiative's updates, newest first: the first one is the initiative's health. */
+  updatesByInitiative: group({
+    entity: 'initiative_update',
+    key: (row) => row.initiative_id,
+    compare: (a, b) => compareText(b.created_at, a.created_at) || compareText(b.id, a.id),
+    watch: ['created_at'],
+  }),
   /** `milestone_id:status`; issues in no milestone are left out. A milestone's progress counts these groups. */
   issuesByMilestoneStatus: group({
     entity: 'issue',

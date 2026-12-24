@@ -29,7 +29,7 @@ describe('createEmailInvitationsSchema', () => {
     ['no address', { emails: [] }],
     ['too many addresses', { emails: Array.from({ length: INVITATION_MAX_EMAILS + 1 }, () => 'a@example.test') }],
     ['a field it does not know', { emails: ['a@example.test'], colour: 'red' }],
-    ['a role that does not exist', { emails: ['a@example.test'], role: 'admin' }],
+    ['a role that does not exist', { emails: ['a@example.test'], role: 'superuser' }],
     ['a team that is not an id', { emails: ['a@example.test'], teamId: 'nope' }],
   ])('refuses %s', (_, body) => {
     expect(createEmailInvitationsSchema.safeParse(body).success).toBe(false);

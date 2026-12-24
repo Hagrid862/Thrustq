@@ -3,7 +3,8 @@
 import { nameSchema, type SyncRow } from '@thrustq/shared';
 import { type FormEvent, useRef, useState } from 'react';
 import { uuid7 } from '../lib/local-db/uuid7';
-import { dayLabel, progressSentence, sendOverviewMutation } from '../lib/project/overview';
+import { dayLabel, progressSentence } from '../lib/project/format';
+import { sendOverviewMutation } from '../lib/project/overview';
 import { useMilestoneProgress, useMilestonesOf } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { toast } from '../lib/toast';

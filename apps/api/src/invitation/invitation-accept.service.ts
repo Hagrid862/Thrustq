@@ -15,10 +15,11 @@ import {
   workspace,
   workspaceMember,
 } from '../database/schema.js';
-import { madeBeforeRemovalOf, sentByCurrentOwner } from '../permission/invitation-sender.js';
+import { madeBeforeRemovalOf, senderMayInvite } from '../permission/invitation-sender.js';
 import { PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { changes } from '../sync/change-writer.js';
+import { resendHiddenFromGuests } from '../sync/handlers/workspace-member.js';
 import { WORKSPACE_CREATION_LOCK } from '../workspace/workspace.service.js';
 import { closeLinksMadeBeforeRemoval, lockForInvitationRevocation, lockForInvitationUse } from './invitation-access.js';
 import { hashInvitationToken } from './invitation-token.js';
@@ -50,7 +51,7 @@ async function findByToken(client: Client, token: string) {
     .select({
       row: invitation,
       expired: sql<boolean>`${invitation.expiresAt} <= now()`,
-      ownerSent: sql<boolean>`${sentByCurrentOwner}`,
+      senderHolds: sql<boolean>`${senderMayInvite}`,
       workspace: { id: workspace.id, name: workspace.name, slug: workspace.slug },
       teamName: team.name,
       project: { id: project.id, name: project.name, prefix: project.prefix },
@@ -69,11 +70,11 @@ type Found = NonNullable<Awaited<ReturnType<typeof findByToken>>>;
 
 /**
  * Why an invitation can no longer be accepted, or null when it still can. Used wins over revoked, revoked over expired.
- * One whose sender is no longer an owner counts as revoked.
+ * One whose sender could not send it any more counts as revoked.
  */
-function refusalOf({ row, expired, ownerSent }: Found): Refusal | null {
+function refusalOf({ row, expired, senderHolds }: Found): Refusal | null {
   if (row.acceptedAt) return 'used';
-  if (row.revokedAt || !ownerSent) return 'revoked';
+  if (row.revokedAt || !senderHolds) return 'revoked';
   return expired ? 'expired' : null;
 }
 
@@ -285,6 +286,9 @@ export class InvitationAcceptService {
       .where(and(eq(workspaceMember.workspaceId, scope.workspaceId), eq(workspaceMember.userId, userId)))
       .for('update');
     let joinedId: string | null = null;
+    // The role they have once this is done: the invitation's for a new or former member, else their own.
+    const role = existing && !existing.removedAt ? existing.role : scope.role;
+    let wasGuest = false;
     if (!existing) {
       const [created] = await tx
         .insert(workspaceMember)
@@ -296,6 +300,7 @@ export class InvitationAcceptService {
       // Joining again clears `removed_at` on the same row. Their old role doesn't come back: the invitation's does.
       // First, while `removed_at` still says which links were made before the removal.
       await closeLinksMadeBeforeRemoval(tx, scope.workspaceId, userId);
+      wasGuest = existing.role === 'guest' && scope.role !== 'guest';
       await tx
         .update(workspaceMember)
         .set({ removedAt: null, role: scope.role })
@@ -303,13 +308,21 @@ export class InvitationAcceptService {
       joinedId = existing.id;
     }
 
-    const teamMembers = scope.teamId
-      ? await tx
-          .insert(teamMember)
-          .values({ teamId: scope.teamId, userId })
-          .onConflictDoNothing({ target: [teamMember.teamId, teamMember.userId] })
-          .returning({ id: teamMember.id })
-      : [];
+    // A sub-team's parent too, for anyone but a guest (docs/architecture/permissions.md). The sender sees both
+    // (`senderMayInvite`).
+    let teamIds: string[] = [];
+    if (scope.teamId) {
+      const [invitedTo] = await tx.select({ parentId: team.parentId }).from(team).where(eq(team.id, scope.teamId));
+      teamIds = invitedTo?.parentId && role !== 'guest' ? [scope.teamId, invitedTo.parentId] : [scope.teamId];
+    }
+    const teamMembers =
+      teamIds.length === 0
+        ? []
+        : await tx
+            .insert(teamMember)
+            .values(teamIds.map((teamId) => ({ teamId, userId })))
+            .onConflictDoNothing({ target: [teamMember.teamId, teamMember.userId] })
+            .returning({ id: teamMember.id });
 
     let landing: string | null = null;
     let projectMembers: { id: string }[] = [];
@@ -344,6 +357,8 @@ export class InvitationAcceptService {
         teamMembers.map((row) => row.id),
       );
     }
+    // A former guest who comes back as more gets the rows a guest is not sent.
+    if (wasGuest) await resendHiddenFromGuests(tx, scope.workspaceId);
     if (projectMembers.length > 0) {
       await changes.upsert(
         tx,

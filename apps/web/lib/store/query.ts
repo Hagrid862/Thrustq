@@ -618,8 +618,9 @@ export function selectTeamMembers(query: Query, teamId: string): SyncRow<'user'>
 
 /**
  * The people who can see a project, by name: the assignee picker. The permission rule on the local copy
- * (data-model.md, visible_project): current owners; a public project's team; a private project's members who are also
- * in the team. Only current members of the workspace count. Empty for a project the person can't see.
+ * (data-model.md, visible_project): current owners; a public project's team, and in a public team everyone but guests; a
+ * private project's members who are also in the team. Only current members of the workspace count. Empty for a project
+ * the person can't see.
  */
 export function selectProjectViewers(query: Query, projectId: string): SyncRow<'user'>[] {
   const project = query.row('project', projectId);
@@ -640,6 +641,12 @@ export function selectProjectViewers(query: Query, projectId: string): SyncRow<'
   }
   if (project.access === 'public') {
     for (const userId of inTeam) add(userId);
+    if (query.row('team', project.team_id)?.access === 'public') {
+      for (const id of query.ids('currentMembersByWorkspace', project.workspace_id)) {
+        const member = query.row('workspace_member', id);
+        if (member && member.role !== 'guest') add(member.user_id);
+      }
+    }
   } else {
     for (const id of query.ids('projectMembersByProject', projectId)) {
       const member = query.row('project_member', id);
@@ -702,6 +709,18 @@ export function selectWorkspaceRole(query: Query, userId: string): SyncRow<'work
 }
 
 /**
+ * Every team a person can see, by name (the server's `visible_team`): all of them for an owner, the ones they are in,
+ * and, for anyone but a guest, the public ones.
+ */
+export function selectVisibleTeams(query: Query, userId: string): SyncRow<'team'>[] {
+  const role = selectWorkspaceRole(query, userId);
+  if (role === null) return [];
+  if (role === 'owner') return selectTeams(query);
+  const own = new Set(selectTeamsOf(query, userId).map((team) => team.id));
+  return selectTeams(query).filter((team) => own.has(team.id) || (role !== 'guest' && team.access === 'public'));
+}
+
+/**
  * The teams the sidebar lists, by name: every team for an owner, the teams they are in for a member, none for someone
  * who isn't a current member. Teams hold no secrets: a team stays listed even when none of its projects is visible
  * (F9).
@@ -724,7 +743,10 @@ export function canSeeProject(query: Query, project: SyncRow<'project'>, userId:
   const inTeam = query
     .ids('teamMembersByUser', userId)
     .some((id) => query.row('team_member', id)?.team_id === project.team_id);
-  if (!inTeam) return false;
+  // A public project of a public team is for everyone in the workspace but a guest.
+  if (!inTeam) {
+    return role !== 'guest' && project.access === 'public' && query.row('team', project.team_id)?.access === 'public';
+  }
   if (project.access === 'public') return true;
   return query
     .ids('projectMembersByProject', project.id)
@@ -854,11 +876,11 @@ export function selectScopeIssueCount(query: Query, scope: IssueScope): number {
 }
 
 /**
- * The team a page address names, when the person may open its list: a team in their sidebar (every team for an owner,
- * their own for a member). A team they aren't in is `undefined`, the same as one that isn't in the copy (D3).
+ * The team a page address names, when the person may open its list: a team they can see. One they can't is
+ * `undefined`, the same as one that isn't in the copy (D3).
  */
 export function selectTeamOfPerson(query: Query, teamId: string, userId: string): SyncRow<'team'> | undefined {
-  return selectSidebarTeams(query, userId).find((team) => team.id === teamId);
+  return selectVisibleTeams(query, userId).find((team) => team.id === teamId);
 }
 
 /** The archived issues of every project in the copy, the last archived first (#697). */
@@ -1100,7 +1122,7 @@ export type MoveTargets = { team: SyncRow<'team'>; projects: SyncRow<'project'>[
  */
 export function selectMoveTargets(query: Query, userId: string, currentProjectId: string): MoveTargets[] {
   const targets: MoveTargets[] = [];
-  for (const team of selectSidebarTeams(query, userId)) {
+  for (const team of selectVisibleTeams(query, userId)) {
     const projects = selectSidebarProjects(query, team.id, userId).filter((project) => project.id !== currentProjectId);
     if (projects.length > 0) targets.push({ team, projects });
   }

@@ -61,6 +61,6 @@ describe('sending the settings', () => {
     expect(cycleFailureText({ kind: 'applied' }, 'settings')).toBeNull();
     expect(cycleFailureText({ kind: 'elsewhere' }, 'name')).toBeNull();
     expect(cycleFailureText({ kind: 'failed' }, 'name')).toBe('Couldn’t rename the cycle. Try again.');
-    expect(cycleFailureText({ kind: 'not-owner' }, 'settings')).toBe('Only owners can change cycles.');
+    expect(cycleFailureText({ kind: 'not-owner' }, 'settings')).toBe('Only owners and admins can change cycles.');
   });
 });

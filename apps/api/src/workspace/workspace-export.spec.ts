@@ -30,6 +30,9 @@ import {
   createActivityEventRef,
   createComment,
   createCycle,
+  createInitiative,
+  createInitiativeProject,
+  createInitiativeUpdate,
   createIssue,
   createIssueLabel,
   createIssueRelation,
@@ -37,6 +40,7 @@ import {
   createProject,
   createTeam,
   createTeamMember,
+  createWorkspace,
   createWorkspaceMember,
 } from '../test/factories.js';
 import { createLeakFixture, leakMarkers } from '../test/leak.js';
@@ -168,6 +172,42 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
     for (const marker of [...leakMarkers(other.public), ...leakMarkers(other.private)]) {
       expect(answer.text).not.toContain(marker);
     }
+  });
+
+  it('carries initiatives, their projects and their updates (#709)', async () => {
+    const { workspaceId, userId } = await createWorkspaceMember(database.db, { role: 'owner' });
+    const team = await createTeam(database.db, { workspaceId });
+    const secret = await createProject(database.db, { teamId: team.id, workspaceId, access: 'private' });
+    const goal = await createInitiative(database.db, {
+      workspaceId,
+      creatorId: userId,
+      ownerId: userId,
+      status: 'active',
+      targetDate: '2027-03-01',
+    });
+    await createInitiativeProject(database.db, { initiativeId: goal.id, projectId: secret.id });
+    const report = await createInitiativeUpdate(database.db, { initiativeId: goal.id, authorId: userId });
+    // Another workspace's, which must not be in the file.
+    const { id: otherId } = await createWorkspace(database.db);
+    const other = await createInitiative(database.db, { workspaceId: otherId });
+
+    const answer = await download(workspaceId, userId);
+    const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    expect(file.initiatives).toEqual([
+      expect.objectContaining({
+        id: goal.id,
+        name: goal.name,
+        status: 'active',
+        ownerId: userId,
+        creatorId: userId,
+        targetDate: '2027-03-01',
+        projectIds: [secret.id],
+      }),
+    ]);
+    expect(file.initiativeUpdates).toEqual([
+      expect.objectContaining({ id: report.id, initiativeId: goal.id, body: report.body, editedAt: null }),
+    ]);
+    expect(answer.text).not.toContain(other.id);
   });
 
   it('carries comment threads and reactions (#695)', async () => {

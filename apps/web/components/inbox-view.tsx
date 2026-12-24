@@ -195,6 +195,7 @@ export function InboxView({ workspace }: { workspace: string }) {
               snooze={setSnoozing}
               remove={removeOne}
               removeAll={removeMany}
+              markAllRead={markAll.visible ? () => void markAllRead() : undefined}
             />
           </>
         }

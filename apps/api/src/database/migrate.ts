@@ -113,7 +113,12 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public."user"', 'share row exclusive'],
     ['public.change', 'access exclusive'],
   ],
-  '0049_inbox-snooze-reminders': [
+  '0049_add-attachments': [
+    ['public.issue', 'share row exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+  ],
+  '0050_inbox-snooze-reminders': [
     ['public.issue', 'share row exclusive'],
     ['public.notification', 'access exclusive'],
     ['public.notification_preference', 'access exclusive'],
@@ -122,7 +127,7 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.change', 'access exclusive'],
   ],
   // Sign-in writes the account before its session.
-  '0050_web-push': [
+  '0051_web-push': [
     ['public.notification', 'access exclusive'],
     ['public."user"', 'share row exclusive'],
     ['public.session', 'share row exclusive'],

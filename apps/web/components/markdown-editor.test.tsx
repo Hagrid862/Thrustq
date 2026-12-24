@@ -772,3 +772,88 @@ describe('MarkdownEditor', () => {
     });
   });
 });
+
+describe('MarkdownEditor attachments (#701)', () => {
+  afterEach(cleanup);
+
+  const field = () => screen.getByRole('textbox', { name: 'Add a comment' }) as HTMLTextAreaElement;
+  const shot = new File(['x'], 'shot.png', { type: 'image/png' });
+  const paste = (files: File[]) =>
+    fireEvent.paste(field(), { clipboardData: { files, types: ['Files'], getData: () => '' } });
+
+  it('uploads a pasted file and puts its Markdown where the caret was, though the text was typed into since', async () => {
+    let done: (markdown: string) => void = () => {};
+    const attach = vi.fn(() => new Promise<string>((resolve) => (done = resolve)));
+    const onUploading = vi.fn();
+    const user = userEvent.setup();
+    render(<Host initial="Hello" attach={attach} onUploadingChange={onUploading} />);
+    field().focus();
+    field().setSelectionRange(5, 5);
+    paste([shot]);
+
+    await vi.waitFor(() => expect(attach).toHaveBeenCalledWith(shot));
+    expect(screen.getByText('Attaching a file…')).toBeDefined();
+    expect(onUploading).toHaveBeenLastCalledWith(true);
+    await user.type(field(), 'Say: ', { initialSelectionStart: 0, initialSelectionEnd: 0 });
+    await act(async () => done('![shot](/api/attachments/1)'));
+
+    expect(field().value).toBe('Say: Hello\n\n![shot](/api/attachments/1)\n');
+    expect(screen.queryByText('Attaching a file…')).toBeNull();
+    expect(onUploading).toHaveBeenLastCalledWith(false);
+  });
+
+  it('leaves the caret with what was typed while the file was on its way', async () => {
+    let done: (markdown: string) => void = () => {};
+    const attach = vi.fn(() => new Promise<string>((resolve) => (done = resolve)));
+    const user = userEvent.setup();
+    render(<Host attach={attach} />);
+    field().focus();
+    paste([shot]);
+    await vi.waitFor(() => expect(attach).toHaveBeenCalled());
+    await user.keyboard('This crashes when');
+    await act(async () => done('![shot](x)'));
+    await user.keyboard(' I click');
+    expect(field().value).toBe('![shot](x)\n\nThis crashes when I click');
+  });
+
+  it('refuses a file let go beside the field, so the page stays', () => {
+    render(<Host attach={vi.fn()} />);
+    const dataTransfer = { files: [shot], types: ['Files'], dropEffect: 'copy' };
+    expect(fireEvent.dragOver(document.body, { dataTransfer })).toBe(false);
+    expect(dataTransfer.dropEffect).toBe('none');
+    expect(fireEvent.drop(document.body, { dataTransfer })).toBe(false);
+    expect(fireEvent.drop(document.body, { dataTransfer: { types: ['text/plain'] } })).toBe(true);
+  });
+
+  it('adds dropped files one after another, in order, and leaves out one that failed', async () => {
+    const attach = vi.fn(async (file: File) => (file.name === 'bad' ? null : `[${file.name}](x)`));
+    render(<Host attach={attach} />);
+    const files = [new File(['1'], 'one'), new File(['2'], 'bad'), new File(['3'], 'two')];
+    fireEvent.drop(field(), { dataTransfer: { files, types: ['Files'] } });
+    await vi.waitFor(() => expect(field().value).toBe('[one](x)\n\n[two](x)\n'));
+  });
+
+  it('takes no files without somewhere to send them, or when it is read only', () => {
+    const attach = vi.fn();
+    render(<Host attach={attach} readOnly />);
+    paste([shot]);
+    fireEvent.drop(field(), { dataTransfer: { files: [shot], types: ['Files'] } });
+    expect(attach).not.toHaveBeenCalled();
+  });
+
+  it('opens the file dialog from the "/" menu, and offers it only with somewhere to send', async () => {
+    const user = userEvent.setup();
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    render(<Host attach={vi.fn()} />);
+    await user.type(field(), '/attach');
+    await user.click(screen.getByRole('option', { name: /Attach a file/ }));
+    expect(click).toHaveBeenCalledOnce();
+    expect(field().value).toBe('');
+    click.mockRestore();
+
+    cleanup();
+    render(<Host />);
+    await user.type(field(), '/attach');
+    expect(screen.queryByRole('option', { name: /Attach a file/ })).toBeNull();
+  });
+});

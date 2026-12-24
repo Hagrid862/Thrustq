@@ -105,6 +105,15 @@ const envSchema = z.object({
       }),
   ).default('0 * * * *'),
   CLEANUP_TIME_ZONE: optional(z.string().refine(isTimeZone, 'Must be an IANA time zone, like UTC')).default('UTC'),
+  // Attached files (#701, docs/guides/setup.md, Attachments). The most one workspace may keep, in megabytes.
+  ATTACHMENT_WORKSPACE_LIMIT_MB: optional(whole(1, 10_000_000)).default(1024),
+  // An S3-compatible bucket for new files. Unset: they are kept in the database. The endpoint, bucket and both keys
+  // are set together (see `loadConfig`).
+  S3_ENDPOINT: optional(z.url({ protocol: /^https?$/ })),
+  S3_BUCKET: optional(z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'Must be a bucket name')),
+  S3_REGION: optional(z.string().regex(/^[a-z0-9-]{1,40}$/, 'Must be a region name, like auto or eu-central-1')),
+  S3_ACCESS_KEY_ID: optional(z.string().regex(/^[!-~]+$/, 'Must not contain spaces or line breaks')),
+  S3_SECRET_ACCESS_KEY: optional(z.string().regex(/^[!-~]+$/, 'Must not contain spaces or line breaks')),
   // Error tracking (docs/guides/monitoring.md). Unset: nothing is sent.
   SENTRY_DSN: optional(z.url({ protocol: /^https$/ })),
   // Web push (docs/guides/setup.md, Web push). Both keys unset: push is off. `VAPID_SUBJECT` defaults to
@@ -171,6 +180,11 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     } else if (!vapidKeys(publicKey.trim(), privateKey.trim(), 'mailto:check@invalid')) {
       problems.push('- VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY: Must be one P-256 key pair, base64url');
     }
+  }
+  const bucket = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'];
+  // A half-set bucket would quietly keep files in the database.
+  if (bucket.some((name) => env[name]) || env.S3_REGION) {
+    for (const name of bucket) if (!env[name]) problems.push(`- ${name}: Required with the other S3_ variables`);
   }
   if (result.success && problems.length === 0) {
     return {

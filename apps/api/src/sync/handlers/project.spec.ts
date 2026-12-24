@@ -95,6 +95,7 @@ describe('the project contract', () => {
   it('takes a prefix only to create, and a team only where no project changes team', () => {
     expect(takers('prefix')).toEqual(['project.create', 'team.create']);
     expect(takers('team_id')).toEqual([
+      'dashboard.set_sharing',
       'issue_template.create',
       'project.create',
       'saved_view.create',

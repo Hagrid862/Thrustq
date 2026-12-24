@@ -794,6 +794,13 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'saved_view.delete',
       'saved_view.set_sharing',
       'saved_view.set_display',
+      // The creator's own (`dashboard.spec.ts`).
+      'dashboard.create',
+      'dashboard.rename',
+      'dashboard.add_chart',
+      'dashboard.remove_chart',
+      'dashboard.set_sharing',
+      'dashboard.delete',
       'assignment.mark_seen',
       'assignment.mark_all_seen',
       'notification.mark_read',

@@ -174,6 +174,20 @@ describe('applyPull', () => {
     expect(store.rows('document_comment').map((row) => row.id)).toEqual([id('f8')]);
   });
 
+  it('purges the issue templates of a lost project or team (#703)', async () => {
+    await both(
+      pull('1051', [
+        upsert('issue_template', rows.template(id('f3'), { team_id: TEAM, project_id: SEC })),
+        upsert('issue_template', rows.template(id('f4'), { team_id: TEAM })),
+        upsert('issue_template', rows.template(id('f5'))),
+      ]),
+    );
+    await both(pull('1057', [], { purge: { projects: [SEC] } }));
+    expect(store.rows('issue_template').map((row) => row.id)).toEqual([id('f4'), id('f5')]);
+    await both(pull('1058', [], { purge: { teams: [TEAM], projects: [WEB] } }));
+    expect(store.rows('issue_template').map((row) => row.id)).toEqual([id('f5')]);
+  });
+
   it('purges a lost team with its members and cycles', async () => {
     await both(pull('1057', [], { purge: { teams: [TEAM], projects: [WEB, SEC] } }));
     expect(store.rows('workspace')).toHaveLength(1);

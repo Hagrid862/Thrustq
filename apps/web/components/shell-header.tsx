@@ -45,6 +45,7 @@ export const shellCard =
  */
 export function ShellHeader({ title, breadcrumb, pages, views, actions, className }: Props) {
   const Root = title || breadcrumb || actions ? 'header' : 'div';
+  const search = Root === 'header' && <HeaderSearchButton />;
   const header = (
     <Root
       className={cx(
@@ -66,16 +67,19 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
         </div>
         {pages && (
           <>
+            {/* Before the pages in the DOM as it is above them on screen, so Tab follows what a phone shows. */}
+            <div className="shrink-0 max-md:order-1 md:hidden">{search}</div>
             {/* Ends the first line on phones. */}
             <span aria-hidden className="hidden max-md:order-1 max-md:block max-md:w-full" />
             <div className="flex shrink-0 max-md:order-2 max-md:flex-1 max-md:pl-8">{pages}</div>
           </>
         )}
-        {views}
+        {/* The second line on phones too (a narrow window with a mouse draws the switch there). */}
+        {pages ? <div className="flex shrink-0 max-md:order-2">{views}</div> : views}
         <span className={cx('flex-1', Boolean(pages) && 'max-md:hidden')} />
       </div>
       <ShellSyncIndicator />
-      {Root === 'header' && <HeaderSearchButton />}
+      {!pages && search}
       {actions && (
         <div
           className={cx(

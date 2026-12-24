@@ -13,6 +13,7 @@ import {
   searchNeedle,
   snippetWithRanges,
 } from '@thrustq/shared';
+import { projectLabel, sharedProjectNames } from '../project/labels';
 import {
   canSeeProject,
   personLabel,
@@ -56,6 +57,8 @@ export function selectDocumentPlaces(query: Query, userId: string): PlaceOption[
     .rows('project')
     .filter((project) => canSeeProject(query, project, userId, role))
     .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  // Every team has a Triage project: the menus and headings that list places tell two of one name apart.
+  const shared = sharedProjectNames(projects);
   const places: PlaceOption[] =
     role === 'guest' ? [] : [{ key: 'workspace', teamId: null, projectId: null, name: 'Workspace', archived: false }];
   for (const team of selectVisibleTeams(query, userId)) {
@@ -66,7 +69,7 @@ export function selectDocumentPlaces(query: Query, userId: string): PlaceOption[
         key: `project:${project.id}`,
         teamId: null,
         projectId: project.id,
-        name: project.name,
+        name: projectLabel(project, shared, team.name),
         archived: project.archived_at !== null,
       });
     }
@@ -182,7 +185,11 @@ export function selectDocumentArchived(query: Query, documentId: string): boolea
 
 /** The name of a document's place. `''` while it isn't in the copy. */
 export function selectPlaceName(query: Query, place: DocumentPlace): string {
-  if (place.projectId) return query.row('project', place.projectId)?.name ?? '';
+  if (place.projectId) {
+    const project = query.row('project', place.projectId);
+    if (!project) return '';
+    return projectLabel(project, sharedProjectNames(query.rows('project')), query.row('team', project.team_id)?.name);
+  }
   if (place.teamId) return query.row('team', place.teamId)?.name ?? '';
   return 'Workspace';
 }

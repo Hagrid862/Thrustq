@@ -54,6 +54,8 @@ async function setup(change: RefusedChange = comment) {
   );
   const view = render(tree(true));
   await user.click(screen.getByRole('button', { name: 'Review change' }));
+  // The dialog's code is fetched on demand.
+  await screen.findByRole('dialog');
   /** The change is gone from the status, and the line with it. */
   const goElsewhere = () => {
     status.refused = undefined;

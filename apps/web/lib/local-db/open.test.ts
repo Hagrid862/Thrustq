@@ -205,6 +205,27 @@ describe('openLocalDatabase', () => {
       expect(await readDrafts(reopened.db)).toEqual([draft]);
     });
 
+    it('keeps a draft of a document a document’s, so “Use mine” saves it as one (#710)', async () => {
+      const first = await openLocalDatabase(ANA, WORKSPACE);
+      const draft = {
+        issue_id: ISSUE,
+        kind: 'document' as const,
+        text: 'My text',
+        base_version: 2,
+        server_version: 3,
+        source: 'rejected' as const,
+        updated_at: '2026-12-10T10:00:00.000Z',
+      };
+      await putDraft(first.db, draft);
+      const meta = await first.db.meta.get('sync');
+      await first.db.meta.put({ ...(meta as NonNullable<typeof meta>), schema_version: LOCAL_SCHEMA_VERSION - 1 });
+      first.db.close();
+
+      const reopened = await openLocalDatabase(ANA, WORKSPACE);
+      expect(reopened.status).toBe('schema_reset');
+      expect(await readDrafts(reopened.db)).toEqual([draft]);
+    });
+
     it('rescues the description drafts from a newer database it cannot open, and from an older one without the table', async () => {
       const draft = { issue_id: ISSUE, text: 'My text', base_version: 0, server_version: 1, source: 'rejected' };
       await writeOtherVersion(

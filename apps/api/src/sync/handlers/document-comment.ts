@@ -1,11 +1,10 @@
 import { NotFoundException } from '@nestjs/common';
-import { DOCUMENT_COMMENT_REACTION_LIMIT } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import { type DocumentCommentRow, documentComment } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
-import { lockDocument } from './document.js';
+import { lockDocument, reactionsAfter } from './document.js';
 
 // Comments on documents (#710): threads one level deep, like the ones on issues. Only the author edits or deletes; a
 // delete wins over a later edit and leaves an empty tombstone, which no pull gets. Each handler locks the document
@@ -119,19 +118,9 @@ export const documentCommentReact: MutationHandler<'document_comment.react'> = a
     if (reacted) throw deleted();
     return {};
   }
-  const mine = (entry: { emoji: string; user_id: string }) => entry.emoji === emoji && entry.user_id === actor.userId;
-  if (row.reactions.some(mine) === reacted) return {};
-  if (reacted && row.reactions.length >= DOCUMENT_COMMENT_REACTION_LIMIT) {
-    throw new MutationRejection('validation_failed', 'This comment has too many reactions');
-  }
-  await tx
-    .update(documentComment)
-    .set({
-      reactions: reacted
-        ? [...row.reactions, { emoji, user_id: actor.userId }]
-        : row.reactions.filter((entry) => !mine(entry)),
-    })
-    .where(eq(documentComment.id, commentId));
+  const reactions = reactionsAfter(row.reactions, actor.userId, emoji, reacted);
+  if (reactions === null) return {};
+  await tx.update(documentComment).set({ reactions }).where(eq(documentComment.id, commentId));
   await changes.upsert(tx, 'document_comment', commentId);
   return {};
 };

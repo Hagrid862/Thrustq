@@ -1033,6 +1033,25 @@ export const documentMove = defineMutation({
   online: true,
 });
 
+/** The icon of a document and its colour; a field left out stays as it is, and `null` takes it off. */
+export const documentSetAppearance = defineMutation({
+  name: 'document.set_appearance',
+  args: documentField({
+    icon: projectIconSchema.nullable().optional(),
+    color: labelColorSchema.nullable().optional(),
+  }).refine((args) => args.icon !== undefined || args.color !== undefined, { message: 'Needs an icon or a colour' }),
+  result: empty,
+  online: false,
+});
+
+/** Puts the person's emoji on a document, or takes it off. */
+export const documentReact = defineMutation({
+  name: 'document.react',
+  args: documentField({ emoji: emojiSchema, reacted: z.boolean() }),
+  result: empty,
+  online: false,
+});
+
 /** To the trash, with everything under it. */
 export const documentDelete = defineMutation({
   name: 'document.delete',
@@ -1094,6 +1113,8 @@ export const mutationRegistry = createMutationRegistry([
   documentCreate,
   documentSetTitle,
   documentSetContent,
+  documentSetAppearance,
+  documentReact,
   documentMove,
   documentDelete,
   documentRestore,

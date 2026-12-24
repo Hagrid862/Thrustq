@@ -3,7 +3,7 @@
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
 
 import { CYCLE_ACTIVE_STATUSES, utcDate } from '../cycle.js';
-import { DOCUMENT_COMMENT_REACTION_LIMIT, documentDescendants } from '../document.js';
+import { DOCUMENT_MAX_DEPTH, documentDepth, documentDescendants, withReaction } from '../document.js';
 import { isEstimateOnScale } from '../estimate.js';
 import { FAVORITE_LIMIT, reorderFavorites } from '../favorite.js';
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
@@ -373,6 +373,8 @@ export const optimisticMutators: OptimisticMutators = {
     if (args.parent_id) {
       const parent = view.get('document', args.parent_id);
       if (!parent || parent.team_id !== teamId || parent.project_id !== projectId) return;
+      // One level too deep is refused by the server: showing it would let the person write text that is then lost.
+      if (documentDepth((id) => view.get('document', id), parent.id) >= DOCUMENT_MAX_DEPTH) return;
     }
     view.put('document', {
       id: args.id,
@@ -385,6 +387,9 @@ export const optimisticMutators: OptimisticMutators = {
       content_version: 0,
       creator_id: userId,
       updated_by: userId,
+      icon: null,
+      color: null,
+      reactions: [],
       created_at: at,
       updated_at: at,
     });
@@ -404,6 +409,19 @@ export const optimisticMutators: OptimisticMutators = {
       updated_by: userId,
       updated_at: at,
     });
+  },
+  'document.set_appearance': (view, args) => {
+    const document = view.get('document', args.document_id);
+    if (!document) return;
+    const icon = args.icon === undefined ? document.icon : args.icon;
+    const color = args.color === undefined ? document.color : args.color;
+    if (icon === document.icon && color === document.color) return;
+    view.put('document', { ...document, icon, color });
+  },
+  'document.react': (view, { document_id, emoji, reacted }, { userId }) => {
+    const document = view.get('document', document_id);
+    const reactions = document && withReaction(document.reactions, userId, emoji, reacted);
+    if (document && reactions) view.put('document', { ...document, reactions });
   },
   'document.delete': (view, args) => {
     const document = view.get('document', args.document_id);
@@ -449,16 +467,8 @@ export const optimisticMutators: OptimisticMutators = {
   },
   'document_comment.react': (view, { document_comment_id, emoji, reacted }, { userId }) => {
     const comment = view.get('document_comment', document_comment_id);
-    if (!comment) return;
-    const mine = (entry: { emoji: string; user_id: string }) => entry.emoji === emoji && entry.user_id === userId;
-    if (comment.reactions.some(mine) === reacted) return;
-    if (reacted && comment.reactions.length >= DOCUMENT_COMMENT_REACTION_LIMIT) return;
-    view.put('document_comment', {
-      ...comment,
-      reactions: reacted
-        ? [...comment.reactions, { emoji, user_id: userId }]
-        : comment.reactions.filter((entry) => !mine(entry)),
-    });
+    const reactions = comment && withReaction(comment.reactions, userId, emoji, reacted);
+    if (comment && reactions) view.put('document_comment', { ...comment, reactions });
   },
   'issue.create': (view, args, { userId, mutationId, at, result }) => {
     if (view.get('issue', args.id)) return;

@@ -88,16 +88,24 @@ export async function isUnder(client: Client, documentId: string, ancestorId: st
 /** A row of the walk down from a document. */
 export type Below = { id: string; level: number; deleted: boolean };
 
-/** The documents under `documentId`, level by level (1 is a child), the deleted ones included. */
+/**
+ * The documents under `documentId`, level by level (1 is a child), the deleted ones included. The whole of it, however
+ * deep: a move takes deleted documents along, which can put them past `DOCUMENT_MAX_DEPTH`, and one the walk missed
+ * would stay in the old place.
+ */
 export async function documentsUnder(client: Client, documentId: string): Promise<Below[]> {
   const found: Below[] = [];
+  const seen = new Set([documentId]);
   let parents = [documentId];
-  for (let level = 1; parents.length > 0 && level <= DOCUMENT_MAX_DEPTH; level++) {
-    const rows = await client
-      .select({ id: document.id, deletedAt: document.deletedAt })
-      .from(document)
-      .where(inArray(document.parentId, parents))
-      .orderBy(document.id);
+  for (let level = 1; parents.length > 0; level++) {
+    const rows = (
+      await client
+        .select({ id: document.id, deletedAt: document.deletedAt })
+        .from(document)
+        .where(inArray(document.parentId, parents))
+        .orderBy(document.id)
+    ).filter((row) => !seen.has(row.id));
+    for (const row of rows) seen.add(row.id);
     found.push(...rows.map((row) => ({ id: row.id, level, deleted: row.deletedAt !== null })));
     parents = rows.map((row) => row.id);
   }
@@ -108,17 +116,19 @@ export interface VersionContext {
   readonly tx: Transaction;
   readonly actor: Actor;
   readonly now: Date;
+  /** When the device made the change: before `now` for one made offline. */
+  readonly madeAt?: Date;
   readonly clientId?: string;
 }
 
 /**
  * Keeps what the document says after a save. Saves of one person from one device within
- * `DOCUMENT_VERSION_WINDOW_MINUTES` of the first are one version, except a save that drops much of the text, and one
+ * `DOCUMENT_VERSION_WINDOW_MINUTES` of the first, and of the one before, are one version, except a save that drops much of the text, and one
  * that asks for its own (`apart`): a text someone else wrote, or wrote on another device, is never written over in the
  * history. The oldest go past `DOCUMENT_VERSION_LIMIT`.
  */
 export async function recordVersion(
-  { tx, actor, now, clientId }: VersionContext,
+  { tx, actor, now, madeAt = now, clientId }: VersionContext,
   row: Pick<DocumentRow, 'id' | 'title' | 'content'>,
   apart = false,
 ): Promise<void> {
@@ -128,18 +138,21 @@ export async function recordVersion(
     .where(eq(documentVersion.documentId, row.id))
     .orderBy(desc(documentVersion.createdAt), desc(documentVersion.id))
     .limit(1);
+  const window = DOCUMENT_VERSION_WINDOW_MINUTES * 60_000;
   const folds =
     !apart &&
     clientId !== undefined &&
     latest !== undefined &&
     latest.authorId === actor.userId &&
     latest.clientId === clientId &&
-    now.getTime() - latest.createdAt.getTime() < DOCUMENT_VERSION_WINDOW_MINUTES * 60_000 &&
+    now.getTime() - latest.createdAt.getTime() < window &&
+    // Saves made hours apart offline arrive together: they are not one.
+    madeAt.getTime() - latest.updatedAt.getTime() < window &&
     row.content.length > latest.content.length - DOCUMENT_VERSION_SHRINK;
   if (folds) {
     await tx
       .update(documentVersion)
-      .set({ title: row.title, content: row.content, updatedAt: now })
+      .set({ title: row.title, content: row.content, updatedAt: madeAt })
       .where(eq(documentVersion.id, latest.id));
     return;
   }
@@ -149,8 +162,9 @@ export async function recordVersion(
     content: row.content,
     authorId: actor.userId,
     clientId: clientId ?? null,
+    // Ordered by when the server took them; `updatedAt` says when the person wrote.
     createdAt: now,
-    updatedAt: now,
+    updatedAt: madeAt,
   });
   const old = tx
     .select({ id: documentVersion.id })

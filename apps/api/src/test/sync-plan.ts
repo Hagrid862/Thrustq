@@ -1063,6 +1063,33 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
+    6,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.documents(userId));
+      if (!target) return null;
+      return {
+        name: 'document.set_appearance',
+        args: {
+          document_id: target.id,
+          icon: p.rng.pick([null, 'rocket', 'bug']),
+          color: p.rng.pick([null, 'red', 'blue']),
+        },
+      };
+    },
+  ],
+  [
+    7,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.documents(userId));
+      return target
+        ? {
+            name: 'document.react',
+            args: { document_id: target.id, emoji: p.rng.pick(['👍', '🎉']), reacted: p.rng.chance(0.7) },
+          }
+        : null;
+    },
+  ],
+  [
     8,
     (p, userId) => {
       const target = p.rng.maybePick(p.documents(userId, true));
@@ -1094,7 +1121,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    5,
+    9,
     (p, userId) => {
       const target = p.documentComment(userId, true);
       return target ? { name: 'document_comment.delete', args: { document_comment_id: target.id } } : null;

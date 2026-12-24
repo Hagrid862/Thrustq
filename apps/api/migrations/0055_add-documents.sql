@@ -7,6 +7,9 @@ CREATE TABLE "document" (
 	"title" text NOT NULL,
 	"content" text DEFAULT '' NOT NULL,
 	"content_version" integer DEFAULT 0 NOT NULL,
+	"icon" text,
+	"color" text,
+	"reactions" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"creator_id" uuid NOT NULL,
 	"updated_by" uuid NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -16,7 +19,10 @@ CREATE TABLE "document" (
 	"deleted_root_id" uuid,
 	CONSTRAINT "document_title_check" CHECK (char_length(btrim("document"."title", E' \t\n\r')) between 1 and 255),
 	CONSTRAINT "document_content_check" CHECK (char_length("document"."content") <= 100000),
-	CONSTRAINT "document_place_check" CHECK (num_nonnulls("document"."team_id", "document"."project_id") <= 1)
+	CONSTRAINT "document_place_check" CHECK (num_nonnulls("document"."team_id", "document"."project_id") <= 1),
+	CONSTRAINT "document_icon_check" CHECK ("document"."icon" in ('folder', 'rocket', 'target', 'flag', 'star', 'bolt', 'bulb', 'bug', 'code', 'database', 'globe', 'device-mobile', 'shield', 'tool', 'chart-bar', 'users')),
+	CONSTRAINT "document_color_check" CHECK ("document"."color" in ('red', 'blue', 'purple', 'orange', 'green')),
+	CONSTRAINT "document_reactions_check" CHECK (jsonb_typeof("document"."reactions") = 'array')
 );
 --> statement-breakpoint
 CREATE TABLE "document_comment" (
@@ -73,6 +79,7 @@ CREATE INDEX "document_parent_id_idx" ON "document" USING btree ("parent_id") WH
 CREATE INDEX "document_deleted_at_idx" ON "document" USING btree ("deleted_at") WHERE "document"."deleted_at" is not null;--> statement-breakpoint
 CREATE INDEX "document_deleted_root_id_idx" ON "document" USING btree ("deleted_root_id") WHERE "document"."deleted_root_id" is not null;--> statement-breakpoint
 CREATE INDEX "document_comment_document_id_idx" ON "document_comment" USING btree ("document_id");--> statement-breakpoint
+CREATE INDEX "document_comment_workspace_id_idx" ON "document_comment" USING btree ("workspace_id");--> statement-breakpoint
 CREATE INDEX "document_version_document_id_idx" ON "document_version" USING btree ("document_id","created_at","id");--> statement-breakpoint
 ALTER TABLE "attachment" ADD CONSTRAINT "attachment_document_id_document_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."document"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "attachment_document_id_idx" ON "attachment" USING btree ("document_id") WHERE "attachment"."document_id" is not null;--> statement-breakpoint

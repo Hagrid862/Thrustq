@@ -110,6 +110,8 @@ export const mutationActivityKinds = {
   'document.create': [],
   'document.set_title': [],
   'document.set_content': [],
+  'document.set_appearance': [],
+  'document.react': [],
   'document.move': [],
   'document.delete': [],
   'document.restore': [],

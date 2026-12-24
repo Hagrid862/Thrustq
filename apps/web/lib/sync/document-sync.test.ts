@@ -1,6 +1,6 @@
-import { type MutationResultEntry, type PushRequest, pushRequestSchema } from '@thrustq/shared';
+import { DOCUMENT_MAX_DEPTH, type MutationResultEntry, type PushRequest, pushRequestSchema } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { applyPullChanges, openLocalDatabase, readDraft, readQueue } from '../local-db';
+import { applyPullChanges, openLocalDatabase, readDraft, readQueue, uuid7 } from '../local-db';
 import { ANA, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { Store } from '../store/store';
 import { anchorsOf } from './dangling';
@@ -116,6 +116,17 @@ describe('documents in the sync engine (#710)', () => {
 
     expect(await db.document.count()).toBe(0);
     expect(await db.document_comment.count()).toBe(0);
+  });
+
+  it('shows no sub-document below the last level, which the server would refuse with the text written in it', async () => {
+    const { engine, store } = await open();
+    let parent = DOC;
+    for (let level = 2; level <= DOCUMENT_MAX_DEPTH + 1; level++) {
+      const child = uuid7();
+      await engine.mutate('document.create', { id: child, title: 'Sub', project_id: WEB, parent_id: parent });
+      expect(store.row('document', child) !== undefined).toBe(level <= DOCUMENT_MAX_DEPTH);
+      if (level <= DOCUMENT_MAX_DEPTH) parent = child;
+    }
   });
 
   it('knows which rows a queued change of a document needs', () => {

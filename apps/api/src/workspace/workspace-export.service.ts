@@ -363,10 +363,13 @@ export class WorkspaceExportService {
         parentId: row.parentId,
         title: row.title,
         content: row.content,
+        icon: row.icon,
+        color: row.color,
         creatorId: row.creatorId,
         updatedById: row.updatedBy,
         createdAt: iso(row.createdAt),
         updatedAt: iso(row.updatedAt),
+        reactions: row.reactions.map((reaction) => ({ userId: reaction.user_id, emoji: reaction.emoji })),
         comments: comments
           .filter((item) => item.documentId === row.id)
           .map((item) => ({

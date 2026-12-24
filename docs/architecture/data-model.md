@@ -381,6 +381,8 @@ Index `(project_id)`. A project's health is the health of its newest update.
 | `title` | `text` | 1 to 255 characters |
 | `content` | `text` | Markdown, up to 100,000 characters |
 | `content_version` | `integer` | +1 on every change of `content` |
+| `icon`, `color` | `text` | Null. A project icon name and a label color |
+| `reactions` | `jsonb` | `[{ "emoji", "user_id" }]`, at most 500 |
 | `creator_id`, `updated_by` | `uuid` | FK `user` |
 | `created_at`, `updated_at` | `timestamptz` | |
 | `deleted_at`, `deleted_by` | | Set while in the trash |
@@ -1287,7 +1289,7 @@ A workspace template is the owners'; a team template is anyone's who sees its te
 
 ### Documents and their comments: anyone who sees the place
 
-`document.create`, `.set_title`, `.set_content`, `.delete`, `document_comment.create`, `.edit`, `.delete` (author), `.set_resolved` and `.react` are offline; `document.move` and `document.restore` are online. Arguments: [sync protocol](sync-protocol.md#arguments-and-results).
+`document.create`, `.set_title`, `.set_content`, `.set_appearance`, `.react`, `.delete`, `document_comment.create`, `.edit`, `.delete` (author), `.set_resolved` and `.react` are offline; `document.move` and `document.restore` are online. Arguments: [sync protocol](sync-protocol.md#arguments-and-results).
 
 ### Your own account: any member, online
 

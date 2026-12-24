@@ -17,7 +17,7 @@ import {
   CYCLE_LENGTH_WEEKS_MAX,
   CYCLE_LENGTH_WEEKS_MIN,
   type DisplayOptions,
-  type DocumentCommentReaction,
+  type DocumentReaction,
   ESTIMATE_MAX,
   type EstimateScale,
   estimateScaleSchema,
@@ -1383,6 +1383,11 @@ export const document = pgTable(
     content: text().notNull().default(''),
     /** +1 on every change of `content` (`document.set_content`). */
     contentVersion: integer().notNull().default(0),
+    /** A name of `projectIconSchema`; null draws the default. */
+    icon: text(),
+    /** Null draws the default. */
+    color: text().$type<LabelColor>(),
+    reactions: jsonb().$type<DocumentReaction[]>().notNull().default([]),
     creatorId: uuid()
       .notNull()
       .references(() => user.id, { onDelete: 'restrict' }),
@@ -1410,6 +1415,9 @@ export const document = pgTable(
     check('document_title_check', hasTrimmedLength(t.title, ISSUE_TITLE_MAX_LENGTH)),
     check('document_content_check', isAtMost(t.content, MARKDOWN_MAX_LENGTH)),
     check('document_place_check', sql`num_nonnulls(${t.teamId}, ${t.projectId}) <= 1`),
+    check('document_icon_check', isOneOf(t.icon, projectIconSchema.options)),
+    check('document_color_check', isOneOf(t.color, labelColorSchema.options)),
+    check('document_reactions_check', sql`jsonb_typeof(${t.reactions}) = 'array'`),
   ],
 );
 
@@ -1435,7 +1443,7 @@ export const documentComment = pgTable(
       .references(() => user.id, { onDelete: 'restrict' }),
     /** Markdown, not empty, and empty only on a deleted one. */
     body: text().notNull(),
-    reactions: jsonb().$type<DocumentCommentReaction[]>().notNull().default([]),
+    reactions: jsonb().$type<DocumentReaction[]>().notNull().default([]),
     editedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     resolvedAt: timestamp({ withTimezone: true }),
@@ -1444,6 +1452,7 @@ export const documentComment = pgTable(
   },
   (t) => [
     index('document_comment_document_id_idx').on(t.documentId),
+    index('document_comment_workspace_id_idx').on(t.workspaceId),
     check(
       'document_comment_body_check',
       sql`(${t.deletedAt} is not null or ${trimmed(t.body)} <> '') and ${isAtMost(t.body, MARKDOWN_MAX_LENGTH)}`,

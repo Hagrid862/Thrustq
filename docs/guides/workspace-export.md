@@ -203,6 +203,8 @@ One entry for each [document](../product/documents.md) ([#710](https://github.co
 | `teamId`, `projectId`    | Where it is. Both `null`: it is the workspace's                                    |
 | `parentId`               | The document it is under, in the same place, or `null`                             |
 | `title`, `content`       | The title and the Markdown text. Earlier versions of them are not exported         |
+| `icon`, `color`          | The icon chosen for it and its color, or `null`                                    |
+| `reactions`              | Reactions to the document itself (`userId`, `emoji`)                               |
 | `creatorId`, `updatedById` | `userId`s of `members`                                                           |
 | `createdAt`, `updatedAt` | When it was made and last changed                                                  |
 | `comments`               | Its comments, oldest first: `id`, `authorId`, `body`, `parentId`, `createdAt`, `editedAt`, `resolvedAt`, `resolvedById`, `reactions` (`userId`, `emoji`). Deleted ones are not listed |

@@ -14,7 +14,9 @@ import {
   documentCreate,
   documentDelete,
   documentMove,
+  documentReact,
   documentRestore,
+  documentSetAppearance,
   documentSetContent,
   documentSetTitle,
 } from './document.js';
@@ -149,6 +151,8 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'document.create': documentCreate,
   'document.set_title': documentSetTitle,
   'document.set_content': documentSetContent,
+  'document.set_appearance': documentSetAppearance,
+  'document.react': documentReact,
   'document.move': documentMove,
   'document.delete': documentDelete,
   'document.restore': documentRestore,

@@ -5,7 +5,9 @@ import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { memo } from 'react';
 import { cx } from '../lib/cx';
-import { inboxTime, isSystemNotification, notificationPhrase, notificationWhat } from '../lib/inbox/describe';
+import { inboxTime, notificationPhrase, notificationWhat } from '../lib/inbox/describe';
+import { isSystemNotification } from '../lib/inbox/filters';
+import { timeLabel } from '../lib/inbox/times';
 import { commentHash } from '../lib/issue/comment-anchor';
 import { issueKey } from '../lib/issue/issue-key';
 import { fullDate } from '../lib/list/format-date';
@@ -20,6 +22,8 @@ type Props = {
   /** The workspace slug of the address: the row's link. */
   workspace: string;
   /** The keyboard selection's props for this row (`useSelection().itemProps`): the roving tab stop, the marks, focus. */
+  /** The Inbox's clock (`useInboxClock`), which moves when a snooze ends, so the row stops saying it is snoozed. */
+  now: string;
   item: SelectionItemProps;
   /** The person opened the issue from this row (a click, or `Enter`): the Inbox marks it read. Stable. */
   onOpen: (notificationId: string) => void;
@@ -35,7 +39,7 @@ type Props = {
  * selection reads. The title is the row's link, stretched over the row; following it (click or `Enter`) calls
  * `onOpen`. It reads its own notification, issue and person, so a change to one re-renders one row.
  */
-export const InboxRow = memo(function InboxRow({ notificationId, workspace, item, onOpen }: Props) {
+export const InboxRow = memo(function InboxRow({ notificationId, workspace, now, item, onOpen }: Props) {
   const notification = useRow('notification', notificationId);
   const issue = useIssue(notification?.issue_id);
   const project = useRow('project', issue?.project_id);
@@ -47,16 +51,16 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, item
   // A reminder and a due date have no one behind them: their `actor_id` is the person reading.
   const actor = system ? undefined : author;
   const who = actor ? personLabel(actor) : 'Someone';
-  // One that was snoozed and came back shows when it did (#704).
-  const shownAt =
-    notification.snoozed_until && notification.snoozed_until <= new Date().toISOString()
-      ? notification.snoozed_until
-      : notification.created_at;
+  // One still snoozed shows only when the Inbox is asked for them, and says until when. One that came back shows when
+  // it did (#704).
+  const snoozedUntil = notification.snoozed_until;
+  const snoozed = snoozedUntil !== null && snoozedUntil > now;
+  const shownAt = snoozedUntil !== null && !snoozed ? snoozedUntil : notification.created_at;
   const unread = notification.read_at === null;
   const summary = [
     notificationPhrase(who, notification),
     `${key}: ${issue.title}`,
-    unread ? 'unread' : 'read',
+    snoozed ? `snoozed until ${timeLabel(new Date(snoozedUntil))}` : unread ? 'unread' : 'read',
     fullDate(shownAt),
   ].join(', ');
 
@@ -126,6 +130,11 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, item
       >
         {inboxTime(shownAt)}
       </time>
+      {snoozed && (
+        <span aria-hidden title={`Snoozed until ${timeLabel(new Date(snoozedUntil))}`} data-snoozed="">
+          <Icon as={IconAlarm} className="shrink-0 text-text-tertiary" />
+        </span>
+      )}
     </div>
   );
 });

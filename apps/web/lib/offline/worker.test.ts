@@ -59,7 +59,8 @@ function setup(
         return stores.delete(name);
       },
     },
-    clients: { claim },
+    clients: { claim, matchAll: vi.fn(async () => []), openWindow: vi.fn(async () => null) },
+    registration: { showNotification: vi.fn(async () => {}) },
     skipWaiting,
     fetch,
     addEventListener: (type: string, listener: (event: never) => void) => {
@@ -898,8 +899,15 @@ describe('a new build', () => {
     expect(installWorker(setup(async () => html()).scope, shellConfig('abc')).cacheName).toBe('thrustq-shell-abc');
   });
 
-  it('registers for the four events it handles', () => {
-    expect([...setup(async () => html()).listeners.keys()].sort()).toEqual(['activate', 'fetch', 'install', 'message']);
+  it('registers for the six events it handles', () => {
+    expect([...setup(async () => html()).listeners.keys()].sort()).toEqual([
+      'activate',
+      'fetch',
+      'install',
+      'message',
+      'notificationclick',
+      'push',
+    ]);
   });
 });
 
@@ -924,7 +932,14 @@ describe('the script', () => {
       JSON,
     });
     vm.runInContext(workerScript(shellConfig('abc')), context);
-    expect([...handlers.keys()].sort()).toEqual(['activate', 'fetch', 'install', 'message']);
+    expect([...handlers.keys()].sort()).toEqual([
+      'activate',
+      'fetch',
+      'install',
+      'message',
+      'notificationclick',
+      'push',
+    ]);
 
     const { event, response } = fetchEvent(PAGE);
     handlers.get('fetch')?.(event);
@@ -937,5 +952,73 @@ describe('the script', () => {
     expect(script.startsWith('(function installWorker(')).toBe(true);
     expect(script).toContain('"buildId":"abc"');
     expect(script.trimEnd().endsWith(');')).toBe(true);
+  });
+});
+
+describe('web push (#704)', () => {
+  const waited = () => {
+    const pending: Promise<unknown>[] = [];
+    return { waitUntil: (promise: Promise<unknown>) => void pending.push(promise), done: () => Promise.all(pending) };
+  };
+
+  async function push(data: { json(): unknown } | null) {
+    const { scope, worker } = setup(async () => html());
+    const { waitUntil, done } = waited();
+    worker.onPush({ data, waitUntil });
+    await done();
+    return vi.mocked(scope.registration.showNotification).mock.calls;
+  }
+
+  it('shows what the server sent', async () => {
+    const message = { title: 'WEB-1 A bug', body: 'Ana commented', url: '/acme/issue/WEB-1', tag: 'thrustq-1' };
+    expect(await push({ json: () => message })).toEqual([
+      [
+        'WEB-1 A bug',
+        {
+          body: 'Ana commented',
+          tag: 'thrustq-1',
+          renotify: true,
+          icon: '/icon-192.png',
+          data: { url: '/acme/issue/WEB-1' },
+        },
+      ],
+    ]);
+  });
+
+  it('shows something for a push it cannot read', async () => {
+    const unreadable = {
+      json: () => {
+        throw new SyntaxError('not JSON');
+      },
+    };
+    expect((await push(unreadable))[0]?.[0]).toBe('Thrustq');
+    expect((await push(null))[0]?.[0]).toBe('Thrustq');
+  });
+
+  async function click(url: unknown, open: string[] = []) {
+    const { scope, worker } = setup(async () => html());
+    const focus = vi.fn(async () => {});
+    vi.mocked(scope.clients.matchAll).mockResolvedValue(open.map((href) => ({ url: href, focus })));
+    const close = vi.fn();
+    const { waitUntil, done } = waited();
+    worker.onNotificationClick({ notification: { data: { url }, close }, waitUntil });
+    await done();
+    expect(close).toHaveBeenCalled();
+    return { opened: vi.mocked(scope.clients.openWindow).mock.calls.flat(), focus };
+  }
+
+  it('brings forward the window that shows the place, and opens one otherwise', async () => {
+    const there = await click('/acme/inbox', [`${ORIGIN}/acme/inbox`]);
+    expect(there.focus).toHaveBeenCalled();
+    expect(there.opened).toEqual([]);
+    const elsewhere = await click('/acme/inbox', [`${ORIGIN}/acme/my-issues`]);
+    expect(elsewhere.focus).not.toHaveBeenCalled();
+    expect(elsewhere.opened).toEqual([`${ORIGIN}/acme/inbox`]);
+  });
+
+  it('never leaves the app, whatever a message holds', async () => {
+    for (const url of ['https://evil.test/x', '//evil.test/x', 'javascript:alert(1)', 7]) {
+      expect((await click(url)).opened, String(url)).toEqual([`${ORIGIN}/`]);
+    }
   });
 });

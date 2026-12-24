@@ -23,6 +23,8 @@ export function MarkAllReadButton({ visible, run }: { visible: boolean; run: () 
     <Button
       variant="text"
       size="small"
+      // No room beside the header's other buttons below 360 px: the Inbox actions menu has it there too.
+      className="max-[22.5rem]:hidden"
       onClick={() => {
         void run();
         focusList();

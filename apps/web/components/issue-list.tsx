@@ -61,6 +61,7 @@ const PHONE_ROW_HEIGHT = 44;
 function selectionKey(scope: IssueScope): string {
   if ('projectId' in scope) return `project:${scope.projectId}`;
   if ('cycleId' in scope) return `cycle:${scope.cycleId}`;
+  if ('tab' in scope) return `my:${scope.tab}`;
   return 'teamId' in scope ? `team:${scope.teamId}` : `assignee:${scope.assigneeId}`;
 }
 
@@ -210,7 +211,7 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
     reveal: selection.focusSelected,
     cellsHidden: touchPhone,
     // My issues shows no assignee unless asked to, and `A` has never been a key of it (F10).
-    assigneeHidden: mine && !properties.assignee,
+    assigneeHidden: kind === 'mine' && !properties.assignee,
     markedIds: selection.markedIds,
     columns,
   });

@@ -47,9 +47,13 @@ What a kept page holds: the rendered shell of the address (the workspace slug, t
 - An online load always reaches the server (network first), so after a deploy **the next online load uses the new build**; the kept pages are replaced as they are visited.
 - Offline, the old build is what is shown until the new worker takes over. When the connection returns, the first sync with the old code gets the answer of ADR 0002: the server supports the current and the previous protocol version, and an older client gets `upgrade_required`, on which the web **reloads once** (`lib/sync/upgrade.ts`). That reload is a navigation, the network answers it, and it brings the new build. It cannot be answered from the cache, because the cache is used only when the network fails. So an old shell never keeps syncing with a newer API than ADR 0002 allows.
 
+## Web push
+
+The same worker shows [web push](setup.md#web-push) messages (#704). On `push` it shows a notification with the `title`, `body` and `tag` the API sent (a plain "Thrustq" one when the message can't be read, since a browser may take the permission from a site whose push shows nothing). On `notificationclick` it brings forward a window already at that address, else opens a new one, and only for an address of its own origin. Neither touches a cache. Turning push on waits for the worker, so it works where the worker is registered: production builds.
+
 ## Sign-out
 
-`signOut` (`lib/auth/sign-out.ts`) deletes the whole local database and then calls `removeShell`: it **unregisters the worker and deletes every `thrustq-shell-*` cache**, before it ends the session and also when that fails offline. The worker goes first, because one that still controlled the sign-in screen would keep that page's built files again. The sign-in page itself is never kept, so offline after a sign-out nothing opens. Another tab that hears the sign-out goes to sign-in; the caches and the registration are shared by the browser, so there is nothing more for it to delete. The next sign-in registers the worker again.
+`signOut` (`lib/auth/sign-out.ts`) deletes the whole local database and then calls `removeShell`: it turns this browser's push subscription off and **unregisters the worker and deletes every `thrustq-shell-*` cache**, before it ends the session and also when that fails offline. The worker goes first, because one that still controlled the sign-in screen would keep that page's built files again. The sign-in page itself is never kept, so offline after a sign-out nothing opens. Another tab that hears the sign-out goes to sign-in; the caches and the registration are shared by the browser, so there is nothing more for it to delete. The next sign-in registers the worker again.
 
 ## Tests
 

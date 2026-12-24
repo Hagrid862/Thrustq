@@ -323,7 +323,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the pictures, the files of an issue, the GitHub integration and the invitation of a sign-in request, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the pictures, the files of an issue, the GitHub integration, push subscriptions and the invitation of a sign-in request, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
@@ -409,6 +409,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('project_update_project_id_project_id_fk', 'r'),
         key('project_update_workspace_id_workspace_id_fk', 'r'),
         key('project_workspace_id_workspace_id_fk', 'r'),
+        key('push_subscription_session_id_session_id_fk', 'c'),
+        key('push_subscription_user_id_user_id_fk', 'c'),
         key('reaction_comment_id_comment_id_fk', 'r'),
         key('reaction_issue_id_issue_id_fk', 'r'),
         key('reaction_user_id_user_id_fk', 'r'),
@@ -497,6 +499,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'project_member USING btree (user_id)',
         'project USING btree (team_id)',
         'project_update USING btree (project_id)',
+        'push_subscription USING btree (session_id)',
+        'push_subscription USING btree (user_id)',
         'reaction USING btree (issue_id)',
         'saved_view USING btree (shared_with_team_id) WHERE (shared_with_team_id IS NOT NULL)',
         'saved_view USING btree (user_id)',

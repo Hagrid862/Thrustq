@@ -52,6 +52,10 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'GET /api/auth/sessions': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
   'DELETE /api/auth/sessions': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
   'DELETE /api/auth/sessions/{sessionId}': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  // Web push (#704): the person's own browsers. Never a token's: it must not point push at an address of its own.
+  'GET /api/push/config': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'PUT /api/push/subscriptions': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'DELETE /api/push/subscriptions': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
   'POST /api/workspaces': { reach: 'cookie', kind: 'own', testedIn: null },
   'POST /api/tokens': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },
   'GET /api/tokens': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },

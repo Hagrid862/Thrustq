@@ -711,6 +711,14 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
   });
   track('dashboard', boardOfMine.id, 'dashboard of a person in T', ['teamMember'], { needles: [boardOfMine.name] });
   track('dashboard', boardOfOpen.id, 'dashboard shared with T', inP, { needles: [boardOfOpen.name] });
+  const boardOfTheirs = await createDashboard(db, {
+    userId: projectMemberOfS.userId,
+    workspaceId,
+    name: 'Dashboard zq-board-theirs',
+  });
+  track('dashboard', boardOfTheirs.id, 'dashboard of a member of S', ['projectMember'], {
+    needles: [boardOfTheirs.name],
+  });
 
   // Notifications, subscriptions and preferences (#431, P7, P8): the person's own, in the user scope, and the first two
   // only while the person sees the issue. A person who lost the issue still has the row, and it is never delivered.

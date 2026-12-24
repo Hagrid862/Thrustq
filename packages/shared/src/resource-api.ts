@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { attachmentSchema } from './attachment.js';
 import { cycleCooldownWeeksSchema, cycleLengthWeeksSchema, cycleStartWeekdaySchema } from './cycle.js';
+import { dashboardChartSchema, dashboardChartsSchema } from './dashboard.js';
 import { displayOptionsSchema } from './display-options.js';
 import { estimateScaleSchema } from './estimate.js';
 import { initiativeStatusSchema } from './initiative.js';
@@ -59,6 +60,7 @@ export const teamInWorkspaceParamsSchema = z.object({ workspaceId: id, teamId: i
 export const teamStatusParamsSchema = z.object({ workspaceId: id, teamId: id, statusId: id });
 export const templateParamsSchema = z.object({ templateId: id });
 export const viewParamsSchema = z.object({ viewId: id });
+export const dashboardParamsSchema = z.object({ dashboardId: id });
 export const labelParamsSchema = z.object({ labelId: id });
 export const notificationParamsSchema = z.object({ notificationId: id });
 export const issueCommentRefParamsSchema = z.object({ idOrKey: issueRefSchema, commentId: uuidSchema });
@@ -78,6 +80,7 @@ export type TeamInWorkspaceParams = z.infer<typeof teamInWorkspaceParamsSchema>;
 export type TeamStatusParams = z.infer<typeof teamStatusParamsSchema>;
 export type TemplateParams = z.infer<typeof templateParamsSchema>;
 export type ViewParams = z.infer<typeof viewParamsSchema>;
+export type DashboardParams = z.infer<typeof dashboardParamsSchema>;
 export type LabelParams = z.infer<typeof labelParamsSchema>;
 export type NotificationParams = z.infer<typeof notificationParamsSchema>;
 export type IssueCommentRefParams = z.infer<typeof issueCommentRefParamsSchema>;
@@ -334,6 +337,25 @@ export const updateViewBodySchema = z
   .refine(atLeastOne, NEEDS_ONE);
 export type UpdateViewBody = z.infer<typeof updateViewBodySchema>;
 
+export const createDashboardBodySchema = z.strictObject({
+  name: syncNameSchema,
+  /** Each chart is the query string of the Insights page's address; empty is the count by status. */
+  charts: dashboardChartsSchema.optional(),
+});
+export type CreateDashboardBody = z.infer<typeof createDashboardBodySchema>;
+
+/** Charts are added and removed one at a time, so that two writers keep each other's. A removal is applied first. */
+export const updateDashboardBodySchema = z
+  .strictObject({
+    name: syncNameSchema.optional(),
+    add_chart: dashboardChartSchema.optional(),
+    remove_chart: dashboardChartSchema.optional(),
+    /** A team shares the dashboard with it, `null` makes it personal again. */
+    shared_with_team_id: uuidSchema.nullable().optional(),
+  })
+  .refine(atLeastOne, NEEDS_ONE);
+export type UpdateDashboardBody = z.infer<typeof updateDashboardBodySchema>;
+
 export const updateLabelBodySchema = z
   .strictObject({
     name: syncNameSchema.optional(),
@@ -398,6 +420,8 @@ export const templateSchema = syncRowSchemas.issue_template;
 export const templatePageSchema = pageOf(templateSchema);
 export const viewSchema = syncRowSchemas.saved_view;
 export const viewPageSchema = pageOf(viewSchema);
+export const dashboardSchema = syncRowSchemas.dashboard;
+export const dashboardPageSchema = pageOf(dashboardSchema);
 export const labelRowSchema = syncRowSchemas.label;
 export type LabelRow = z.infer<typeof labelRowSchema>;
 export const reminderSchema = z.object({ issue_id: z.uuid(), remind_at: timestampSchema.nullable() });
@@ -435,4 +459,6 @@ export type Template = z.infer<typeof templateSchema>;
 export type TemplatePage = z.infer<typeof templatePageSchema>;
 export type View = z.infer<typeof viewSchema>;
 export type ViewPage = z.infer<typeof viewPageSchema>;
+export type Dashboard = z.infer<typeof dashboardSchema>;
+export type DashboardPage = z.infer<typeof dashboardPageSchema>;
 export type GitLinkList = z.infer<typeof gitLinkListSchema>;

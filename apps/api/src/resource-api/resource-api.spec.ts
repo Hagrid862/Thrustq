@@ -285,6 +285,33 @@ describe.runIf(hasTestDatabase)('the resource API', () => {
     await call('get', `${ws()}/issues?view_id=${view.id}`, undefined, 404);
   });
 
+  it('keeps dashboards, changes their charts one at a time, and lets only the creator change a shared one', async () => {
+    const board = await post(`${ws()}/dashboards`, { name: 'Bugs' });
+    expect(board).toMatchObject({ name: 'Bugs', charts: [], shared_with_team_id: null });
+    const path = `/dashboards/${board.id}`;
+    expect(await patch(path, { add_chart: 'slice=priority' })).toMatchObject({ charts: ['slice=priority'] });
+    // A removal goes first, so one request swaps a chart.
+    expect(await patch(path, { remove_chart: 'slice=priority', add_chart: 'slice=team' })).toMatchObject({
+      charts: ['slice=team'],
+    });
+    expect(await patch(path, { name: 'Open bugs', shared_with_team_id: teamId })).toMatchObject({
+      name: 'Open bugs',
+      shared_with_team_id: teamId,
+    });
+    expect(ids((await get(`${ws()}/dashboards`)).items)).toEqual([board.id]);
+
+    const creator = secret;
+    const other = { name: 'teammate', scope: 'read_write' as const, expiresInDays: 30 };
+    secret = (await app.get(ApiTokenService).create(memberId, other)).secret;
+    expect(await get(path)).toMatchObject({ name: 'Open bugs' });
+    await call('patch', path, { name: 'Mine' }, 403);
+    await call('delete', path, undefined, 403);
+    secret = creator;
+
+    expect(await del(path)).toEqual({ id: board.id, deleted: true });
+    await call('get', path, undefined, 404);
+  });
+
   it('duplicates, archives, deletes and restores issues', async () => {
     const parent = await newIssue({ title: 'Parent', description: 'Text', priority: 'high' });
     await newIssue({ title: 'Child', parent_id: parent.id });

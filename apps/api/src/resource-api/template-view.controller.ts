@@ -220,13 +220,17 @@ export class TemplateViewController {
     const target = { saved_view_id: viewId };
     const { name, filters, layout, display, shared_with_team_id } = body;
     const steps: Step[] = [];
+    const share: Step | undefined =
+      shared_with_team_id === undefined
+        ? undefined
+        : { name: 'saved_view.set_sharing', args: { ...target, team_id: shared_with_team_id } };
+    // Making it personal comes first and sharing it last, so the team is never shown a change meant for after or before.
+    if (share && shared_with_team_id === null) steps.push(share);
     if (name !== undefined || filters !== undefined || layout !== undefined) {
       steps.push({ name: 'saved_view.update', args: { ...target, name, filters, layout } });
     }
     if (display !== undefined) steps.push({ name: 'saved_view.set_display', args: { ...target, display } });
-    if (shared_with_team_id !== undefined) {
-      steps.push({ name: 'saved_view.set_sharing', args: { ...target, team_id: shared_with_team_id } });
-    }
+    if (share && shared_with_team_id !== null) steps.push(share);
     const write = { user, workspaceId, key: keyOf(header), response };
     await this.writes.run(write, fingerprint(['saved_view.update', viewId], body), () => steps);
     return this.rows.one(user, workspaceId, 'saved_view', viewId);

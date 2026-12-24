@@ -155,7 +155,7 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
       await http.delete(`/api/invitations/${pending.id}`).expect(401);
 
       // Another workspace's owner can't see or revoke it either: not found, as if it didn't exist.
-      await as(stranger).revoke(pending.id).expect(403);
+      await as(stranger).revoke(pending.id).expect(404);
       const otherOwner = (await createWorkspaceMember(database.db, { role: 'owner' })).userId;
       await as(otherOwner).revoke(pending.id).expect(404);
       expect((await as(otherOwner).list().expect(200)).body.invitations).toEqual([]);
@@ -180,7 +180,7 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
         .invite({ emails: [`  ${email.toUpperCase()} `] })
         .expect(201);
       const { results } = createEmailInvitationsResultSchema.parse(response.body);
-      expect(results).toMatchObject([{ email, status: 'invited', inOtherWorkspace: false }]);
+      expect(results).toMatchObject([{ email, status: 'invited' }]);
       const id = results[0]?.invitation?.id ?? '';
 
       const stored = await row(id);
@@ -251,15 +251,15 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
         })
         .expect(201);
       const { results } = createEmailInvitationsResultSchema.parse(body);
-      expect(results.map(({ email, status, inOtherWorkspace }) => ({ email, status, inOtherWorkspace }))).toEqual([
-        { email: 'not an address', status: 'invalid_email', inOtherWorkspace: false },
+      expect(results.map(({ email, status }) => ({ email, status }))).toEqual([
+        { email: 'not an address', status: 'invalid_email' },
         // Owners are in every team.
-        { email: ownerEmail, status: 'already_in_scope', inOtherWorkspace: false },
+        { email: ownerEmail, status: 'already_in_scope' },
         // In the workspace, not in the team: added directly with a mutation, no invitation.
-        { email: memberEmail, status: 'in_workspace', inOtherWorkspace: false },
-        // The invitation is still sent: the owner only gets the hint (D19).
-        { email: elsewhere, status: 'invited', inOtherWorkspace: true },
-        { email: fresh, status: 'invited', inOtherWorkspace: false },
+        { email: memberEmail, status: 'in_workspace' },
+        // Someone of another workspace is invited like anyone else, and the answer says nothing about it (#716).
+        { email: elsewhere, status: 'invited' },
+        { email: fresh, status: 'invited' },
       ]);
       expect(results.filter((r) => r.invitation === null).map((r) => r.status)).toEqual([
         'invalid_email',

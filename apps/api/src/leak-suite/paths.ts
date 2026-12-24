@@ -40,6 +40,7 @@ export interface RouteEntry {
     | 'token-reach.spec.ts'
     | 'issue-api-paths.spec.ts'
     | 'resource-api-paths.spec.ts'
+    | 'workspaces.spec.ts'
     | null;
 }
 
@@ -252,6 +253,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     testedIn: 'issue-api-paths.spec.ts',
   },
   'POST /api/notifications/read': { reach: 'read_write', kind: 'write', testedIn: 'issue-api-paths.spec.ts' },
+  // The switcher's unread counts (#716): only the workspaces the caller is in now.
+  'GET /api/notifications/unread': { reach: 'cookie', kind: 'read', testedIn: 'workspaces.spec.ts' },
   'GET /api/examples/{id}': { reach: 'cookie', kind: 'scaffold', testedIn: null },
   'POST /api/examples': { reach: 'cookie', kind: 'scaffold', testedIn: null },
   // Everything around issues (#713): each is its mutation's rule for writes and the pull's filter for reads.

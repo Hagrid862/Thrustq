@@ -684,7 +684,7 @@ describe('read tools', () => {
     });
     const result = await client.callTool({ name: 'list_labels', arguments: {} });
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toMatch(/no workspace in Thrustq yet/);
+    expect(textOf(result)).toMatch(/reaches no workspace/);
   });
 
   it('returns issue text as data: a hostile title cannot close the markers', async () => {

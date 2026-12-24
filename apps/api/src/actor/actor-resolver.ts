@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import type { ApiTokenScope } from '@thrustq/shared';
 import type { Request, Response } from 'express';
 import { SessionService } from '../auth/session.service.js';
@@ -13,7 +13,28 @@ export interface RequestUser {
    * Set when the request came with an API token instead of the session cookie. It acts as the person and never has
    * more than they do; `scope` only narrows what the route that opted in lets it do.
    */
-  readonly credential?: { readonly kind: 'api_token'; readonly id: string; readonly scope: ApiTokenScope };
+  readonly credential?: {
+    readonly kind: 'api_token';
+    readonly id: string;
+    readonly scope: ApiTokenScope;
+    /** The one workspace the token reaches (#716). Null: its owner is in none it may reach. */
+    readonly workspaceId: string | null;
+  };
+}
+
+/** No workspace has it: what a token that reaches none is scoped to, so every lookup finds nothing. */
+const NO_WORKSPACE = '00000000-0000-0000-0000-000000000000';
+
+/**
+ * The workspace a request is held to when it names one in a query or a body, or may name none (a `{workspaceId}` path
+ * segment is `ActorGuard`'s to check). A browser session keeps what it named. An API token reaches one workspace
+ * (#716): naming another is 404, as for one that doesn't exist, and naming none means that one.
+ */
+export function scopedWorkspace(user: RequestUser, requested?: string): string | undefined {
+  if (!user.credential) return requested;
+  const own = user.credential.workspaceId ?? NO_WORKSPACE;
+  if (requested !== undefined && requested.toLowerCase() !== own) throw new NotFoundException();
+  return own;
 }
 
 /**

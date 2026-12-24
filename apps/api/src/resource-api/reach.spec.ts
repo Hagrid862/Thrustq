@@ -24,13 +24,10 @@ describe('the workspace a token reaches', () => {
     expect(() => reachable(bound(HOME), OTHER)).toThrow(NotFoundException);
   });
 
-  it('lets a session, and a token that carries no binding, reach whatever their person reaches', () => {
-    const token = { userId: 'u', credential: { kind: 'api_token', id: 't', scope: 'read' } } as unknown as RequestUser;
-    for (const user of [token, session]) {
-      expect(reachable(user)).toBeUndefined();
-      expect(reachable(user, OTHER)).toBe(OTHER);
-      expect(() => assertReaches(user, OTHER)).not.toThrow();
-    }
+  it('lets a session reach whatever its person reaches', () => {
+    expect(reachable(session)).toBeUndefined();
+    expect(reachable(session, OTHER)).toBe(OTHER);
+    expect(() => assertReaches(session, OTHER)).not.toThrow();
   });
 
   it('lets a token bound to no workspace reach none', () => {

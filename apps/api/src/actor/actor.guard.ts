@@ -12,7 +12,7 @@ import { Reflector } from '@nestjs/core';
 import { ApiSecurity } from '@nestjs/swagger';
 import type { ApiTokenScope } from '@thrustq/shared';
 import type { Request, Response } from 'express';
-import { ActorResolver, type RequestUser } from './actor-resolver.js';
+import { ActorResolver, type RequestUser, scopedWorkspace } from './actor-resolver.js';
 import { PersonLimiter } from './person-limiter.js';
 import { bearerOf, TokenActorResolver } from './token-actor-resolver.js';
 
@@ -76,6 +76,8 @@ export function apiTokenAllowed(reflector: Reflector, context: ExecutionContext)
  *    - Otherwise the token is looked up: malformed, unknown, revoked or expired is `401` with the cookie's body, over a
  *      limit `429`; a `read` token on a `read_write` route is `403`. A valid token or session is counted per person, tokens and the cookie apart
  *      (`PersonLimiter`), before that check, and over the limit the answer is `429`.
+ *      A `{workspaceId}` in the path other than the token's workspace is `404` (#716); routes that name a workspace
+ *      elsewhere use `scopedWorkspace`.
  * 4. No bearer header: the session cookie. Other `Authorization` schemes are ignored.
  */
 @Injectable()
@@ -103,6 +105,9 @@ export class ActorGuard implements CanActivate {
         throw new ForbiddenException('This API token can only read');
       }
       request.user = tokenUser;
+      // A token reaches one workspace (#716): a route under another one answers as for one that isn't there.
+      const { workspaceId } = request.params;
+      if (typeof workspaceId === 'string') scopedWorkspace(tokenUser, workspaceId);
       return true;
     }
     const user = await this.resolver.resolve(request, http.getResponse<Response>());

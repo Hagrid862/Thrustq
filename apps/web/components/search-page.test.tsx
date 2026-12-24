@@ -151,7 +151,7 @@ describe('recent searches', () => {
     const other = { userId: 'someone', workspaceId: owner.workspaceId };
     addRecentSearch(owner, 'mine');
     addRecentSearch(other, 'theirs');
-    forgetRecentSearches(owner);
+    forgetRecentSearches([owner]);
     expect(recentSearches(owner)).toEqual(['mine']);
     expect(recentSearches(other)).toEqual([]);
     forgetRecentSearches();

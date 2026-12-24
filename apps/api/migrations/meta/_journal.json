@@ -435,6 +435,13 @@
       "when": 1798123469518,
       "tag": "0061_add-dashboards",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798125678386,
+      "tag": "0062_api-token-workspace",
+      "breakpoints": true
     }
   ]
 }

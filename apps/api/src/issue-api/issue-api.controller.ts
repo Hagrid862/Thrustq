@@ -89,7 +89,7 @@ import {
 } from '@thrustq/shared';
 import type { Response } from 'express';
 import { AllowApiToken, SignedIn } from '../actor/actor.guard.js';
-import type { RequestUser } from '../actor/actor-resolver.js';
+import { type RequestUser, scopedWorkspace } from '../actor/actor-resolver.js';
 import { REPLAYED_HEADER, ValidationException } from '../common/errors.js';
 import { isIdempotencyKey } from './idempotency.js';
 import { IssueReader } from './issue-reader.service.js';
@@ -240,7 +240,8 @@ export class IssueApiController {
     @Param({ schema: issueRefParamsSchema }) params: IssueRefParams,
     @Query({ schema: issueGetQuerySchema }) query: IssueGetQuery,
   ): Promise<IssueDetail> {
-    return this.reader.detail(user.userId, params.idOrKey, query);
+    const workspace_id = scopedWorkspace(user, query.workspace_id);
+    return this.reader.detail(user.userId, params.idOrKey, { ...query, workspace_id });
   }
 
   /** The comments of an issue, oldest first, paged. */
@@ -253,7 +254,8 @@ export class IssueApiController {
     @Param({ schema: issueRefParamsSchema }) params: IssueRefParams,
     @Query({ schema: issuePageQuerySchema }) query: IssuePageQuery,
   ): Promise<CommentPage> {
-    return this.reader.comments(user.userId, params.idOrKey, query);
+    const workspace_id = scopedWorkspace(user, query.workspace_id);
+    return this.reader.comments(user.userId, params.idOrKey, { ...query, workspace_id });
   }
 
   /** The Activity of an issue, oldest first, paged. */
@@ -266,7 +268,8 @@ export class IssueApiController {
     @Param({ schema: issueRefParamsSchema }) params: IssueRefParams,
     @Query({ schema: issuePageQuerySchema }) query: IssuePageQuery,
   ): Promise<ActivityPage> {
-    return this.reader.activity(user.userId, params.idOrKey, query);
+    const workspace_id = scopedWorkspace(user, query.workspace_id);
+    return this.reader.activity(user.userId, params.idOrKey, { ...query, workspace_id });
   }
 
   /**
@@ -296,7 +299,10 @@ export class IssueApiController {
     @Headers('idempotency-key') key: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ): Promise<Issue> {
-    return reply(response, await this.writer.update(user, params.idOrKey, query.workspace_id, body, keyOf(key)));
+    return reply(
+      response,
+      await this.writer.update(user, params.idOrKey, scopedWorkspace(user, query.workspace_id), body, keyOf(key)),
+    );
   }
 
   /** Adds a label (`issue.add_label`). Adding one the issue has is fine. */
@@ -322,7 +328,13 @@ export class IssueApiController {
   ): Promise<Issue> {
     return reply(
       response,
-      await this.writer.addLabel(user, params.idOrKey, query.workspace_id, body.label_id, keyOf(key)),
+      await this.writer.addLabel(
+        user,
+        params.idOrKey,
+        scopedWorkspace(user, query.workspace_id),
+        body.label_id,
+        keyOf(key),
+      ),
     );
   }
 
@@ -346,7 +358,13 @@ export class IssueApiController {
   ): Promise<Issue> {
     return reply(
       response,
-      await this.writer.removeLabel(user, params.idOrKey, query.workspace_id, params.labelId, keyOf(key)),
+      await this.writer.removeLabel(
+        user,
+        params.idOrKey,
+        scopedWorkspace(user, query.workspace_id),
+        params.labelId,
+        keyOf(key),
+      ),
     );
   }
 
@@ -375,7 +393,10 @@ export class IssueApiController {
     @Headers('idempotency-key') key: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ): Promise<Issue> {
-    return reply(response, await this.writer.addRelation(user, params.idOrKey, query.workspace_id, body, keyOf(key)));
+    return reply(
+      response,
+      await this.writer.addRelation(user, params.idOrKey, scopedWorkspace(user, query.workspace_id), body, keyOf(key)),
+    );
   }
 
   /**
@@ -401,7 +422,13 @@ export class IssueApiController {
   ): Promise<Issue> {
     return reply(
       response,
-      await this.writer.removeRelation(user, params.idOrKey, query.workspace_id, params.relationId, keyOf(key)),
+      await this.writer.removeRelation(
+        user,
+        params.idOrKey,
+        scopedWorkspace(user, query.workspace_id),
+        params.relationId,
+        keyOf(key),
+      ),
     );
   }
 
@@ -425,7 +452,10 @@ export class IssueApiController {
     @Headers('idempotency-key') key: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ): Promise<Comment> {
-    return reply(response, await this.writer.comment(user, params.idOrKey, query.workspace_id, body, keyOf(key)));
+    return reply(
+      response,
+      await this.writer.comment(user, params.idOrKey, scopedWorkspace(user, query.workspace_id), body, keyOf(key)),
+    );
   }
 
   /** Resolves a thread (`comment.set_resolved`), named by its first comment. Fine to repeat. */
@@ -449,7 +479,14 @@ export class IssueApiController {
   ): Promise<Comment> {
     return reply(
       response,
-      await this.writer.setResolved(user, params.idOrKey, query.workspace_id, params.commentId, true, keyOf(key)),
+      await this.writer.setResolved(
+        user,
+        params.idOrKey,
+        scopedWorkspace(user, query.workspace_id),
+        params.commentId,
+        true,
+        keyOf(key),
+      ),
     );
   }
 
@@ -474,7 +511,14 @@ export class IssueApiController {
   ): Promise<Comment> {
     return reply(
       response,
-      await this.writer.setResolved(user, params.idOrKey, query.workspace_id, params.commentId, false, keyOf(key)),
+      await this.writer.setResolved(
+        user,
+        params.idOrKey,
+        scopedWorkspace(user, query.workspace_id),
+        params.commentId,
+        false,
+        keyOf(key),
+      ),
     );
   }
 
@@ -499,7 +543,10 @@ export class IssueApiController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<ReactionList> {
     const what = { commentId: query.comment_id ?? null, emoji: params.emoji, add: true };
-    return reply(response, await this.writer.react(user, params.idOrKey, query.workspace_id, what, keyOf(key)));
+    return reply(
+      response,
+      await this.writer.react(user, params.idOrKey, scopedWorkspace(user, query.workspace_id), what, keyOf(key)),
+    );
   }
 
   /** Takes the caller’s emoji away (`reaction.remove`). One that is not there is fine. */
@@ -523,6 +570,9 @@ export class IssueApiController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<ReactionList> {
     const what = { commentId: query.comment_id ?? null, emoji: params.emoji, add: false };
-    return reply(response, await this.writer.react(user, params.idOrKey, query.workspace_id, what, keyOf(key)));
+    return reply(
+      response,
+      await this.writer.react(user, params.idOrKey, scopedWorkspace(user, query.workspace_id), what, keyOf(key)),
+    );
   }
 }

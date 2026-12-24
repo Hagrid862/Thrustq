@@ -6,6 +6,7 @@
 import {
   IconArchive,
   IconBell,
+  IconBuilding,
   IconChartBar,
   IconFileText,
   IconFilter2,
@@ -110,6 +111,35 @@ function viewCommand({ workspace, go }: NavigationOptions, view: NavigationView,
     description: view.teamName,
     searchOnly: !inStep,
     run: opener(go, routes.view(workspace, view.id)),
+  };
+}
+
+/** Another of the person's workspaces (#716). `go` loads the page in full. */
+export function workspaceCommand(
+  row: { id: string; name: string; slug: string },
+  go: (href: string) => void,
+  inStep: boolean,
+): Command {
+  return {
+    id: `${inStep ? 'step:' : ''}workspace:${row.id}`,
+    title: inStep ? row.name : `Switch to ${row.name}`,
+    group: 'navigation',
+    icon: IconBuilding,
+    keywords: ['workspace'],
+    searchOnly: !inStep,
+    run: opener(go, routes.myIssues(row.slug)),
+  };
+}
+
+/** The step "Switch workspace" (`O` then `W`). */
+export function workspaceStep(
+  rows: readonly { id: string; name: string; slug: string }[],
+  go: (href: string) => void,
+): CommandStep {
+  return {
+    title: 'Switch workspace',
+    placeholder: 'Find a workspace…',
+    commands: rows.map((row) => workspaceCommand(row, go, true)),
   };
 }
 

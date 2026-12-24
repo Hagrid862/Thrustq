@@ -65,7 +65,7 @@ On a phone, see [phone web](#phone-web).
 - Link opened on another device than the one that asked: that device is signed in; the original screen keeps waiting, and the code still works there until it's used or expires.
 - Email doesn't arrive: "Resend link" after a short delay.
 - Session expired while working: signed-out state. Unsynced local changes are kept and sync after sign-in (F17).
-- User already has a workspace and opens a link to a different one: "Not found" (D13).
+- A link into a workspace the person is not in: "Not found". A link into another of their own workspaces opens it (#716).
 
 **Screens:** `[SIGNIN]`, `[SIGNIN-CONFIRM]`, `[WS-CREATE]`, `[LIST]` empty state, `[SHELL]`.
 
@@ -87,7 +87,7 @@ On a phone, see [phone web](#phone-web).
 **Alternatives and errors**
 - Email belongs to someone already in that scope: inline "Already in this workspace" / "Already in this team" / "Already in this project".
 - Email belongs to someone in the workspace but not in this team or project: added directly, no invitation needed. They see it on next sync.
-- Email belongs to someone in **another** workspace: they can't join until they leave it (D19). The owner sees a hint; the invitation is still sent.
+- Email belongs to someone in **another** workspace: invited like anyone else, and they join this one as well (#716). The owner is told nothing about their other workspaces.
 - Invalid email: inline error, the rest of the list still sends.
 - Member (not owner): the sidebar entry isn't shown.
 
@@ -108,9 +108,7 @@ flowchart TD
   D -- expired / revoked / used --> E[Invitation invalid: ask the owner for a new one]
   D -- valid --> F{Email invite: same address? D18}
   F -- no --> G[Wrong account: sign in with the invited address]
-  F -- yes --> H{In another workspace? D19}
-  H -- yes --> I[Blocked: one workspace per user, D13]
-  H -- no --> J[Join workspace / team / project]
+  F -- yes --> J[Join workspace / team / project]
   J --> K[Land on the invited scope]
 ```
 
@@ -122,10 +120,9 @@ flowchart TD
 **Alternatives and errors**
 - Expired (after 7 days), revoked or already used (links are single-use): `[INVITE-ACCEPT]` invalid state with "Ask the owner for a new invitation" (D18).
 - Email invitation, signed in with a different address: wrong-account state with "Sign out and use the invited address" (D18).
-- Already in another workspace: blocked state, "Leave your current workspace first" (D19).
 - Already in that workspace, team or project: goes straight to it.
 
-**Screens:** `[INVITE-ACCEPT]` (valid, invalid, wrong account, blocked), `[SIGNIN]`.
+**Screens:** `[INVITE-ACCEPT]` (valid, invalid, wrong account), `[SIGNIN]`.
 
 ---
 
@@ -569,7 +566,7 @@ Recorded as D16–D25 in the [MVP scope](mvp-scope.md#decisions). Former questio
 | D16 (G1) | Sign-in method | Email magic link, plus a sign-in code in the same email (added in the platform review, #13). |
 | D17 (G2) | Workspace creation | First user or an allowlist only. Everyone else joins through an invitation. |
 | D18 (G3) | Invitation rules | Email invitations work only for that address. Link invitations are single-use. Both expire after 7 days. |
-| D19 (G4) | Already in another workspace | Blocked, with a message to leave the current workspace first (D13). |
+| D19 (G4) | Already in another workspace | Was: blocked, with a message to leave first (D13). Since #716 the person joins it as well. |
 | D20 (G5) | Public project membership | No member list, the whole team is in. Turning private, the owner chooses who stays. |
 | D21 (G6) | Default Triage project | Always public, can't be deleted, prefix chosen when the team is created. The owner can rename it. |
 | D22 (G7) | Label creation | Anyone, from the label picker. |
@@ -591,5 +588,5 @@ Settled in [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md).
 
 - Deleting issues: not in the Must list. Canceled covers it. Delete can come later.
 - Due dates, sub-issues and Activity on the issue: Should, with no flow of their own. They are fields and blocks of the issue view ([components](../design/components.md#issue-view-blocks-38-page-components-21604)).
-- Leaving and deleting a workspace: not prototyped. Built since (#700): "Leave workspace" in the workspace menu, which D19 needs, and "Delete workspace" in workspace settings, with 14 days to take it back ([deletion](../architecture/data-model.md#deletion)).
+- Leaving and deleting a workspace: not prototyped. Built since (#700): "Leave workspace" in the workspace menu, and "Delete workspace" in workspace settings, with 14 days to take it back ([deletion](../architecture/data-model.md#deletion)).
 - Allowlist management (who maintains it, where): an operator setting, not a product flow in the MVP.

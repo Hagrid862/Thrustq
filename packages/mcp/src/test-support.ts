@@ -73,6 +73,7 @@ export function comment(overrides: Record<string, unknown> = {}) {
 export const me = {
   user: { id: ids.user, email: 'ada@example.test', name: 'Ada Lovelace' },
   workspace: { id: ids.workspace, name: 'Acme', slug: 'acme', role: 'owner' },
+  workspaces: [{ id: ids.workspace, name: 'Acme', slug: 'acme', role: 'owner', logoId: null }],
   canCreateWorkspace: false,
 };
 
@@ -80,6 +81,7 @@ export const tokenSelf = (scope: ApiTokenScope) => ({
   id: ids.other,
   name: 'Claude',
   scope,
+  workspace: { id: ids.workspace, name: 'Acme', slug: 'acme' },
   expiresAt: '2027-01-14T09:00:00.000Z',
   lastUsedAt: null,
   createdAt: at,

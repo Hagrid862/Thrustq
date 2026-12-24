@@ -11,10 +11,23 @@ import { AppModule } from '../app.module.js';
 import { SessionService } from '../auth/session.service.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import { Database } from '../database/database.js';
-import { issue, notification, notificationPreference, pushSubscription, session } from '../database/schema.js';
+import {
+  issue,
+  notification,
+  notificationPreference,
+  pushSubscription,
+  session,
+  workspace,
+  workspaceMember,
+} from '../database/schema.js';
 import { Jobs } from '../jobs/jobs.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
-import { createIssue, createNotification, createNotificationPreference } from '../test/factories.js';
+import {
+  createIssue,
+  createNotification,
+  createNotificationPreference,
+  createWorkspaceMember,
+} from '../test/factories.js';
 import { createLeakFixture, type LeakFixture } from '../test/leak.js';
 import type { SendRequest, SendResult } from '../webhook/webhook-sender.js';
 import { createPushSender, PUSH_SEND, PushDelivery, type PushPayload } from './push-delivery.js';
@@ -221,6 +234,21 @@ describe.runIf(hasTestDatabase)('web push', () => {
       });
       expect(await run()).toBe(0);
       expect(sent).toHaveLength(2);
+    });
+
+    it('names the workspace to someone who is in more than one (#716)', async () => {
+      const device = await subscribe(ana(), 'phone');
+      await note();
+      await run();
+      const alone = device.read(sent[0]?.body as Buffer).body;
+      const [open] = await database.db.select().from(workspace).where(eq(workspace.id, fixture.workspace.id));
+      expect(alone).not.toContain(`${open?.name}: `);
+      const second = await createWorkspaceMember(database.db, { userId: ana() });
+      sent = [];
+      await note();
+      await run();
+      expect(device.read(sent[0]?.body as Buffer).body).toBe(`${open?.name}: ${alone}`);
+      await database.db.delete(workspaceMember).where(eq(workspaceMember.id, second.id));
     });
 
     it('leaves out what is read, snoozed, switched off, hidden, in the trash or old', async () => {

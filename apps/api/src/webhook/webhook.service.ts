@@ -40,7 +40,7 @@ export function toWebhook(row: Omit<WebhookRow, 'secretEncrypted' | 'workspaceId
 /**
  * Webhooks of a workspace (epic #56, P12 to P14): make, list, change, delete and rotate the secret. Owners only: someone
  * who isn't a member of the workspace gets 404, a member gets 403, and every method runs as the signed-in person in
- * their current workspace (D13). The routes are for a browser session only: no API token reaches them.
+ * the workspace they name (`PermissionService.actingWorkspace`) or in the webhook's (#716). The routes are for a browser session only: no API token reaches them.
  *
  * The signing secret is made here, shown once in the answer of `create` and of `rotateSecret`, and stored only
  * encrypted (`webhook-secret.ts`). No method returns it otherwise, and nothing logs it: the log says that a webhook was
@@ -65,9 +65,9 @@ export class WebhookService {
   }
 
   /** `POST /api/webhooks`: the webhook, and its secret, which is shown only here and at a rotation. */
-  async create(userId: string, input: CreateWebhook): Promise<WebhookWithSecret> {
+  async create(userId: string, input: CreateWebhook, workspaceId?: string): Promise<WebhookWithSecret> {
     return this.database.transaction(async (tx) => {
-      const actor = await this.ownerActor(tx, userId);
+      const actor = await this.ownerActor(tx, userId, workspaceId);
       // After the role check: a member is 403 whatever they send.
       const url = this.canonicalUrl(input.url);
       const teamId = input.teamId ?? null;
@@ -100,8 +100,8 @@ export class WebhookService {
   }
 
   /** `GET /api/webhooks`: the workspace's webhooks, newest first. Never a secret. */
-  async list(userId: string): Promise<WebhookList> {
-    const actor = await this.ownerActor(this.database.db, userId);
+  async list(userId: string, workspaceId: string | undefined): Promise<WebhookList> {
+    const actor = await this.ownerActor(this.database.db, userId, workspaceId);
     const rows = await this.database.db
       .select()
       .from(webhook)
@@ -120,7 +120,7 @@ export class WebhookService {
    */
   async update(userId: string, webhookId: string, input: UpdateWebhook): Promise<Webhook> {
     return this.database.transaction(async (tx) => {
-      const actor = await this.ownerActor(tx, userId);
+      const actor = await this.ownerOfWebhook(tx, userId, webhookId);
       const current = await this.lock(tx, actor, webhookId);
       // A chat webhook's address is answered masked: sent back as it was read, it is not a new address.
       const masked = current.format !== 'json' && input.url === shownWebhookUrl(current.url, current.format);
@@ -175,7 +175,7 @@ export class WebhookService {
   /** `DELETE /api/webhooks/{webhookId}`: removes the webhook and its deliveries. Answers with what was removed. */
   async remove(userId: string, webhookId: string): Promise<Webhook> {
     return this.database.transaction(async (tx) => {
-      const actor = await this.ownerActor(tx, userId);
+      const actor = await this.ownerOfWebhook(tx, userId, webhookId);
       const row = await this.lock(tx, actor, webhookId);
       await tx.delete(webhook).where(eq(webhook.id, webhookId));
       this.logger.log(`webhook ${row.id} deleted`);
@@ -192,7 +192,7 @@ export class WebhookService {
    */
   async takeOver(userId: string, webhookId: string): Promise<Webhook> {
     return this.database.transaction(async (tx) => {
-      const actor = await this.ownerActor(tx, userId);
+      const actor = await this.ownerOfWebhook(tx, userId, webhookId);
       const current = await this.lock(tx, actor, webhookId);
       const former = await formerOwners(this.permissions, tx, current);
       // As when it is turned on: what waited for someone who is no longer an owner is not sent with another's eyes.
@@ -219,7 +219,7 @@ export class WebhookService {
    */
   async rotateSecret(userId: string, webhookId: string): Promise<WebhookWithSecret> {
     return this.database.transaction(async (tx) => {
-      const actor = await this.ownerActor(tx, userId);
+      const actor = await this.ownerOfWebhook(tx, userId, webhookId);
       await this.lock(tx, actor, webhookId);
       const secret = createWebhookSecret();
       const [row] = await tx
@@ -266,11 +266,19 @@ export class WebhookService {
     return counter?.lastSeq ?? 0;
   }
 
-  /** The person's current workspace, and the check that they are an owner of it (404 for no workspace, 403 for a member). */
-  async ownerActor(client: Client, userId: string): Promise<Actor> {
-    const workspace = await this.permissions.currentWorkspace(client, userId);
-    if (!workspace) throw new NotFoundException();
-    const actor = { userId, workspaceId: workspace.id };
+  /**
+   * The named workspace, or the person's only one (`PermissionService.actingWorkspace`), and the check that they are an
+   * owner of it: 404 outside it, 403 for a member.
+   */
+  async ownerActor(client: Client, userId: string, workspaceId?: string): Promise<Actor> {
+    const actor = await this.permissions.actingWorkspace(client, userId, workspaceId);
+    await this.permissions.assertOwner(client, actor);
+    return actor;
+  }
+
+  /** `ownerActor` in the workspace of the webhook named: 404 for one that doesn't exist. */
+  async ownerOfWebhook(client: Client, userId: string, webhookId: string): Promise<Actor> {
+    const actor = await this.permissions.actorOfRow(client, userId, 'webhook', webhookId);
     await this.permissions.assertOwner(client, actor);
     return actor;
   }

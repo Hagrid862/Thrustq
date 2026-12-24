@@ -18,6 +18,10 @@ Who may see and change what. Every check in the API comes from one place, `apps/
 
 The order of checks does not change: **visibility first, then the role**. Something the person can't see is `not_found`; `forbidden` is only for something they see.
 
+## One workspace at a time
+
+A person can be in several workspaces (#716), with a role in each. Every rule below is asked for one person in one workspace (`Actor`): a request takes it from the row it is about, else from the workspace it names (`?workspace_id=`, a path, or a push or pull body), and a workspace the person is not in is `404`. An API token is held to the one workspace it was made in. Nothing a person holds in one workspace counts in another.
+
 ## Workspace roles
 
 | Role | Sees | Manages |

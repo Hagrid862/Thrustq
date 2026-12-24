@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import {
   apiErrorSchema,
+  attachmentSchema,
   currentPictureSchema,
   currentUserSchema,
   githubIntegrationWithSecretSchema,
@@ -323,6 +324,69 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
         .from(session)
         .where(isNotNull(session.revokedAt));
       expect(revoked.map((row) => row.userId)).toEqual([world.people.teamMember]);
+    });
+  });
+
+  describe('POST /api/issues/{issueId}/attachments, POST /api/workspaces/{workspaceId}/attachments, GET /api/attachments/{attachmentId} and DELETE /api/attachments/{attachmentId}', () => {
+    const inW = (viewer: Viewer) =>
+      ['owner', 'teamMember', 'projectMember', 'nonMember', 'otherTeamMember'].includes(viewer);
+    const add = (viewer: Viewer | null, path: string) => {
+      const call = request(app.getHttpServer()).post(path).set('Content-Type', 'application/octet-stream');
+      if (viewer) call.set(TEST_USER_HEADER, world.people[viewer]);
+      return call.send('zq-file-bytes');
+    };
+    const idOf = (body: unknown) => attachmentSchema.parse(body).id;
+    const onIssue = (issueId: string) => `/api/issues/${issueId}/attachments`;
+
+    it('lets a file be added and read by exactly those who may see its issue', async () => {
+      // Each issue with who sees it now: the moved ones go by where they are.
+      const issues = {
+        P: world.ids.issueP,
+        S: world.ids.issueS,
+        B: world.ids.issueB,
+        'S moved to P': world.ids.issueSToP,
+        'P moved to S': world.ids.issuePToS,
+      };
+      for (const [name, issueId] of Object.entries(issues)) {
+        const file = idOf((await add('owner', onIssue(issueId)).expect(201)).body);
+        for (const viewer of viewers) {
+          const sees = (await as_(viewer).get(`/api/issues/${issueId}`)).status === 200;
+          const answer = await as_(viewer).get(`/api/attachments/${file}`);
+          expect(answer.status, `${label(viewer)} reading a file of ${name}`).toBe(sees ? 200 : 404);
+          expect((await add(viewer, onIssue(issueId))).status, `${label(viewer)} adding to ${name}`).toBe(
+            sees ? 201 : 404,
+          );
+        }
+        expect((await as_(null).get(`/api/attachments/${file}`)).status).toBe(401);
+        expect((await add(null, onIssue(issueId))).status).toBe(401);
+      }
+      // A guess is the same answer as a file that may not be seen.
+      expect((await as_('owner').get(`/api/attachments/${world.workspaceId}`)).status).toBe(404);
+    });
+
+    it('lets only a current member add a file to a workspace, and only that person read or delete it', async () => {
+      const path = `/api/workspaces/${world.workspaceId}/attachments`;
+      for (const viewer of viewers) {
+        expect((await add(viewer, path)).status, label(viewer)).toBe(inW(viewer) ? 201 : 404);
+      }
+      expect((await add(null, path)).status).toBe(401);
+      const file = idOf((await add('teamMember', path).expect(201)).body);
+      for (const viewer of viewers) {
+        const mine = viewer === 'teamMember';
+        expect((await as_(viewer).get(`/api/attachments/${file}`)).status, label(viewer)).toBe(mine ? 200 : 404);
+        if (!mine) expect((await as_(viewer).delete(`/api/attachments/${file}`)).status, label(viewer)).toBe(404);
+      }
+      expect((await as_(null).delete(`/api/attachments/${file}`)).status).toBe(401);
+      expect((await as_('teamMember').delete(`/api/attachments/${file}`)).status).toBe(200);
+    });
+
+    it('lets only who sees the issue delete its file, and of them only its adder or an owner', async () => {
+      for (const viewer of viewers) {
+        const file = idOf((await add('owner', onIssue(world.ids.issueS)).expect(201)).body);
+        const sees = (await as_(viewer).get(`/api/attachments/${file}`)).status === 200;
+        const status = (await as_(viewer).delete(`/api/attachments/${file}`)).status;
+        expect(status, label(viewer)).toBe(!sees ? 404 : viewer === 'owner' ? 200 : 403);
+      }
     });
   });
 

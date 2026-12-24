@@ -1,7 +1,7 @@
 import { PICTURE_MAX_BYTES, PICTURE_MAX_SIDE, type PictureType } from '@thrustq/shared';
 import { ValidationException } from '../common/errors.js';
 
-interface Size {
+export interface Size {
   width: number;
   height: number;
 }
@@ -82,6 +82,15 @@ const readers: readonly [PictureType, (data: Buffer) => Size | null][] = [
   ['image/webp', webpSize],
 ];
 
+/** The type and size a picture's header declares, or `null` for bytes that are none of the three. */
+export function sniffPicture(data: Buffer): (Size & { contentType: PictureType }) | null {
+  for (const [contentType, sizeOf] of readers) {
+    const size = sizeOf(data);
+    if (size) return { contentType, ...size };
+  }
+  return null;
+}
+
 const refuse = (message: string) => new ValidationException([{ path: ['file'], message }]);
 
 /**
@@ -92,14 +101,10 @@ const refuse = (message: string) => new ValidationException([{ path: ['file'], m
 export function readPicture(body: unknown): UploadedFile {
   if (!Buffer.isBuffer(body) || body.length === 0) throw refuse('Send a PNG, JPEG or WebP picture');
   if (body.length > PICTURE_MAX_BYTES) throw refuse('The picture is too large');
-  for (const [contentType, sizeOf] of readers) {
-    const size = sizeOf(body);
-    if (!size) continue;
-    if (size.width < 1 || size.height < 1) break;
-    if (size.width > PICTURE_MAX_SIDE || size.height > PICTURE_MAX_SIDE) {
-      throw refuse(`The picture may be ${PICTURE_MAX_SIDE} pixels wide and high at most`);
-    }
-    return { contentType, data: body };
+  const found = sniffPicture(body);
+  if (!found || found.width < 1 || found.height < 1) throw refuse('Send a PNG, JPEG or WebP picture');
+  if (found.width > PICTURE_MAX_SIDE || found.height > PICTURE_MAX_SIDE) {
+    throw refuse(`The picture may be ${PICTURE_MAX_SIDE} pixels wide and high at most`);
   }
-  throw refuse('Send a PNG, JPEG or WebP picture');
+  return { contentType: found.contentType, data: body };
 }

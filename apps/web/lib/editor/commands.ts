@@ -157,7 +157,7 @@ export function insertLink(text: string, { start, end }: Selection): Edit {
   return { start, end, insert, selection: { start: at, end: at + 3 } };
 }
 
-export type CommandId = LineFormat | BlockInsert | 'mention' | 'issue' | 'emoji';
+export type CommandId = LineFormat | BlockInsert | 'mention' | 'issue' | 'emoji' | 'file';
 
 export type EditorCommand = { id: CommandId; label: string; hint: string; words: string };
 
@@ -177,6 +177,7 @@ export const editorCommands: readonly EditorCommand[] = [
   { id: 'mention', label: 'Mention a person', hint: '@', words: 'at user' },
   { id: 'issue', label: 'Link an issue', hint: '#', words: 'reference' },
   { id: 'emoji', label: 'Emoji', hint: ':', words: 'smiley' },
+  { id: 'file', label: 'Attach a file', hint: '', words: 'image upload picture screenshot' },
 ];
 
 /** The commands a query finds: every word of it starts a word of the command's name or of what else finds it. */
@@ -198,7 +199,9 @@ export function commandEdit(text: string, from: number, to: number, id: CommandI
   const without = text.slice(0, from) + text.slice(to);
   const at = { start: from, end: from };
   let edit: Edit;
-  if (id === 'mention' || id === 'issue' || id === 'emoji') {
+  // The file comes from the system's dialog: only the query goes here.
+  if (id === 'file') edit = { start: from, end: from, insert: '', selection: at };
+  else if (id === 'mention' || id === 'issue' || id === 'emoji') {
     const char = id === 'mention' ? '@' : id === 'issue' ? '#' : ':';
     edit = { start: from, end: from, insert: char, selection: { start: from + 1, end: from + 1 } };
   } else if (blockKinds.has(id)) edit = insertBlock(without, at, id as BlockInsert);

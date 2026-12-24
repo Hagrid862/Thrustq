@@ -1,6 +1,6 @@
 'use client';
 
-import { isMentionUserId, MENTION_SCHEME, parseMentions } from '@thrustq/shared';
+import { isAttachmentPath, isMentionUserId, MENTION_SCHEME, parseMentions } from '@thrustq/shared';
 import type { Root } from 'mdast';
 import Link from 'next/link';
 import {
@@ -64,8 +64,8 @@ type Props = {
 };
 
 /**
- * Every element the renderer can output. Anything else is unwrapped to its text. `img` is in the
- * list only so the `img` component below can turn it into a link: no image is ever loaded.
+ * Every element the renderer can output. Anything else is unwrapped to its text. Of images only an attachment of this
+ * instance is loaded (#701); the `img` component below turns any other into a link.
  */
 const allowedElements = [
   'p',
@@ -174,6 +174,17 @@ function rehypeMentions({ names }: { names: MentionNames }) {
   };
 }
 
+/** Marks the images that stand inside a link, which can't be a link of their own. */
+function rehypeLinkedImages() {
+  return (tree: unknown) => {
+    const visit = (element: ElementLike, linked: boolean) => {
+      if (element.tagName === 'img' && linked) element.properties = { ...element.properties, dataLinked: true };
+      for (const child of element.children ?? []) visit(child, linked || element.tagName === 'a');
+    };
+    visit(tree as ElementLike, false);
+  };
+}
+
 /** How much of a task's text names its box. */
 const TASK_LABEL_MAX = 200;
 
@@ -228,6 +239,8 @@ function TextLink({ href, title, children }: { href?: string; title?: string; ch
     <a
       href={href}
       title={title}
+      // A file that was attached is saved, not opened in place of the app (#701).
+      download={isAttachmentPath(href) ? true : undefined}
       target={external ? '_blank' : undefined}
       rel={external ? 'noopener noreferrer nofollow ugc' : undefined}
       className="text-accent-text underline decoration-1 underline-offset-2 hover:decoration-2"
@@ -332,10 +345,28 @@ const baseComponents: Components = {
   del: ({ children }) => <del>{children}</del>,
   br: () => <br />,
   hr: () => <hr className="border-border-default" />,
-  // Images are never loaded (no uploads in the MVP, and a remote image would tell its host who read the issue).
-  img: ({ src, alt }) => {
-    const label = alt || (typeof src === 'string' ? src : '');
-    return <TextLink href={typeof src === 'string' ? src : undefined}>{label}</TextLink>;
+  // Only an attached image is loaded, from this origin, with the person's access checked (#701). A remote image would
+  // tell its host who read the issue, so any other is a link.
+  img: ({ src, alt, node }) => {
+    const url = typeof src === 'string' ? src : undefined;
+    if (url === undefined || !isAttachmentPath(url)) return <TextLink href={url}>{alt || (url ?? '')}</TextLink>;
+    const image = (
+      // Not draggable: a drag of a picture of the page counts as a file, and dropping it would attach it again.
+      // biome-ignore lint/performance/noImgElement: a file of this instance, which needs the session of the request.
+      <img
+        src={url}
+        alt={alt ?? ''}
+        loading="lazy"
+        draggable={false}
+        className="inline-block h-auto max-h-480 max-w-full rounded-6"
+      />
+    );
+    if (node?.properties.dataLinked) return image;
+    return (
+      <a href={url} target="_blank" rel="noopener" draggable={false} className="w-fit max-w-full self-start">
+        {image}
+      </a>
+    );
   },
   code: ({ className, children }) => (
     <code
@@ -563,7 +594,7 @@ function render(
   return ReactMarkdown({
     remarkPlugins: [[remarkGivenTree, { tree }]],
     // Mentions first: a task's box is named by the text of its item as it shows, never by a name typed into a link.
-    rehypePlugins: [[rehypeMentions, { names }], rehypeTasks, [rehypeIssueRefs, { refs: issues }]],
+    rehypePlugins: [[rehypeMentions, { names }], rehypeTasks, [rehypeIssueRefs, { refs: issues }], rehypeLinkedImages],
     allowedElements,
     unwrapDisallowed: true,
     urlTransform: markdownUrl,

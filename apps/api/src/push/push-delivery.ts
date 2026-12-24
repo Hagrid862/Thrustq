@@ -5,7 +5,16 @@ import { stillValid } from '../auth/session.service.js';
 import { CLOCK, type Clock } from '../common/clock.js';
 import type { Config } from '../config/config.js';
 import { Database, isAnyUuid } from '../database/database.js';
-import { issue, notification, project, pushSubscription, session, user, workspace } from '../database/schema.js';
+import {
+  issue,
+  notification,
+  project,
+  pushSubscription,
+  session,
+  user,
+  workspace,
+  workspaceMember,
+} from '../database/schema.js';
 import { inAppNow } from '../issue-api/notification-reader.service.js';
 import { defineJob } from '../jobs/job.js';
 import { Jobs } from '../jobs/jobs.js';
@@ -215,6 +224,10 @@ export class PushDelivery implements OnModuleInit {
         prefix: project.prefix,
         slug: workspace.slug,
         workspaceName: workspace.name,
+        // Someone in several workspaces (#716) is told which one.
+        several: sql<boolean>`exists (select 1 from ${workspaceMember}
+          where ${workspaceMember.userId} = ${notification.userId} and ${workspaceMember.removedAt} is null
+            and ${workspaceMember.workspaceId} <> ${notification.workspaceId})`,
       })
       .from(notification)
       .innerJoin(issue, eq(issue.id, notification.issueId))
@@ -257,9 +270,10 @@ export class PushDelivery implements OnModuleInit {
         const issueKey = `${row.prefix}-${row.number}`;
         // The comment's permalink (#695): the issue page scrolls to it.
         const anchor = row.commentId ? `#comment-${row.commentId}` : '';
+        const change = describeChange({ type: row.type, data: row.data, actor_name: row.actorName });
         const payload = {
           title: `${issueKey} ${row.title}`.slice(0, TITLE_MAX),
-          body: describeChange({ type: row.type, data: row.data, actor_name: row.actorName }),
+          body: row.several ? `${row.workspaceName}: ${change}` : change,
           url: `/${slug}/issue/${encodeURIComponent(issueKey)}${anchor}`,
           tag: `thrustq-${row.id}`,
         };

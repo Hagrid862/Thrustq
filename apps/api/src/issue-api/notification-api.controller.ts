@@ -14,8 +14,10 @@ import {
   markNotificationsReadResultSchema,
   type NotificationListQuery,
   type NotificationPage,
+  type NotificationUnread,
   notificationListQuerySchema,
   notificationPageSchema,
+  notificationUnreadSchema,
   type WorkspaceParams,
   workspaceParamsSchema,
 } from '@thrustq/shared';
@@ -28,7 +30,7 @@ import { NotificationWriter } from './notification-writer.service.js';
  * The Inbox for API tokens and agents (#439, epic #403): list the caller's notifications and mark them read. It lists
  * what the web app's Inbox shows and nothing else (P7, P8, P11): the person's own, about an issue they can see now, of a
  * type whose in-app switch is on now. Reading is open to any token, marking read to a `read_write` token. The session
- * cookie works too. See `docs/guides/api.md`.
+ * cookie works too. See `docs/guides/api.md`. The unread counts across workspaces are for the browser alone.
  */
 @Controller()
 @ApiUnauthorizedResponse({ description: 'Not signed in, or the token is unknown, revoked or expired' })
@@ -55,6 +57,17 @@ export class NotificationApiController {
     @Query({ schema: notificationListQuerySchema }) query: NotificationListQuery,
   ): Promise<NotificationPage> {
     return this.reader.list(user.userId, params.workspaceId, query);
+  }
+
+  /**
+   * How many unread Inbox items the caller has in each of their workspaces, for the workspace switcher (#716). Browser
+   * session only: an API token is for one workspace.
+   */
+  @Get('notifications/unread')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: notificationUnreadSchema })
+  unread(@SignedIn() user: RequestUser): Promise<NotificationUnread> {
+    return this.reader.unreadByWorkspace(user.userId);
   }
 
   /**

@@ -24,6 +24,8 @@ import { ShellHeader } from './shell-header';
 import { Sidebar } from './sidebar';
 
 const openWorkspacePage = vi.hoisted(() => vi.fn());
+const readUnread = vi.hoisted(() => vi.fn(async () => new Map<string, number>()));
+vi.mock('../lib/workspace/unread', () => ({ readUnread }));
 vi.mock('../lib/workspace/use-workspaces', async (original) => ({
   ...(await original<typeof import('../lib/workspace/use-workspaces')>()),
   openWorkspacePage,
@@ -589,6 +591,19 @@ describe('Sidebar', () => {
         expect(within(menu).queryByRole('menuitem', { name: 'Create workspace' })).toBeNull();
         await user.click(within(menu).getByRole('menuitemradio', { name: 'Globex' }));
         expect(openWorkspacePage).toHaveBeenCalledWith('/globex/my-issues');
+      });
+
+      it('counts the unread of the other workspaces when the menu opens, not of the open one', async () => {
+        readUnread.mockResolvedValueOnce(
+          new Map([
+            [acme.id, 5],
+            [globex.id, 3],
+          ]),
+        );
+        rememberWorkspaces({ userId: ANA, workspaces: [acme, globex], canCreate: false });
+        const { menu } = await open(ANA);
+        expect(await within(menu).findByRole('menuitemradio', { name: /^Globex.*3 unread$/ })).toBeDefined();
+        expect(within(menu).getByRole('menuitemradio', { name: 'Acme' })).toBeDefined();
       });
 
       it('offers Create workspace to someone who may make one', async () => {

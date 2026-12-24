@@ -64,7 +64,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { useRefusedChange } from '../lib/sync/use-refused-change';
 import { nestTeams } from '../lib/team/tree';
 import { isSnoozed } from '../lib/triage/model';
-import { openWorkspacePage, useWorkspaces } from '../lib/workspace/use-workspaces';
+import { openWorkspacePage, useUnreadByWorkspace, useWorkspaces } from '../lib/workspace/use-workspaces';
 import { AppearanceDialog } from './appearance-dialog';
 import { Avatar } from './avatar';
 import { useOpenIssueSearch } from './command-menu-provider';
@@ -129,6 +129,8 @@ function WorkspaceMenu({
   };
   const remembered = useWorkspaces();
   const workspaces = remembered?.workspaces ?? [];
+  // The open workspace's own count is on Inbox; the others' are asked for when the menu opens.
+  const [unread, refreshUnread] = useUnreadByWorkspace();
   // Only for someone who has another to go to, or may make one (#716).
   const switcher = workspaces.length > 1 || remembered?.canCreate === true;
   const items: MenuItems = [
@@ -143,6 +145,8 @@ function WorkspaceMenu({
                 label: row.name,
                 checked: row.slug === workspace,
                 exclusive: true,
+                trailing:
+                  row.slug === workspace ? undefined : <CountBadge count={unread.get(row.id) ?? 0} label="unread" />,
                 onSelect: () => {
                   if (row.slug !== workspace) openWorkspacePage(routes.myIssues(row.slug));
                 },
@@ -224,6 +228,9 @@ function WorkspaceMenu({
       <DropdownMenu
         label="Workspace menu"
         items={items}
+        onOpenChange={(open) => {
+          if (open && workspaces.length > 1) refreshUnread();
+        }}
         trigger={
           <button
             ref={trigger}

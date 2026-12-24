@@ -39,6 +39,12 @@ export const notificationPageSchema = z.object({
 });
 export type NotificationPage = z.infer<typeof notificationPageSchema>;
 
+/** `GET /api/notifications/unread`: the unread Inbox items of each workspace the caller is in, for the switcher (#716). */
+export const notificationUnreadSchema = z.object({
+  workspaces: z.array(z.object({ workspace_id: z.uuid(), unread: z.int().nonnegative() })),
+});
+export type NotificationUnread = z.infer<typeof notificationUnreadSchema>;
+
 const wholeNumber = z.string().regex(/^[0-9]{1,4}$/, 'Must be a whole number');
 
 /** `GET /api/workspaces/{workspaceId}/notifications`. */

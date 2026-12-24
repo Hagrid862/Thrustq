@@ -287,6 +287,25 @@ describe.runIf(hasTestDatabase)('several workspaces per person', () => {
     }
   });
 
+  it('GET /api/notifications/unread: counts each workspace the person is in, for the browser alone', async () => {
+    const answer = await as(app, dual).get('/api/notifications/unread');
+    expect(answer.status).toBe(200);
+    expect(answer.body.workspaces).toHaveLength(2);
+    expect(answer.body.workspaces).toEqual(
+      expect.arrayContaining([
+        { workspace_id: X, unread: 0 },
+        { workspace_id: W, unread: 1 },
+      ]),
+    );
+    // A person of W alone is told nothing of X.
+    const theirs = await as(app, world.people.nonMember).get('/api/notifications/unread');
+    expect(theirs.body.workspaces.map((row: { workspace_id: string }) => row.workspace_id)).toEqual([W]);
+    const token = await request(app.getHttpServer())
+      .get('/api/notifications/unread')
+      .set('Authorization', `Bearer ${secret}`);
+    expect(token.status).toBe(403);
+  });
+
   it('asks which workspace is meant, and takes only one the person is in', async () => {
     for (const path of ['/api/invitations', '/api/webhooks', '/api/integrations/github', '/api/integrations/sentry']) {
       expect((await as(app, dual).get(path)).status, path).toBe(400);
@@ -370,5 +389,7 @@ describe.runIf(hasTestDatabase)('several workspaces per person', () => {
     expect((await as(app, dual).get(`/api/webhooks?workspace_id=${W}`)).status).toBe(404);
     // One workspace again: nothing needs to be named.
     expect((await as(app, dual).get('/api/webhooks')).status).toBe(200);
+    const counts = await as(app, dual).get('/api/notifications/unread');
+    expect(counts.body.workspaces).toEqual([{ workspace_id: X, unread: 0 }]);
   });
 });

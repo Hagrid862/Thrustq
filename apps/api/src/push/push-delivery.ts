@@ -27,6 +27,10 @@ export const PUSH_MAX_MESSAGES = 3;
 /** How long a push service keeps a message for a browser that is not running. */
 const TIME_TO_LIVE_SECONDS = 12 * 60 * 60;
 const CONCURRENCY = 10;
+/** A push service that does not answer holds a sender no longer than this. */
+const SEND_TIMEOUT_MS = 5000;
+/** No send starts later than this into a run, so that the run ends before its job times out. */
+const SEND_BUDGET_MS = 45_000;
 const TITLE_MAX = 200;
 
 export const pushJob = defineJob({
@@ -45,7 +49,24 @@ export type PushSend = (request: SendRequest) => Promise<SendResult>;
 /** The webhooks' sender and guard: the endpoint came from a browser, so it is trusted no more than a webhook's. */
 export function createPushSender(config: Config): PushSend {
   const production = config.NODE_ENV === 'production';
-  return (request) => send(request, { resolve: systemResolver, production, allowLoopback: !production });
+  return (request) =>
+    send(request, { resolve: systemResolver, production, allowLoopback: !production, timeoutMs: SEND_TIMEOUT_MS });
+}
+
+/**
+ * One of each person's in turn, so that somebody with many browsers that don't answer holds up nobody else. Each
+ * person's own keep their order.
+ */
+function inTurns<T>(items: readonly T[], personOf: (item: T) => string): T[] {
+  const turns = new Map<string, number>();
+  return items
+    .map((item) => {
+      const turn = turns.get(personOf(item)) ?? 0;
+      turns.set(personOf(item), turn + 1);
+      return { item, turn };
+    })
+    .sort((a, b) => a.turn - b.turn)
+    .map(({ item }) => item);
 }
 
 /** What the service worker shows (`apps/web/lib/offline/worker.ts`). */
@@ -61,8 +82,8 @@ export interface PushPayload {
 /**
  * Web push of new notifications (#704). Every run claims the ones made in the last `PUSH_MAX_AGE_MINUTES` for people
  * who have it on (`pushed_at`), then sends those that are still unread, not snoozed, about an issue the person sees
- * now, of a type whose in-app switch is on. Claim first, then send: a notification is pushed at most once, whatever
- * becomes of the run. Without VAPID keys nothing is claimed or sent.
+ * now, of a type whose in-app switch is on. Claim first, then send: a notification is pushed at most once. Those a run
+ * had no time to try are given back to the next one. Without VAPID keys nothing is claimed or sent.
  */
 @Injectable()
 export class PushDelivery implements OnModuleInit {
@@ -87,6 +108,8 @@ export class PushDelivery implements OnModuleInit {
   async run(asOf: Date = this.clock.now(), signal?: AbortSignal): Promise<number> {
     const keys = this.keys;
     if (!keys) return 0;
+    const started = performance.now();
+    const over = () => signal?.aborted || performance.now() - started >= SEND_BUDGET_MS;
     const ids = await this.claim(asOf);
     if (ids.length === 0) return 0;
     const messages = await this.messages(ids);
@@ -104,20 +127,27 @@ export class PushDelivery implements OnModuleInit {
       .innerJoin(session, eq(session.id, pushSubscription.sessionId))
       .where(and(inArray(pushSubscription.userId, [...new Set(messages.map((m) => m.userId))]), stillValid()));
 
-    const queue = messages.flatMap((message) =>
-      subscriptions.filter((s) => s.userId === message.userId).map((to) => ({ to, payload: message.payload })),
+    const queue = inTurns(
+      messages.flatMap((message) =>
+        subscriptions.filter((s) => s.userId === message.userId).map((to) => ({ to, message })),
+      ),
+      (entry) => entry.message.userId,
     );
+    const untried = new Set(queue.map((entry) => entry.message));
     const gone = new Set<string>();
+    // Browsers not to be tried again in this run: gone, or their push service did not answer.
+    const skipped = new Set<string>();
     let sent = 0;
     let failed = 0;
     const worker = async () => {
-      for (let next = queue.shift(); next && !signal?.aborted; next = queue.shift()) {
-        const { to, payload } = next;
-        if (gone.has(to.id)) continue;
+      for (let next = queue.shift(); next && !over(); next = queue.shift()) {
+        const { to, message } = next;
+        untried.delete(message);
+        if (skipped.has(to.id)) continue;
         try {
           const result = await this.send({
             url: to.endpoint,
-            body: encryptPushMessage(Buffer.from(JSON.stringify(payload)), to),
+            body: encryptPushMessage(Buffer.from(JSON.stringify(message.payload)), to),
             headers: {
               Authorization: vapidAuthorization(keys, to.endpoint, asOf),
               'Content-Encoding': 'aes128gcm',
@@ -131,12 +161,18 @@ export class PushDelivery implements OnModuleInit {
           else failed += 1;
           // The push service says the browser is no longer subscribed.
           if (result.statusCode === 404 || result.statusCode === 410) gone.add(to.id);
+          if (gone.has(to.id) || result.statusCode === null) skipped.add(to.id);
         } catch {
           failed += 1;
         }
       }
     };
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+    const waiting = [...untried].flatMap((message) => message.ids);
+    if (waiting.length > 0) {
+      await this.database.db.update(notification).set({ pushedAt: null }).where(isAnyUuid(notification.id, waiting));
+      this.logger.warn({ event: 'web_push_deferred', notifications: waiting.length });
+    }
     if (gone.size > 0) {
       await this.database.db.delete(pushSubscription).where(isAnyUuid(pushSubscription.id, [...gone]));
     }
@@ -164,7 +200,7 @@ export class PushDelivery implements OnModuleInit {
   }
 
   /** What to say about the claimed rows: one message each, or one for all of a person's many in a workspace. */
-  private async messages(ids: readonly string[]): Promise<{ userId: string; payload: PushPayload }[]> {
+  private async messages(ids: readonly string[]): Promise<{ userId: string; ids: string[]; payload: PushPayload }[]> {
     const rows = await this.database.db
       .select({
         id: notification.id,
@@ -215,7 +251,7 @@ export class PushDelivery implements OnModuleInit {
           url: `/${slug}/inbox`,
           tag: `thrustq-${first.workspaceId}`,
         };
-        return [{ userId: first.userId, payload }];
+        return [{ userId: first.userId, ids: group.map((row) => row.id), payload }];
       }
       return group.map((row) => {
         const issueKey = `${row.prefix}-${row.number}`;
@@ -227,7 +263,7 @@ export class PushDelivery implements OnModuleInit {
           url: `/${slug}/issue/${encodeURIComponent(issueKey)}${anchor}`,
           tag: `thrustq-${row.id}`,
         };
-        return { userId: row.userId, payload };
+        return { userId: row.userId, ids: [row.id], payload };
       });
     });
   }

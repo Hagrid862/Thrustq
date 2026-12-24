@@ -533,7 +533,7 @@ node -e "const e=require('node:crypto').createECDH('prime256v1');e.generateKeys(
 Set both keys or neither: half a pair, or keys that do not belong together, stop the API at start. Changing the pair makes existing subscriptions unusable; a browser subscribes again when the person next opens the app.
 
 - **The person opts in per browser**, on the **Notifications** page. Push follows the **in-app** switch of each type. It needs the app's service worker, so it works in a production build only, over `https` or on `localhost`.
-- **Sending.** `notification.push` runs every minute and sends what was made in the last 10 minutes and is still unread, not snoozed and visible to the person. A notification is tried once. More than 3 at a time for one workspace become one message with their number.
+- **Sending.** `notification.push` runs every minute and sends what was made in the last 10 minutes and is still unread, not snoozed and visible to the person. A notification is tried once. More than 3 at a time for one workspace become one message with their number. A send waits 5 seconds at most, people take turns, a push service that does not answer is left for the rest of the run, and what a run had no time to try waits for the next one.
 - **Signing out stops it.** A subscription belongs to the session it was made in and gets nothing once that session ends.
 - **The address is the browser's, so it is not trusted.** A request goes through the same guard as a [webhook](#webhooks): public addresses only, `https` in production, no redirects. An address the push service says is gone (`404`, `410`) is removed.
 

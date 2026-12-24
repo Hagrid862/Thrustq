@@ -33,7 +33,7 @@ type MessageEvent = WorkerEvent & { data: unknown };
 type PushEvent = WorkerEvent & { data: { json(): unknown } | null };
 type NotificationClickEvent = WorkerEvent & { notification: { data: unknown; close(): void } };
 type OpenWindow = { url: string; focus(): Promise<unknown> };
-type Shown = { body?: string; tag?: string; icon?: string; data?: unknown };
+type Shown = { body?: string; tag?: string; renotify?: boolean; icon?: string; data?: unknown };
 
 /** What the worker uses of `ServiceWorkerGlobalScope`. */
 export type WorkerScope = {
@@ -411,6 +411,8 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
       scope.registration.showNotification(text(message.title) ?? 'Thrustq', {
         body: text(message.body),
         tag: text(message.tag),
+        // A newer count of many replaces the older one, and must still be noticed.
+        renotify: Boolean(text(message.tag)),
         icon: '/icon-192.png',
         data: { url: text(message.url) },
       }),

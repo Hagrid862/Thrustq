@@ -163,6 +163,19 @@ describe.runIf(hasTestDatabase)('web push', () => {
       expect(endpoints).not.toContain('https://push.example.com/send/many-0');
     });
 
+    it('makes room from browsers whose session ended before one that still works', async () => {
+      await subscribe(ana(), 'working');
+      for (let n = 1; n < PUSH_SUBSCRIPTIONS_PER_PERSON; n++) await subscribe(ana(), `ended-${n}`);
+      await app.get(SessionService).revokeAll(ana());
+      const here = await signedIn(ana());
+      await here.put(browser('working').subscription);
+      await here.put(browser('new').subscription);
+      expect((await rows()).map((row) => row.endpoint).sort()).toEqual([
+        'https://push.example.com/send/new',
+        'https://push.example.com/send/working',
+      ]);
+    });
+
     it('refuses what it could not send to', async () => {
       const here = await signedIn(ana());
       const good = browser('bad').subscription;
@@ -268,6 +281,24 @@ describe.runIf(hasTestDatabase)('web push', () => {
       await note();
       await run();
       expect(await rows()).toHaveLength(0);
+    });
+
+    it('gives back what a run had no time to try', async () => {
+      await subscribe(ana(), 'later');
+      await note();
+      expect(await app.get(PushDelivery).run(new Date(), AbortSignal.abort())).toBe(0);
+      expect(await unpushed()).toHaveLength(1);
+      expect(await run()).toBe(1);
+    });
+
+    it('tries a push service that does not answer once in a run', async () => {
+      for (let n = 0; n < PUSH_SUBSCRIPTIONS_PER_PERSON; n++) await subscribe(ana(), `silent-${n}`);
+      answer = { statusCode: null, error: 'timeout', durationMs: 5000 };
+      for (let n = 0; n < 3; n++) await note();
+      await run();
+      // Three messages for ten browsers: the third is never tried, once the answers for the first are in.
+      expect(sent.length).toBeLessThanOrEqual(2 * PUSH_SUBSCRIPTIONS_PER_PERSON);
+      expect(await unpushed()).toHaveLength(0);
     });
 
     it('does nothing without VAPID keys', async () => {

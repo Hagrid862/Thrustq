@@ -974,7 +974,13 @@ describe('web push (#704)', () => {
     expect(await push({ json: () => message })).toEqual([
       [
         'WEB-1 A bug',
-        { body: 'Ana commented', tag: 'thrustq-1', icon: '/icon-192.png', data: { url: '/acme/issue/WEB-1' } },
+        {
+          body: 'Ana commented',
+          tag: 'thrustq-1',
+          renotify: true,
+          icon: '/icon-192.png',
+          data: { url: '/acme/issue/WEB-1' },
+        },
       ],
     ]);
   });

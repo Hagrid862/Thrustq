@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PUSH_SUBSCRIPTIONS_PER_PERSON, type PushSubscriptionInput } from '@thrustq/shared';
 import { and, eq, sql } from 'drizzle-orm';
+import { stillValid } from '../auth/session.service.js';
 import { Database } from '../database/database.js';
-import { pushSubscription } from '../database/schema.js';
+import { pushSubscription, session } from '../database/schema.js';
 
 /** The person's own side of web push (#704): the browsers they turned it on in. */
 @Injectable()
@@ -31,6 +32,10 @@ export class PushSubscriptions {
             createdAt: sql`case when ${pushSubscription.userId} = excluded.user_id then ${pushSubscription.createdAt} else now() end`,
           },
         });
+      // One whose session ended gets nothing any more, and must not push a working browser out of the limit.
+      await tx.execute(sql`
+        delete from ${pushSubscription} where ${pushSubscription.userId} = ${userId}::uuid and not exists (
+          select 1 from ${session} where ${session.id} = ${pushSubscription.sessionId} and ${stillValid()})`);
       await tx.execute(sql`
         delete from ${pushSubscription} where id in (
           select s.id from ${pushSubscription} as s where s.user_id = ${userId}::uuid

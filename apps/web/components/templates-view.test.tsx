@@ -147,6 +147,7 @@ describe('the templates page', () => {
     const { user, mutate } = show();
     const dialog = await openNew(user);
     await user.click(within(dialog).getByRole('button', { name: 'Add sub-issue' }));
+    expect(document.activeElement).toBe(within(dialog).getByRole('textbox', { name: 'Sub-issue 1 title' }));
     await user.type(within(dialog).getByRole('textbox', { name: 'Due in days' }), '400');
     await user.click(within(dialog).getByRole('button', { name: 'Create template' }));
     expect(within(dialog).getByText('Enter a name.')).toBeTruthy();

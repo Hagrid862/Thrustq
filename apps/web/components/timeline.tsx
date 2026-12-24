@@ -15,6 +15,7 @@ import {
 import { localDay } from '../lib/issue/due-date';
 import { useNow } from '../lib/issue/use-now';
 import { dayLabel } from '../lib/project/format';
+import { useProjectLabel } from '../lib/project/use-project-label';
 import { routes } from '../lib/routes';
 import { ProjectGlyph } from './project-icon';
 
@@ -94,6 +95,7 @@ function datesSentence({ start_date: start, target_date: end }: SyncRow<'project
 
 function Row({ workspace, project, milestones, axis }: TimelineProject & { workspace: string; axis: Axis }) {
   const { range } = axis;
+  const label = useProjectLabel()(project);
   const at = (day: number) => `${timelinePosition(day, range)}%`;
   const from = project.start_date ?? project.target_date;
   const to = project.target_date ?? project.start_date;
@@ -107,7 +109,7 @@ function Row({ workspace, project, milestones, axis }: TimelineProject & { works
           className="flex items-center gap-8 rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
         >
           <ProjectGlyph project={project} />
-          <span className="truncate">{project.name}</span>
+          <span className="truncate">{label}</span>
         </Link>
         <span className="text-small text-text-tertiary">{datesSentence(project)}</span>
         {milestones.length > 0 && (

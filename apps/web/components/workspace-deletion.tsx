@@ -110,7 +110,7 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
   }
 
   return (
-    <section aria-labelledby={headingId} className="flex max-w-400 flex-col items-start gap-8">
+    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col items-start gap-8 p-24 pt-8">
       <h2 id={headingId} className="m-0 text-small-medium text-text-secondary">
         Delete workspace
       </h2>

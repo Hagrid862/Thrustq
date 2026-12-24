@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { CommandMenuProvider } from './command-menu-provider';
 import { ShellHeader } from './shell-header';
 
 describe('ShellHeader', () => {
@@ -27,6 +28,34 @@ describe('ShellHeader', () => {
     const filter = screen.getByRole('button', { name: 'Filter' });
     expect(heading.compareDocumentPosition(views) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(views.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps the pages after the title, and gives them a second line on phones', () => {
+    render(
+      <ShellHeader
+        title="Website"
+        pages={<nav aria-label="Project pages" />}
+        actions={<button type="button">Filter</button>}
+      />,
+    );
+    const banner = screen.getByRole('banner');
+    const heading = screen.getByRole('heading', { level: 1 });
+    const pages = screen.getByRole('navigation', { name: 'Project pages' });
+    expect(heading.compareDocumentPosition(pages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A fixed 48 px header can't hold them: the header grows and wraps instead.
+    expect(banner.className).toContain('max-md:flex-wrap');
+    expect(banner.className).not.toContain('max-md:h-48');
+  });
+
+  it('has the search button before the pages, the order a phone shows them in', () => {
+    render(
+      <CommandMenuProvider>
+        <ShellHeader title="Website" pages={<nav aria-label="Project pages" />} />
+      </CommandMenuProvider>,
+    );
+    const search = screen.getByRole('button', { name: 'Search' });
+    const pages = screen.getByRole('navigation', { name: 'Project pages' });
+    expect(search.compareDocumentPosition(pages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('holds a breadcrumb as the banner, with no h1 (the issue title is the h1)', () => {

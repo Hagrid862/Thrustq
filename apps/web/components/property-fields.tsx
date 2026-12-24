@@ -3,7 +3,7 @@
 /** The controls of a properties page (a project's overview, an initiative) that send an online change (#696, #709). */
 
 import { dateSchema, MARKDOWN_MAX_LENGTH } from '@thrustq/shared';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { dayLabel } from '../lib/project/format';
 import { toast } from '../lib/toast';
 import { Button } from './button';
@@ -100,6 +100,8 @@ type DescriptionProps = {
   placeholder: string;
 };
 
+const focusOnMount = (field: HTMLTextAreaElement | null) => field?.focus();
+
 /** A description: read as Markdown, edited behind "Edit" and saved with "Save". */
 export function DescriptionSection({
   stored,
@@ -117,12 +119,26 @@ export function DescriptionSection({
   const [saved, setSaved] = useState<{ text: string; replaces: string } | null>(null);
   if (saved && stored !== saved.replaces) setSaved(null);
   const shown = saved && stored === saved.replaces ? saved.text : stored;
+  const editButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  // "Save" and "Cancel" go away with the editor: focus goes back to "Edit" once it is drawn again.
+  useEffect(() => {
+    if (draft !== null || !returnFocus.current) return;
+    returnFocus.current = false;
+    // Not taken from a field the person moved to while the save was on its way.
+    const active = document.activeElement;
+    if (!active || active === document.body) editButton.current?.focus();
+  }, [draft]);
+  const close = () => {
+    returnFocus.current = true;
+    setDraft(null);
+  };
 
   const save = async () => {
     if (draft === null || saving || unavailable) return;
     // Nothing was changed here: sending it would put back the old text over what someone else wrote meanwhile.
     if (draft === base.text) {
-      setDraft(null);
+      close();
       return;
     }
     if (draft.length > MARKDOWN_MAX_LENGTH) {
@@ -134,7 +150,7 @@ export function DescriptionSection({
     setSaving(false);
     if (!taken) return;
     setSaved({ text: draft, replaces: stored });
-    setDraft(null);
+    close();
   };
 
   // The row changed under the editor, and not to what the editor started with.
@@ -145,6 +161,9 @@ export function DescriptionSection({
     body = (
       <>
         <MarkdownEditor
+          // "Edit" goes away when it is pressed, so the field takes the focus: typing would else be lost, or fire
+          // the page's keyboard shortcuts.
+          ref={focusOnMount}
           aria-label="Description"
           placeholder={placeholder}
           value={draft}
@@ -160,7 +179,7 @@ export function DescriptionSection({
           <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
             Save description
           </Button>
-          <Button size="small" variant="text" onClick={() => setDraft(null)}>
+          <Button size="small" variant="text" onClick={close}>
             Cancel
           </Button>
           {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
@@ -181,6 +200,7 @@ export function DescriptionSection({
         </h2>
         {!readOnly && draft === null && (
           <Button
+            ref={editButton}
             size="small"
             aria-label="Edit description"
             onClick={() => {

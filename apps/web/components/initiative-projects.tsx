@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { sendInitiativeMutation } from '../lib/initiative/initiative-mutations';
 import { type InitiativeProjectRow, selectAddableProjects, selectInitiativeProjects } from '../lib/initiative/select';
 import { dayLabel, progressSentence } from '../lib/project/format';
+import { useProjectLabel } from '../lib/project/use-project-label';
 import { routes } from '../lib/routes';
 import { useQuery } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
@@ -56,6 +57,7 @@ function ProjectRow({
   const engine = useSyncEngine();
   const { unavailable } = useConnectionGuard();
   const { project, health } = row;
+  const label = useProjectLabel()(project);
   const remove = async () => {
     if (unavailable) return;
     const failure = await sendInitiativeMutation(engine, 'initiative.remove_project', {
@@ -72,7 +74,7 @@ function ProjectRow({
           href={routes.projectOverview(workspace, project.prefix)}
           className="truncate rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
         >
-          {project.name}
+          {label}
         </Link>
         {project.archived_at !== null && <span className="text-small text-text-tertiary">Archived</span>}
       </span>
@@ -83,7 +85,7 @@ function ProjectRow({
       )}
       <Button
         size="small"
-        aria-label={`Remove ${project.name} from the initiative`}
+        aria-label={`Remove ${label} from the initiative`}
         aria-disabled={unavailable ? true : undefined}
         onClick={() => void remove()}
       >
@@ -99,6 +101,7 @@ function AddProject({ initiativeId, userId }: { initiativeId: string; userId: st
   const addable = useQuery(`initiative-addable:${initiativeId}:${userId}`, (query) =>
     selectAddableProjects(query, initiativeId, userId),
   );
+  const label = useProjectLabel();
   const [chosen, setChosen] = useState('');
   const sending = useRef(false);
   // The one chosen may have been added meanwhile, or no longer be visible.
@@ -124,7 +127,7 @@ function AddProject({ initiativeId, userId }: { initiativeId: string; userId: st
           <option value="">Choose a project</option>
           {addable.map((project) => (
             <option key={project.id} value={project.id}>
-              {project.archived_at === null ? project.name : `${project.name} (archived)`}
+              {project.archived_at === null ? label(project) : `${label(project)} (archived)`}
             </option>
           ))}
         </Select>

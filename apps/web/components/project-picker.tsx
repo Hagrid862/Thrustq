@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useRef } from 'react';
+import { projectLabel, sharedProjectNames } from '../lib/project/labels';
 import type { MoveTargets } from '../lib/store';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import type { IssuePickerProps } from './issue-picker';
@@ -12,13 +13,12 @@ import { Picker, type PickerSection } from './picker';
  * those get the team's name. Shared with the create issue form. `online` false disables every row.
  */
 export function projectSections(targets: readonly MoveTargets[], online: boolean): PickerSection[] {
-  const names = new Map<string, number>();
-  for (const { projects } of targets) for (const p of projects) names.set(p.name, (names.get(p.name) ?? 0) + 1);
+  const shared = sharedProjectNames(targets.flatMap(({ projects }) => projects));
   return targets.map(({ team, projects }) => ({
     id: team.id,
     items: projects.map((p) => ({
       value: p.id,
-      label: (names.get(p.name) ?? 0) > 1 ? `${p.name} (${team.name})` : p.name,
+      label: projectLabel(p, shared, team.name),
       keywords: [p.prefix, team.name],
       disabled: !online,
     })),

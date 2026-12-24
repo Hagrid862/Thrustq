@@ -15,6 +15,11 @@ type Props = {
    * the `h1` of the content card, so it is a `nav`, not a heading. Used instead of `title`.
    */
   breadcrumb?: ReactNode;
+  /**
+   * The pages of the thing in the title (a project's "Issues | Overview"), right after it. A phone header has no room
+   * for them, so there they get a second line, with the actions at its end, and the title keeps the first.
+   */
+  pages?: ReactNode;
   /** The List | Board switch, right after the title (the prototypes draw it there, not with the actions). */
   views?: ReactNode;
   /** The page's toolbar on the right: Filter, Create issue. */
@@ -38,31 +43,53 @@ export const shellCard =
  * A `header` outside `main`, so it is the page's banner landmark. With neither title nor actions (Not found)
  * it is drawn as a plain card, so screen readers don't meet an empty banner.
  */
-export function ShellHeader({ title, breadcrumb, views, actions, className }: Props) {
+export function ShellHeader({ title, breadcrumb, pages, views, actions, className }: Props) {
   const Root = title || breadcrumb || actions ? 'header' : 'div';
+  const search = Root === 'header' && <HeaderSearchButton />;
   const header = (
     <Root
       className={cx(
         shellCard,
-        'flex h-header shrink-0 items-center gap-12 pr-12 pl-16 max-md:h-48 max-md:gap-4 max-md:border-b max-md:px-4 max-md:py-2',
+        'flex h-header shrink-0 items-center gap-12 pr-12 pl-16 max-md:gap-4 max-md:border-b max-md:px-4 max-md:py-2',
+        pages ? 'max-md:h-auto max-md:flex-wrap' : 'max-md:h-48',
         className,
       )}
     >
       <SidebarToggle />
-      <div className="flex min-w-0 flex-1 items-center gap-12 max-md:gap-4">
-        <div className="min-w-0">
+      {/* With `pages`, phones lay the header's parts out themselves, so that some can go to the second line. */}
+      <div className={cx('flex min-w-0 flex-1 items-center gap-12 max-md:gap-4', Boolean(pages) && 'max-md:contents')}>
+        <div className={cx('min-w-0', Boolean(pages) && 'max-md:flex-1')}>
           {/* On phones the padding (offset by the margin) gives a link inside, the breadcrumb's team, room for a 44 px hit area. */}
           {title && (
             <h1 className="truncate text-header-title text-text-primary max-md:-my-14 max-md:py-14">{title}</h1>
           )}
           {breadcrumb}
         </div>
-        {views}
-        <span className="flex-1" />
+        {pages && (
+          <>
+            {/* Before the pages in the DOM as it is above them on screen, so Tab follows what a phone shows. */}
+            <div className="shrink-0 max-md:order-1 md:hidden">{search}</div>
+            {/* Ends the first line on phones. */}
+            <span aria-hidden className="hidden max-md:order-1 max-md:block max-md:w-full" />
+            <div className="flex shrink-0 max-md:order-2 max-md:flex-1 max-md:pl-8">{pages}</div>
+          </>
+        )}
+        {/* The second line on phones too (a narrow window with a mouse draws the switch there). */}
+        {pages ? <div className="flex shrink-0 max-md:order-2">{views}</div> : views}
+        <span className={cx('flex-1', Boolean(pages) && 'max-md:hidden')} />
       </div>
       <ShellSyncIndicator />
-      {Root === 'header' && <HeaderSearchButton />}
-      {actions && <div className="flex shrink-0 items-center gap-12 max-md:gap-4">{actions}</div>}
+      {!pages && search}
+      {actions && (
+        <div
+          className={cx(
+            'flex shrink-0 items-center gap-12 max-md:gap-4',
+            Boolean(pages) && 'max-md:order-2 max-md:ml-auto',
+          )}
+        >
+          {actions}
+        </div>
+      )}
     </Root>
   );
   return (

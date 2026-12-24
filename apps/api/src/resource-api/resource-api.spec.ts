@@ -230,6 +230,29 @@ describe.runIf(hasTestDatabase)('the resource API', () => {
     await call('delete', `${path}/statuses/${first.id}`, undefined, todo.length === 1 ? 409 : 200);
   });
 
+  it('unshares a view before its other changes, and shares it after them', async () => {
+    const noFilters = { version: 2, match: 'all', conditions: [] };
+    const view = await post(`${ws()}/views`, { name: 'Mine', scope: 'team', team_id: teamId, filters: noFilters });
+    /** What the request wrote for the view, in order: the team's copy or the creator's own. */
+    const written = async (request: () => Promise<unknown>) => {
+      const rows = () => database.db.select().from(change).where(eq(change.entityId, view.id)).orderBy(asc(change.seq));
+      const before = (await rows()).length;
+      await request();
+      return (await rows()).slice(before).map((row) => [row.op, row.teamId === null ? 'own' : 'team']);
+    };
+
+    expect(await written(() => patch(`/views/${view.id}`, { name: 'Ours', shared_with_team_id: teamId }))).toEqual([
+      ['upsert', 'own'],
+      ['upsert', 'team'],
+    ]);
+    expect(await written(() => patch(`/views/${view.id}`, { name: 'Draft', shared_with_team_id: null }))).toEqual([
+      ['delete', 'team'],
+      ['upsert', 'own'],
+      ['upsert', 'own'],
+    ]);
+    await del(`/views/${view.id}`);
+  });
+
   it('keeps templates and saved views, and lists the issues of a view', async () => {
     const template = await post(`${ws()}/templates`, {
       name: 'Bug',
@@ -284,29 +307,6 @@ describe.runIf(hasTestDatabase)('the resource API', () => {
     });
     await del(`/views/${view.id}`);
     await call('get', `${ws()}/issues?view_id=${view.id}`, undefined, 404);
-  });
-
-  it('unshares a view before its other changes, and shares it after them', async () => {
-    const noFilters = { version: 2, match: 'all', conditions: [] };
-    const view = await post(`${ws()}/views`, { name: 'Mine', scope: 'team', team_id: teamId, filters: noFilters });
-    /** What the request wrote for the view, in order: the team's copy or the creator's own. */
-    const written = async (request: () => Promise<unknown>) => {
-      const rows = () => database.db.select().from(change).where(eq(change.entityId, view.id)).orderBy(asc(change.seq));
-      const before = (await rows()).length;
-      await request();
-      return (await rows()).slice(before).map((row) => [row.op, row.teamId === null ? 'own' : 'team']);
-    };
-
-    expect(await written(() => patch(`/views/${view.id}`, { name: 'Ours', shared_with_team_id: teamId }))).toEqual([
-      ['upsert', 'own'],
-      ['upsert', 'team'],
-    ]);
-    expect(await written(() => patch(`/views/${view.id}`, { name: 'Draft', shared_with_team_id: null }))).toEqual([
-      ['delete', 'team'],
-      ['upsert', 'own'],
-      ['upsert', 'own'],
-    ]);
-    await del(`/views/${view.id}`);
   });
 
   it('duplicates, archives, deletes and restores issues', async () => {

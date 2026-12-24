@@ -51,6 +51,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `43-documents.json`                  | Documents: comments and reactions offline, a stale edit refused, a tree moved into a private project and back, deleted and restored (#710)                                            |
 | `44-planning-gaps.json`              | A milestone description, comments and reactions on a project update, an issue created with a milestone that is kept or dropped, the time it was done (#775)                           |
 | `45-dashboards.json`                 | Shared dashboards: built offline, shared with a team, unshared, leaving the team purges, a person outside the team never receives it, only the creator changes it (#777)              |
+| `46-initiative-following.json`       | Sub-initiatives and following: subscribe and unsubscribe, an update reaches only who follows, a deleted parent moves its sub-initiatives up (#810)                                    |
 
 ## Format
 

@@ -1654,6 +1654,12 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
     return release;
   }
 
+  /**
+   * Waits for the `count`th request to arrive. A run ends after its budget of real time, which on a busy machine can be
+   * before the request it started is here.
+   */
+  const arrived = (count: number) => expect.poll(() => hits.length, { timeout: 30_000 }).toBe(count);
+
   describe('lanes (#584)', () => {
     it('keeps sending a backlog after the run has ended', async () => {
       const w = await world();
@@ -1690,14 +1696,17 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
         response.end();
       };
       await newIssue(w);
-      delivery.runBudgetMs = 500;
+      // The slow ones are held, so no run can wait them out.
+      delivery.runBudgetMs = 1;
+      const healthy = () => hits.filter((hit) => hit.url === '/healthy');
       try {
         await delivery.run();
-        expect(hits.filter((hit) => hit.url === '/healthy')).toHaveLength(1);
-        expect(hits).toHaveLength(WEBHOOK_SLOW_LANES + 1);
+        await arrived(WEBHOOK_SLOW_LANES + 1);
+        expect(healthy()).toHaveLength(1);
         await newIssue(w);
         await delivery.run();
-        expect(hits.filter((hit) => hit.url === '/healthy')).toHaveLength(2);
+        await arrived(WEBHOOK_SLOW_LANES + 2);
+        expect(healthy()).toHaveLength(2);
       } finally {
         release();
       }
@@ -1727,6 +1736,7 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
       second.runBudgetMs = 200;
       try {
         await delivery.run();
+        await arrived(1);
         await newIssue(w);
         await second.run();
         expect(hits).toHaveLength(1);
@@ -1749,6 +1759,7 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
       let done: Promise<void> = Promise.resolve();
       try {
         await stopping.run();
+        await arrived(1);
         done = stopping.onModuleDestroy().then(() => {
           stopped = true;
         });
@@ -1767,20 +1778,30 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
       for (let index = 0; index <= WEBHOOK_SLOW_LANES; index++) {
         await hook(w, { url: receiver(`/slow-${index}`), slow: true, events: ['issue.created'] });
       }
-      delivery.slowMs = 10;
-      answer = async (hit, response) => {
-        // Apart, so that the lanes come free one at a time.
-        const index = Number(hit.url.split('-')[1]);
-        await new Promise((resolve) => setTimeout(resolve, 100 + index * 40));
+      // Every request is a slow one, and is answered only when the test says, so one lane comes free at a time.
+      delivery.slowMs = 0;
+      delivery.runBudgetMs = 1;
+      const held: (() => void)[] = [];
+      let holding = true;
+      answer = async (_, response) => {
+        if (holding) await new Promise<void>((resolve) => held.push(resolve));
         response.statusCode = 200;
         response.end();
       };
       for (let index = 0; index < 2; index++) await newIssue(w);
-      await delivery.run();
+      try {
+        await delivery.run();
+        await arrived(WEBHOOK_SLOW_LANES);
+        // The lane that comes free goes to the webhook that had no turn, not to the second request of the one in it.
+        held.shift()?.();
+        await arrived(WEBHOOK_SLOW_LANES + 1);
+        expect(new Set(hits.map((hit) => hit.url)).size).toBe(WEBHOOK_SLOW_LANES + 1);
+      } finally {
+        holding = false;
+        for (const release of held.splice(0)) release();
+      }
       await delivery.idle();
       expect(hits).toHaveLength((WEBHOOK_SLOW_LANES + 1) * 2);
-      // Every webhook had its first request before any had its second.
-      expect(new Set(hits.slice(0, WEBHOOK_SLOW_LANES + 1).map((hit) => hit.url)).size).toBe(WEBHOOK_SLOW_LANES + 1);
     });
 
     it('sends a test event before the events that wait', async () => {

@@ -624,6 +624,8 @@ describe('read tools', () => {
                   id: ids.team,
                   name: 'Web',
                   default_project_id: ids.project,
+                  access: 'private',
+                  parent_id: null,
                   estimate_scale: 'fibonacci',
                   created_at: '2026-12-14T09:00:00.000Z',
                 },

@@ -65,6 +65,7 @@ describe('the tabs of My issues', () => {
         event(id('e2'), KEYS, { kind: 'cycle_rollover' }),
         event(id('e3'), OLD_TASK, { data: { from: 'todo', to: 'canceled', reason: 'auto' } }),
         event(id('e4'), LOOSE, { actor_id: ANA }),
+        event(id('e5'), KEYS, { data: { from: 'todo', to: 'in_progress', via: 'github' } }),
       ],
     });
     expect(ids(built, 'activity')).toEqual([LOGIN, ANA_TASK].sort());

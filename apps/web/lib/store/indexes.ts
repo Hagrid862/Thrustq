@@ -107,12 +107,14 @@ export const INDEX_DEFINITIONS = {
   commentsByAuthor: group({ entity: 'comment', key: (row) => row.author_id }),
   /**
    * What a person did, on any issue (#704). What happens by itself is nobody's act, though it names whoever turned it
-   * on: auto-close, auto-archive and a cycle's rollover.
+   * on: auto-close, auto-archive, a cycle's rollover and what GitHub moved, written under the integration's maker.
    */
   activityByActor: group({
     entity: 'activity_event',
-    key: (row) =>
-      row.kind === 'cycle_rollover' || (row.data as { reason?: unknown }).reason === 'auto' ? null : row.actor_id,
+    key: (row) => {
+      const { reason, via } = row.data as { reason?: unknown; via?: unknown };
+      return row.kind === 'cycle_rollover' || reason === 'auto' || via === 'github' ? null : row.actor_id;
+    },
   }),
   /** A person's own subscription rows, manual subscribes and unsubscribes (#704). */
   subscriptionsByUser: group({ entity: 'issue_subscription', key: (row) => row.user_id }),

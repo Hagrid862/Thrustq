@@ -22,6 +22,8 @@ type Props = {
   /** The workspace slug of the address: the row's link. */
   workspace: string;
   /** The keyboard selection's props for this row (`useSelection().itemProps`): the roving tab stop, the marks, focus. */
+  /** The Inbox's clock (`useInboxClock`), which moves when a snooze ends, so the row stops saying it is snoozed. */
+  now: string;
   item: SelectionItemProps;
   /** The person opened the issue from this row (a click, or `Enter`): the Inbox marks it read. Stable. */
   onOpen: (notificationId: string) => void;
@@ -37,7 +39,7 @@ type Props = {
  * selection reads. The title is the row's link, stretched over the row; following it (click or `Enter`) calls
  * `onOpen`. It reads its own notification, issue and person, so a change to one re-renders one row.
  */
-export const InboxRow = memo(function InboxRow({ notificationId, workspace, item, onOpen }: Props) {
+export const InboxRow = memo(function InboxRow({ notificationId, workspace, now, item, onOpen }: Props) {
   const notification = useRow('notification', notificationId);
   const issue = useIssue(notification?.issue_id);
   const project = useRow('project', issue?.project_id);
@@ -52,7 +54,7 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, item
   // One still snoozed shows only when the Inbox is asked for them, and says until when. One that came back shows when
   // it did (#704).
   const snoozedUntil = notification.snoozed_until;
-  const snoozed = snoozedUntil !== null && snoozedUntil > new Date().toISOString();
+  const snoozed = snoozedUntil !== null && snoozedUntil > now;
   const shownAt = snoozedUntil !== null && !snoozed ? snoozedUntil : notification.created_at;
   const unread = notification.read_at === null;
   const summary = [

@@ -14,6 +14,7 @@ import {
 } from '../lib/inbox/filters';
 import { NOTIFICATION_TYPES } from '../lib/notification/preferences';
 import type { InboxFilterOptions } from '../lib/store/inbox';
+import { contentId } from './app-shell';
 import { FilterChip } from './filter-chip';
 import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuSection } from './menu';
@@ -89,28 +90,47 @@ export function InboxFilterMenu({ filters, options, onChange }: Props) {
 /** The set filters as chips over the list, each with its ×. Nothing while there is none. */
 export function InboxFilterBar({ filters, options, onChange }: Props) {
   if (!isInboxFiltering(filters)) return null;
+  // As the issue lists' filter bar: focus goes to the next chip's ×, or the one before, then to the page.
+  const remove = (chip: EventTarget, next: InboxFilters) => {
+    const all = () => [...document.querySelectorAll<HTMLElement>('[data-inbox-filters] button[aria-label^="Remove"]')];
+    const index = all().indexOf(chip as HTMLElement);
+    onChange(next);
+    // The bar is drawn again, and may move between the list and "no results": look it up after that.
+    requestAnimationFrame(() => {
+      const left = all();
+      (left[Math.min(Math.max(index, 0), left.length - 1)] ?? document.getElementById(contentId))?.focus();
+    });
+  };
   return (
-    <div className="flex flex-wrap items-center gap-8 px-12 py-8">
+    <div data-inbox-filters className="flex flex-wrap items-center gap-8 px-12 py-8">
       {INBOX_FILTER_FIELDS.flatMap((field) =>
         filters[field].map((value) => (
           <FilterChip
             key={`${field}:${value}`}
             field={INBOX_FIELD_NAMES[field]}
             value={nameOf(field, value, options)}
-            onRemove={() => onChange(toggleInboxValue(filters, field, value))}
+            onRemove={(event) => remove(event.currentTarget, toggleInboxValue(filters, field, value))}
           />
         )),
       )}
       {filters.unreadOnly && (
-        <FilterChip field="Show" value="Unread only" onRemove={() => onChange({ ...filters, unreadOnly: false })} />
+        <FilterChip
+          field="Show"
+          value="Unread only"
+          onRemove={(event) => remove(event.currentTarget, { ...filters, unreadOnly: false })}
+        />
       )}
       {filters.showSnoozed && (
-        <FilterChip field="Show" value="Snoozed" onRemove={() => onChange({ ...filters, showSnoozed: false })} />
+        <FilterChip
+          field="Show"
+          value="Snoozed"
+          onRemove={(event) => remove(event.currentTarget, { ...filters, showSnoozed: false })}
+        />
       )}
       <button
         type="button"
         className="touch-target text-small-medium text-text-tertiary hover:text-text-primary"
-        onClick={() => onChange(NO_INBOX_FILTERS)}
+        onClick={(event) => remove(event.currentTarget, NO_INBOX_FILTERS)}
       >
         Clear
       </button>

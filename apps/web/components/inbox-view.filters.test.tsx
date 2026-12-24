@@ -109,4 +109,25 @@ describe('the filters of the Inbox (#704)', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Mark all as read' }));
     expect(user.calls()).toEqual([['notification.mark_all_read', {}]]);
   });
+
+  it('moves focus to the next chip when one is removed, then to the page', async () => {
+    const user = open();
+    await pick(user, 'Unread only');
+    await pick(user, 'Show snoozed');
+    const chips = () => screen.queryAllByRole('button', { name: /^Remove/ });
+    await user.click(chips()[0] as HTMLElement);
+    await waitFor(() => expect(document.activeElement).toBe(chips()[0]));
+    await user.click(chips()[0] as HTMLElement);
+    await waitFor(() => expect(document.activeElement).toBe(document.getElementById('content')));
+  });
+
+  it('offers no "Delete all" while every listed one is snoozed', async () => {
+    const user = open(
+      inboxStore({ notification: [notification(N2, KEYS, { snoozed_until: '2099-01-01T09:00:00.000Z' })] }),
+    );
+    await pick(user, 'Show snoozed');
+    await user.click(screen.getByRole('button', { name: 'Inbox actions' }));
+    const item = await screen.findByRole('menuitem', { name: 'Delete all…' });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+  });
 });

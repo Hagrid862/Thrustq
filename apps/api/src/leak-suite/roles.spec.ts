@@ -26,6 +26,8 @@ import {
   createIssue,
   createIssueTemplate,
   createLabel,
+  createPageNotification,
+  createPageSubscription,
   createProject,
   createProjectMember,
   createTeam,
@@ -160,6 +162,15 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
     }
     const report = { initiativeId: made.id, authorId: people.owner, body: 'zq-goal-update' };
     goal.reportId = (await createInitiativeUpdate(db, report)).id;
+    // What following the initiative and a workspace document left behind (#810), for a member and for a guest, who
+    // was once a member.
+    for (const person of ['member', 'guest'] as const) {
+      for (const subject of [{ initiativeId: made.id }, { documentId: docs.workspace }]) {
+        const about = { userId: people[person], workspaceId, ...subject };
+        await createPageNotification(db, about);
+        await createPageSubscription(db, about);
+      }
+    }
   });
   afterAll(() => app?.close());
 
@@ -196,6 +207,18 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
       const ids = (entity: string) => answer.parsed?.changes.filter((c) => c.entity === entity).map((c) => c.id);
       expect(ids('document')).toEqual([docs.g]);
       expect(ids('document_comment')).toEqual([]);
+    });
+
+    it('gives a guest no notification or subscription of an initiative or a workspace document', async () => {
+      for (const [person, count] of [
+        ['member', 2],
+        ['guest', 0],
+      ] as const) {
+        const answer = await pull(app, people[person], workspaceId, null);
+        const of = (entity: string) => answer.parsed?.changes.filter((c) => c.entity === entity);
+        expect(of('page_notification')).toHaveLength(count);
+        expect(of('page_subscription')).toHaveLength(count);
+      }
     });
   });
 

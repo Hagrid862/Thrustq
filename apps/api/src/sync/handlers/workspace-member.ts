@@ -12,6 +12,8 @@ import {
   issue,
   issueTemplate,
   type ProjectMember,
+  pageNotification,
+  pageSubscription,
   project,
   projectMember,
   type TeamMember,
@@ -179,13 +181,14 @@ async function resendInitiatives(tx: Transaction, workspaceId: string): Promise<
 }
 
 /**
- * Writes the rows a guest doesn't get, again: the people, the workspace templates and documents, and the initiatives.
- * For someone who stops being a guest, whose next pull then brings what they were never sent.
+ * Writes the rows a guest doesn't get, again: the people, the workspace templates and documents, the initiatives, and
+ * the person's own notifications and subscriptions of those. For someone who stops being a guest, whose next pull then
+ * brings what they were never sent.
  *
  * The caller holds the workspace's counter already, so nothing here may lock a row or another workspace's counter: a
  * writer that holds it and waits for this counter would deadlock.
  */
-export async function resendHiddenFromGuests(tx: Transaction, workspaceId: string): Promise<void> {
+export async function resendHiddenFromGuests(tx: Transaction, workspaceId: string, userId: string): Promise<void> {
   const members = await tx
     .select({ id: workspaceMember.id, userId: workspaceMember.userId })
     .from(workspaceMember)
@@ -217,6 +220,35 @@ export async function resendHiddenFromGuests(tx: Transaction, workspaceId: strin
   }
   await resendInitiatives(tx, workspaceId);
   await resendDocuments(tx, workspaceId);
+  await resendOwnPageRows(tx, workspaceId, userId);
+}
+
+/** The person's notifications and subscriptions of initiatives and documents. */
+async function resendOwnPageRows(tx: Transaction, workspaceId: string, userId: string): Promise<void> {
+  const notes = await tx
+    .select({ id: pageNotification.id })
+    .from(pageNotification)
+    .where(and(eq(pageNotification.workspaceId, workspaceId), eq(pageNotification.userId, userId)))
+    .orderBy(pageNotification.id);
+  const choices = await tx
+    .select({ id: pageSubscription.id })
+    .from(pageSubscription)
+    .where(and(eq(pageSubscription.workspaceId, workspaceId), eq(pageSubscription.userId, userId)))
+    .orderBy(pageSubscription.id);
+  if (notes.length > 0) {
+    await changes.upsert(
+      tx,
+      'page_notification',
+      notes.map((row) => row.id),
+    );
+  }
+  if (choices.length > 0) {
+    await changes.upsert(
+      tx,
+      'page_subscription',
+      choices.map((row) => row.id),
+    );
+  }
 }
 
 /**
@@ -322,7 +354,7 @@ export const workspaceMemberSetRole: MutationHandler<'workspace_member.set_role'
   if (leadless.length > 0) await changes.upsert(tx, 'project', leadless);
   if (ownerless.length > 0) await changes.upsert(tx, 'initiative', ownerless);
   await writeLostAccessChanges(tx, lost);
-  if (member.role === 'guest') await resendHiddenFromGuests(tx, actor.workspaceId);
+  if (member.role === 'guest') await resendHiddenFromGuests(tx, actor.workspaceId, user_id);
   return {};
 };
 

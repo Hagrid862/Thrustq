@@ -47,7 +47,10 @@ function deleteIssues(tx: StoreTransaction, issueIds: ReadonlySet<string>): void
 /** Deletes documents (#710) and their comments: what a lost team or project takes along. */
 function deleteDocuments(tx: StoreTransaction, matches: (row: AnyRow) => boolean): void {
   const ids = new Set(deleteWhere(tx, 'document', matches));
-  if (ids.size > 0) deleteWhere(tx, 'document_comment', (row) => ids.has(row.document_id as string));
+  if (ids.size === 0) return;
+  for (const entity of ['document_comment', 'notification', 'page_subscription'] as const) {
+    deleteWhere(tx, entity, (row) => ids.has(row.document_id as string));
+  }
 }
 
 /** Step 1: lost projects with everything in them and every reference to them, then lost teams. */

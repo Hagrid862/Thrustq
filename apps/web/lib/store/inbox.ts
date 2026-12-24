@@ -9,7 +9,7 @@
  * - it must not be snoozed at `now` (#704), unless the filters ask for snoozed ones. One whose snooze has passed is
  *   ordered by the moment it came back.
  */
-import { type NotificationType, notificationPreferenceOf } from '@thrustq/shared';
+import { type NotificationType, notificationPreferenceOf, type SyncRow } from '@thrustq/shared';
 import { type InboxFilters, isSystemNotification } from '../inbox/filters';
 import { canSeeProject, personLabel, type Query, selectWorkspaceRole } from './query';
 
@@ -29,8 +29,31 @@ function inAppOn(switches: ReadonlyMap<string, boolean>, workspaceId: string, ty
 }
 
 /**
+ * Where a notification points, for the filters: the project and the team of its issue, or of its document. An
+ * initiative's has neither. `null` when what it is about is not in the copy, or is in a project the person can't see.
+ */
+function placeOf(
+  query: Query,
+  row: SyncRow<'notification'>,
+  canSee: (projectId: string) => boolean,
+): { projectId: string; teamId: string } | null {
+  if (row.issue_id !== null) {
+    const issue = query.row('issue', row.issue_id);
+    if (!issue || !canSee(issue.project_id)) return null;
+    return { projectId: issue.project_id, teamId: query.row('project', issue.project_id)?.team_id ?? '' };
+  }
+  // An initiative or a document (#810). The server sends only the ones the person may see.
+  if (row.initiative_id) return query.row('initiative', row.initiative_id) ? { projectId: '', teamId: '' } : null;
+  const document = row.document_id ? query.row('document', row.document_id) : undefined;
+  if (!document) return null;
+  const { project_id: projectId, team_id: teamId } = document;
+  if (projectId === null) return { projectId: '', teamId: teamId ?? '' };
+  return canSee(projectId) ? { projectId, teamId: query.row('project', projectId)?.team_id ?? '' } : null;
+}
+
+/**
  * The IDs among `ids` (rows of `userId`) that the Inbox shows, in the order given. The rows are read with `peek`: the
- * fields used here (`issue_id`, `type`, `workspace_id`) never change, and `ids` comes from an index, which already
+ * fields used here (what it is about, `type`, `workspace_id`) never change, and `ids` comes from an index, which already
  * changes when a row comes or goes. A read or unread change therefore doesn't recompute the list.
  */
 function shownIds(query: Query, userId: string, ids: readonly string[]): string[] {
@@ -39,19 +62,20 @@ function shownIds(query: Query, userId: string, ids: readonly string[]): string[
   if (role === null) return [];
   const switches = inAppSwitches(query, userId);
   const seen = new Map<string, boolean>();
+  const canSee = (projectId: string) => {
+    let visible = seen.get(projectId);
+    if (visible === undefined) {
+      const project = query.row('project', projectId);
+      visible = project !== undefined && canSeeProject(query, project, userId, role);
+      seen.set(projectId, visible);
+    }
+    return visible;
+  };
   const shown: string[] = [];
   for (const id of ids) {
     const notification = query.peek('notification', id);
     if (!notification || !inAppOn(switches, notification.workspace_id, notification.type)) continue;
-    const issue = query.row('issue', notification.issue_id);
-    if (!issue) continue;
-    let visible = seen.get(issue.project_id);
-    if (visible === undefined) {
-      const project = query.row('project', issue.project_id);
-      visible = project !== undefined && canSeeProject(query, project, userId, role);
-      seen.set(issue.project_id, visible);
-    }
-    if (visible) shown.push(id);
+    if (placeOf(query, notification, canSee)) shown.push(id);
   }
   return shown;
 }
@@ -80,9 +104,10 @@ function filtered(query: Query, ids: string[], filters: InboxFilters): string[] 
     // A reminder and a due date are from no one.
     if (from.length > 0 && (isSystemNotification(row.type) || !from.includes(row.actor_id))) return false;
     if (team.length + project.length === 0) return true;
-    const projectId = query.row('issue', row.issue_id)?.project_id ?? '';
-    if (project.length > 0 && !project.includes(projectId)) return false;
-    return team.length === 0 || team.includes(query.row('project', projectId)?.team_id ?? '');
+    // `ids` are rows the Inbox shows, so the person sees the project.
+    const place = placeOf(query, row, () => true);
+    if (project.length > 0 && !project.includes(place?.projectId ?? '')) return false;
+    return team.length === 0 || team.includes(place?.teamId ?? '');
   });
 }
 
@@ -127,11 +152,10 @@ export function selectInboxFilterOptions(query: Query, userId: string): InboxFil
       const user = query.row('user', row.actor_id);
       if (user) from.set(user.id, personLabel(user));
     }
-    const projectId = query.row('issue', row.issue_id)?.project_id;
-    const found = projectId ? query.row('project', projectId) : undefined;
-    if (!found || project.has(found.id)) continue;
-    project.set(found.id, found.name);
-    const owner = query.row('team', found.team_id);
+    const place = placeOf(query, row, () => true);
+    const found = place?.projectId ? query.row('project', place.projectId) : undefined;
+    if (found) project.set(found.id, found.name);
+    const owner = place?.teamId ? query.row('team', place.teamId) : undefined;
     if (owner) team.set(owner.id, owner.name);
   }
   const listed = (names: Map<string, string>) =>

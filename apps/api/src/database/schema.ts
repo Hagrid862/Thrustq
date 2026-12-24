@@ -33,6 +33,7 @@ import {
   gitLinkStateSchema,
   type InitiativeStatus,
   type InvitationKind,
+  ISSUE_NOTIFICATION_TYPES,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
   type IssueRelationType,
@@ -51,6 +52,7 @@ import {
   NAME_MAX_LENGTH,
   type NotificationType,
   notificationTypeSchema,
+  PAGE_NOTIFICATION_TYPES,
   PICTURE_MAX_BYTES,
   PICTURE_TYPES,
   type PictureType,
@@ -576,13 +578,23 @@ export const initiative = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'restrict' }),
     targetDate: date({ mode: 'string' }),
+    /** The initiative this one is part of (#810), of the same workspace; at most `INITIATIVE_DEPTH_MAX` levels. */
+    parentId: uuid(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
-    // The target of the foreign keys of its projects and updates: both are of its workspace.
+    // The target of the foreign keys of its projects, updates and sub-initiatives: all are of its workspace.
     unique('initiative_id_workspace_id_unique').on(t.id, t.workspaceId),
     index('initiative_workspace_id_idx').on(t.workspaceId),
+    // `no action`, checked at the end of a statement, so one statement can delete a whole tree.
+    foreignKey({
+      name: 'initiative_parent_fk',
+      columns: [t.parentId, t.workspaceId],
+      foreignColumns: [t.id, t.workspaceId],
+    }),
+    index('initiative_parent_id_idx').on(t.parentId).where(sql`${t.parentId} is not null`),
+    check('initiative_parent_check', sql`${t.parentId} <> ${t.id}`),
     check('initiative_name_check', isName(t.name)),
     check('initiative_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
     check('initiative_icon_check', isOneOf(t.icon, projectIconSchema.options)),
@@ -1396,8 +1408,115 @@ export const notification = pgTable(
     index('notification_created_at_idx').on(t.createdAt),
     // The digest's pause: has this person been emailed in the last 15 minutes (#500, docs/guides/performance.md).
     index('notification_user_id_emailed_at_idx').on(t.userId, t.emailedAt).where(sql`${t.emailedAt} is not null`),
-    check('notification_type_check', isOneOf(t.type, notificationTypeSchema.options)),
+    // The types of an issue's notifications; the rest are a `page_notification`'s.
+    check('notification_type_check', isOneOf(t.type, ISSUE_NOTIFICATION_TYPES)),
     check('notification_data_check', sql`jsonb_typeof(${t.data}) = 'object'`),
+  ],
+);
+
+/**
+ * One line of the Inbox about an initiative or a document (#810): a `notification` whose subject is not an issue, in a
+ * table and a sync entity of its own, so the rows of issues keep their shape. The client reads both as notifications.
+ * `comment_id` is a document comment or an initiative update, without a foreign key.
+ */
+export const pageNotification = pgTable(
+  'page_notification',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    initiativeId: uuid().references(() => initiative.id, { onDelete: 'restrict' }),
+    documentId: uuid().references((): AnyPgColumn => document.id, { onDelete: 'restrict' }),
+    type: text().$type<NotificationType>().notNull(),
+    actorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    commentId: uuid(),
+    data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    readAt: timestamp({ withTimezone: true }),
+    snoozedUntil: timestamp({ withTimezone: true }),
+    emailedAt: timestamp({ withTimezone: true }),
+    pushedAt: timestamp({ withTimezone: true }),
+    createdAt: writtenAt(),
+  },
+  (t) => [
+    index('page_notification_user_id_workspace_id_created_at_idx').on(t.userId, t.workspaceId, t.createdAt),
+    index('page_notification_initiative_id_idx').on(t.initiativeId).where(sql`${t.initiativeId} is not null`),
+    index('page_notification_document_id_idx').on(t.documentId).where(sql`${t.documentId} is not null`),
+    // The digest, push and cleanup read by age.
+    index('page_notification_created_at_idx').on(t.createdAt),
+    index('page_notification_user_id_emailed_at_idx').on(t.userId, t.emailedAt).where(sql`${t.emailedAt} is not null`),
+    check('page_notification_subject_check', sql`num_nonnulls(${t.initiativeId}, ${t.documentId}) = 1`),
+    check('page_notification_type_check', isOneOf(t.type, PAGE_NOTIFICATION_TYPES)),
+    check('page_notification_data_check', sql`jsonb_typeof(${t.data}) = 'object'`),
+  ],
+);
+
+/**
+ * A manual subscribe or unsubscribe of one person to one initiative or document (#810), as `issue_subscription` is for
+ * an issue: no row means the automatic rules decide.
+ */
+export const pageSubscription = pgTable(
+  'page_subscription',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    initiativeId: uuid().references(() => initiative.id, { onDelete: 'restrict' }),
+    documentId: uuid().references((): AnyPgColumn => document.id, { onDelete: 'restrict' }),
+    subscribed: boolean().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('page_subscription_user_id_initiative_id_unique').on(t.userId, t.initiativeId),
+    unique('page_subscription_user_id_document_id_unique').on(t.userId, t.documentId),
+    index('page_subscription_initiative_id_idx').on(t.initiativeId).where(sql`${t.initiativeId} is not null`),
+    index('page_subscription_document_id_idx').on(t.documentId).where(sql`${t.documentId} is not null`),
+    check('page_subscription_subject_check', sql`num_nonnulls(${t.initiativeId}, ${t.documentId}) = 1`),
+  ],
+);
+
+/**
+ * A preset of a document (#810), of the workspace (`team_id` null) or of a team, with the permission rules of issue
+ * templates.
+ */
+export const documentTemplate = pgTable(
+  'document_template',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    teamId: uuid().references(() => team.id, { onDelete: 'restrict' }),
+    name: text().notNull(),
+    title: text().notNull(),
+    /** Markdown. */
+    content: text().notNull().default(''),
+    /** A name of `projectIconSchema`; null draws the default. */
+    icon: text(),
+    color: text().$type<LabelColor>(),
+    createdBy: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('document_template_workspace_id_idx').on(t.workspaceId),
+    index('document_template_team_id_idx').on(t.teamId).where(sql`${t.teamId} is not null`),
+    check('document_template_name_check', isName(t.name)),
+    check('document_template_title_check', isAtMost(t.title, ISSUE_TITLE_MAX_LENGTH)),
+    check('document_template_content_check', isAtMost(t.content, MARKDOWN_MAX_LENGTH)),
+    check('document_template_icon_check', isOneOf(t.icon, projectIconSchema.options)),
+    check('document_template_color_check', isOneOf(t.color, labelColorSchema.options)),
   ],
 );
 
@@ -1792,7 +1911,8 @@ export const change = pgTable(
     // The pull's look at one row's newest change before the cursor (sync-protocol.md, decision 55).
     index('change_row_idx').on(t.workspaceId, t.entity, t.entityId, t.seq),
     check('change_seq_check', sql`${t.seq} > 0`),
-    check('change_entity_check', isOneOf(t.entity, syncEntities)),
+    // `document_template` ahead of its entity (#810): one migration for the stack.
+    check('change_entity_check', isOneOf(t.entity, [...syncEntities, 'document_template'])),
     check('change_op_check', isOneOf(t.op, syncChangeOpSchema.options)),
   ],
 );
@@ -2506,6 +2626,10 @@ export type GroupCollapse = typeof groupCollapse.$inferSelect;
 export type NewGroupCollapse = typeof groupCollapse.$inferInsert;
 export type NotificationPreference = typeof notificationPreference.$inferSelect;
 export type NewNotificationPreference = typeof notificationPreference.$inferInsert;
+export type PageNotificationRow = typeof pageNotification.$inferSelect;
+export type NewPageNotification = typeof pageNotification.$inferInsert;
+export type PageSubscriptionRow = typeof pageSubscription.$inferSelect;
+export type NewPageSubscription = typeof pageSubscription.$inferInsert;
 export type WorkspaceCounter = typeof workspaceCounter.$inferSelect;
 export type Change = typeof change.$inferSelect;
 export type NewChange = typeof change.$inferInsert;

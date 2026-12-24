@@ -351,7 +351,7 @@ export class InvitationAcceptService {
       );
     }
     // A former guest who comes back as more gets the rows a guest is not sent.
-    if (wasGuest) await resendHiddenFromGuests(tx, scope.workspaceId);
+    if (wasGuest) await resendHiddenFromGuests(tx, scope.workspaceId, userId);
     if (projectMembers.length > 0) {
       await changes.upsert(
         tx,

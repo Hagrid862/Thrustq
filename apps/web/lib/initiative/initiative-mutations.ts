@@ -10,6 +10,8 @@ const actions: Record<InitiativeMutation, string> = {
   'initiative.create': 'create the initiative',
   'initiative.update': 'save the change',
   'initiative.delete': 'delete the initiative',
+  'initiative.subscribe': 'subscribe',
+  'initiative.unsubscribe': 'unsubscribe',
   'initiative.add_project': 'add the project',
   'initiative.remove_project': 'remove the project',
   'initiative_update.create': 'post the update',
@@ -30,6 +32,8 @@ export function initiativeFailureText(outcome: MutationOutcome, name: Initiative
           : 'You can’t change this.';
       case 'membership_invalid':
         return 'That person is no longer a member of the workspace.';
+      case 'validation_failed':
+        return 'Initiatives nest five levels deep at most, and none can be part of itself.';
       default:
         break;
     }

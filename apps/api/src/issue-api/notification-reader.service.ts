@@ -9,9 +9,9 @@ import {
 } from '@thrustq/shared';
 import { and, eq, isNull, type SQL, sql } from 'drizzle-orm';
 import { type Client, Database, isAnyUuid } from '../database/database.js';
-import { issue, notification, notificationPreference, project } from '../database/schema.js';
+import { issue, notification, notificationPreference, pageNotification, project } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
-import { projectVisibleTo } from '../permission/visibility.js';
+import { pageVisibleTo, projectVisibleTo } from '../permission/visibility.js';
 import { isTimestampKey } from './cursor-keys.js';
 import { keyOf, personRefs } from './issue-views.js';
 import { firstRows } from './stretches.js';
@@ -51,15 +51,15 @@ function decodeCursor(text: string): Cursor {
  * workspace and type, else the shared default of the type (P11). Built from `defaultNotificationPreference`, so a default
  * that changes there changes here.
  */
-export function inAppNow(): SQL {
+export function inAppNow(table: typeof notification | typeof pageNotification = notification): SQL {
   const defaults = sql.join(
     notificationTypeSchema.options.map((type) => sql`when ${type} then ${defaultNotificationPreference(type).in_app}`),
     sql` `,
   );
   return sql`coalesce(
     (select p.in_app from ${notificationPreference} as p
-      where p.user_id = ${notification.userId} and p.workspace_id = ${notification.workspaceId} and p.type = ${notification.type}),
-    case ${notification.type} ${defaults} else false end)`;
+      where p.user_id = ${table.userId} and p.workspace_id = ${table.workspaceId} and p.type = ${table.type}),
+    case ${table.type} ${defaults} else false end)`;
 }
 
 /**
@@ -189,8 +189,9 @@ export class NotificationReader {
   }
 
   /**
-   * How many notifications `notification.mark_all_read` would mark now: the caller's unread ones about issues they see
-   * whose type has the in-app switch on (the Inbox items, #491; a row kept for the email digest alone is left unread).
+   * How many notifications `notification.mark_all_read` would mark now: the caller's unread ones about issues, documents
+   * and initiatives they see whose type has the in-app switch on (the Inbox items, #491; a row kept for the email digest
+   * alone is left unread).
    */
   async countMarkAll(client: Client, userId: string, workspaceId: string): Promise<number> {
     const [row] = await client
@@ -208,6 +209,23 @@ export class NotificationReader {
           notSnoozedNow(),
         ),
       );
-    return row?.count ?? 0;
+    // Documents and initiatives (#810): the list of this API holds issues alone, the count is the app's.
+    const [pages] = await client
+      .select({ count: sql<number>`count(*)::int` })
+      .from(pageNotification)
+      .where(
+        and(
+          eq(pageNotification.userId, userId),
+          eq(pageNotification.workspaceId, workspaceId),
+          isNull(pageNotification.readAt),
+          pageVisibleTo(userId, workspaceId, {
+            initiativeId: pageNotification.initiativeId,
+            documentId: pageNotification.documentId,
+          }),
+          inAppNow(pageNotification),
+          sql`(${pageNotification.snoozedUntil} is null or ${pageNotification.snoozedUntil} <= now())`,
+        ),
+      );
+    return (row?.count ?? 0) + (pages?.count ?? 0);
   }
 }

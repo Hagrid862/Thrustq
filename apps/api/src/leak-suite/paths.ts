@@ -622,6 +622,8 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'initiative.delete': 'member',
   'initiative.add_project': 'member',
   'initiative.remove_project': 'member',
+  'initiative.subscribe': 'member',
+  'initiative.unsubscribe': 'member',
   'initiative_update.create': 'member',
   'initiative_update.edit': 'member',
   'initiative_update.delete': 'member',

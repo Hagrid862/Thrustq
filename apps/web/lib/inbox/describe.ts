@@ -17,6 +17,7 @@ export function notificationWhat(notification: Pick<SyncRow<'notification'>, 'ty
     reacted: 'reacted',
     reminder: 'Reminder',
     due_soon: 'Due soon',
+    initiative_updated: 'posted an update',
   };
   // A job's notices about triage and SLAs share the types of a reminder and a due date (#708).
   if (notification.type === 'reminder' && notification.data.snooze === true) return 'Back in triage';

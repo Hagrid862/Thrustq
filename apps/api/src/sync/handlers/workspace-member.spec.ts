@@ -829,6 +829,8 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'initiative.delete',
       'initiative.add_project',
       'initiative.remove_project',
+      'initiative.subscribe',
+      'initiative.unsubscribe',
       'initiative_update.create',
       'initiative_update.edit',
       'initiative_update.delete',

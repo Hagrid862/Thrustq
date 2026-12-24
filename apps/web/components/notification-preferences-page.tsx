@@ -35,6 +35,10 @@ const TYPE_TEXT: Record<NotificationType, { name: string; description: string }>
     name: 'Due dates',
     description: 'An issue you are subscribed to is due soon or overdue, or its SLA is at risk or breached.',
   },
+  initiative_updated: {
+    name: 'Initiative updates',
+    description: 'Someone posts a status update on an initiative you follow.',
+  },
 };
 
 /**

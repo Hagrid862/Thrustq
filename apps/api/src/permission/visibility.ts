@@ -1,7 +1,7 @@
 import { and, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { isAnyUuid } from '../database/database.js';
-import { issue, team, teamMember, visibleProject, visibleTeam, workspaceMember } from '../database/schema.js';
+import { document, issue, team, teamMember, visibleProject, visibleTeam, workspaceMember } from '../database/schema.js';
 
 // The permission rule as reusable SQL (data-model.md, "The permission rule"). Every read path filters with these, or
 // with `PermissionService`, which is built on them. No other module joins the membership tables or the views itself:
@@ -40,6 +40,35 @@ export function inAnotherWorkspace(userId: UuidOperand, workspaceId: UuidOperand
       and ${workspaceMember.workspaceId} <> ${workspaceId})`;
 }
 
+/**
+ * `userId` is a current member of the workspace who is not a guest: who sees its initiatives and workspace documents.
+ */
+export function fullMemberOf(userId: UuidOperand, workspaceId: UuidOperand): SQL {
+  return sql`exists (select 1 from ${workspaceMember} as ${sql.identifier('full_member')}
+    where full_member.user_id = ${userId} and full_member.workspace_id = ${workspaceId}
+      and full_member.removed_at is null and full_member.role <> 'guest')`;
+}
+
+/**
+ * `userId` can see the subject of a `page_notification` (#810): an initiative, or a document that is not in the trash,
+ * by its current place.
+ */
+export function pageVisibleTo(
+  userId: UuidOperand,
+  workspaceId: UuidOperand,
+  subject: { initiativeId: UuidOperand; documentId: UuidOperand },
+): SQL {
+  return sql`case when ${subject.documentId}::uuid is null then ${fullMemberOf(userId, workspaceId)}
+    else exists (select 1 from ${document} as ${sql.identifier('seen_document')}
+      where seen_document.id = ${subject.documentId}::uuid and seen_document.deleted_at is null
+        and case
+          when seen_document.project_id is not null then ${projectVisibleTo(userId, sql`seen_document.project_id`)}
+          when seen_document.team_id is not null then ${teamVisibleTo(userId, sql`seen_document.team_id`)}
+          else ${fullMemberOf(userId, workspaceId)}
+        end)
+    end`;
+}
+
 /** Aliased, so the columns of an outer query over the same tables stay the outer ones. */
 const theirs = alias(workspaceMember, 'guest_person');
 const mine = alias(teamMember, 'guest_team_member');
@@ -63,8 +92,9 @@ export function peopleVisibleToGuest(guestId: UuidOperand, workspaceId: UuidOper
 
 /**
  * The part of the pull filter only a guest has, on top of the scope columns: of the workspace-wide rows, the `user` and
- * `workspace_member` rows of the people they may know of, no workspace issue template, no workspace document or comment
- * on one, and no initiative, its projects or updates. `entity` and `id` name the row; `teamId` and `projectId` are its scope columns.
+ * `workspace_member` rows of the people they may know of, no workspace issue or document template, no workspace
+ * document or comment, notification or subscription on one, and no initiative, its projects, updates, notifications or
+ * subscriptions. `entity` and `id` name the row; `teamId` and `projectId` are its scope columns.
  */
 export function workspaceRowVisibleToGuest(
   guestId: string,
@@ -83,6 +113,9 @@ export function workspaceRowVisibleToGuest(
     when 'initiative' then false
     when 'initiative_project' then false
     when 'initiative_update' then false
+    when 'page_notification' then ${row.teamId} is not null or ${row.projectId} is not null
+    when 'page_subscription' then ${row.teamId} is not null or ${row.projectId} is not null
+    when 'document_template' then ${row.teamId} is not null
     else true
   end`;
 }

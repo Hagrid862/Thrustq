@@ -153,6 +153,8 @@ export const exportedInitiativeSchema = z.object({
   creatorId: z.uuid(),
   /** `YYYY-MM-DD`. */
   targetDate: z.string().nullable(),
+  /** The initiative this one is part of (#810); a file made before it has none. */
+  parentId: z.uuid().nullable().default(null),
   /** The `id`s of entries of `projects` that belong to it. */
   projectIds: z.array(z.uuid()),
   createdAt: timestamp,

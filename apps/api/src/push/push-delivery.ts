@@ -5,12 +5,23 @@ import { stillValid } from '../auth/session.service.js';
 import { CLOCK, type Clock } from '../common/clock.js';
 import type { Config } from '../config/config.js';
 import { Database, isAnyUuid } from '../database/database.js';
-import { issue, notification, project, pushSubscription, session, user, workspace } from '../database/schema.js';
+import {
+  document,
+  initiative,
+  issue,
+  notification,
+  pageNotification,
+  project,
+  pushSubscription,
+  session,
+  user,
+  workspace,
+} from '../database/schema.js';
 import { inAppNow } from '../issue-api/notification-reader.service.js';
 import { defineJob } from '../jobs/job.js';
 import { Jobs } from '../jobs/jobs.js';
-import { describeChange } from '../notification-digest/notification-digest.js';
-import { inAnotherWorkspace, projectVisibleTo } from '../permission/visibility.js';
+import { describeChange, notificationPath } from '../notification-digest/notification-digest.js';
+import { inAnotherWorkspace, pageVisibleTo, projectVisibleTo } from '../permission/visibility.js';
 import { systemResolver } from '../webhook/ssrf-guard.js';
 import { type SendRequest, type SendResult, send } from '../webhook/webhook-sender.js';
 import { VAPID_KEYS } from './push-keys.js';
@@ -171,6 +182,10 @@ export class PushDelivery implements OnModuleInit {
     const waiting = [...untried].flatMap((message) => message.ids);
     if (waiting.length > 0) {
       await this.database.db.update(notification).set({ pushedAt: null }).where(isAnyUuid(notification.id, waiting));
+      await this.database.db
+        .update(pageNotification)
+        .set({ pushedAt: null })
+        .where(isAnyUuid(pageNotification.id, waiting));
       this.logger.warn({ event: 'web_push_deferred', notifications: waiting.length });
     }
     if (gone.size > 0) {
@@ -183,20 +198,76 @@ export class PushDelivery implements OnModuleInit {
 
   /** Marks the new notifications of people with push on, so no other run takes them, and returns their ids. */
   private async claim(asOf: Date): Promise<string[]> {
+    const issues = await this.claimFrom(notification, asOf, PUSH_MAX_PER_RUN);
+    // Documents and initiatives (#810) take what is left of the run.
+    const pages = await this.claimFrom(pageNotification, asOf, PUSH_MAX_PER_RUN - issues.length);
+    return [...issues, ...pages];
+  }
+
+  private async claimFrom(
+    table: typeof notification | typeof pageNotification,
+    asOf: Date,
+    limit: number,
+  ): Promise<string[]> {
+    if (limit <= 0) return [];
     const since = new Date(asOf.getTime() - PUSH_MAX_AGE_MINUTES * 60_000).toISOString();
     const result = await this.database.db.execute<{ id: string }>(sql`
-      update ${notification} set pushed_at = ${asOf.toISOString()}::timestamptz
+      update ${table} set pushed_at = ${asOf.toISOString()}::timestamptz
       where id in (
-        select n.id from ${notification} as n
+        select n.id from ${table} as n
         where n.pushed_at is null and n.created_at > ${since}::timestamptz
           and exists (
             select 1 from ${pushSubscription} as s
             join ${session} on ${session.id} = s.session_id
             where s.user_id = n.user_id and s.created_at <= n.created_at and ${stillValid()})
-        order by n.created_at limit ${PUSH_MAX_PER_RUN}
+        order by n.created_at limit ${limit}
         for update of n skip locked)
       returning id`);
     return result.rows.map((row) => row.id);
+  }
+
+  /** The claimed notifications about initiatives and documents that are still to be said (#810). */
+  private async pageRows(ids: readonly string[]) {
+    const rows = await this.database.db
+      .select({
+        id: pageNotification.id,
+        userId: pageNotification.userId,
+        workspaceId: pageNotification.workspaceId,
+        type: pageNotification.type,
+        data: pageNotification.data,
+        commentId: pageNotification.commentId,
+        actorName: user.name,
+        documentId: pageNotification.documentId,
+        initiativeId: pageNotification.initiativeId,
+        documentTitle: document.title,
+        initiativeName: initiative.name,
+        slug: workspace.slug,
+        workspaceName: workspace.name,
+        several: inAnotherWorkspace(pageNotification.userId, pageNotification.workspaceId),
+      })
+      .from(pageNotification)
+      .leftJoin(document, eq(document.id, pageNotification.documentId))
+      .leftJoin(initiative, eq(initiative.id, pageNotification.initiativeId))
+      .innerJoin(workspace, eq(workspace.id, pageNotification.workspaceId))
+      .innerJoin(user, eq(user.id, pageNotification.actorId))
+      .where(
+        and(
+          isAnyUuid(pageNotification.id, ids),
+          isNull(pageNotification.readAt),
+          isNull(pageNotification.snoozedUntil),
+          pageVisibleTo(sql`${pageNotification.userId}`, sql`${pageNotification.workspaceId}`, {
+            initiativeId: pageNotification.initiativeId,
+            documentId: pageNotification.documentId,
+          }),
+          inAppNow(pageNotification),
+        ),
+      )
+      .orderBy(asc(pageNotification.createdAt), asc(pageNotification.id));
+    return rows.map(({ documentTitle, initiativeName, ...row }) => ({
+      ...row,
+      key: row.documentId ? 'Document' : 'Initiative',
+      title: documentTitle ?? initiativeName ?? '',
+    }));
   }
 
   /** What to say about the claimed rows: one message each, or one for all of a person's many in a workspace. */
@@ -234,9 +305,13 @@ export class PushDelivery implements OnModuleInit {
         ),
       )
       .orderBy(asc(notification.createdAt), asc(notification.id));
+    const items = [
+      ...rows.map((row) => ({ ...row, key: `${row.prefix}-${row.number}`, documentId: null, initiativeId: null })),
+      ...(await this.pageRows(ids)),
+    ];
 
-    const groups = new Map<string, typeof rows>();
-    for (const row of rows) {
+    const groups = new Map<string, typeof items>();
+    for (const row of items) {
       const key = `${row.userId}:${row.workspaceId}`;
       const group = groups.get(key);
       if (group) group.push(row);
@@ -256,14 +331,17 @@ export class PushDelivery implements OnModuleInit {
         return [{ userId: first.userId, ids: group.map((row) => row.id), payload }];
       }
       return group.map((row) => {
-        const issueKey = `${row.prefix}-${row.number}`;
-        // The comment's permalink (#695): the issue page scrolls to it.
-        const anchor = row.commentId ? `#comment-${row.commentId}` : '';
+        const path = notificationPath({
+          issueKey: row.key,
+          commentId: row.commentId,
+          initiativeId: row.initiativeId,
+          documentId: row.documentId,
+        });
         const change = describeChange({ type: row.type, data: row.data, actor_name: row.actorName });
         const payload = {
-          title: `${issueKey} ${row.title}`.slice(0, TITLE_MAX),
+          title: `${row.key} ${row.title}`.slice(0, TITLE_MAX),
           body: row.several ? `${row.workspaceName}: ${change}` : change,
-          url: `/${slug}/issue/${encodeURIComponent(issueKey)}${anchor}`,
+          url: `/${slug}/${path}`,
           tag: `thrustq-${row.id}`,
         };
         return { userId: row.userId, ids: [row.id], payload };

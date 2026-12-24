@@ -31,6 +31,7 @@ import {
   createProject,
   createProjectMember,
   createProjectUpdate,
+  createProjectUpdateComment,
   createTeam,
   createTeamMember,
   createWorkspace,
@@ -167,6 +168,12 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
       if (n % 2 === index) await createInitiativeProject(db, { initiativeId: goal.id, projectId });
     }
     await createInitiativeUpdate(db, { initiativeId: goal.id, authorId: creatorId as string });
+  }
+  // A comment on a project update in every run, so its author has one to edit whatever the run draws.
+  const [reported] = allProjects;
+  if (reported) {
+    const report = await createProjectUpdate(db, { projectId: reported.id, authorId: owners[0] as string });
+    await createProjectUpdateComment(db, { projectUpdateId: report.id, authorId: owners[0] as string });
   }
 
   for (const userId of rng.subset(members, 0.4)) {
@@ -844,13 +851,15 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     3,
     (p, userId) => {
       const { rng } = p;
-      const kind = rng.pick(['issue', 'project', 'view', 'cycle'] as const);
+      const kind = rng.pick(['issue', 'project', 'view', 'cycle', 'initiative'] as const);
       const target =
         kind === 'issue'
           ? p.issueFor(userId)
           : kind === 'project'
             ? p.projectFor(userId)
-            : rng.maybePick<{ id: string }>(kind === 'view' ? p.world.rows.saved_view : p.world.rows.cycle);
+            : kind === 'initiative'
+              ? p.initiative()
+              : rng.maybePick<{ id: string }>(kind === 'view' ? p.world.rows.saved_view : p.world.rows.cycle);
       return target ? { name: 'favorite.add', args: { kind, target_id: target.id } } : null;
     },
   ],
@@ -1093,6 +1102,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
         id: p.rng.uuid7(),
         name: `Initiative ${p.rng.hex(6)}`,
         ...(p.rng.chance(0.5) && { owner_id: p.rng.maybePick(p.members) ?? userId }),
+        ...(p.rng.chance(0.3) && { parent_id: p.initiative()?.id ?? null }),
       },
     }),
   ],
@@ -1108,9 +1118,24 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
               name: `Initiative ${p.rng.hex(6)}`,
               status: p.rng.pick(['planned', 'active', 'completed'] as const),
               owner_id: p.rng.chance(0.5) ? null : (p.rng.maybePick(p.members) ?? userId),
+              ...(p.rng.chance(0.4) && { parent_id: p.rng.chance(0.3) ? null : (p.initiative()?.id ?? null) }),
             },
           }
         : null;
+    },
+  ],
+  [
+    2,
+    (p) => {
+      const target = p.initiative();
+      return target ? { name: 'initiative.subscribe', args: { initiative_id: target.id } } : null;
+    },
+  ],
+  [
+    2,
+    (p) => {
+      const target = p.initiative();
+      return target ? { name: 'initiative.unsubscribe', args: { initiative_id: target.id } } : null;
     },
   ],
   [
@@ -1205,7 +1230,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    3,
+    4,
     (p, userId) => {
       const target = p.inProjectFor(userId, p.world.rows.project_update_comment);
       return target

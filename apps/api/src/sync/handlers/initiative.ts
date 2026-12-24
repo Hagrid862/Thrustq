@@ -1,18 +1,27 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { isWorkspaceAdmin } from '@thrustq/shared';
+import { initiativeParentProblem, isWorkspaceAdmin } from '@thrustq/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
-import { initiative, initiativeProject, initiativeUpdate } from '../../database/schema.js';
+import {
+  initiative,
+  initiativeProject,
+  initiativeUpdate,
+  pageNotification,
+  pageSubscription,
+} from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { lockVisibleProject } from './checks.js';
+import { dropFavoritesOf } from './favorite.js';
+import { createPageNotifications, recordPageNotifications } from './notify-page.js';
 
 // Initiatives and their updates (#709, all online). Every member of the workspace who is not a guest sees an initiative
 // and may create and change one (#715); push has checked the membership. Its projects are another matter: each is added or taken out only by
 // someone who can see that project, and its row is in the project's sync scope. So nothing here writes the
 // initiative's own row when its projects change: an `updated_at` would tell everyone that something hidden did.
 //
-// Lock order: the project row, then the initiative row, then a membership, then the change writer's counter.
+// Lock order: the tree of the workspace's initiatives, the project row, then the initiative row, then a membership,
+// then the change writer's counter.
 
 /** A guest sees no initiative, so for them none exists. */
 async function assertSeesInitiatives({ tx, actor, permissions }: MutationContext): Promise<void> {
@@ -43,9 +52,36 @@ async function assertOwnerIsMember({ tx, actor, permissions }: MutationContext, 
   if (role === 'guest') throw new MutationRejection('membership_invalid', 'A guest can’t own an initiative');
 }
 
+/**
+ * Held until the commit by whatever changes which initiative is part of which (#810), so two changes can't close a loop
+ * or go past the depth between them.
+ */
+async function lockTree({ tx, actor }: MutationContext): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`initiative-tree:${actor.workspaceId}`}, 0))`);
+}
+
+/** `parentId` can be the parent of `initiativeId`: an initiative of the workspace, no loop, not too deep. */
+async function assertParent({ tx, actor }: MutationContext, initiativeId: string, parentId: string): Promise<void> {
+  const rows = await tx
+    .select({ id: initiative.id, parent_id: initiative.parentId })
+    .from(initiative)
+    .where(eq(initiative.workspaceId, actor.workspaceId));
+  const tree = new Map(rows.map((row) => [row.id, row]));
+  if (!tree.has(parentId)) throw new NotFoundException();
+  const problem = initiativeParentProblem(tree, initiativeId, parentId);
+  if (problem === 'cycle') {
+    throw new MutationRejection('validation_failed', 'An initiative can’t be part of itself');
+  }
+  if (problem === 'too_deep') throw new MutationRejection('validation_failed', 'Initiatives would nest too deep');
+}
+
 export const initiativeCreate: MutationHandler<'initiative.create'> = async (args, context) => {
   const { tx, actor, permissions } = context;
   await permissions.assertNotGuest(tx, actor);
+  if (args.parent_id != null) {
+    await lockTree(context);
+    await assertParent(context, args.id, args.parent_id);
+  }
   if (args.owner_id != null) await assertOwnerIsMember(context, args.owner_id);
   const created = await tx
     .insert(initiative)
@@ -60,6 +96,7 @@ export const initiativeCreate: MutationHandler<'initiative.create'> = async (arg
       ownerId: args.owner_id ?? null,
       creatorId: actor.userId,
       targetDate: args.target_date ?? null,
+      parentId: args.parent_id ?? null,
     })
     .onConflictDoNothing({ target: initiative.id })
     .returning({ id: initiative.id });
@@ -71,7 +108,14 @@ export const initiativeCreate: MutationHandler<'initiative.create'> = async (arg
 /** Only the fields sent are written, so two people changing different fields both win. Values it has are a no-op. */
 export const initiativeEdit: MutationHandler<'initiative.update'> = async (args, context) => {
   const { tx } = context;
+  if (args.parent_id !== undefined) {
+    await assertSeesInitiatives(context);
+    await lockTree(context);
+  }
   const current = await lockInitiative(context, args.initiative_id, 'update');
+  if (args.parent_id != null && args.parent_id !== current.parentId) {
+    await assertParent(context, current.id, args.parent_id);
+  }
   if (args.owner_id != null && args.owner_id !== current.ownerId) await assertOwnerIsMember(context, args.owner_id);
 
   const next = {
@@ -82,6 +126,7 @@ export const initiativeEdit: MutationHandler<'initiative.update'> = async (args,
     status: args.status,
     ownerId: args.owner_id,
     targetDate: args.target_date,
+    parentId: args.parent_id,
   };
   const changed = Object.entries(next).filter(
     ([key, value]) => value !== undefined && value !== current[key as keyof typeof next],
@@ -101,6 +146,7 @@ export const initiativeEdit: MutationHandler<'initiative.update'> = async (args,
 export const initiativeDelete: MutationHandler<'initiative.delete'> = async ({ initiative_id }, context) => {
   const { tx, actor, permissions } = context;
   await assertSeesInitiatives(context);
+  await lockTree(context);
   // `for update`: adding a project or posting an update holds the row `for share`, so neither slips in between.
   const [current] = await tx
     .select()
@@ -112,8 +158,27 @@ export const initiativeDelete: MutationHandler<'initiative.delete'> = async ({ i
 
   const links = await tx.delete(initiativeProject).where(eq(initiativeProject.initiativeId, current.id)).returning();
   const reports = await tx.delete(initiativeUpdate).where(eq(initiativeUpdate.initiativeId, current.id)).returning();
+  const notes = await tx.delete(pageNotification).where(eq(pageNotification.initiativeId, current.id)).returning();
+  const choices = await tx.delete(pageSubscription).where(eq(pageSubscription.initiativeId, current.id)).returning();
+  const favorites = await dropFavoritesOf(tx, 'initiative', [current.id]);
+  // Its sub-initiatives move up to where it was.
+  const children = await tx
+    .update(initiative)
+    .set({ parentId: current.parentId })
+    .where(eq(initiative.parentId, current.id))
+    .returning({ id: initiative.id });
   await tx.delete(initiative).where(eq(initiative.id, current.id));
 
+  if (children.length > 0) {
+    await changes.upsert(
+      tx,
+      'initiative',
+      children.map((child) => child.id),
+    );
+  }
+  if (notes.length > 0) await changes.delete(tx, 'page_notification', notes);
+  if (choices.length > 0) await changes.delete(tx, 'page_subscription', choices);
+  if (favorites.length > 0) await changes.delete(tx, 'favorite', favorites);
   if (links.length > 0) await changes.delete(tx, 'initiative_project', links);
   if (reports.length > 0) await changes.delete(tx, 'initiative_update', reports);
   await changes.delete(tx, 'initiative', [current]);
@@ -185,9 +250,42 @@ export const initiativeUpdateCreate: MutationHandler<'initiative_update.create'>
     body: args.body,
   });
   if (created.length === 0) throw new MutationRejection('id_conflict', 'This id is already in use');
+  const notified = await createPageNotifications(context, {
+    subject: { initiativeId: args.initiative_id },
+    type: 'initiative_updated',
+    commentId: args.id,
+    data: { health: args.health },
+  });
   await changes.upsert(tx, 'initiative_update', args.id);
+  await recordPageNotifications(tx, notified);
   return {};
 };
+
+/**
+ * `initiative.subscribe` and `.unsubscribe` (#810): the person's one choice for the initiative. One that says the same
+ * already is a no-op.
+ */
+async function setSubscribed(context: MutationContext, initiativeId: string, subscribed: boolean) {
+  const { tx, actor } = context;
+  await lockInitiative(context, initiativeId, 'share');
+  const [changed] = await tx
+    .insert(pageSubscription)
+    .values({ workspaceId: actor.workspaceId, userId: actor.userId, initiativeId, subscribed })
+    .onConflictDoUpdate({
+      target: [pageSubscription.userId, pageSubscription.initiativeId],
+      set: { subscribed },
+      setWhere: sql`${pageSubscription.subscribed} is distinct from ${subscribed}`,
+    })
+    .returning({ id: pageSubscription.id });
+  if (changed) await changes.upsert(tx, 'page_subscription', changed.id);
+  return {};
+}
+
+export const initiativeSubscribe: MutationHandler<'initiative.subscribe'> = ({ initiative_id }, context) =>
+  setSubscribed(context, initiative_id, true);
+
+export const initiativeUnsubscribe: MutationHandler<'initiative.unsubscribe'> = ({ initiative_id }, context) =>
+  setSubscribed(context, initiative_id, false);
 
 export const initiativeUpdateEdit: MutationHandler<'initiative_update.edit'> = async (args, context) => {
   const { tx } = context;

@@ -95,6 +95,12 @@ export function selectFavorites(query: Query, userId: string, workspace: string)
       const look = { icon: document.icon, color: document.color };
       return [{ ...entry, label: document.title, look, href: routes.document(workspace, targetId) }];
     }
+    if (kind === 'initiative') {
+      const initiative = role === 'guest' ? undefined : query.row('initiative', targetId);
+      if (!initiative) return [];
+      const look = { icon: initiative.icon, color: initiative.color };
+      return [{ ...entry, label: initiative.name, look, href: routes.initiative(workspace, targetId) }];
+    }
     const cycle = query.row('cycle', targetId);
     const team = cycle && teams.find((candidate) => candidate.id === cycle.team_id);
     if (!cycle || !team) return [];

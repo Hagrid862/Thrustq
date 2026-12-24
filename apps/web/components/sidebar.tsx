@@ -126,7 +126,7 @@ function WorkspaceMenu({
           ? [
               { id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) },
               { id: 'webhooks', label: 'Webhooks', icon: IconWebhook, onSelect: open(routes.webhooks(workspace)) },
-              { id: 'github', label: 'GitHub', icon: IconBrandGithub, onSelect: open(routes.github(workspace)) },
+              { id: 'github', label: 'Integrations', icon: IconBrandGithub, onSelect: open(routes.github(workspace)) },
             ]
           : []),
       ],

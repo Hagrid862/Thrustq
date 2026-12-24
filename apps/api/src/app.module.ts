@@ -22,6 +22,7 @@ import { MailModule } from './mail/mail.module.js';
 import { NotificationDigestModule } from './notification-digest/notification-digest.module.js';
 import { PictureModule } from './picture/picture.module.js';
 import { ProjectModule } from './project/project.module.js';
+import { SentryModule } from './sentry/sentry.module.js';
 import { SyncModule } from './sync/sync.module.js';
 import { TeamModule } from './team/team.module.js';
 import { WebhookModule } from './webhook/webhook.module.js';
@@ -49,6 +50,7 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     TeamModule,
     WebhookModule,
     GithubModule,
+    SentryModule,
     WorkspaceModule,
     PictureModule,
     ExampleModule,

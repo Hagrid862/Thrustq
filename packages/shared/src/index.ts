@@ -28,6 +28,7 @@ export * from './organization.js';
 export * from './picture.js';
 export * from './project.js';
 export * from './reaction.js';
+export * from './sentry.js';
 export * from './session.js';
 export * from './sync/index.js';
 export * from './team.js';

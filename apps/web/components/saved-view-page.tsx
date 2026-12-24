@@ -3,6 +3,7 @@
 import { type SavedViewLayout, type SyncRow, sameDisplayOptions } from '@thrustq/shared';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
+import { useExportCsv } from '../lib/csv/use-export-csv';
 import { scopeKindOf } from '../lib/display/options';
 import { useDisplayOptions } from '../lib/display/use-display-options';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
@@ -105,6 +106,7 @@ function SavedViewBody({
   const sync = useSyncStatus();
   const identity = useSyncIdentity();
   const actions = useSavedViewActions();
+  const exportCsv = useExportCsv();
   const panel = useFiltersPanel();
   const noBoard = useNoBoard();
   const [leaving, setLeaving] = useState(false);
@@ -194,6 +196,9 @@ function SavedViewBody({
         onSetSharing: setSharing,
       }}
       onDelete={remove}
+      onExport={() =>
+        void exportCsv({ name: view.name, scope, options: display.options, filters: filterState.filters })
+      }
     />
   );
   const displayButton = (

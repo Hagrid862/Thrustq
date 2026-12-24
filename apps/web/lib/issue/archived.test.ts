@@ -25,6 +25,7 @@ describe('changesArchived', () => {
     const { query, projectId } = setup();
     expect(changesArchived(query, 'issue.subscribe', { issue_id: ISSUE })).toBe(false);
     expect(changesArchived(query, 'issue.unsubscribe', { issue_id: ISSUE })).toBe(false);
+    expect(changesArchived(query, 'issue.set_reminder', { issue_id: ISSUE })).toBe(false);
     expect(changesArchived(query, 'assignment.mark_seen', { issue_id: ISSUE })).toBe(false);
     expect(changesArchived(query, 'project_member.add', { project_id: projectId })).toBe(false);
     expect(changesArchived(query, 'issue.set_status', { issue_id: 'unknown' })).toBe(false);

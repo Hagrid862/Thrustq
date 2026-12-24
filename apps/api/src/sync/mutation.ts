@@ -12,6 +12,8 @@ export interface MutationContext {
   readonly permissions: PermissionService;
   /** When the push is handled, from the injected `Clock`: one instant for every mutation of the push. */
   readonly now: Date;
+  /** When the person made a pushed change (the time in its `mutation_id`), never later than `now`. Unset: `now`. */
+  readonly madeAt?: Date;
   /** Made straight through the issue API (REST, MCP), not queued by a client that may have been offline. */
   readonly direct?: boolean;
 }

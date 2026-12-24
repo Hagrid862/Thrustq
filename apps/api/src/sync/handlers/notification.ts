@@ -106,11 +106,12 @@ export const notificationMarkAllRead: MutationHandler<'notification.mark_all_rea
 };
 
 /**
- * The person's notifications of this workspace that the Inbox shows now and match `also`, locked in id order: the
- * issue visible, the type's in-app switch on and not snoozed.
+ * The person's notifications of this workspace that the Inbox shows and match `also`, locked in id order: the issue
+ * visible, the type's in-app switch on and not snoozed when the change was made. One whose snooze ended while the change
+ * was queued was not on screen, so it stays unread and is not deleted, as the client's optimistic change left it.
  */
 async function lockInbox(context: MutationContext, also?: SQL) {
-  const { tx, actor, now } = context;
+  const { tx, actor, now, madeAt = now } = context;
   const switches = await tx
     .select({ type: notificationPreference.type, in_app: notificationPreference.inApp })
     .from(notificationPreference)
@@ -130,7 +131,7 @@ async function lockInbox(context: MutationContext, also?: SQL) {
         isNull(issue.deletedAt),
         hidden.length > 0 ? notInArray(notification.type, hidden) : undefined,
         projectVisibleTo(actor.userId, issue.projectId),
-        notSnoozed(now),
+        notSnoozed(madeAt),
         also,
       ),
     )

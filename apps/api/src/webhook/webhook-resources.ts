@@ -335,6 +335,8 @@ export async function resourcePayload(
   }
 }
 
+const at = (payload: ResourcePayload) => Date.parse(payload.created_at);
+
 /** What a chat message says about a resource event, or that the channel must not hear of it. */
 export type ResourceChat =
   | { readonly skipped: 'private_project' | 'gone' }
@@ -381,15 +383,25 @@ export async function resourceChat(
     entity === 'project' ? rowId('id') : rowId('project_id'),
     documentRow?.projectId ?? null,
   ].filter((id) => id !== null);
-  const teamIds = [event.teamId, entity === 'project' ? null : rowId('team_id'), documentRow?.teamId ?? null].filter(
-    (id) => id !== null,
-  );
   const projects = projectIds.length
     ? await client
-        .select({ id: project.id, name: project.name, prefix: project.prefix, access: project.access })
+        .select({
+          id: project.id,
+          name: project.name,
+          prefix: project.prefix,
+          access: project.access,
+          teamId: project.teamId,
+        })
         .from(project)
         .where(isAnyUuid(project.id, projectIds))
     : [];
+  // A project of a private team is as private as the team: its people are the only ones who see it.
+  const teamIds = [
+    event.teamId,
+    entity === 'project' ? null : rowId('team_id'),
+    documentRow?.teamId ?? null,
+    ...projects.map((found) => found.teamId),
+  ].filter((id) => id !== null);
   const teams = teamIds.length
     ? await client
         .select({ id: team.id, name: team.name, access: team.access })
@@ -409,7 +421,11 @@ export async function resourceChat(
     const [found] = await client.select({ name: initiative.name }).from(initiative).where(eq(initiative.id, id));
     return found && { title: found.name, url: `${base}/initiative/${id}` };
   };
-  const text = rowId('body') ?? undefined;
+  // Resolving or reacting to a comment on a document is an update too, and does not post its text again. A change that
+  // edited the text left `edited_at` no earlier than itself.
+  const quoted =
+    entity !== 'document_comment' || action === 'created' || Date.parse(rowId('edited_at') ?? '') >= at(payload);
+  const text = quoted ? (rowId('body') ?? undefined) : undefined;
   let target: { title: string; url: string } | undefined;
   switch (entity) {
     case 'project':

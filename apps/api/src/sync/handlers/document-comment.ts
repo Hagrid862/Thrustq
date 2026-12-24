@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import { type DocumentCommentRow, documentComment } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
@@ -59,12 +59,13 @@ export const documentCommentEdit: MutationHandler<'document_comment.edit'> = asy
   { document_comment_id: commentId, body },
   context,
 ) => {
-  const { tx, actor, now } = context;
+  const { tx, actor } = context;
   const row = await locate(context, commentId);
   if (row.authorId !== actor.userId) throw new MutationRejection('forbidden', 'Only the author can edit a comment');
   if (row.deletedAt !== null) throw deleted();
   if (row.body === body) return {};
-  await tx.update(documentComment).set({ body, editedAt: now }).where(eq(documentComment.id, commentId));
+  // The database's time, as its creation has: the webhooks tell an edit from a reaction by it.
+  await tx.update(documentComment).set({ body, editedAt: sql`now()` }).where(eq(documentComment.id, commentId));
   await changes.upsert(tx, 'document_comment', commentId);
   return {};
 };

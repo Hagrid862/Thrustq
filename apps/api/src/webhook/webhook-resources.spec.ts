@@ -330,6 +330,19 @@ describe.runIf(hasTestDatabase)('webhook events of resources', { timeout: 60_000
       expect(payloads[0]?.data.document?.title).toBe('Team');
     });
 
+    it('does not send a team the key a deleted issue got in another team since', async () => {
+      const w = await world();
+      const other = await createTeam(database.db, { workspaceId: w.workspaceId, access: 'public' });
+      const elsewhere = await createProject(database.db, { teamId: other.id });
+      const issueId = await create(w, 'issue.create', { project_id: w.open.id, title: 'Oops' });
+      const { id: webhookId } = await hook(w, { teamId: w.team.id, events: ['issue.deleted'] });
+      await apply(w, 'issue.delete', { issue_id: issueId });
+      await apply(w, 'issue.restore', { issue_id: issueId });
+      await apply(w, 'issue.move', { issue_id: issueId, project_id: elsewhere.id });
+      expect(await sent()).toEqual([]);
+      expect(await queued(webhookId)).toMatchObject([{ error: 'skipped:left_team' }]);
+    });
+
     it('does not send a team what has left the team since', async () => {
       const w = await world();
       const other = await createTeam(database.db, { workspaceId: w.workspaceId, access: 'public' });
@@ -380,6 +393,34 @@ describe.runIf(hasTestDatabase)('webhook events of resources', { timeout: 60_000
       await hook(w, { format: 'slack', includePrivate: true });
       await create(w, 'milestone.create', { project_id: w.secret.id, name: 'Shown' });
       expect((await text())[0]).toContain('Shown');
+    });
+
+    it('leaves out a public project of a private team, which only the team sees', async () => {
+      const w = await world();
+      const closed = await createTeam(database.db, { workspaceId: w.workspaceId, access: 'private' });
+      const inside = await createProject(database.db, { teamId: closed.id });
+      const { id: webhookId } = await hook(w, { format: 'slack' });
+      await create(w, 'milestone.create', { project_id: inside.id, name: 'Hidden' });
+      await create(w, 'project_update.create', { project_id: inside.id, health: 'on_track', body: 'Hidden' });
+      const page = await create(w, 'document.create', { title: 'Hidden', project_id: inside.id });
+      await create(w, 'document_comment.create', { document_id: page, body: 'Hidden' });
+      expect(await text()).toEqual([]);
+      expect((await queued(webhookId)).map((row) => row.error)).toEqual(Array(4).fill('skipped:private_project'));
+    });
+
+    it('quotes a comment on a document when it is written or edited, not when it is resolved or reacted to', async () => {
+      const w = await world();
+      const page = await create(w, 'document.create', { title: 'Spec' });
+      await hook(w, { format: 'slack', events: ['document_comment.created', 'document_comment.updated'] });
+      const id = await create(w, 'document_comment.create', { document_id: page, body: 'First words' });
+      expect((await text())[0]).toContain('First words');
+      await apply(w, 'document_comment.edit', { document_comment_id: id, body: 'Better words' });
+      expect((await text())[0]).toContain('Better words');
+      await apply(w, 'document_comment.set_resolved', { document_comment_id: id, resolved: true });
+      await apply(w, 'document_comment.react', { document_comment_id: id, emoji: '👍', reacted: true });
+      const later = await text();
+      expect(later).toHaveLength(2);
+      expect(later.join()).not.toContain('words');
     });
 
     it('says an issue was deleted without repeating its title', async () => {

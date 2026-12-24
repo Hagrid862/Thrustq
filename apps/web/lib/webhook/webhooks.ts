@@ -249,10 +249,10 @@ export function outcomeText(
 const SKIPPED: Record<string, string> = {
   webhook_disabled: 'the webhook was off',
   team_changed: 'the webhook was given another team',
-  left_team: 'the issue has left the webhook’s team',
+  left_team: 'it has left the webhook’s team',
   gone: 'the event no longer exists',
   not_visible: 'the person who made the webhook can’t see it',
-  private_project: 'the issue is in a private project',
+  private_project: 'it is in a private project or team',
 };
 
 function skipText(error: string | null): string {

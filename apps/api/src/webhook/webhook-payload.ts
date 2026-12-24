@@ -89,7 +89,10 @@ export class WebhookPayloads {
     // An issue in the trash has no reader: only its key is sent.
     if (event.type === 'issue.deleted') {
       const gone = await this.deleted(creatorId, workspaceId, event.issueId);
-      return gone ? { payload: await this.payload(workspaceId, event, { issue: gone }) } : { skipped: 'not_visible' };
+      if (!gone) return { skipped: 'not_visible' };
+      // Restored and moved while this waited: the key it has now is another team's.
+      if (team && gone.teamId !== team.id) return { skipped: 'left_team' };
+      return { payload: await this.payload(workspaceId, event, { issue: { id: gone.id, key: gone.key } }) };
     }
     let issue: Issue;
     try {
@@ -140,13 +143,13 @@ export class WebhookPayloads {
     creatorId: string,
     workspaceId: string,
     issueId: string,
-  ): Promise<{ id: string; key: string } | null> {
+  ): Promise<{ id: string; key: string; teamId: string } | null> {
     const [row] = await this.database.db
-      .select({ prefix: project.prefix, number: issue.number })
+      .select({ prefix: project.prefix, number: issue.number, teamId: project.teamId })
       .from(issue)
       .innerJoin(project, eq(project.id, issue.projectId))
       .where(and(eq(issue.id, issueId), eq(project.workspaceId, workspaceId), projectVisibleTo(creatorId, project.id)));
-    return row ? { id: issueId, key: keyOf(row.prefix, row.number) } : null;
+    return row ? { id: issueId, key: keyOf(row.prefix, row.number), teamId: row.teamId } : null;
   }
 
   /** The issue without the relations whose other end is not in the team. */

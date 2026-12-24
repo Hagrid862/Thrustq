@@ -121,6 +121,15 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'PATCH /api/integrations/github': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'DELETE /api/integrations/github': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'POST /api/integrations/github/rotate-secret': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  // The Sentry integration (#707): settings for owners, and a webhook proven by Sentry's signature.
+  'GET /api/integrations/sentry': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'PUT /api/integrations/sentry': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'DELETE /api/integrations/sentry': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/integrations/sentry/{integrationId}/webhook': {
+    reach: 'public',
+    kind: 'token',
+    testedIn: 'rest-paths.spec.ts',
+  },
   'PUT /api/git/settings': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'GET /api/teams/{teamId}/git-automation': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'PUT /api/teams/{teamId}/git-automation': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },

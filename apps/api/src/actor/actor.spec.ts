@@ -93,6 +93,8 @@ const PUBLIC_ROUTES = [
   'POST /api/integrations/github/{integrationId}/webhook',
   // GitLab's secret token is the proof (docs/guides/github.md#gitlab).
   'POST /api/integrations/gitlab/{integrationId}/webhook',
+  // Sentry's signature is the proof (docs/guides/sentry.md).
+  'POST /api/integrations/sentry/{integrationId}/webhook',
   'POST /api/invitations/lookup',
   'POST /api/notifications/unsubscribe',
 ];

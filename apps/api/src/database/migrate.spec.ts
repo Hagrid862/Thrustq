@@ -69,6 +69,8 @@ describe.runIf(config)('applyMigrations', { timeout: 30_000 }, () => {
       'rate_limit_counter',
       'reaction',
       'saved_view',
+      'sentry_integration',
+      'sentry_issue_link',
       'session',
       'sign_in_request',
       'team',

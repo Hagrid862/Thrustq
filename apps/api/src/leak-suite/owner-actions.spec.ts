@@ -221,6 +221,29 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         sees: CURRENT,
         namesRow: false,
       },
+      // The Sentry integration (#707): the owner connects it to a project, reads and disconnects it.
+      {
+        route: 'PUT /api/integrations/sentry',
+        send: (who, w) =>
+          who.put('/api/integrations/sentry', { projectId: w.ids.projectS, clientSecret: 'zq-sentry-client-secret' }),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'GET /api/integrations/sentry',
+        send: (who) => who.get('/api/integrations/sentry'),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      {
+        route: 'DELETE /api/integrations/sentry',
+        send: (who) => who.delete('/api/integrations/sentry'),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: false,
+      },
       {
         route: 'PUT /api/git/settings',
         send: (who) => who.put('/api/git/settings', { branchFormat: 'zq-leak/{key}' }),

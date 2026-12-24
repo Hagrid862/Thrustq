@@ -93,6 +93,7 @@ const allowed: Record<string, string> = {
   'webhook/webhook-manual.spec.ts':
     'demotes the creator of a webhook to test that an owner who turns it on again becomes its creator',
   'github/github.spec.ts': 'demotes the owner who connected GitHub to test that their secret stops working',
+  'sentry/sentry.spec.ts': 'demotes the owner who entered the Sentry secret to test that deliveries stop',
   'webhook/webhook-delivery.spec.ts':
     'removes an owner from the workspace and demotes them to test that a webhook of someone who is no longer an owner is turned off',
   'sync/handlers/saved-view.spec.ts':

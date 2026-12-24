@@ -1,7 +1,7 @@
 // Rows on the wire (docs/architecture/sync-protocol.md#rows-on-the-wire): every synced table, every column sent.
 // Response schemas: unknown keys are dropped, so a newer server's extra columns don't break an older client.
 import { z } from 'zod';
-import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
+import { cycleCooldownWeeksSchema, cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { displayOptionsSchema } from '../display-options.js';
 import { estimateScaleSchema } from '../estimate.js';
 import { favoriteKindSchema } from '../favorite.js';
@@ -82,6 +82,9 @@ export const syncRowSchemas = {
     cycle_start_weekday: cycleStartWeekdaySchema,
     /** The owner who last changed the cycle settings, `null` before the first change. */
     cycle_settings_by: uuidSchema.nullable(),
+    // A row without these two, from a server before them, has no cooldown and adds nothing by itself.
+    cycle_cooldown_weeks: cycleCooldownWeeksSchema.default(0),
+    cycle_auto_add: z.boolean().default(false),
     /** Which estimates the team's issues take; `none` is off. A row from a server before estimates reads as off. */
     estimate_scale: estimateScaleSchema.default('none'),
     // The lifecycle automations (#697); null while off. A row without the key, from before them, reads as off.
@@ -101,6 +104,8 @@ export const syncRowSchemas = {
     name: z.string().nullable(),
     starts_on: dateSchema,
     ends_on: dateSchema,
+    /** Markdown. A row without it, from a server before it, has none. */
+    description: z.string().default(''),
     created_at: timestampSchema,
   }),
   /** Not `next_issue_number`. */

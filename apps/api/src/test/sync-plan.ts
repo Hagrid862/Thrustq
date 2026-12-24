@@ -1,4 +1,5 @@
 import {
+  addDays,
   DEFAULT_DISPLAY_OPTIONS,
   DISPLAY_GROUPINGS,
   DISPLAY_ORDERINGS,
@@ -228,6 +229,11 @@ class Planner {
 
   teams() {
     return this.world.rows.team.filter((row) => row.workspace_id === this.workspaceId);
+  }
+
+  cycles() {
+    const teams = new Set(this.teams().map((row) => row.id));
+    return this.world.rows.cycle.filter((row) => teams.has(row.team_id));
   }
 
   issues() {
@@ -983,7 +989,7 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
       args: {
         team_id: p.rng.pick(p.teams()).id,
         cycles_enabled: p.rng.chance(0.6),
-        cycle_length_weeks: p.rng.between(1, 4),
+        cycle_length_weeks: p.rng.between(1, 8),
         cycle_start_weekday: p.rng.between(0, 6),
       },
     }),
@@ -991,14 +997,68 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
   [
     3,
     (p) => {
-      const teams = new Set(p.teams().map((row) => row.id));
-      const target = p.rng.maybePick(p.world.rows.cycle.filter((row) => teams.has(row.team_id)));
+      const target = p.rng.maybePick(p.cycles());
       return target
         ? {
             name: 'cycle.rename',
             args: { cycle_id: target.id, name: p.rng.chance(0.3) ? null : `Cycle ${p.rng.hex(3)}` },
           }
         : null;
+    },
+  ],
+  [
+    2,
+    (p) => ({
+      name: 'team.set_cycle_options',
+      args: {
+        team_id: p.rng.pick(p.teams()).id,
+        cooldown_weeks: p.rng.between(0, 4),
+        auto_add: p.rng.chance(0.5),
+      },
+    }),
+  ],
+  [
+    2,
+    (p) => {
+      const target = p.rng.maybePick(p.cycles());
+      return target
+        ? {
+            name: 'cycle.set_description',
+            args: { cycle_id: target.id, description: p.rng.chance(0.2) ? '' : `About ${p.rng.hex(4)}` },
+          }
+        : null;
+    },
+  ],
+  // Mostly a cycle that has not started, with dates from its own first day on; some a cycle that has (invalid_cycle).
+  [
+    3,
+    (p) => {
+      const today = new Date().toISOString().slice(0, 10);
+      const upcoming = p.cycles().filter((row) => row.starts_on > today);
+      const target = p.rng.maybePick(p.rng.chance(0.85) ? upcoming : p.cycles());
+      if (!target) return null;
+      const starts_on = addDays(target.starts_on, p.rng.between(0, 3));
+      return {
+        name: 'cycle.set_dates',
+        args: { cycle_id: target.id, starts_on, ends_on: addDays(starts_on, p.rng.between(0, 20)) },
+      };
+    },
+  ],
+  // Mostly the running cycle; some another one, and on a cycle's first day it can't be ended (invalid_cycle). Weighted
+  // up: there is one to end only after an owner turned cycles on, and only on a start day other than today.
+  [
+    6,
+    (p) => {
+      const today = new Date().toISOString().slice(0, 10);
+      const on = new Set(
+        p
+          .teams()
+          .filter((row) => row.cycles_enabled)
+          .map((row) => row.id),
+      );
+      const running = p.cycles().filter((row) => on.has(row.team_id) && row.starts_on < today && row.ends_on >= today);
+      const target = p.rng.maybePick(p.rng.chance(0.85) ? running : p.cycles());
+      return target ? { name: 'cycle.end', args: { cycle_id: target.id } } : null;
     },
   ],
   [
@@ -1101,6 +1161,7 @@ const hostileMakers: readonly (readonly [weight: number, maker: Maker])[] = [
   ],
   [1, (p) => ({ name: 'team_member.add', args: { team_id: p.decoy.teamId, user_id: p.rng.pick(p.members) } })],
   [1, (p) => ({ name: 'team.set_cycle_settings', args: { team_id: p.decoy.teamId, cycles_enabled: true } })],
+  [1, (p) => ({ name: 'team.set_cycle_options', args: { team_id: p.decoy.teamId, auto_add: true } })],
   [1, (p) => ({ name: 'project_member.add', args: { project_id: p.decoy.projectId, user_id: p.decoy.ownerId } })],
   [1, (p) => ({ name: 'workspace_member.set_role', args: { user_id: p.decoy.ownerId, role: 'member' } })],
   [1, (p) => ({ name: 'workspace_member.remove', args: { user_id: p.decoy.ownerId } })],

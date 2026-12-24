@@ -40,6 +40,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `32-saved-view-nested-filters.json`  | Saved view filters v3: groups, a date range and the new fields are stored as sent; a v2 filter stays version 2 (#706)                                |
 | `33-issue-lifecycle.json`            | Archive and unarchive, delete and restore: what leaves the local copy and what comes back, the sub-issue on its own, the team's auto settings (#697) |
 | `34-label-management.json`           | Label groups, edits, merge and delete: one label of a group per issue, and what reaches the local copy (#697)                                        |
+| `35-cycle-parity.json`               | A cooldown, a description, dates set by hand, auto-add of a started issue and ending a cycle early; a member may not (#705)                          |
 | `36-estimates.json`                  | A team turns estimates on and off; setting, creating with and clearing an estimate; turned off, estimates are kept (#702)                           |
 
 ## Format

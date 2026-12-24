@@ -327,6 +327,7 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
         name: marker,
         startsOn: '2026-11-30',
         endsOn: '2026-12-13',
+        description: '',
         createdAt: past.createdAt.toISOString(),
       },
       {
@@ -336,6 +337,7 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
         name: null,
         startsOn: '2026-12-14',
         endsOn: '2026-12-27',
+        description: '',
         createdAt: running.createdAt.toISOString(),
       },
     ]);

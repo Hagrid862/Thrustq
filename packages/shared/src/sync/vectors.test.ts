@@ -40,6 +40,7 @@ describe('the sync test vectors', () => {
       '32-saved-view-nested-filters.json',
       '33-issue-lifecycle.json',
       '34-label-management.json',
+      '35-cycle-parity.json',
       '36-estimates.json',
       '4-moved-into-private.json',
       '5-concurrent-status.json',

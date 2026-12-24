@@ -166,8 +166,10 @@ Who is in a workspace, and their role (D3).
 | `name` | `text` | Not unique |
 | `default_project_id` | `uuid` | U. The team's Triage project (D8, D21, glossary code name). FK `(default_project_id, id)` → `project (id, team_id)`, `DEFERRABLE INITIALLY DEFERRED`, so team and project are inserted in one transaction and the project must belong to this team |
 | `cycles_enabled` | `boolean` | Default `false`. Cycles are on for this team ([cycles](../product/cycles.md), P1). Set by `team.set_cycle_settings` |
-| `cycle_length_weeks` | `smallint` | Default `2`. 1 to 4 (check). Applies from the next cycle that has not started; a change made on a day between two cycles leaves the planned ones as they are ([cycles](../product/cycles.md)) |
+| `cycle_length_weeks` | `smallint` | Default `2`. 1 to 8 (check). Applies from the next cycle that has not started; a change made on a day between two cycles leaves the planned ones as they are ([cycles](../product/cycles.md)) |
 | `cycle_start_weekday` | `smallint` | Default `1` (Monday). 0 (Sunday) to 6 (Saturday) (check), as `extract(dow …)` |
+| `cycle_cooldown_weeks` | `smallint` | Default `0`. 0 to 4 (check): weeks without a cycle after each one ([#705](https://github.com/Hagrid862/Thrustq/issues/705)) |
+| `cycle_auto_add` | `boolean` | Default `false`. An issue that gets an active status and is in no cycle joins the running one |
 | `cycle_settings_by` | `uuid` | Null until the settings are first changed. FK `user`. The owner who last changed the cycle settings: the person named by the Activity entry of a rollover (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)) |
 | `auto_close_months`, `auto_archive_months` | `integer` | Null (off). 1, 3, 6, 9 or 12 (checks). The team's [automations](../product/issue-lifecycle.md#auto-close-and-auto-archive) |
 | `lifecycle_settings_by` | `uuid` | Null until first set. FK `user`. The owner named by the automations' Activity entries |
@@ -190,7 +192,7 @@ U `(team_id, user_id)`. Index `(user_id)`. Removing someone deletes the row. Onl
 
 #### `cycle`
 
-A team's cycle ([cycles](../product/cycles.md), P1). Created and removed only by the cycle service: `team.set_cycle_settings` and, from [#425](https://github.com/Hagrid862/Thrustq/issues/425), the scheduler.
+A team's cycle ([cycles](../product/cycles.md), P1). Created and removed only by the cycle service: the `team.*cycle*` and `cycle.*` mutations and, from [#425](https://github.com/Hagrid862/Thrustq/issues/425), the scheduler.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -200,6 +202,8 @@ A team's cycle ([cycles](../product/cycles.md), P1). Created and removed only by
 | `number` | `integer` | Per team, from 1. Never changes. The highest existing number plus one for a new cycle |
 | `name` | `text` | Null. 1 to 80 characters after trimming (a check, as every name). Without one a cycle is "Cycle {number}" |
 | `starts_on`, `ends_on` | `date` | Whole days in UTC (P1). `ends_on` belongs to the cycle and is not before `starts_on` (check). Cycles of a team don't overlap: a service rule, since a cycle that has not started is laid out again when the settings change |
+| `description` | `text` | Default empty. Markdown, at most 100,000 characters (check) |
+| `dates_manual` | `boolean` | Default `false`. An owner set the dates (`cycle.set_dates`), so the layout keeps them. Not on the wire |
 | `created_at` | `timestamptz` | |
 
 - U `(team_id, number)`. Index `(team_id, starts_on)`.
@@ -446,7 +450,7 @@ Index `(issue_id, created_at)`, and `(comment_id)` where it isn't null: a delete
 | `parent_changed` | `{ from, to }` (issue IDs as UUIDs, always the same project) |
 | `cycle_changed` | `{ from, to }`: cycle IDs or null. When a move to a project of another team clears the cycle: `{ from: null, to: null, reason: 'moved' }`, with no cycle ID, because its readers are the new team's and cycle rows are team data |
 | `milestone_changed` | `{ from, to }`: milestone IDs or null. With `reason: 'deleted'` when `milestone.delete` took the issue out, and `{ from: null, to: null, reason: 'moved' }` when a move to another project cleared it |
-| `cycle_rollover` | `{ from, to }`: cycle IDs, the ended cycle and the running cycle the issue moved to. Written by the cycle job (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)), not by a mutation; `actor_id` is `team.cycle_settings_by`. Read as "Moved to Cycle 5 (rollover)", not as that person's change |
+| `cycle_rollover` | `{ from, to }`: cycle IDs, the ended cycle and the running cycle the issue moved to. Written by the cycle job (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)), where `actor_id` is `team.cycle_settings_by`, and by `cycle.end`, where it is the person who ended the cycle. Read as "Moved to Cycle 5 (rollover)", not as that person's change |
 | `archived`, `unarchived`, `deleted`, `restored` | `{}`; `archived` by the lifecycle job is `{ reason: "auto" }`, and its `status_changed` to `canceled` carries the same `reason` |
 | `relation_added`, `relation_removed` | `{ type }`: how **this** issue reads the relation, `blocks`, `blocked_by`, `related`, `duplicate_of` or `duplicated_by`. The other issue is not in `data` (it may be one the viewer can't see): it is in `activity_event_ref` with side `other`. One entry on each issue |
 | `moved` | `{}`; the projects are in `activity_event_ref` |
@@ -1151,9 +1155,13 @@ All are `archived` in an archived project.
 | `team.rename` | `team_id`, `name` | |
 | `team_member.add` | `team_id`, `user_id` | The person must be a current workspace member |
 | `team_member.remove` | `team_id`, `user_id` | Also removes their project memberships in the team. Revokes the pending invitations to their address for the team and its projects, and closes the pending links for them to the person. Applies D9 |
-| `team.set_cycle_settings` | `team_id`, and at least one of `cycles_enabled`, `cycle_length_weeks` (1 to 4), `cycle_start_weekday` (0 to 6) | A key left out keeps its value; no change, no write. Records the actor in `team.cycle_settings_by`. Turning on creates the current cycle and the next two; a new length or start day applies from the next cycle that has not started (except on a day between two cycles: the planned cycles keep their dates and only missing upcoming ones are added); turning off deletes the cycles that have not started and have no issue ([cycles](../product/cycles.md)). Takes the team row's lock |
+| `team.set_cycle_settings` | `team_id`, and at least one of `cycles_enabled`, `cycle_length_weeks` (1 to 8), `cycle_start_weekday` (0 to 6) | A key left out keeps its value; no change, no write. Records the actor in `team.cycle_settings_by`. Turning on creates the current cycle and the next two; a new length or start day applies from the next cycle that has not started (except on a day between two cycles: the planned cycles keep their dates and only missing upcoming ones are added); turning off deletes the cycles that have not started and have no issue ([cycles](../product/cycles.md)). Takes the team row's lock |
 | `team.set_estimate_scale` | `team_id`, `scale` | Keeps the estimates already set. The same scale is a no-op. No Activity |
 | `cycle.rename` | `cycle_id`, `name` (`null` removes it) | The same name is a no-op. A cycle of a team the person can't see is `not_found` |
+| `team.set_cycle_options` | `team_id`, and at least one of `cooldown_weeks` (0 to 4), `auto_add` | Like `team.set_cycle_settings`: a new cooldown applies from the next cycle that has not started |
+| `cycle.set_description` | `cycle_id`, `description` | The same text is a no-op |
+| `cycle.set_dates` | `cycle_id`, `starts_on`, `ends_on` | A cycle that has not started. Sets `dates_manual` and moves the cycles after it along, else `invalid_cycle` |
+| `cycle.end` | `cycle_id` | The running cycle, from its second day: ends it yesterday, lays out the next ones and moves the unfinished issues with `cycle_rollover` entries, else `invalid_cycle` |
 | `project.create` | `id`, `team_id`, `name`, `prefix`, `access`, `member_ids` (private only) | |
 | `project.rename` | `project_id`, `name` | The Triage project too |
 | `project.set_access` | `project_id`, `access`, `member_ids` (who stays, when going private) | Refused for the Triage project. Going public deletes the `project_member` rows. Going private revokes the pending invitations for the project. Applies D9 |

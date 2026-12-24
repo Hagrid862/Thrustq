@@ -5,15 +5,29 @@ import { z } from 'zod';
 // that creates cycles and any client that previews them agree on one rule.
 
 export const CYCLE_LENGTH_WEEKS_MIN = 1;
-export const CYCLE_LENGTH_WEEKS_MAX = 4;
+export const CYCLE_LENGTH_WEEKS_MAX = 8;
 /** What a new team gets before an owner chooses: two weeks, starting on Monday. */
 export const CYCLE_DEFAULT_LENGTH_WEEKS = 2;
 export const CYCLE_DEFAULT_START_WEEKDAY = 1;
+/** The break after a cycle, in weeks: no cycle runs then. None unless an owner asks for it. */
+export const CYCLE_COOLDOWN_WEEKS_MAX = 4;
+/** The longest a cycle can be, also when an owner sets its dates by hand. */
+export const CYCLE_MAX_DAYS = CYCLE_LENGTH_WEEKS_MAX * 7;
+/**
+ * The furthest ahead an owner can set a cycle's first day, in days (two years). A mistyped year would leave the team
+ * without a current cycle, and one near 9999 has no dates for the cycles after it.
+ */
+export const CYCLE_DATES_MAX_DAYS_AHEAD = 730;
+/** A status that says work is going on: with auto-add on, an issue that gets one joins the running cycle. */
+export const CYCLE_ACTIVE_STATUSES: readonly string[] = ['in_progress', 'in_review'];
 /** Thrustq keeps the current cycle and this many after it (P1). */
 export const CYCLE_UPCOMING_COUNT = 2;
 
-/** 1 to 4 weeks. */
+/** 1 to 8 weeks. */
 export const cycleLengthWeeksSchema = z.int().min(CYCLE_LENGTH_WEEKS_MIN).max(CYCLE_LENGTH_WEEKS_MAX);
+
+/** 0 (none) to 4 weeks. */
+export const cycleCooldownWeeksSchema = z.int().min(0).max(CYCLE_COOLDOWN_WEEKS_MAX);
 
 /** The day a cycle starts on: 0 is Sunday, 1 Monday, … 6 Saturday (`Date#getUTCDay`, PostgreSQL `extract(dow …)`). */
 export const cycleStartWeekdaySchema = z.int().min(0).max(6);
@@ -21,6 +35,8 @@ export const cycleStartWeekdaySchema = z.int().min(0).max(6);
 export type CycleSettings = {
   readonly lengthWeeks: number;
   readonly startWeekday: number;
+  /** Weeks without a cycle after each one; 0 when left out. */
+  readonly cooldownWeeks?: number;
 };
 
 const DAY_MS = 86_400_000;
@@ -66,10 +82,19 @@ export function currentCycleDates(today: string, settings: CycleSettings): { sta
   return { startsOn, endsOn: cycleEndsOn(startsOn, settings.lengthWeeks) };
 }
 
-/** The dates of the cycle after one that ended on `previousEndsOn`: it starts on the first start day after it. */
+/**
+ * The dates of the cycle after one that ended on `previousEndsOn`: it starts on the first start day after it, and after
+ * the cooldown when the team has one.
+ */
 export function nextCycleDates(previousEndsOn: string, settings: CycleSettings): { startsOn: string; endsOn: string } {
-  const startsOn = onOrAfterWeekday(addDays(previousEndsOn, 1), settings.startWeekday);
+  const free = addDays(previousEndsOn, 1 + (settings.cooldownWeeks ?? 0) * 7);
+  const startsOn = onOrAfterWeekday(free, settings.startWeekday);
   return { startsOn, endsOn: cycleEndsOn(startsOn, settings.lengthWeeks) };
+}
+
+/** The days from `from` to `to`: 0 for the same day. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((toUtcMs(to) - toUtcMs(from)) / DAY_MS);
 }
 
 /** What people read for a cycle: its name, or "Cycle {number}" without one (docs/product/cycles.md, P1). */

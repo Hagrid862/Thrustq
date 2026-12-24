@@ -12,6 +12,14 @@ import {
   type SyncEntity,
   type SyncRow,
 } from '@thrustq/shared';
+import {
+  type CycleDay,
+  cycleDays,
+  type HistoryIssue,
+  VELOCITY_CYCLES,
+  type Velocity,
+  velocityOf,
+} from '../cycle/history';
 import { filterContext } from '../filters/clock';
 import { compileFilters, type IssueFilters, isFiltering } from '../filters/model';
 import { issueKey } from '../issue/issue-key';
@@ -52,6 +60,15 @@ export class Query {
   row<E extends SyncEntity>(entity: E, id: string): SyncRow<E> | undefined {
     this.track(rowTopic(entity, id));
     return this.store.row(entity, id);
+  }
+
+  /**
+   * A row as the last pull left it, without the changes still queued; `undefined` for one that only exists as a queued
+   * change. It watches the visible row.
+   */
+  confirmedRow<E extends SyncEntity>(entity: E, id: string): SyncRow<E> | undefined {
+    this.track(rowTopic(entity, id));
+    return this.store.confirmed[entity].get(id) as SyncRow<E> | undefined;
   }
 
   /** Every visible row of an entity; any change to any of them is a change. For small tables and search. */
@@ -850,6 +867,63 @@ export function selectCycleProgress(query: Query, cycleId: string, viewerId?: st
   const done = count('done');
   const total = LIST_STATUS_ORDER.reduce((sum, status) => (status === 'canceled' ? sum : sum + count(status)), 0);
   return { done, total };
+}
+
+/**
+ * The issues that are, or ever were, in a cycle, each with its Activity: what `cycleDays` counts. Only those of projects
+ * `viewerId` can see (P2). Archived ones count, as in the progress; a deleted one is not in the local copy.
+ */
+export function selectCycleHistory(query: Query, cycleId: string, viewerId?: string): HistoryIssue[] {
+  const ids = new Set<string>();
+  for (const status of LIST_STATUS_ORDER) {
+    for (const index of ['issuesByCycleStatus', 'archivedByCycleStatus'] as const) {
+      for (const id of query.ids(index, `${cycleId}:${status}`)) ids.add(id);
+    }
+  }
+  for (const index of ['activityByCycleTo', 'activityByCycleFrom'] as const) {
+    for (const eventId of query.ids(index, cycleId)) {
+      const event = query.row('activity_event', eventId);
+      // An entry may arrive before its issue is in the view.
+      if (event && query.row('issue', event.issue_id)) ids.add(event.issue_id);
+    }
+  }
+  return cycleVisibility(
+    query,
+    viewerId,
+  )([...ids]).map((id) => ({
+    issue: query.row('issue', id) as SyncRow<'issue'>,
+    confirmed: query.confirmedRow('issue', id),
+    activity: query.ids('activityByIssue', id).flatMap((eventId) => query.row('activity_event', eventId) ?? []),
+  }));
+}
+
+/** A cycle's days up to `today` (`cycleDays`); none for a cycle that isn't there or hasn't started. */
+export function selectCycleDays(
+  query: Query,
+  cycleId: string,
+  viewerId: string | undefined,
+  today: string,
+): CycleDay[] {
+  const cycle = query.row('cycle', cycleId);
+  return cycle ? cycleDays(cycle, selectCycleHistory(query, cycleId, viewerId), today) : [];
+}
+
+/**
+ * A team's velocity over its latest finished cycles: what each had done by the end of its last day (`velocityOf`).
+ * `null` also while Activity is still being read: without it the past reads as the present.
+ */
+export function selectTeamVelocity(
+  query: Query,
+  teamId: string,
+  viewerId: string | undefined,
+  today: string,
+): Velocity | null {
+  if (query.partial()) return null;
+  const latest = selectCyclesOf(query, teamId)
+    .filter((cycle) => cycle.ends_on < today)
+    .slice(-VELOCITY_CYCLES)
+    .reverse();
+  return velocityOf(latest.map((cycle) => selectCycleDays(query, cycle.id, viewerId, today).at(-1)?.completed ?? 0));
 }
 
 /** Whether an issue carries the "new" marker for a person: the dot on its row in My issues. */

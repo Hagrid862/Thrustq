@@ -1,7 +1,13 @@
 // Every named mutation of protocol version 1: arguments, result and the online-only flag
 // (sync-protocol.md#arguments-and-results, data-model.md#named-mutations).
 import { z } from 'zod';
-import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
+import {
+  CYCLE_MAX_DAYS,
+  cycleCooldownWeeksSchema,
+  cycleLengthWeeksSchema,
+  cycleStartWeekdaySchema,
+  daysBetween,
+} from '../cycle.js';
 import { displayOptionsSchema } from '../display-options.js';
 import { estimateScaleSchema, estimateSchema } from '../estimate.js';
 import { favoriteTargetSchema, moveFavoriteSchema } from '../favorite.js';
@@ -641,6 +647,55 @@ export const cycleRename = defineMutation({
   online: true,
 });
 
+/**
+ * The rest of a team's cycle settings, apart from `team.set_cycle_settings` so that a server from before them answers
+ * `unknown_mutation` and not a refused push. A key left out keeps its value. `cooldown_weeks`: the break after each
+ * cycle, applied like a new length. `auto_add`: an issue that gets an active status joins the running cycle.
+ */
+export const teamSetCycleOptions = defineMutation({
+  name: 'team.set_cycle_options',
+  args: z
+    .strictObject({
+      team_id: uuidSchema,
+      cooldown_weeks: cycleCooldownWeeksSchema.optional(),
+      auto_add: z.boolean().optional(),
+    })
+    .refine((args) => args.cooldown_weeks !== undefined || args.auto_add !== undefined, {
+      message: 'Needs at least one of cooldown_weeks, auto_add',
+    }),
+  result: empty,
+  online: true,
+});
+
+export const cycleSetDescription = defineMutation({
+  name: 'cycle.set_description',
+  args: z.strictObject({ cycle_id: uuidSchema, description: textSchema }),
+  result: empty,
+  online: true,
+});
+
+/** The dates of a cycle that has not started, both days included. The cycles after it move along. */
+export const cycleSetDates = defineMutation({
+  name: 'cycle.set_dates',
+  args: z
+    .strictObject({ cycle_id: uuidSchema, starts_on: dateSchema, ends_on: dateSchema })
+    .refine((args) => args.ends_on >= args.starts_on, { message: 'ends_on is before starts_on', path: ['ends_on'] })
+    .refine((args) => daysBetween(args.starts_on, args.ends_on) < CYCLE_MAX_DAYS, {
+      message: `A cycle is at most ${CYCLE_MAX_DAYS} days`,
+      path: ['ends_on'],
+    }),
+  result: empty,
+  online: true,
+});
+
+/** Ends the running cycle early: yesterday was its last day, and its unfinished issues move on. */
+export const cycleEnd = defineMutation({
+  name: 'cycle.end',
+  args: z.strictObject({ cycle_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
 const projectBase = { id: uuid7Schema, team_id: uuidSchema, name: syncNameSchema, prefix: projectPrefixSchema };
 
 /** `member_ids` only when `access` is `private`. */
@@ -856,6 +911,10 @@ export const mutationRegistry = createMutationRegistry([
   teamSetEstimateScale,
   teamSetLifecycleSettings,
   cycleRename,
+  teamSetCycleOptions,
+  cycleSetDescription,
+  cycleSetDates,
+  cycleEnd,
   projectCreate,
   projectRename,
   projectSetAccess,

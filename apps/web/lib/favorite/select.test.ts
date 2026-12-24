@@ -42,6 +42,7 @@ const list = (...favorites: ReturnType<typeof favorite>[]) =>
             name: null,
             starts_on: '2026-12-14',
             ends_on: '2026-12-27',
+            description: '',
             created_at: '2026-12-08T09:00:00.000Z',
           },
         ],

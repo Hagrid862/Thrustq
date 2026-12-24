@@ -7,6 +7,7 @@ import {
   activityEventRefSideSchema,
   apiTokenScopeSchema,
   appliedResultSchema,
+  CYCLE_COOLDOWN_WEEKS_MAX,
   CYCLE_DEFAULT_LENGTH_WEEKS,
   CYCLE_DEFAULT_START_WEEKDAY,
   CYCLE_LENGTH_WEEKS_MAX,
@@ -260,6 +261,10 @@ export const team = pgTable(
     cycleLengthWeeks: smallint().notNull().default(CYCLE_DEFAULT_LENGTH_WEEKS),
     /** 0 is Sunday … 6 Saturday, as `extract(dow …)`. */
     cycleStartWeekday: smallint().notNull().default(CYCLE_DEFAULT_START_WEEKDAY),
+    /** Weeks without a cycle after each one. */
+    cycleCooldownWeeks: smallint().notNull().default(0),
+    /** An issue that gets an active status joins the running cycle. */
+    cycleAutoAdd: boolean().notNull().default(false),
     /** The owner who last changed the cycle settings: the person named by a rollover's Activity entry (P3). */
     cycleSettingsBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
     /** Which estimates the team's issues take; `none` is off: `team.set_estimate_scale`. */
@@ -280,6 +285,10 @@ export const team = pgTable(
       sql`${t.cycleLengthWeeks} between ${number(CYCLE_LENGTH_WEEKS_MIN)} and ${number(CYCLE_LENGTH_WEEKS_MAX)}`,
     ),
     check('team_cycle_start_weekday_check', sql`${t.cycleStartWeekday} between 0 and 6`),
+    check(
+      'team_cycle_cooldown_weeks_check',
+      sql`${t.cycleCooldownWeeks} between 0 and ${number(CYCLE_COOLDOWN_WEEKS_MAX)}`,
+    ),
     check('team_auto_close_months_check', sql`${t.autoCloseMonths} in (${sql.raw(LIFECYCLE_MONTHS.join(', '))})`),
     check('team_auto_archive_months_check', sql`${t.autoArchiveMonths} in (${sql.raw(LIFECYCLE_MONTHS.join(', '))})`),
     // The target of the composite foreign key that keeps a project in its team's workspace.
@@ -334,6 +343,10 @@ export const cycle = pgTable(
     name: text(),
     startsOn: date({ mode: 'string' }).notNull(),
     endsOn: date({ mode: 'string' }).notNull(),
+    /** Markdown: what the cycle is for. */
+    description: text().notNull().default(''),
+    /** An owner set the dates by hand: the layout keeps them and only moves them on to stay after the cycle before. */
+    datesManual: boolean().notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
@@ -347,6 +360,7 @@ export const cycle = pgTable(
     index('cycle_team_id_starts_on_idx').on(t.teamId, t.startsOn),
     check('cycle_name_check', isName(t.name)),
     check('cycle_dates_check', sql`${t.endsOn} >= ${t.startsOn}`),
+    check('cycle_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
   ],
 );
 

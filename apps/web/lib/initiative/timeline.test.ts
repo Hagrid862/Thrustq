@@ -22,8 +22,8 @@ describe('timeline', () => {
   it('marks months, then quarters, then years', () => {
     const marks = (from: string, to: string) => timelineTicks(timelineRange([from, to], from)).map((t) => t.label);
     expect(marks('2026-12-05', '2027-02-01')).toEqual(['Dec 2026', 'Jan 2027', 'Feb 2027']);
+    // February is two months before April, too close for two labels: the first mark is April.
     expect(marks('2026-02-01', '2027-11-30')).toEqual([
-      'Feb 2026',
       'Apr 2026',
       'Jul 2026',
       'Oct 2026',

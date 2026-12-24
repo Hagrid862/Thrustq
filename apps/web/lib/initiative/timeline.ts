@@ -56,8 +56,11 @@ export function timelineTicks(range: TimelineRange): TimelineTick[] {
   if (months > 18) step = 3;
   if (months > 48) step = 12 * Math.ceil(months / (12 * 24));
   const ticks: TimelineTick[] = [];
-  // The first mark is where the range starts; the ones after it are on the step's own months (January, April, …).
-  for (let month = first.month; month < first.month + months; month = (Math.floor(month / step) + 1) * step) {
+  const following = (month: number) => (Math.floor(month / step) + 1) * step;
+  // The first mark is where the range starts, unless the next one is too close for both labels; the ones after it are
+  // on the step's own months (January, April, …).
+  const begin = following(first.month) - first.month < step * 0.75 ? following(first.month) : first.month;
+  for (let month = begin; month < first.month + months; month = following(month)) {
     const day = monthStart(first.year, month);
     ticks.push({ day, label: monthLabel.format(new Date(day * DAY_MS)) });
   }

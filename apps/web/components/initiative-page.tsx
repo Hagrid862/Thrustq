@@ -113,7 +113,7 @@ function Initiative({
           </span>
         }
         actions={
-          (owner || initiative.creator_id === userId || initiative.owner_id === userId) && (
+          (owner || initiative.creator_id === userId) && (
             <DeleteInitiative workspace={workspace} initiative={initiative} />
           )
         }
@@ -310,7 +310,8 @@ function NameField({
         disabled={disabled}
         onChange={(event) => setTyped(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') commit();
+          // Enter that accepts an input method's candidate is not the end of the name.
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) commit();
         }}
         onBlur={commit}
       />

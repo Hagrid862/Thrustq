@@ -182,6 +182,13 @@ export const INDEX_DEFINITIONS = {
     compare: compareCreated,
     watch: ['created_at'],
   }),
+  /** The initiatives a project is in (#709). */
+  linksByProject: group({
+    entity: 'initiative_project',
+    key: (row) => row.project_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
   /** An initiative's updates, newest first: the first one is the initiative's health. */
   updatesByInitiative: group({
     entity: 'initiative_update',

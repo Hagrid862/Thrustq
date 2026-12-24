@@ -23,6 +23,10 @@ An **initiative** is a goal of the workspace that groups projects: a name, a des
 
 The owner is a current member of the workspace; removing them leaves the initiative without one. A project can belong to several initiatives.
 
+## On a project
+
+A project's overview lists the initiatives it is in, and adds it to one or takes it out. On an archived project the list is read-only there; the initiative's page still adds and removes it.
+
 ## Health and progress
 
 - An initiative's **health** is the health of its newest update, as for a project. The list of its projects shows each project's own health.

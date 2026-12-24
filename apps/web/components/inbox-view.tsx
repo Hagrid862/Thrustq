@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isInboxFiltering, NO_INBOX_FILTERS } from '../lib/inbox/filters';
-import { useInboxFilterOptions, useInboxIds, useUnreadInboxCount } from '../lib/inbox/use-inbox';
+import { useInboxClock, useInboxFilterOptions, useInboxIds, useUnreadInboxCount } from '../lib/inbox/use-inbox';
 import { useInboxActions } from '../lib/inbox/use-inbox-actions';
 import { useInboxFilters } from '../lib/inbox/use-inbox-filters';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
@@ -43,6 +43,7 @@ type ListProps = {
 
 function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
   const actions = useInboxActions();
+  const now = useInboxClock(useSyncIdentity()?.userId);
   const phone = usePhone();
   const layout = useMemo(() => rowLayout(ids.length, phone ? PHONE_ROW_HEIGHT : ROW_HEIGHT), [ids.length, phone]);
   const { ref, range } = useWindowedRange<HTMLDivElement>(layout);
@@ -109,6 +110,7 @@ function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
           key={notificationId}
           notificationId={notificationId}
           workspace={workspace}
+          now={now}
           item={selection.itemProps(notificationId)}
           onOpen={markRead}
         />,
@@ -191,6 +193,7 @@ export function InboxView({ workspace }: { workspace: string }) {
             <InboxActionsMenu
               visible={canEdit && (allIds.length > 0 || ids.length > 0)}
               anyRead={allIds.length > unread}
+              anyAwake={allIds.length > 0}
               selectedId={ids.length > 0 ? selectedId : null}
               snooze={setSnoozing}
               remove={removeOne}

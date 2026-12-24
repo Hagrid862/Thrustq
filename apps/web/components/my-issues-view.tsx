@@ -10,7 +10,14 @@ import { MY_ISSUES_TABS, useMyIssuesTab } from '../lib/list/my-issues-tab';
 import { myIssuesViewState } from '../lib/list/view-state';
 import { useProjectLayout } from '../lib/project/layout-preference';
 import { MY_ISSUES_FILTER_FIELDS } from '../lib/saved-views/model';
-import { type IssueScope, useScopeIssueCount, useScopeMatchCount, useSidebarTeams, useStoreStatus } from '../lib/store';
+import {
+  type IssueScope,
+  useScopeIssueCount,
+  useScopeMatchCount,
+  useSidebarTeams,
+  useStorePartial,
+  useStoreStatus,
+} from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useNoBoard } from '../lib/use-phone';
 import { DisplayButton } from './display-menu';
@@ -50,6 +57,7 @@ const ACTIVITY_DISPLAY: DisplayOptions = { ...DEFAULT_DISPLAY_OPTIONS, order_by:
 export function MyIssuesView({ workspace }: { workspace: string }) {
   const identity = useSyncIdentity();
   const storeStatus = useStoreStatus();
+  const partial = useStorePartial();
   const sync = useSyncStatus();
   const userId = identity?.userId;
   const [tab, setTab] = useMyIssuesTab();
@@ -65,7 +73,7 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
   const matchingCount = useScopeMatchCount(scope, filterState.filters);
   const teams = useSidebarTeams(userId);
   const markAll = useMarkAllSeen();
-  useMarkAllSeenCommand(markAll);
+  useMarkAllSeenCommand(assigned ? markAll : { ...markAll, visible: false });
   const [chosenLayout, setLayout] = useProjectLayout('my-issues');
   const layout = useNoBoard() ? 'list' : chosenLayout;
   const display = useDisplayOptions(
@@ -75,7 +83,8 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
 
   const { kind } = myIssuesViewState({
     identified: identity !== null,
-    storeReady: storeStatus === 'ready',
+    // These two read comments and Activity, which load after the rest: until then the list would look short or empty.
+    storeReady: storeStatus === 'ready' && !(partial && (tab === 'subscribed' || tab === 'activity')),
     sync,
     issueCount,
     filtersActive: filterState.active,

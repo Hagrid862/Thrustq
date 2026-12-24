@@ -54,13 +54,17 @@ export function createdIds(entry: Entry): string[] {
   return ids;
 }
 
+const NO_ANCHORS = new Set(['saved_view.create', 'issue.delete', 'issue.restore', 'notification.delete']);
+
 /**
  * The rows an entry needs. Not anchors: the IDs it creates, `parent_id: null`, `project_id` / `team_id` of
- * `saved_view.create` (a view of a lost project simply matches nothing), and the issue of `issue.delete` and
- * `issue.restore`: a deleted issue is in no confirmed copy, and the server answers a repeated delete as a no-op.
+ * `saved_view.create` (a view of a lost project simply matches nothing), the issue of `issue.delete` and
+ * `issue.restore`: a deleted issue is in no confirmed copy, and the server answers a repeated delete as a no-op,
+ * and the notification of `notification.delete`: another device may have deleted it, and that is a no-op too.
  */
+
 export function anchorsOf(entry: Entry): Anchor[] {
-  if (entry.name === 'saved_view.create' || entry.name === 'issue.delete' || entry.name === 'issue.restore') return [];
+  if (NO_ANCHORS.has(entry.name)) return [];
   const own = new Set(createdIds(entry));
   const anchors: Anchor[] = [];
   for (const [key, table] of ANCHORS) {

@@ -18,7 +18,7 @@ const MAX_DELAY = 2 ** 31 - 1;
  * The time the Inbox is read at. It moves on when the next snoozed notification is due (#704), so it comes back by
  * itself, and when the tab is looked at again, as a sleeping machine's timers are late.
  */
-function useInboxClock(userId: string | null | undefined): string {
+export function useInboxClock(userId: string | null | undefined): string {
   const [now, setNow] = useState(() => new Date().toISOString());
   const next = useQuery(`inbox-wake:${userId}:${now}`, (query) => (userId ? selectNextWake(query, userId, now) : null));
   useEffect(() => {

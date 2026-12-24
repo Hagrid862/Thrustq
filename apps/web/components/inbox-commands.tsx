@@ -13,6 +13,8 @@ type Props = {
   visible: boolean;
   /** Whether a read one is listed. */
   anyRead: boolean;
+  /** Whether any is not snoozed: "Delete all" leaves the snoozed ones. */
+  anyAwake: boolean;
   /** The keyboard's notification, or `null`. */
   selectedId: string | null;
   snooze: (notificationId: string) => void;
@@ -26,7 +28,8 @@ type Props = {
  * What the Inbox adds beyond reading (#704): the header's "⋯" with "Delete all read" and "Delete all…" (which asks
  * first), and the same with "Snooze" and "Delete" of the selected row in `⌘K`.
  */
-export function InboxActionsMenu({ visible, anyRead, selectedId, snooze, remove, removeAll, markAllRead }: Props) {
+export function InboxActionsMenu(props: Props) {
+  const { visible, anyRead, anyAwake, selectedId, snooze, remove, removeAll, markAllRead } = props;
   const [asking, setAsking] = useState(false);
 
   const source = useMemo<CommandSource | null>(() => {
@@ -76,19 +79,23 @@ export function InboxActionsMenu({ visible, anyRead, selectedId, snooze, remove,
               },
             ]
           : []),
-        {
-          ...careful,
-          id: 'inbox-delete-all',
-          title: 'Delete all notifications…',
-          icon: IconTrash,
-          run: (menu) => {
-            menu.close();
-            menu.afterClose(() => setAsking(true));
-          },
-        },
+        ...(anyAwake
+          ? [
+              {
+                ...careful,
+                id: 'inbox-delete-all',
+                title: 'Delete all notifications…',
+                icon: IconTrash,
+                run: (menu: { close: () => void; afterClose: (then: () => void) => void }) => {
+                  menu.close();
+                  menu.afterClose(() => setAsking(true));
+                },
+              },
+            ]
+          : []),
       ],
     };
-  }, [visible, anyRead, selectedId, snooze, remove, removeAll]);
+  }, [visible, anyRead, anyAwake, selectedId, snooze, remove, removeAll]);
   useRegisterCommands(source);
 
   return (
@@ -114,6 +121,7 @@ export function InboxActionsMenu({ visible, anyRead, selectedId, snooze, remove,
               label: 'Delete all…',
               icon: IconTrash,
               tone: 'danger',
+              disabled: !anyAwake,
               onSelect: () => setAsking(true),
             },
           ]}

@@ -1,5 +1,5 @@
 import { IconPlus, IconX } from '@tabler/icons-react';
-import type { ComponentPropsWithRef, ReactNode } from 'react';
+import type { ComponentPropsWithRef, MouseEvent, ReactNode } from 'react';
 import { cx } from '../lib/cx';
 import { Icon } from './icon';
 
@@ -20,7 +20,7 @@ type FilterProps = ButtonProps & {
   operator?: string;
   /** "Todo", or several: "Todo, In Progress". */
   value: string;
-  onRemove: () => void;
+  onRemove: (event: MouseEvent<HTMLButtonElement>) => void;
 };
 
 type AddProps = ButtonProps & { kind: 'add'; children?: ReactNode };

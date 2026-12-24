@@ -323,6 +323,15 @@ describe.runIf(hasTestDatabase)('the resource API', () => {
     expect(sent.status, sent.text).toBe(201);
     const { items } = await get(`/issues/${issue.key}/attachments`);
     expect(items).toMatchObject([{ id: sent.body.id, name: 'notes.txt', size: 5 }]);
+    // A duplicate takes a file of its own, and links to it.
+    await patch(`/issues/${issue.key}`, {
+      description: `[notes](/api/attachments/${sent.body.id})`,
+      description_version: issue.description_version,
+    });
+    const copy = await post(`/issues/${issue.key}/duplicate`);
+    const [own] = (await get(`/issues/${copy.key}/attachments`)).items;
+    expect(own.id).not.toBe(sent.body.id);
+    expect(copy.description).toBe(`[notes](/api/attachments/${own.id})`);
     expect((await call('get', `/attachments/${sent.body.id}`)).headers['content-length']).toBe('5');
     await del(`/attachments/${sent.body.id}`);
     expect((await get(`/issues/${issue.key}/attachments`)).items).toEqual([]);

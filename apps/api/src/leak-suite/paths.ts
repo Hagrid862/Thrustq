@@ -84,6 +84,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     kind: 'write',
     testedIn: 'rest-paths.spec.ts',
   },
+  // The owner's list of files (#776).
+  'GET /api/workspaces/{workspaceId}/attachments': {
+    reach: 'cookie',
+    kind: 'owner',
+    testedIn: 'owner-actions.spec.ts',
+  },
   'GET /api/attachments/{attachmentId}': { reach: 'read', kind: 'read', testedIn: 'rest-paths.spec.ts' },
   'DELETE /api/attachments/{attachmentId}': { reach: 'read_write', kind: 'write', testedIn: 'rest-paths.spec.ts' },
   // Documents (#710): their files, history and trash. Everything else of them is sync.
@@ -184,6 +190,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     reach: 'read_write',
     kind: 'write',
     testedIn: 'issue-api-paths.spec.ts',
+  },
+  // A team's new status (#776), for the importers: owners and admins, as in the settings.
+  'POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses': {
+    reach: 'read_write',
+    kind: 'owner',
+    testedIn: 'owner-actions.spec.ts',
   },
   'GET /api/workspaces/{workspaceId}/teams': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/projects': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },

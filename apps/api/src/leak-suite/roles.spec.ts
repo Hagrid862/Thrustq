@@ -373,6 +373,16 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
       }
     });
 
+    it('lets an admin add a status to a team they see, and nobody below one', async () => {
+      const add = (person: Person, teamId: string, category = 'todo') =>
+        who(person).post(`${base()}/teams/${teamId}/statuses`, { name: `zq-${uuid7().slice(-8)}`, category });
+      await add('admin', teams.o).expect(201);
+      await add('admin', teams.k).expect(404);
+      await add('admin', teams.o, 'triage').expect(400);
+      await add('member', teams.o).expect(403);
+      await add('guest', teams.g).expect(403);
+    });
+
     it('answers the impact dry runs to an admin with only what they see, and never to a member or a guest', async () => {
       const removal = `${base()}/members/${people.insider}/removal-impact`;
       const own = await who('owner').get(removal).expect(200);

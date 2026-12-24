@@ -28,6 +28,8 @@ export interface PlannedComment {
    * change. It matches what does not change: the link's id of the comment.
    */
   readonly markerPattern?: RegExp;
+  /** The `id` of the first comment of the thread this one replies in. Leave it out for a source with no threads. */
+  readonly parentId?: string;
 }
 
 /** Whether the first line of `body`, a comment in Thrustq, says it is this comment of the source. */
@@ -50,6 +52,13 @@ export interface PlannedIssue {
   /** Starts with the header line (`headerLine`), which is the identity of the imported issue. */
   readonly description: string;
   readonly status: IssueStatus;
+  /**
+   * The name of the status in the source, for a source whose people make their own: the status of that name in the
+   * issue's team is used (and made when there is none), as long as its category is `status`.
+   */
+  readonly statusName?: string;
+  /** The estimate of the source. It is set when the team's scale has the value. */
+  readonly estimate?: number;
   /** Leave it out when the source has no priority: the key is then not sent at all. */
   readonly priority?: IssuePriority;
   readonly labels: readonly PlannedLabel[];

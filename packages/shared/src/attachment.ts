@@ -6,6 +6,9 @@ import { uuidSchema } from './sync/types.js';
 /** The most bytes one file may have. */
 export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
 
+/** The most files one `issue.create` copies from other issues (a duplicate). */
+export const ATTACHMENT_COPIES_MAX = 50;
+
 /** The most characters a file name keeps. */
 export const ATTACHMENT_NAME_MAX_LENGTH = 255;
 
@@ -42,6 +45,35 @@ export type DocumentAttachmentParams = z.infer<typeof documentAttachmentParamsSc
 
 export const workspaceAttachmentParamsSchema = z.object({ workspaceId: uuidSchema });
 export type WorkspaceAttachmentParams = z.infer<typeof workspaceAttachmentParamsSchema>;
+
+/** Files one page of a workspace's list has. */
+export const ATTACHMENT_PAGE_SIZE = 50;
+
+/** `GET /api/workspaces/{workspaceId}/attachments`. */
+export const attachmentListQuerySchema = z.strictObject({
+  /** `next_cursor` of the page before. */
+  cursor: z.string().min(1).max(200).optional(),
+});
+export type AttachmentListQuery = z.infer<typeof attachmentListQuerySchema>;
+
+/** One file of an owner's list of the workspace's files (#776). */
+export const workspaceFileSchema = attachmentSchema.extend({
+  created_at: z.iso.datetime(),
+  uploader: z.object({ id: uuidSchema, name: z.string().nullable() }),
+  issue: z.object({ id: uuidSchema, key: z.string(), title: z.string() }),
+  /** Whether a text links to it now. A file nothing links to can only be found here. */
+  linked: z.boolean(),
+});
+export type WorkspaceFile = z.infer<typeof workspaceFileSchema>;
+
+export const workspaceFilePageSchema = z.object({
+  items: z.array(workspaceFileSchema),
+  next_cursor: z.string().nullable(),
+  /** What all the workspace's files take up, and the most they may. */
+  used_bytes: z.int().nonnegative(),
+  limit_bytes: z.int().positive(),
+});
+export type WorkspaceFilePage = z.infer<typeof workspaceFilePageSchema>;
 
 /** Where a file is read, by the people who may see the issue or document it is on. */
 export const attachmentPath = (attachmentId: string): string => `/api/attachments/${attachmentId}`;

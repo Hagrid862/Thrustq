@@ -40,11 +40,13 @@ import {
   type CreateCommentBody,
   type CreateIssueBody,
   type CreateLabelBody,
+  type CreateTeamStatusBody,
   commentPageSchema,
   commentSchema,
   createCommentBodySchema,
   createIssueBodySchema,
   createLabelBodySchema,
+  createTeamStatusBodySchema,
   IDEMPOTENCY_KEY_MAX_LENGTH,
   type Issue,
   type IssueCommentParams,
@@ -76,10 +78,14 @@ import {
   labelRefSchema,
   type ReactionList,
   reactionListSchema,
+  type TeamStatusRef,
+  teamStatusRefSchema,
   type UpdateIssueBody,
   updateIssueBodySchema,
   type WorkspaceParams,
+  type WorkspaceTeamParams,
   workspaceParamsSchema,
+  workspaceTeamParamsSchema,
 } from '@thrustq/shared';
 import type { Response } from 'express';
 import { AllowApiToken, SignedIn } from '../actor/actor.guard.js';
@@ -199,6 +205,28 @@ export class IssueApiController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<LabelRef> {
     return reply(response, await this.writer.createLabel(user, params.workspaceId, body, keyOf(key)));
+  }
+
+  /** Adds a status to a team (`team_status.create`). Owners and admins, as in the team's settings. */
+  @Post('workspaces/:workspaceId/teams/:teamId/statuses')
+  @AllowApiToken('read_write')
+  @Header('Cache-Control', 'no-store')
+  @idempotencyHeader
+  @ApiCreatedResponse({ standardSchema: teamStatusRefSchema })
+  @ApiBadRequestResponse({ description: 'The body is not valid, or the team has as many statuses as it may' })
+  @ApiForbiddenResponse({ description: 'The caller is not an owner or admin, or the API token can only read' })
+  @ApiConflictResponse({ description: 'The team has a status with this name' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
+  async createTeamStatus(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: workspaceTeamParamsSchema }) params: WorkspaceTeamParams,
+    @Body({ schema: createTeamStatusBodySchema }) body: CreateTeamStatusBody,
+    @Headers('idempotency-key') key: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<TeamStatusRef> {
+    return reply(response, await this.writer.createTeamStatus(user, params, body, keyOf(key)));
   }
 
   /** One issue with its description, sub-issues, and the first page of its comments and Activity. */

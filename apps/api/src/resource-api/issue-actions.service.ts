@@ -1,5 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { type AttachmentList, type DuplicateIssueBody, type Issue, isEstimateOnScale } from '@thrustq/shared';
+import {
+  ATTACHMENT_COPIES_MAX,
+  type AttachmentList,
+  attachmentIdsIn,
+  attachmentPath,
+  type DuplicateIssueBody,
+  type Issue,
+  isEstimateOnScale,
+} from '@thrustq/shared';
 import { asc, eq } from 'drizzle-orm';
 import { Database } from '../database/database.js';
 import { attachment, issue, issueLabel } from '../database/schema.js';
@@ -12,6 +20,21 @@ import { ResourceWrites, type Write } from './resource-writes.service.js';
 const ATTACHMENTS_MAX = 500;
 /** The most sub-issues a duplicate takes along. */
 const DUPLICATE_SUB_ISSUES_MAX = 50;
+
+/**
+ * A copy gets files of its own, as the web app's duplicate does (#776): its description links to new ids, and the
+ * server gives each the bytes of the original's. A file the caller may not read keeps the link to the source.
+ */
+function withOwnFiles(description: string, newId: (index: number) => string) {
+  const sources = attachmentIdsIn(description).slice(0, ATTACHMENT_COPIES_MAX);
+  if (sources.length === 0) return {};
+  const files = sources.map((source, index) => ({ id: newId(index), source_id: source }));
+  let linked = description;
+  for (const { id, source_id } of files) {
+    linked = linked.replace(new RegExp(attachmentPath(source_id), 'gi'), attachmentPath(id));
+  }
+  return { description: linked, attachment_copies: files };
+}
 
 @Injectable()
 export class IssueActions {
@@ -80,7 +103,8 @@ export class IssueActions {
             estimate: sized ? source.estimate : null,
             milestone_id: source.milestone_id,
           };
-          return { name: 'issue.create' as const, part: `issue.create:${index}`, args };
+          const own = withOwnFiles(source.description, (file) => ids.row(`file:${index}:${file}`));
+          return { name: 'issue.create' as const, part: `issue.create:${index}`, args: { ...args, ...own } };
         }),
       );
     });

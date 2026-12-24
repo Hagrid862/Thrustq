@@ -1,6 +1,7 @@
 // Every named mutation of protocol version 1: arguments, result and the online-only flag
 // (sync-protocol.md#arguments-and-results, data-model.md#named-mutations).
 import { z } from 'zod';
+import { ATTACHMENT_COPIES_MAX } from '../attachment.js';
 import {
   CYCLE_MAX_DAYS,
   cycleCooldownWeeksSchema,
@@ -74,6 +75,14 @@ export const issueCreate = defineMutation({
     parent_id: uuidSchema.nullable().optional(),
     cycle_id: uuidSchema.nullable().optional(),
     estimate: estimateSchema.nullable().optional(),
+    /**
+     * A duplicate's files (#776): the ids `description` links to, each to become a file of this issue with the bytes of
+     * `source_id`. A file the sender may not read keeps the link to the source.
+     */
+    attachment_copies: z
+      .array(z.strictObject({ id: uuidSchema, source_id: uuidSchema }))
+      .max(ATTACHMENT_COPIES_MAX)
+      .optional(),
     /** A milestone of the project. One that is gone is left out, and the result says so. */
     milestone_id: uuidSchema.nullable().optional(),
     /** When the issue was first written, for an import (#776). A time still to come is read as now. */

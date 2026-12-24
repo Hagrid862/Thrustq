@@ -163,19 +163,24 @@ A file attached to an issue (#701) or a [document](#document-document_comment-do
 | `name` | `text` | 1 to 255 characters. Control characters, direction marks and path separators are taken out |
 | `content_type` | `text` | `image/png`, `image/jpeg`, `image/gif`, `image/webp` or `application/octet-stream`. Told by the file's first bytes, never by the upload's name or type. No SVG: it can carry script. An image that declares more than 16,384 pixels a side or 64 million in all is `application/octet-stream` |
 | `size` | `integer` | 1 byte to 10 MiB (`ATTACHMENT_MAX_BYTES`) |
-| `storage` | `text` | `database`, `s3`: where the bytes are, under `id` |
+| `storage` | `text` | `database`, `s3`: where the bytes are, under `id` (`blob_id` if set) |
+| `blob_id` | `uuid` | Null. Set on the copy a duplicate made: the id the bytes are stored under, shared with the file it was copied from (#776) |
+| `linked_at` | `timestamptz` | Null until the cleanup first finds a text that links to the file |
 | `created_at` | `timestamptz` | |
 
 - **Who reads it** (`GET /api/attachments/{attachmentId}`, session or API token): whoever can see its issue **now**, checked on every request. A file with no issue: its uploader, while a current member. Anyone else gets 404. A link decides nothing: a link copied into another issue shows the file only to who can see the file's own issue.
 - **Who adds one:** whoever can see the issue, in a project that isn't archived (`POST /api/issues/{issueId}/attachments`); any current member for an issue that isn't made yet (`POST /api/workspaces/{workspaceId}/attachments`). Plain endpoints, online; the body is the file's bytes, the name is in the `X-File-Name` header.
 - **Documents:** the same rules with the document in place of the issue (`POST /api/documents/{documentId}/attachments`); `document.create` and `document.set_content` claim.
 - **Claiming:** `issue.create` gives the new issue every file without an issue that its description links to, if the person who creates it uploaded it in this workspace.
+- **A duplicate's files** (#776): `issue.create` with `attachment_copies` (`{id, source_id}`) makes a row under each new `id` that names the source's bytes, for every source the actor may read: a file of an issue or a document they see, or their own upload that is on neither. The link of any other goes back to the source's id. The bytes are stored once and count once against the workspace's limit.
+- **Photo metadata** (#776): taken out of JPEG, PNG, WebP and GIF files before they are stored: EXIF (the place and camera included; the orientation stays), XMP, IPTC, comments, and whatever follows the image's end. The color profile stays. A file that can't be parsed or has more than 65,536 parts, and any other type (HEIC, video), is stored as sent. Files uploaded before stay as they are.
+- **The list** (`GET /api/workspaces/{workspaceId}/attachments`, owners, session only): the files on the issues the owner sees (not the documents' files), the newest first, 50 a page, with the room used and whether a text links to each now. Uploads without an issue and files of trashed issues aren't listed.
 - **Who deletes one** (`DELETE /api/attachments/{attachmentId}`): its uploader or an owner or admin, who can see it, in a project that isn't archived (`409`). The link in the text stays and stops working.
 - **Served as:** an image with its type, `Content-Disposition: inline`; anything else `application/octet-stream`, `attachment`. Always `nosniff`, `Content-Security-Policy: … sandbox`, `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: private, no-cache`, so a browser asks again, and is checked again, before showing a file it kept.
 - **Limits:** 10 MiB a file, `ATTACHMENT_WORKSPACE_LIMIT_MB` (1024) a workspace, 60 uploads a person in ten minutes, and per API process 8 uploads read at once, 3 of one person (`503` over that), and 24 downloads sent at once, 6 of one person (the next one waits up to 15 s, then `503`; an answer not taken within 2 minutes is cut off). One person can keep 100 MiB per workspace for issues that aren't made yet.
 - **Storage:** in `attachment_blob` (`id`, `data bytea`), or, when `S3_*` is set, in an S3-compatible bucket under `attachments/{id}`. New files go to the configured place; old ones are read from where their row says.
-- **Release:** a trigger on delete removes the `attachment_blob` row, or writes the id to `attachment_trash` (`id`, `storage`, `created_at`) for the cleanup job to delete from the bucket. So a file goes with its issue (cascade), its workspace (purge) or a delete, with nothing else to remember. An upload also writes its id to `attachment_trash` before storing the bytes and removes it in the transaction that writes the row, so an upload that dies is cleaned up after an hour.
-- **Cleanup:** a file without an issue is deleted 7 days after its upload.
+- **Release:** a trigger on delete of the last row that names the bytes removes the `attachment_blob` row, or writes the id to `attachment_trash` (`id`, `storage`, `created_at`) for the cleanup job to delete from the bucket. So a file goes with its issue (cascade), its workspace (purge) or a delete, with nothing else to remember. An upload also writes its id to `attachment_trash` before storing the bytes and removes it in the transaction that writes the row, so an upload that dies is cleaned up after an hour.
+- **Cleanup:** a file without an issue or a document is deleted 7 days after its upload. A file on an issue or a document that no text has ever linked to is deleted 30 days after its upload (not in an archived project). A file whose link was taken out later stays, and the owner's list shows it as not linked. Whether a text links to a file is read from every text and JSON column of the database, so a new feature's texts count without being listed.
 
 #### `workspace_member`
 
@@ -1131,7 +1136,7 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | Project update | Row deleted by `project_update.delete` |
 | Initiative | Row deleted by `initiative.delete`, with its `initiative_project` and `initiative_update` rows, each written to the change log |
 | Cycle | Row deleted only when it has not started and has no issue, by turning cycles off. A cycle that started is kept |
-| Attached file (#701) | Row deleted by `DELETE /api/attachments/{attachmentId}`, with its issue, with its workspace, or, without an issue, by the cleanup 7 days after its upload. A trigger releases the bytes |
+| Attached file (#701) | Row deleted by `DELETE /api/attachments/{attachmentId}`, with its issue, with its workspace, or by the cleanup: 7 days after its upload without an issue, 30 days after it if no text ever linked to it. A trigger releases the bytes with the last row that names them |
 | Comment | Row deleted, with its reactions and its `comment_search` row. Its replies stay. `activity_event.comment_id` keeps the ID |
 | Reaction | Row deleted by `reaction.remove`, or with its comment |
 | Label | `label.delete` or `label.merge` (owners): the row and its `issue_label` rows are deleted; the labels of a deleted group stay, in no group |

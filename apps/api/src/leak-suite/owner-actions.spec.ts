@@ -82,6 +82,14 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
     }
 
     const cases: readonly EndpointCase[] = [
+      // The owner's list of files (#776).
+      {
+        route: 'GET /api/workspaces/{workspaceId}/attachments',
+        send: (who, w) => who.get(`/api/workspaces/${w.workspaceId}/attachments`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
       // Emptying the trash early (#776). Nothing of the world is in the trash, so the owner removes nothing.
       {
         route: 'POST /api/workspaces/{workspaceId}/trash/purge',
@@ -285,6 +293,18 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         send: (who, w) => who.get(`/api/teams/${w.ids.teamT}/members/${w.people.teamMember}/removal-impact`),
         ok: 200,
         // The team is looked up first: someone who can't see it gets 404, someone who can gets 403.
+        sees: ['owner', 'teamMember', 'projectMember'],
+        namesRow: true,
+      },
+      // A team's new status (#776): the settings' own check, `team_status.create`.
+      {
+        route: 'POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses',
+        send: (who, w) =>
+          who.post(`/api/workspaces/${w.workspaceId}/teams/${w.ids.teamT}/statuses`, {
+            name: 'zq-leak-status',
+            category: 'todo',
+          }),
+        ok: 201,
         sees: ['owner', 'teamMember', 'projectMember'],
         namesRow: true,
       },

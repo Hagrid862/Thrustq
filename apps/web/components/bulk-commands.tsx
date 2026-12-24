@@ -12,8 +12,8 @@ import {
   IconRefresh,
   IconSquareRounded,
   IconTag,
-  IconTriangle,
   IconTrash,
+  IconTriangle,
   IconUser,
   IconUserPlus,
 } from '@tabler/icons-react';

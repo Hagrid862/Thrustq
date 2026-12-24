@@ -293,9 +293,21 @@ async function checkedStatuses(
     const { status_id: _, ...plain } = preset;
     return plain as T;
   };
+  const before = current?.subIssues ?? [];
+  // A client that names no status may have removed or moved sub-issues: each is found by its title, so that none takes
+  // a neighbour's status. A renamed one is found by its place, while the list is as long as it was.
+  const priorOf = (title: string, index: number) => {
+    const inPlace = before[index];
+    if (inPlace?.title === title) return inPlace.status_id;
+    const named = before.find((sub) => sub.title === title);
+    if (named) return named.status_id;
+    const renamed =
+      before.length === fields.sub_issues.length && !fields.sub_issues.some((s) => s.title === inPlace?.title);
+    return renamed ? inPlace?.status_id : undefined;
+  };
   return {
     ...resolved(fields, current?.statusId),
-    sub_issues: fields.sub_issues.map((sub, index) => resolved(sub, current?.subIssues[index]?.status_id)),
+    sub_issues: fields.sub_issues.map((sub, index) => resolved(sub, priorOf(sub.title, index))),
   };
 }
 

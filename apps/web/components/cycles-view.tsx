@@ -52,17 +52,14 @@ function CycleRow({
   const range = cycleRange(cycle, today);
   const progress = useViewerCycleProgress(cycle.id);
   const points = useCyclePoints(cycle.id, useSyncIdentity()?.userId);
+  // The unfinished issues of a cycle that is over have moved on: only what it completed still adds up.
+  const over = velocity === undefined;
+  const pointsRead =
+    points && (over ? `${points.done} point${points.done === 1 ? '' : 's'} done` : pointsLabel(points));
   const counted = progress.total > 0;
   const used = counted ? capacityUsed(progress.total, velocity ?? null) : null;
   const capacity = used === null ? null : `${used}% of capacity`;
-  const name = [
-    label,
-    number,
-    range,
-    counted ? projectProgressLabel(progress) : null,
-    points && pointsLabel(points),
-    capacity,
-  ]
+  const name = [label, number, range, counted ? projectProgressLabel(progress) : null, pointsRead, capacity]
     .filter((part) => part !== null)
     .join(', ');
   return (
@@ -97,7 +94,7 @@ function CycleRow({
       )}
       {points && (
         <span aria-hidden className="w-64 shrink-0 text-right text-small text-text-tertiary tabular-nums max-md:hidden">
-          {projectProgressText(points)} pts
+          {over ? points.done : projectProgressText(points)} pts
         </span>
       )}
     </Link>

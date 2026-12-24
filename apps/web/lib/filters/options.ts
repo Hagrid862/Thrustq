@@ -1,4 +1,4 @@
-import { cycleLabel, ESTIMATE_SCALE_VALUES, type SyncRow } from '@thrustq/shared';
+import { cycleLabel, ESTIMATE_SCALE_VALUES, type EstimateScale, type SyncRow } from '@thrustq/shared';
 import { statusNames } from '../../components/status-icon';
 import { sharedEstimateName } from '../issue/estimate';
 import { issueKey } from '../issue/issue-key';
@@ -101,7 +101,7 @@ function statusOptions(query: Query, teams: readonly SyncRow<'team'>[]): StatusO
 }
 
 function estimateOptions(teams: readonly SyncRow<'team'>[]): FilterOption[] {
-  const scales = teams.map((team) => team.estimate_scale ?? 'none');
+  const scales = scalesOf(teams);
   const values = [...new Set(scales.flatMap((scale) => ESTIMATE_SCALE_VALUES[scale]))].sort((a, b) => a - b);
   return values.map((value) => ({ value: String(value), name: sharedEstimateName(scales, value) }));
 }
@@ -120,6 +120,24 @@ function scopeProjects(query: Query, scope: FilterScope, userId: string | undefi
     return teamId ? selectSidebarProjects(query, teamId, userId) : [];
   }
   return selectSidebarTeams(query, userId).flatMap((team) => selectSidebarProjects(query, team.id, userId));
+}
+
+/** The teams of some projects, by name. */
+const teamsOf = (query: Query, projects: readonly SyncRow<'project'>[]): SyncRow<'team'>[] =>
+  [...new Set(projects.map((project) => project.team_id))]
+    .flatMap((id) => query.row('team', id) ?? [])
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+const scalesOf = (teams: readonly SyncRow<'team'>[]): EstimateScale[] =>
+  teams.map((team) => team.estimate_scale ?? 'none');
+
+/** The estimate scales of a scope's teams: what an estimate of the scope is named on. */
+export function selectScopeEstimateScales(
+  query: Query,
+  scope: FilterScope,
+  userId: string | undefined,
+): EstimateScale[] {
+  return scalesOf(teamsOf(query, scopeProjects(query, scope, userId)));
 }
 
 /** The team a scope belongs to: a project's, a team's own, a cycle's. `undefined` for My issues, which spans teams. */
@@ -145,9 +163,7 @@ export function selectFilterOptions(query: Query, scope: FilterScope, userId: st
   }
   const sortedPeople = [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
   const teamId = scopeTeamId(query, scope);
-  const teams = [...new Set(projects.map((project) => project.team_id))]
-    .flatMap((id) => query.row('team', id) ?? [])
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const teams = teamsOf(query, projects);
   return {
     team: teams.map((team) => ({ value: team.id, name: team.name })),
     team_status: statusOptions(query, teams),

@@ -51,7 +51,8 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'issue.set_title': (query, args) => `New title of ${issueName(query, args.issue_id, false)}`,
   'issue.set_description': (query, args) => `Description of ${issueName(query, args.issue_id)}`,
   'issue.set_status': (query, args) => {
-    const status = statusNames[args.status as IssueStatus];
+    const own = typeof args.status_id === 'string' ? query.row('team_status', args.status_id)?.name : undefined;
+    const status = own ?? statusNames[args.status as IssueStatus];
     return `Status of ${issueName(query, args.issue_id)}${status ? `, changed to ${status}` : ''}`;
   },
   'issue.set_priority': (query, args) => {

@@ -11,6 +11,7 @@ import { useEstimateScale } from '../lib/issue/use-estimate-scale';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useAriaKeyShortcuts } from '../lib/shortcuts/hooks';
+import { useIssueStatus } from '../lib/status/use-statuses';
 import { personLabel, useIssueLabels, useUser } from '../lib/store';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
@@ -26,13 +27,13 @@ import { DueDatePicker, useToday } from './due-date-picker';
 import { EstimatePicker } from './estimate-picker';
 import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';
+import { IssueStatusIcon } from './issue-status-icon';
 import { LabelChip } from './label-chip';
 import { LabelsPicker } from './labels-picker';
 import { MoreChip } from './more-chip';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { PriorityPicker } from './priority-picker';
 import { DueDateDetail, EstimateDetail } from './row-details';
-import { StatusIcon, statusNames } from './status-icon';
 import { StatusPicker } from './status-picker';
 import { Tooltip } from './tooltip';
 
@@ -85,9 +86,10 @@ function CellButton({ name, action, shortcut, children, className, ...rest }: Ce
 
 export function StatusCell({ issue, picker }: { issue: SyncRow<'issue'>; picker: CellPicker }) {
   const { applyTo, ...open } = picker;
+  const status = useIssueStatus(issue);
   const trigger = (
-    <CellButton name={`Status: ${statusNames[issue.status]}`} action="Set status" shortcut="issue.set-status">
-      <StatusIcon status={issue.status} />
+    <CellButton name={`Status: ${status.name}`} action="Set status" shortcut="issue.set-status">
+      <IssueStatusIcon issue={issue} />
     </CellButton>
   );
   return applyTo ? (

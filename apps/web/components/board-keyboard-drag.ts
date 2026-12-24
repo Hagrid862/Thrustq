@@ -2,7 +2,7 @@
 
 import type { DisplayOptions } from '@thrustq/shared';
 import { type Dispatch, type SetStateAction, useEffect, useState } from 'react';
-import { columnKeyOf, type MovableGrouping, movePatch, moveRefusal, sendMove } from '../lib/board/drag';
+import { columnKeyIn, type MovableGrouping, movePatch, moveRefusal, sendMove } from '../lib/board/drag';
 import { hiddenByFilter, type Lift, liftedChange, liftSays, stepTarget } from '../lib/board/keyboard-drag';
 import { type DisplayGroup, issueOfItemKey, selectGroupName } from '../lib/display/groups';
 import { filterContext } from '../lib/filters/clock';
@@ -63,7 +63,7 @@ export function useKeyboardDrag({
     return column ? selectGroupName(new Query(store), column) : '';
   };
   /** The name of the column the card is in now. */
-  const nameNow = () => (lifted ? nameOf(columnKeyOf(lifted, grouping)) : '');
+  const nameNow = () => (lifted ? nameOf(columnKeyIn(columns, lifted, grouping)) : '');
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `nameNow` is read once, as the card is put down
   useEffect(() => {
@@ -75,7 +75,7 @@ export function useKeyboardDrag({
   const drop = (current: Lift) => {
     setLift(null);
     if (!lifted) return;
-    const target = liftedChange(current, columnKeyOf(lifted, grouping));
+    const target = liftedChange(current, columnKeyIn(columns, lifted, grouping));
     const column = columns.find((group) => group.key === target);
     if (!column) {
       say(liftSays.stays(current.key, nameNow()));
@@ -107,7 +107,7 @@ export function useKeyboardDrag({
     const project = store.row('project', issue.project_id);
     if (!project) return false;
     const key = issueKey(project.prefix, issue);
-    setLift({ issueId: issue.id, key, target: columnKeyOf(issue, grouping) });
+    setLift({ issueId: issue.id, key, target: columnKeyIn(columns, issue, grouping) });
     say(liftSays.pickedUp(key, grouping));
   };
 

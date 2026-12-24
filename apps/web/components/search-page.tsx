@@ -29,11 +29,11 @@ import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
+import { IssueStatusIcon } from './issue-status-icon';
 import { ListStateBody } from './list-state-body';
 import { ProjectGlyph } from './project-icon';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
-import { StatusIcon } from './status-icon';
 import { TextInput } from './text-input';
 
 /** The panel offers the values of every issue the person sees. */
@@ -92,7 +92,7 @@ function IssueResult({ hit, workspace, onOpen }: { hit: IssueHit; workspace: str
         onClick={onOpen}
         className={resultLink}
       >
-        <StatusIcon status={issue.status} />
+        <IssueStatusIcon issue={issue} />
         <span className="w-col-id shrink-0 truncate text-small text-text-tertiary">{movedFrom ?? key}</span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">

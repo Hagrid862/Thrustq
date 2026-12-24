@@ -13,11 +13,11 @@ import { useSyncIdentity } from '../lib/sync/provider';
 import { Avatar } from './avatar';
 import { BlockedMark } from './blocked-mark';
 import { AnchoredPicker, cellPicker } from './issue-row-cells';
+import { IssueStatusIcon } from './issue-status-icon';
 import { LabelChip } from './label-chip';
 import { MoreChip } from './more-chip';
 import { PriorityIcon } from './priority-icon';
 import { CommentsDetail, CycleDetail, DateDetail, DueDateDetail, EstimateDetail, SubIssuesDetail } from './row-details';
-import { StatusIcon } from './status-icon';
 
 type Props = {
   issueId: string;
@@ -188,7 +188,7 @@ export const BoardCard = memo(function BoardCard({
       <div className={cx('flex flex-col gap-8', drag === 'ghost' && 'invisible')}>
         <div className="flex h-18 items-center gap-8">
           {properties.priority && <PriorityIcon priority={issue.priority} className="shrink-0" />}
-          {properties.status && <StatusIcon status={issue.status} />}
+          {properties.status && <IssueStatusIcon issue={issue} />}
           <span className="min-w-0 flex-1 truncate text-small text-text-tertiary tabular-nums">
             {properties.id && key}
           </span>

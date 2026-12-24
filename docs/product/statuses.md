@@ -24,6 +24,14 @@ Categories are what everything outside a team's own pages works with, so these b
 - issue templates and recurring issues (they preset a category);
 - API tokens, the MCP server, the importers, webhooks, clients and queued changes from before statuses.
 
+## In the web app
+
+- **Team settings → Statuses** (owners): the statuses by category, with add, rename and color, move up and down, and delete, which asks where the issues go. Online only.
+- Rows, cards, the issue page, peek, search, activity, notifications and copied prompts call a status by the team's name and show its color. The icon's shape stays that of the category.
+- The status picker, the command menu and the create issue form offer the statuses of the issue's team. A bulk change offers them when every selected issue is in one team, else the six categories.
+- A list or board of one team (a team, a project or a cycle) has one group per status. My issues and other pages that can mix teams group by category.
+- The first status of a category keeps the category's group key, so hidden columns stay hidden. The account remembers closed groups by category, and another status of the category follows it until the list is touched.
+
 ## In the API
 
 `issue.status` stays the category. `issue.status_id` names the team's status inside it. The issue endpoints answer `status`, `status_id` and `status_name`, and take `status_id` in place of `status` when an issue is created or changed. `GET /api/workspaces/{id}/statuses` answers the categories (`statuses`) and the statuses of each team the caller can see (`team_statuses`).

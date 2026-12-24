@@ -17,7 +17,7 @@ import {
   IconUser,
   IconUserPlus,
 } from '@tabler/icons-react';
-import { issuePrioritySchema, issueStatusSchema } from '@thrustq/shared';
+import { issuePrioritySchema } from '@thrustq/shared';
 import { useCallback, useMemo, useState } from 'react';
 import { dueLabel } from '../lib/board/format-due';
 import type { Command, CommandRunContext, CommandSource, CommandStep } from '../lib/command-menu/commands';
@@ -49,6 +49,7 @@ import { useEditableIssueIds } from '../lib/issue/use-archived';
 import { useBulkChange } from '../lib/issue/use-bulk-change';
 import { useSharedEstimateScale } from '../lib/issue/use-estimate-scale';
 import { selectSubscribed } from '../lib/notification/subscription';
+import { useCommonTeamStatuses } from '../lib/status/use-statuses';
 import { personLabel, Query, selectProjectViewers, useLabels, useMoveTargets, useQuery, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
@@ -63,12 +64,12 @@ import { dueDateStep, useToday } from './due-date-picker';
 import { estimateStep } from './estimate-picker';
 import { Icon } from './icon';
 import { parentIcons } from './issue-parent-commands';
+import { IssueStatusIcon } from './issue-status-icon';
 import { labelItems } from './labels-picker';
 import type { PickerItem, PickerSection } from './picker';
 import { priorityItems } from './priority-picker';
 import { projectSections } from './project-picker';
-import { StatusIcon } from './status-icon';
-import { statusItems } from './status-picker';
+import { statusPicker } from './status-picker';
 
 const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): PickerItem[] =>
   items.flatMap((entry) => ('items' in entry ? [...entry.items] : [entry]));
@@ -129,6 +130,7 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
   const moveTargets = useMoveTargets(myId, commonValue(issues, (issue) => issue.project_id) ?? '');
   const today = useToday();
   const scale = useSharedEstimateScale(projectIds);
+  const teamStatuses = useCommonTeamStatuses(issues);
   /** Cycles belong to a team: they are offered while every issue is in one team's projects. */
   const sameTeam = useQuery(`same-team:${projectIds.join(',')}`, (query) => {
     const [first, ...others] = projectIds.map((id) => query.row('project', id)?.team_id);
@@ -207,7 +209,8 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
         },
       }));
 
-    const status = commonValue(issues, (issue) => issue.status);
+    const statuses = statusPicker(teamStatuses);
+    const status = commonValue(issues, (issue) => (teamStatuses.length > 0 ? issue.status_id : issue.status));
     const priority = commonValue(issues, (issue) => issue.priority);
     const assigneeId = commonValue(issues, (issue) => issue.assignee_id);
     const result: Command[] = [
@@ -227,11 +230,15 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
             stepOf(
               'status',
               'status',
-              statusItems,
+              statuses.items,
               (item) => item.value === status,
               (item) => {
-                const next = issueStatusSchema.safeParse(item.value);
-                if (next.success) sent(statusRequests(issues, next.data), statusChangeText(next.data));
+                const choice = statuses.choiceOf(item.value);
+                if (choice)
+                  sent(
+                    statusRequests(issues, choice.category, choice.id),
+                    statusChangeText(choice.category, choice.name),
+                  );
               },
             ),
           ),
@@ -450,7 +457,7 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
             reference: key,
             description: parent.id === parentId ? 'Current' : undefined,
             group: 'issues' as const,
-            leading: <StatusIcon status={parent.status} />,
+            leading: <IssueStatusIcon issue={parent} />,
             run: (menu: CommandRunContext) => {
               menu.close();
               const requests = parentRequests(issues, parent.id, (id) => nested.has(id));
@@ -596,6 +603,7 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
     requestMove,
     requestDelete,
     needsConnection,
+    teamStatuses,
   ]);
 
   const move = async () => {

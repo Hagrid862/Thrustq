@@ -30,6 +30,8 @@ export type CreateIssueOptions = {
   projectId?: string;
   /** A status to start with: the "+" on a board column header sets its column (F7). */
   status?: IssueStatus;
+  /** A status of the project's team inside `status` (#714). */
+  statusId?: string;
   /** What a group's "+" starts with when the page groups by something else than status (#694). */
   priority?: IssuePriority;
   assigneeId?: string;
@@ -152,6 +154,7 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
         open: true,
         initial: {
           ...emptyDraft(project.id, options.status, cycleId),
+          ...(options.statusId ? { statusId: options.statusId } : {}),
           priority: options.priority ?? 'none',
           // Only someone who can see the project can be given it (F6).
           assigneeId: assigneeAfterMove(query, project.id, options.assigneeId ?? null),

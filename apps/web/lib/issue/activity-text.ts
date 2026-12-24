@@ -36,6 +36,7 @@ function codeName<T extends string>(names: Record<T, string>, value: unknown): s
 }
 
 const asId = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+const asName = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
 
 /** `YYYY-MM-DD` as "Dec 12" (and "Dec 12, 2025" in another year), read as that calendar day wherever the browser is. */
 export function dueDateLabel(value: unknown, now: Date = new Date()): string | null {
@@ -198,7 +199,12 @@ export function activityText(
     case 'status_changed':
       // The auto-close of a team (#697): a job, like the rollover, so the sentence stands without a name.
       if (data.reason === 'auto') return 'canceled automatically (no activity)';
-      return change('status', codeName(statusNames, data.from), codeName(statusNames, data.to));
+      // The team's names (#714), which entries written before don't have.
+      return change(
+        'status',
+        asName(data.from_name) ?? codeName(statusNames, data.from),
+        asName(data.to_name) ?? codeName(statusNames, data.to),
+      );
     case 'priority_changed':
       return change('priority', codeName(priorityNames, data.from), codeName(priorityNames, data.to));
     case 'assignee_changed':

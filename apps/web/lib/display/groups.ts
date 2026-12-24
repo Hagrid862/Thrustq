@@ -12,6 +12,7 @@ import {
   issuePrioritySchema,
   issueStatusSchema,
   type SyncRow,
+  statusOfIssue,
   utcDate,
 } from '@thrustq/shared';
 import { priorityNames } from '../../components/priority-icon';
@@ -20,6 +21,7 @@ import { cycleStage } from '../cycle/cycles';
 import type { IssueFilters } from '../filters/model';
 import { applicableLabels } from '../issue/label-groups';
 import { issueTextTest } from '../issue/search';
+import { selectTeamStatuses } from '../status/team-statuses';
 import {
   type IssueScope,
   LIST_STATUS_ORDER,
@@ -38,11 +40,20 @@ import { compareIssues } from '../store/indexes';
 import { type DisplayLayout, effectiveGrouping, scopeKindOf, showsEmptyGroups } from './options';
 
 /** What a group is a group of: the grouping and the value. `null` is "none": no assignee, no label, no cycle. */
-export type GroupRef = { grouping: DisplayGrouping; value: string | null };
+export type GroupRef = {
+  grouping: DisplayGrouping;
+  value: string | null;
+  /**
+   * The team status a status group is of (#714), on the pages of one team. `value` stays the category for the
+   * category's first status, so hidden columns and closed groups keep their keys; another status goes by its id.
+   */
+  status?: { category: IssueStatus; id: string };
+};
 
 /** What a new issue made in a group starts with, so that it lands there. */
 export type GroupDefaults = {
   status?: IssueStatus;
+  statusId?: string;
   priority?: IssuePriority;
   assigneeId?: string;
   projectId?: string;
@@ -50,11 +61,11 @@ export type GroupDefaults = {
   cycleId?: string;
 };
 
-export function groupDefaults({ grouping, value }: GroupRef): GroupDefaults {
+export function groupDefaults({ grouping, value, status }: GroupRef): GroupDefaults {
   if (value === null) return {};
   switch (grouping) {
     case 'status':
-      return { status: issueStatusSchema.parse(value) };
+      return status ? { status: status.category, statusId: status.id } : { status: issueStatusSchema.parse(value) };
     case 'priority':
       return { priority: issuePrioritySchema.parse(value) };
     case 'assignee':
@@ -195,10 +206,13 @@ function valuesOf(query: Query, grouping: DisplayGrouping, issue: SyncRow<'issue
 }
 
 /** The name of a group: its header's text, the column's title and what a screen reader hears. */
-export function selectGroupName(query: Query, { grouping, value }: GroupRef): string {
+export function selectGroupName(query: Query, { grouping, value, status }: GroupRef): string {
   switch (grouping) {
     case 'status':
-      return statusNames[issueStatusSchema.parse(value)];
+      return (
+        (status && query.row('team_status', status.id)?.name) ||
+        statusNames[status?.category ?? issueStatusSchema.parse(value)]
+      );
     case 'priority':
       return priorityNames[issuePrioritySchema.parse(value)];
     case 'assignee': {
@@ -267,6 +281,37 @@ function sortValues(
   return values.includes(null) ? [...named, null] : named;
 }
 
+/**
+ * The status groups of one category: one for each status of the team in it, or the category itself where the page has
+ * no one team. Issues are only read when there is more than one status to tell apart.
+ */
+function columnsOf(
+  query: Query,
+  teamStatuses: readonly SyncRow<'team_status'>[],
+  category: IssueStatus,
+  issueIds: readonly string[],
+): { key: string; value: string; status?: GroupRef['status']; issueIds: readonly string[] }[] {
+  const inCategory = teamStatuses.filter((status) => status.category === category);
+  if (inCategory.length === 0) return [{ key: groupKey('status', category), value: category, issueIds }];
+  const shown = new Map(
+    inCategory.length > 1
+      ? issueIds.map((id) => {
+          const issue = query.row('issue', id);
+          return [id, issue && statusOfIssue(inCategory, issue)?.id];
+        })
+      : [],
+  );
+  return inCategory.map((status, index) => {
+    const value = index === 0 ? category : status.id;
+    return {
+      key: groupKey('status', value),
+      value,
+      status: { category, id: status.id },
+      issueIds: inCategory.length > 1 ? issueIds.filter((id) => shown.get(id) === status.id) : issueIds,
+    };
+  });
+}
+
 export type DisplayGroupsInput = {
   scope: IssueScope;
   options: DisplayOptions;
@@ -313,14 +358,13 @@ export function selectDisplayGroups(
       .map((issue) => issue.id);
 
   if (grouping === 'status') {
+    const teamStatuses = selectTeamStatuses(query, teamOfScope(query, scope));
     return byStatus
+      .flatMap(({ status: category, issueIds }) =>
+        columnsOf(query, teamStatuses, category, issueIds).map((column) => ({ ...column, grouping })),
+      )
       .filter((group) => showEmpty || group.issueIds.length > 0)
-      .map((group) => ({
-        key: groupKey(grouping, group.status),
-        grouping,
-        value: group.status,
-        issueIds: indexOrder ? group.issueIds : sorted(group.issueIds),
-      }));
+      .map((group) => ({ ...group, issueIds: indexOrder ? group.issueIds : sorted(group.issueIds) }));
   }
 
   const buckets = new Map<string | null, string[]>();

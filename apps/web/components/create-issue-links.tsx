@@ -17,8 +17,8 @@ import { Button } from './button';
 import { Icon } from './icon';
 import { parentIcons } from './issue-parent-commands';
 import { relationIcons } from './issue-relation-commands';
+import { IssueStatusIcon } from './issue-status-icon';
 import { Picker, type PickerItem } from './picker';
-import { StatusIcon } from './status-icon';
 
 const NO_PARENT = 'none';
 
@@ -28,7 +28,7 @@ const issueItem = (issue: SyncRow<'issue'>, key: string): PickerItem => ({
   value: issue.id,
   label: `${key} ${issue.title}`,
   keywords: [key, issue.title],
-  leading: <StatusIcon status={issue.status} />,
+  leading: <IssueStatusIcon issue={issue} />,
 });
 
 /**

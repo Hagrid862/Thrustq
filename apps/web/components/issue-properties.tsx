@@ -14,6 +14,7 @@ import { useEstimateScale } from '../lib/issue/use-estimate-scale';
 import { routes } from '../lib/routes';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useAriaKeyShortcuts, useShortcut } from '../lib/shortcuts/hooks';
+import { useIssueStatus } from '../lib/status/use-statuses';
 import { personLabel, useIssueLabels, useMilestonesOf, useProjectViewers, useRow, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { AssigneePicker } from './assignee-picker';
@@ -22,12 +23,12 @@ import { CyclePicker, useCycleChoices } from './cycle-picker';
 import { EstimatePicker } from './estimate-picker';
 import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';
+import { IssueStatusIcon } from './issue-status-icon';
 import { LabelChip } from './label-chip';
 import { LabelsPicker } from './labels-picker';
 import { MilestonePicker } from './milestone-picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { PriorityPicker } from './priority-picker';
-import { StatusIcon, statusNames } from './status-icon';
 import { StatusPicker } from './status-picker';
 
 type PickerName = 'status' | 'priority' | 'assignee' | 'labels' | 'estimate' | 'cycle' | 'milestone';
@@ -49,6 +50,7 @@ type Props = {
  * (layout.md). A change to any value is announced politely, by you or by a pull (accessibility.md).
  */
 export function IssueProperties({ issue, workspace, className }: Props) {
+  const status = useIssueStatus(issue);
   const [open, setOpen] = useState<PickerName | null>(null);
   const { canEdit, mutate } = useIssueEditing(issue.id);
   const myId = useSyncIdentity()?.userId;
@@ -91,9 +93,9 @@ export function IssueProperties({ issue, workspace, className }: Props) {
             issueId={issue.id}
             {...picker('status')}
             trigger={
-              <ValueButton name="Status" text={statusNames[issue.status]} shortcut="issue.set-status">
-                <StatusIcon status={issue.status} />
-                {statusNames[issue.status]}
+              <ValueButton name="Status" text={status.name} shortcut="issue.set-status">
+                <IssueStatusIcon issue={issue} />
+                {status.name}
               </ValueButton>
             }
           />
@@ -372,12 +374,13 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
  */
 function ChangeAnnouncer({ issue }: { issue: SyncRow<'issue'> }) {
   const assignee = useUser(issue.assignee_id);
+  const status = useIssueStatus(issue);
   const labels = useIssueLabels(issue.id);
   const cycle = useRow('cycle', issue.cycle_id);
   const milestone = useRow('milestone', issue.milestone_id);
   const scale = useEstimateScale(issue.project_id);
   const values: Record<string, string> = {
-    Status: statusNames[issue.status],
+    Status: status.name,
     Priority: priorityNames[issue.priority],
     Assignee: assignee ? personLabel(assignee) : 'Unassigned',
     Labels: labels.length === 0 ? 'No labels' : labels.map((label) => label.name).join(', '),

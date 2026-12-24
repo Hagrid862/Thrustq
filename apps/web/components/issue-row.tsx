@@ -9,6 +9,7 @@ import { issueKey } from '../lib/issue/issue-key';
 import { useEstimateScale } from '../lib/issue/use-estimate-scale';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
 import { routes } from '../lib/routes';
+import { useIssueStatus } from '../lib/status/use-statuses';
 import { personLabel, useIsBlocked, useIssue, useRow, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import type { SelectionItemProps } from '../lib/use-selection';
@@ -25,7 +26,6 @@ import {
 } from './issue-row-cells';
 import { priorityNames } from './priority-icon';
 import { CommentsDetail, CycleDetail, DateDetail, SubIssuesDetail } from './row-details';
-import { statusNames } from './status-icon';
 
 type Props = {
   issueId: string;
@@ -86,6 +86,7 @@ export const IssueRow = memo(function IssueRow({
   const assignee = useUser(issue?.assignee_id);
   const blocked = useIsBlocked(issueId, useSyncIdentity()?.userId);
   const estimates = useEstimateScale(issue?.project_id) !== 'none';
+  const status = useIssueStatus(issue);
   const change = useCallback((name: RowPicker, open: boolean) => onPicker(itemKey, name, open), [itemKey, onPicker]);
   // Closing a picker puts focus back on the row (not the cell), so `Enter` opens the issue and `J` / `K` go on.
   const row = useCallback(
@@ -98,7 +99,7 @@ export const IssueRow = memo(function IssueRow({
   const key = issueKey(project.prefix, issue);
   const summary = [
     `${key}: ${issue.title}`,
-    statusNames[issue.status],
+    status.name,
     priorityNames[issue.priority],
     assignee ? `assigned to ${personLabel(assignee)}` : 'unassigned',
     ...(blocked ? ['blocked'] : []),

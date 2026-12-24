@@ -28,7 +28,6 @@ import {
   type EstimateScale,
   hasIssueNumber,
   issuePrioritySchema,
-  issueStatusSchema,
   type MutationArgs,
   type MutationName,
   type SyncRow,
@@ -60,6 +59,8 @@ import { type IssueLifecycle, useIssueLifecycle } from '../lib/issue/use-issue-l
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { subscriptionText, useIsSubscribed } from '../lib/notification/use-subscription';
 import { useShortcut } from '../lib/shortcuts/hooks';
+import { statusArgs } from '../lib/status/team-statuses';
+import { useIssueStatus, useIssueTeamStatuses } from '../lib/status/use-statuses';
 import {
   type MoveTargets,
   personLabel,
@@ -85,7 +86,7 @@ import { useMoveIssue } from './move-issue-dialog';
 import type { PickerItem, PickerSection } from './picker';
 import { priorityItems } from './priority-picker';
 import { projectSections } from './project-picker';
-import { statusItems } from './status-picker';
+import { statusPicker } from './status-picker';
 
 /** `announcement` is what a screen reader hears once the change is accepted (#389). */
 type Send = <N extends MutationName>(name: N, args: MutationArgs<N>, announcement?: string) => unknown;
@@ -115,6 +116,9 @@ type Options = {
   today?: string;
   /** The team's estimate scale. While it is `none` there is no "Set estimate…". */
   scale?: EstimateScale;
+  /** The statuses of the issue's team and the one it shows (#714); without them the six categories are offered. */
+  teamStatuses?: readonly SyncRow<'team_status'>[];
+  statusRow?: SyncRow<'team_status'>;
   /**
    * Move to project (F14, #116): the projects the issue can go to, by team, whether the server is reachable (the new
    * number comes from it, so the command is disabled offline) and what picking a project does (open the confirmation).
@@ -137,7 +141,7 @@ const SUBSCRIBE_COMMAND_ID = 'issue-actions:subscribe';
 
 /**
  * The commands of one issue (F12, #194): set status, set priority, assign to…, add labels and set due date as nested steps, and
- * "Assign to me". The steps are built from the pickers' own rows (`statusItems`, `priorityItems`, `assigneeSections`,
+ * "Assign to me". The steps are built from the pickers' own rows (`statusPicker`, `priorityItems`, `assigneeSections`,
  * `labelItems`), so the menu and the pickers say the same words in the same order. What doesn't apply isn't listed:
  * "Assign to me" when it is already you or you can't see the project, labels when the workspace has none, and a row
  * that would do nothing (the picker's disabled row). Picking runs the same mutation as the picker, offline too, and closes.
@@ -155,7 +159,10 @@ export function issueCommands({
   today,
   scale = 'none',
   move,
+  teamStatuses = [],
+  statusRow,
 }: Options): Command[] {
+  const statuses = statusPicker(teamStatuses);
   const stepOf = (
     id: string,
     group: CommandGroupId,
@@ -201,12 +208,16 @@ export function issueCommands({
           stepOf(
             'status',
             'status',
-            statusItems,
-            (item) => item.value === issue.status,
+            statuses.items,
+            (item) => item.value === (statusRow?.id ?? issue.status),
             (item) => {
-              const status = issueStatusSchema.safeParse(item.value);
-              if (status.success)
-                send('issue.set_status', { issue_id: issue.id, status: status.data }, statusChangeText(status.data));
+              const choice = statuses.choiceOf(item.value);
+              if (choice)
+                send(
+                  'issue.set_status',
+                  { issue_id: issue.id, ...statusArgs(choice) },
+                  statusChangeText(choice.category, choice.name),
+                );
             },
           ),
         ),
@@ -626,6 +637,8 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
   const choices = useCycleChoices(issue?.project_id, issue?.cycle_id ?? null);
   const today = useToday();
   const scale = useEstimateScale(issue?.project_id);
+  const teamStatuses = useIssueTeamStatuses(issue);
+  const statusRow = useIssueStatus(issue).row;
 
   const copy = useIssueCopy(issueId, workspace);
   const relationSteps = useRelationSteps(issueId);
@@ -653,6 +666,8 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
             today,
             scale,
             move,
+            teamStatuses,
+            statusRow,
           }),
           ...(relationSteps ? relationCommands({ displayId, steps: relationSteps }) : []),
           ...(parentSteps ? parentCommands({ displayId, steps: parentSteps }) : []),
@@ -688,6 +703,8 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
     relationSteps,
     parentSteps,
     lifecycle,
+    teamStatuses,
+    statusRow,
   ]);
 
   const dialog = (

@@ -14,6 +14,7 @@ import { useShortcut } from '../lib/shortcuts/hooks';
 import { canSeeProject, Query, selectWorkspaceRole, useQuery, useStore, useStorePartial } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useCommandMenu, useProvideIssueSearch, useRegisterCommands } from './command-menu-provider';
+import { IssueStatusIcon } from './issue-status-icon';
 import { StatusIcon } from './status-icon';
 
 /** Said before a snippet that is from a comment; it is no match, so the marks of the snippet move past it. */
@@ -120,7 +121,7 @@ export function IssueJumpCommands({ workspace }: { workspace: string }) {
           descriptionRanges:
             match && match.field === 'comment' ? shifted(match.ranges, COMMENT_LABEL.length) : match?.ranges,
           group: 'issues',
-          leading: <StatusIcon status={issue.status} />,
+          leading: <IssueStatusIcon issue={issue} />,
           run: (context) => {
             remember(text);
             context.close();

@@ -29,6 +29,8 @@ export type Draft = {
   description: string;
   projectId: string;
   status: IssueStatus;
+  /** A status of the project's team inside `status` (#714), or `null` for the category's first. */
+  statusId?: string | null;
   priority: IssuePriority;
   assigneeId: string | null;
   labelIds: readonly string[];
@@ -106,6 +108,7 @@ export function hasContent(draft: Draft, initial: Draft): boolean {
     draft.title.trim() !== '' ||
     draft.description.trim() !== '' ||
     draft.status !== initial.status ||
+    (draft.statusId ?? null) !== (initial.statusId ?? null) ||
     draft.priority !== initial.priority ||
     draft.assigneeId !== initial.assigneeId ||
     draft.cycleId !== initial.cycleId ||
@@ -138,6 +141,7 @@ export function createArgs(draft: Draft, id: string): MutationArgs<'issue.create
     title: draft.title.trim(),
     ...(description === undefined ? {} : { description }),
     ...(draft.status === 'backlog' ? {} : { status: draft.status }),
+    ...(draft.statusId ? { status_id: draft.statusId } : {}),
     ...(draft.priority === 'none' ? {} : { priority: draft.priority }),
     ...(draft.assigneeId === null ? {} : { assignee_id: draft.assigneeId }),
     ...(draft.labelIds.length === 0 ? {} : { label_ids: [...draft.labelIds] }),

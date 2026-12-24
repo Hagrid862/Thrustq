@@ -13,12 +13,16 @@ export type BulkRequest = { issueId: string; request: MutationRequest };
 
 type Issue = SyncRow<'issue'>;
 
-export function statusRequests(issues: readonly Issue[], status: IssueStatus): BulkRequest[] {
+/** `statusId` names one status of the team inside the category (#714). */
+export function statusRequests(issues: readonly Issue[], status: IssueStatus, statusId?: string): BulkRequest[] {
   return issues
-    .filter((issue) => issue.status !== status)
+    .filter((issue) => issue.status !== status || (statusId !== undefined && issue.status_id !== statusId))
     .map((issue) => ({
       issueId: issue.id,
-      request: { name: 'issue.set_status', args: { issue_id: issue.id, status } },
+      request: {
+        name: 'issue.set_status',
+        args: { issue_id: issue.id, status, ...(statusId === undefined ? {} : { status_id: statusId }) },
+      },
     }));
 }
 

@@ -22,10 +22,16 @@ function LabelIcon({ labelId }: { labelId: string }) {
   return <LabelDot color={label.color} />;
 }
 
+function TeamStatusGroupIcon({ category, id }: NonNullable<GroupRef['status']>) {
+  const row = useRow('team_status', id);
+  return <StatusIcon status={category} name={row?.name} color={row?.color} aria-hidden />;
+}
+
 /** The mark before a group's name, on a list header and a board column. Decorative: the name goes with it. */
-export function GroupIcon({ grouping, value }: GroupRef) {
+export function GroupIcon({ grouping, value, status }: GroupRef) {
   switch (grouping) {
     case 'status':
+      if (status) return <TeamStatusGroupIcon {...status} />;
       return <StatusIcon status={issueStatusSchema.parse(value)} aria-hidden />;
     case 'priority':
       return <PriorityIcon priority={issuePrioritySchema.parse(value)} aria-hidden />;

@@ -20,6 +20,9 @@ export function notificationWhat(notification: Pick<SyncRow<'notification'>, 'ty
   if (notification.type === 'reacted' && typeof emoji === 'string' && isEmoji(emoji)) return `reacted ${emoji}`;
   if (notification.type !== 'status_changed') return labels[notification.type];
   const to = issueStatusSchema.safeParse(notification.data.to);
+  // The team's name (#714) where the notification has it.
+  const { to_name: name } = notification.data;
+  if (typeof name === 'string' && name) return `Status: ${name}`;
   return to.success ? `Status: ${statusNames[to.data as IssueStatus]}` : 'Status changed';
 }
 

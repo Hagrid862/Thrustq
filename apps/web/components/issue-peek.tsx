@@ -9,14 +9,15 @@ import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
 import { routes } from '../lib/routes';
 import { useEscape } from '../lib/shortcuts/hooks';
+import { useIssueStatus } from '../lib/status/use-statuses';
 import { personLabel, useIssue, useIssueLabels, useQuery, useRow, useUser } from '../lib/store';
 import { Avatar } from './avatar';
 import { IconButton } from './icon-button';
+import { IssueStatusIcon } from './issue-status-icon';
 import { LabelChip } from './label-chip';
 import type { MentionMarkdown } from './mention-markdown';
 import { levelThree } from './overlay';
 import { PriorityIcon, priorityNames } from './priority-icon';
-import { StatusIcon, statusNames } from './status-icon';
 
 type Props = { issueId: string; workspace: string; onClose: () => void };
 
@@ -69,6 +70,7 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
+  const status = useIssueStatus(issue);
   const labels = useIssueLabels(issueId);
   const counts = useQuery(`peek-counts:${issueId}`, (query) => ({
     comments: query.ids('commentsByIssue', issueId).length,
@@ -112,8 +114,8 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
         <h2 className="text-section text-text-primary">{issue.title}</h2>
         <ul aria-label="Properties" className="mt-12 flex flex-wrap items-center gap-12 text-small text-text-secondary">
           <li className="flex items-center gap-6">
-            <StatusIcon status={issue.status} aria-hidden />
-            {statusNames[issue.status]}
+            <IssueStatusIcon issue={issue} aria-hidden />
+            {status.name}
           </li>
           <li className="flex items-center gap-6">
             <PriorityIcon priority={issue.priority} aria-hidden />

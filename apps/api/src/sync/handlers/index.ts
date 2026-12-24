@@ -3,6 +3,7 @@ import type { MutationContext } from '../mutation.js';
 import { assignmentMarkAllSeen, assignmentMarkSeen } from './assignment.js';
 import { commentCreate, commentDelete, commentEdit, commentSetResolved } from './comment.js';
 import { cycleRename, teamSetCycleSettings } from './cycle.js';
+import { favoriteAdd, favoriteMove, favoriteRemove } from './favorite.js';
 import { preferenceSetGroupCollapsed } from './group-collapse.js';
 import {
   issueCreate,
@@ -44,8 +45,8 @@ import {
 } from './saved-view.js';
 import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename, teamSetLifecycleSettings } from './team.js';
 import { userSetName } from './user.js';
-import { workspaceRename } from './workspace.js';
-import { workspaceMemberRemove, workspaceMemberSetRole } from './workspace-member.js';
+import { workspaceDelete, workspaceRename, workspaceRestore } from './workspace.js';
+import { workspaceLeave, workspaceMemberRemove, workspaceMemberSetRole } from './workspace-member.js';
 
 /**
  * Mutations of the registry that have no handler yet. Push answers them `unknown_mutation`, exactly as a server that
@@ -101,6 +102,9 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.unsubscribe': issueUnsubscribe,
   'notification_preference.set': notificationPreferenceSet,
   'preference.set_group_collapsed': preferenceSetGroupCollapsed,
+  'favorite.add': favoriteAdd,
+  'favorite.remove': favoriteRemove,
+  'favorite.move': favoriteMove,
   'project.create': projectCreate,
   'project.rename': projectRename,
   'project.set_access': projectSetAccess,
@@ -109,6 +113,9 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'project_member.remove': projectMemberRemove,
   'user.set_name': userSetName,
   'workspace.rename': workspaceRename,
+  'workspace.leave': workspaceLeave,
+  'workspace.delete': workspaceDelete,
+  'workspace.restore': workspaceRestore,
   'workspace_member.set_role': workspaceMemberSetRole,
   'workspace_member.remove': workspaceMemberRemove,
   'team.create': teamCreate,

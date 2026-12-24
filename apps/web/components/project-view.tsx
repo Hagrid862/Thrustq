@@ -15,6 +15,7 @@ import { useNoBoard } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
 import { DisplayButton } from './display-menu';
 import { EmptyState } from './empty-state';
+import { FavoriteButton } from './favorite-button';
 import { FilterBar } from './filter-bar';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { FirstRunEmptyState } from './first-run-empty-state';
@@ -164,7 +165,9 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
               onToggleFilters={panel.toggle}
               panelOpen={panel.open}
               display={<DisplayButton display={display} kind="project" layout={layout} onLayoutChange={setLayout} />}
-            />
+            >
+              <FavoriteButton kind="project" targetId={project.id} />
+            </ProjectActions>
           )
         }
       />

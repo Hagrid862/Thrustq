@@ -76,6 +76,7 @@ export {
   type IssueRelationEntry,
   type IssueScope,
   isOpenStatus,
+  issueFilterTest,
   LIST_STATUS_ORDER,
   type MoveTargets,
   type Person,

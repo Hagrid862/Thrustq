@@ -49,6 +49,7 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `⌘K`         | Open command menu                                     | Anywhere                      |
 | `C`          | Create issue                                          | Anywhere                      |
 | `/`          | Search issues                                         | Anywhere                      |
+| `⌘F`         | Find in view                                          | Anywhere                      |
 | `⌘\`         | Toggle sidebar                                        | Anywhere                      |
 | `?`          | Keyboard shortcuts                                    | Anywhere                      |
 | `G` then `I` | Go to Inbox                                           | Anywhere                      |
@@ -61,6 +62,7 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `O` then `P` | Open project…                                         | Anywhere                      |
 | `O` then `T` | Open team…                                            | Anywhere                      |
 | `O` then `V` | Open view…                                            | Anywhere                      |
+| `O` then `F` | Open favorite…                                        | Anywhere                      |
 | `Esc`        | Close / go back                                       | Anywhere                      |
 | `J` / `↓`    | Move down                                             | In a list                     |
 | `K` / `↑`    | Move up                                               | In a list                     |

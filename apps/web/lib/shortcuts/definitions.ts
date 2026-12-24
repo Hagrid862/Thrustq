@@ -89,6 +89,8 @@ export const shortcuts = defineShortcuts({
   },
   'create-issue': letter('global', 'c', 'Create issue'),
   search: { scope: 'global', label: 'Search issues', keys: [{ key: '/' }] },
+  /** Narrows the list or board on screen (#706). In its field the key is the browser's again. */
+  'find-in-view': { scope: 'global', label: 'Find in view', keys: [{ key: 'f', mod: true }] },
   'toggle-sidebar': {
     scope: 'global',
     label: 'Toggle sidebar',
@@ -108,6 +110,7 @@ export const shortcuts = defineShortcuts({
   'open.project': sequence('o', 'p', 'Open project…'),
   'open.team': sequence('o', 't', 'Open team…'),
   'open.view': sequence('o', 'v', 'Open view…'),
+  'open.favorite': sequence('o', 'f', 'Open favorite…'),
 
   /** Handled by the `Esc` order of the registry (`registerEscape`), not as an ordinary shortcut. */
   close: { scope: 'global', label: 'Close / go back', keys: [{ key: 'Escape' }] },

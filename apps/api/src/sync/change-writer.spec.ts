@@ -13,6 +13,8 @@ import { changes } from './change-writer.js';
 // The rule (data-model.md, "Sync"; README, "Database"): only the change writer writes the change log and the
 // counters, so every change gets its `seq` under the counter lock and a scope from `change-scope.ts`.
 const WRITER = 'sync/change-writer.ts';
+// The one other place: a deleted workspace takes its log and counter with it (#700). It only deletes them.
+const PURGE = 'workspace/workspace-purge.ts';
 const DRIZZLE_WRITE = /\.(insert|update|delete)\(\s*(change|workspaceCounter)\s*\)/;
 const SQL_WRITE = /\b(insert\s+into|update|delete\s+from|truncate)\s+("?public"?\.)?"?(change|workspace_counter)\b/i;
 
@@ -30,7 +32,7 @@ describe('the change log', () => {
   it('is written only by the change writer', () => {
     const offenders = files(src)
       .map((path) => relative(src, path).split('\\').join('/'))
-      .filter((path) => path !== WRITER)
+      .filter((path) => path !== WRITER && path !== PURGE)
       .flatMap((path) =>
         readFileSync(join(src, path), 'utf8')
           .split('\n')
@@ -39,6 +41,12 @@ describe('the change log', () => {
           ),
       );
     expect(offenders, 'Write changes with `changes` from sync/change-writer.ts').toEqual([]);
+  });
+
+  it('is only ever deleted by the purge of a workspace', () => {
+    expect(readFileSync(join(src, PURGE), 'utf8')).not.toMatch(
+      /\b(insert\s+into|update)\s+(change|workspace_counter)\b/i,
+    );
   });
 
   it('is still written by the change writer', () => {

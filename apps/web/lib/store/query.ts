@@ -244,6 +244,13 @@ function filterIssueIds(query: Query, ids: readonly string[], filters: IssueFilt
   });
 }
 
+/** Whether an issue passes the filters, for a caller that has the issue row: made once, run over many. */
+export function issueFilterTest(query: Query, filters: IssueFilters): (issue: SyncRow<'issue'>) => boolean {
+  if (!isFiltering(filters)) return () => true;
+  const passes = compileFilters(filters, filterContext(query));
+  return (issue) => passes(issue, () => issueLabelIds(query, issue.id));
+}
+
 /**
  * Issues of a project, a team (all its projects in the local copy) or an assignee, one group per status in `order`,
  * empty groups included, narrowed by `filters` when given (#198): a filtered board keeps every column, a filtered list

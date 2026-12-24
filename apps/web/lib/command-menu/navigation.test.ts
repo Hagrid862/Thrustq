@@ -11,7 +11,7 @@ import { resolveResults } from './results';
 const store = sidebarStore();
 const build = (userId: string, owner = false) => {
   const go = vi.fn();
-  const targets = selectNavigationTargets(new Query(store), userId);
+  const targets = selectNavigationTargets(new Query(store), userId, 'acme');
   const commands = navigationCommands({ workspace: 'acme', owner, targets, go });
   return { go, targets, commands };
 };
@@ -24,6 +24,7 @@ describe('navigation commands', () => {
     const source = [{ id: 'nav', commands }];
     expect(resolveResults({ sources: source, query: '' }).flat.map((entry) => entry.title)).toEqual([
       'Go to Inbox',
+      'Go to Search',
       'Go to My issues',
       'Go to Archive',
       'Go to Trash',
@@ -63,6 +64,7 @@ describe('navigation commands', () => {
     const { commands } = build(CAL);
     expect(titles(commands)).toEqual([
       'Go to Inbox',
+      'Go to Search',
       'Go to My issues',
       'Go to Archive',
       'Go to Trash',

@@ -1,6 +1,6 @@
 {
-  "id": "a3245377-dc31-490b-9d4b-8d2fd8029636",
-  "prevId": "c5c709f5-0876-49a2-96e6-d146465d92ee",
+  "id": "ccb832b3-69d9-4179-b016-56ac1983a24f",
+  "prevId": "85ca04ec-46ab-4a04-a7e6-6e69e81815d6",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -126,7 +126,7 @@
       "checkConstraints": {
         "activity_event_kind_check": {
           "name": "activity_event_kind_check",
-          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'comment_resolved', 'comment_unresolved', 'relation_added', 'relation_removed', 'milestone_changed', 'archived', 'unarchived', 'deleted', 'restored')"
+          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'comment_resolved', 'comment_unresolved', 'relation_added', 'relation_removed', 'milestone_changed')"
         }
       },
       "isRLSEnabled": false
@@ -1469,6 +1469,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'member'"
+        },
         "token_hash": {
           "name": "token_hash",
           "type": "bytea",
@@ -1674,6 +1681,14 @@
           "name": "invitation_kind_check",
           "value": "\"invitation\".\"kind\" in ('email', 'link')"
         },
+        "invitation_role_check": {
+          "name": "invitation_role_check",
+          "value": "\"invitation\".\"role\" in ('owner', 'member')"
+        },
+        "invitation_link_role_check": {
+          "name": "invitation_link_role_check",
+          "value": "\"invitation\".\"kind\" <> 'link' or \"invitation\".\"role\" = 'member'"
+        },
         "invitation_email_check": {
           "name": "invitation_email_check",
           "value": "(\"invitation\".\"kind\" = 'email' and \"invitation\".\"email\" is not null) or (\"invitation\".\"kind\" = 'link' and \"invitation\".\"email\" is null)"
@@ -1782,30 +1797,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "archived_at": {
-          "name": "archived_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deleted_by": {
-          "name": "deleted_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "detached_parent_id": {
-          "name": "detached_parent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1850,44 +1841,6 @@
           ],
           "isUnique": false,
           "where": "\"issue\".\"milestone_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "issue_deleted_at_id_idx": {
-          "name": "issue_deleted_at_id_idx",
-          "columns": [
-            {
-              "expression": "deleted_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"issue\".\"deleted_at\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "issue_detached_parent_id_idx": {
-          "name": "issue_detached_parent_id_idx",
-          "columns": [
-            {
-              "expression": "detached_parent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"issue\".\"detached_parent_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2097,19 +2050,6 @@
           "tableTo": "cycle",
           "columnsFrom": [
             "cycle_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "issue_deleted_by_user_id_fk": {
-          "name": "issue_deleted_by_user_id_fk",
-          "tableFrom": "issue",
-          "tableTo": "user",
-          "columnsFrom": [
-            "deleted_by"
           ],
           "columnsTo": [
             "id"
@@ -2930,26 +2870,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "parent_id": {
-          "name": "parent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "is_group": {
-          "name": "is_group",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2986,22 +2906,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "label_parent_id_idx": {
-          "name": "label_parent_id_idx",
-          "columns": [
-            {
-              "expression": "parent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"label\".\"parent_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -3017,19 +2921,6 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
-        },
-        "label_parent_id_label_id_fk": {
-          "name": "label_parent_id_label_id_fk",
-          "tableFrom": "label",
-          "tableTo": "label",
-          "columnsFrom": [
-            "parent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3043,14 +2934,6 @@
         "label_color_check": {
           "name": "label_color_check",
           "value": "\"label\".\"color\" in ('red', 'blue', 'purple', 'orange', 'green')"
-        },
-        "label_description_check": {
-          "name": "label_description_check",
-          "value": "char_length(\"label\".\"description\") <= 255"
-        },
-        "label_group_check": {
-          "name": "label_group_check",
-          "value": "not (\"label\".\"is_group\" and \"label\".\"parent_id\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -3515,6 +3398,54 @@
         "notification_preference_type_check": {
           "name": "notification_preference_type_check",
           "value": "\"notification_preference\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed', 'reacted')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.picture": {
+      "name": "picture",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "content_type": {
+          "name": "content_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "data": {
+          "name": "data",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "picture_content_type_check": {
+          "name": "picture_content_type_check",
+          "value": "\"picture\".\"content_type\" in ('image/png', 'image/jpeg', 'image/webp')"
+        },
+        "picture_size_check": {
+          "name": "picture_size_check",
+          "value": "octet_length(\"picture\".\"data\") <= 524288"
         }
       },
       "isRLSEnabled": false
@@ -4718,24 +4649,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "auto_close_months": {
-          "name": "auto_close_months",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "auto_archive_months": {
-          "name": "auto_archive_months",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lifecycle_settings_by": {
-          "name": "lifecycle_settings_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4795,19 +4708,6 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-        "team_lifecycle_settings_by_user_id_fk": {
-          "name": "team_lifecycle_settings_by_user_id_fk",
-          "tableFrom": "team",
-          "tableTo": "user",
-          "columnsFrom": [
-            "lifecycle_settings_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
         "team_default_project_fk": {
           "name": "team_default_project_fk",
           "tableFrom": "team",
@@ -4851,14 +4751,6 @@
         "team_cycle_start_weekday_check": {
           "name": "team_cycle_start_weekday_check",
           "value": "\"team\".\"cycle_start_weekday\" between 0 and 6"
-        },
-        "team_auto_close_months_check": {
-          "name": "team_auto_close_months_check",
-          "value": "\"team\".\"auto_close_months\" in (1, 3, 6, 9, 12)"
-        },
-        "team_auto_archive_months_check": {
-          "name": "team_auto_archive_months_check",
-          "value": "\"team\".\"auto_archive_months\" in (1, 3, 6, 9, 12)"
         },
         "team_name_check": {
           "name": "team_name_check",
@@ -5027,6 +4919,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "avatar_id": {
+          "name": "avatar_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5043,7 +4941,21 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "user_avatar_id_picture_id_fk": {
+          "name": "user_avatar_id_picture_id_fk",
+          "tableFrom": "user",
+          "tableTo": "picture",
+          "columnsFrom": [
+            "avatar_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "user_email_unique": {
@@ -5532,6 +5444,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "logo_id": {
+          "name": "logo_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5548,7 +5466,21 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "workspace_logo_id_picture_id_fk": {
+          "name": "workspace_logo_id_picture_id_fk",
+          "tableFrom": "workspace",
+          "tableTo": "picture",
+          "columnsFrom": [
+            "logo_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workspace_slug_unique": {

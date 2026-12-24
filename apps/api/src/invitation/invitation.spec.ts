@@ -340,7 +340,8 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
     it.each([
       ['no addresses', { emails: [] }],
       ['too many addresses', { emails: Array.from({ length: 51 }, (_, i) => `a${i}@example.test`) }],
-      ['an unknown field', { emails: ['a@example.test'], role: 'owner' }],
+      ['an unknown field', { emails: ['a@example.test'], colour: 'red' }],
+      ['a role that does not exist', { emails: ['a@example.test'], role: 'admin' }],
       ['a malformed team id', { emails: ['a@example.test'], teamId: 'nope' }],
     ])('refuses %s with the validation error', async (_, body) => {
       const { owner } = await setup();
@@ -467,6 +468,57 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
       expect(await database.db.select().from(invitation).where(eq(invitation.workspaceId, workspaceId))).toHaveLength(
         1,
       );
+    });
+  });
+
+  describe('the role (#700)', () => {
+    it('invites a member unless the owner says owner, and a resend keeps the role until told otherwise', async () => {
+      const { owner } = await setup();
+      const email = address();
+      const invite = async (role?: string) =>
+        (
+          await as(owner)
+            .invite({ emails: [email], ...(role ? { role } : {}) })
+            .expect(201)
+        ).body.results[0];
+      const first = await invite();
+      expect(first.invitation.role).toBe('member');
+      expect((await invite('owner')).invitation).toMatchObject({ id: first.invitation.id, role: 'owner' });
+      expect((await invite()).invitation.role).toBe('owner');
+      expect((await invite('member')).invitation.role).toBe('member');
+      expect((await row(first.invitation.id))?.role).toBe('member');
+      await as(owner)
+        .invite({ emails: [address()], role: 'admin' })
+        .expect(400);
+    });
+
+    it('keeps the role of an expired invitation that is sent again', async () => {
+      const { owner, workspaceId } = await setup();
+      const email = address();
+      await createInvitation(database.db, {
+        workspaceId,
+        email,
+        role: 'owner',
+        invitedById: owner,
+        expiresAt: sql`now() - interval '1 minute'` as never,
+      });
+      const again = (
+        await as(owner)
+          .invite({ emails: [email] })
+          .expect(201)
+      ).body.results[0];
+      expect(again).toMatchObject({ status: 'invited', invitation: { role: 'owner' } });
+      await emailTo(email);
+    });
+
+    it('lets no member invite an owner, and no link carry a role', async () => {
+      const { owner, member, workspaceId } = await setup();
+      await as(member)
+        .invite({ emails: [address()], role: 'owner' })
+        .expect(403);
+      await as(owner).link({ role: 'owner' }).expect(400);
+      expect(await database.db.select().from(invitation).where(eq(invitation.workspaceId, workspaceId))).toEqual([]);
+      expect((await as(owner).link().expect(201)).body.invitation.role).toBe('member');
     });
   });
 

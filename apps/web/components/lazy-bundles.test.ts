@@ -128,6 +128,12 @@ describe('first load', () => {
     }
   });
 
+  it('has the invite dialog on no page', () => {
+    const lazy = 'components/invite-dialog.tsx';
+    expect(existsSync(path.join(root, lazy))).toBe(true);
+    expect(entries.filter((entry) => reach(entry).files.includes(lazy))).toEqual([]);
+  });
+
   it('has the board’s drag library on no page', () => {
     expect(bringing(dragLibrary)).toEqual([]);
     expect([...packagesOf('components/issue-board.tsx').keys()]).toContain('@dnd-kit/react');

@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, eq, isNull, ne } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { type Client, isAnyUuid, type Transaction } from '../database/database.js';
 import {
   type Issue,
@@ -142,6 +142,32 @@ export class PermissionService {
       )
       .orderBy(asc(workspaceMember.workspaceId));
     return rows.map((row) => row.workspaceId);
+  }
+
+  /**
+   * Whether the person may see a stored picture (#700). An avatar: their own, or that of someone who is or was in a
+   * workspace they are a current member of (former members are still named there). A logo: of a workspace they are a
+   * current member of. No workspace in the actor: a picture's address names none.
+   */
+  async canSeePicture(client: Client, userId: string, pictureId: string): Promise<boolean> {
+    if (!isUuid(userId) || !isUuid(pictureId)) return false;
+    const { rows } = await client.execute(sql`
+      select 1
+      where exists (select 1 from ${user} where ${user.avatarId} = ${pictureId} and ${user.id} = ${userId})
+        or exists (
+          select 1 from ${workspaceMember} as mine
+          join ${workspace} on ${workspace.id} = mine.workspace_id
+          where mine.user_id = ${userId} and mine.removed_at is null
+            and (
+              ${workspace.logoId} = ${pictureId}
+              or exists (
+                select 1 from ${workspaceMember} as theirs
+                join ${user} on ${user.id} = theirs.user_id
+                where theirs.workspace_id = mine.workspace_id and ${user.avatarId} = ${pictureId}
+              )
+            )
+        )`);
+    return rows.length > 0;
   }
 
   /** The actor is a current member of the workspace; else not found, as if the workspace didn't exist. */

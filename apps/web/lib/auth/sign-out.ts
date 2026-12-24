@@ -5,6 +5,7 @@ import { clearKeptForms } from '../kept-forms';
 import { countUnsentChanges, deleteAllLocalDatabases } from '../local-db';
 import { forgetQuick } from '../markdown/quick';
 import { removeShell } from '../offline/register';
+import { forgetRecentSearches } from '../search/recent';
 import type { SyncEngine } from '../sync/engine';
 import { clearIdentityHints } from '../sync/start';
 import { endSession } from './end-session';
@@ -107,6 +108,7 @@ export async function signOut(
   }
   clearIdentityHints();
   clearCommentDrafts();
+  forgetRecentSearches();
   clearRecentIssues();
   clearTrails();
   clearKeptForms();

@@ -4,7 +4,9 @@ import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   activityEvent,
+  change,
   comment,
+  favorite,
   issue,
   issueAlias,
   issueGitLink,
@@ -16,6 +18,7 @@ import {
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createComment,
+  createFavorite,
   createIssue,
   createIssueLabel,
   createIssueRelation,
@@ -123,6 +126,11 @@ describe.runIf(hasTestDatabase)('the issue lifecycle job', () => {
     await createIssueLabel(database.db, { issueId: gone.id });
     await createIssueRelation(database.db, { issueId: gone.id, relatedIssueId: kept.id, createdBy: w.owner });
     await createNotification(database.db, { issueId: gone.id, userId: w.owner });
+    const { id: favoriteId } = await createFavorite(database.db, {
+      workspaceId: w.workspaceId,
+      userId: w.owner,
+      targetId: gone.id,
+    });
     await database.db.update(issue).set({ detachedParentId: gone.id }).where(eq(issue.id, kept.id));
     await database.db.update(issue).set({ deletedAt: new Date(), deletedBy: w.owner }).where(eq(issue.id, gone.id));
 
@@ -136,6 +144,11 @@ describe.runIf(hasTestDatabase)('the issue lifecycle job', () => {
     expect(await database.db.select().from(reaction).where(eq(reaction.issueId, gone.id))).toEqual([]);
     expect(await database.db.select().from(issueAlias).where(eq(issueAlias.issueId, gone.id))).toEqual([]);
     expect((await row(kept.id))?.detachedParentId).toBeNull();
+    // The person's copy still had the favorite, so it is told.
+    expect(await database.db.select().from(favorite).where(eq(favorite.id, favoriteId))).toEqual([]);
+    expect(await database.db.select().from(change).where(eq(change.entityId, favoriteId))).toMatchObject([
+      { entity: 'favorite', op: 'delete', userId: w.owner },
+    ]);
     // Its number is not given out again.
     expect((await w.make()).number).toBeGreaterThan(kept.number);
   });

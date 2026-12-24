@@ -80,4 +80,13 @@ describe('issue_template.create', () => {
     expect(createIssueTemplateSchema.safeParse({ ...fields, repeat, project_id }).success).toBe(true);
     expect(createIssueTemplateSchema.safeParse({ ...fields, project_id, team_id: null }).success).toBe(false);
   });
+
+  it('takes no schedule from before 1970, such as a year typed with two digits', () => {
+    const project_id = '0193b000-0000-7000-8000-0000000000c1';
+    const from = (day: string) =>
+      createIssueTemplateSchema.safeParse({ ...fields, project_id, repeat: { unit: 'week', every: 1, from: day } })
+        .success;
+    expect(from('0027-01-04')).toBe(false);
+    expect(from('1970-01-01')).toBe(true);
+  });
 });

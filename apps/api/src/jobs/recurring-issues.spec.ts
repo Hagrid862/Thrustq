@@ -1,13 +1,22 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CLOCK } from '../common/clock.js';
 import { CONFIG, loadConfig } from '../config/config.js';
-import { change, issue, issueLabel, issueTemplate, project, workspace } from '../database/schema.js';
+import {
+  change,
+  issue,
+  issueLabel,
+  issueTemplate,
+  label,
+  project,
+  workspace,
+  workspaceCounter,
+} from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createIssueTemplate,
@@ -147,6 +156,40 @@ describe.runIf(hasTestDatabase)('the recurring issues job', () => {
     const [a, b] = await Promise.all([job.run(), job.run()]);
     expect(a.made + b.made).toBe(1);
     expect(await issuesOf(w.projectId)).toHaveLength(1);
+  });
+
+  it('locks every label before the change counter, so renaming one can’t deadlock it', async () => {
+    const w = await world();
+    const { id: labelId } = await createLabel(database.db, { workspaceId: w.workspaceId });
+    await database.db
+      .update(issueTemplate)
+      .set({
+        subIssues: [
+          { title: 'Step', description: '', status: null, priority: null, assignee_id: null, label_ids: [labelId] },
+        ],
+      })
+      .where(eq(issueTemplate.id, w.template.id));
+
+    let run: ReturnType<RecurringIssues['run']> | undefined;
+    await database.db.transaction(async (tx) => {
+      // What `label.update` holds when it goes on to the counter.
+      await tx.select().from(label).where(eq(label.id, labelId)).for('update');
+      run = job.run();
+      await expect
+        .poll(async () => {
+          const { rows } = await database.db.execute(
+            sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+          );
+          return rows.length;
+        })
+        .toBe(1);
+      await tx
+        .select()
+        .from(workspaceCounter)
+        .where(eq(workspaceCounter.workspaceId, w.workspaceId))
+        .for('update', { noWait: true });
+    });
+    expect(await run).toEqual({ made: 1, skipped: 0 });
   });
 
   it('waits for the date', async () => {

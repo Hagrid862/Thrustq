@@ -238,7 +238,13 @@ export async function replaceTemplateLabel(
   labelId: string,
   into: { id: string; parentId: string | null } | null,
 ): Promise<void> {
-  const held = await tx.select().from(issueTemplate).where(withLabel(actor.workspaceId, labelId));
+  // Locked here too: one that took the label after `lockTemplatesWith` must not change between this read and the write.
+  const held = await tx
+    .select()
+    .from(issueTemplate)
+    .where(withLabel(actor.workspaceId, labelId))
+    .orderBy(issueTemplate.id)
+    .for('update');
   if (held.length === 0) return;
   const slot = new Set<string>();
   if (into) {

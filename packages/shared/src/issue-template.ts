@@ -25,6 +25,8 @@ export const TEMPLATE_SUB_ISSUE_LIMIT = 20;
 export const TEMPLATE_DUE_IN_DAYS_MAX = 365;
 /** The longest step of a schedule: every 99 days, weeks, months or years. */
 export const TEMPLATE_REPEAT_EVERY_MAX = 99;
+/** The earliest day a schedule counts from. A year typed with two digits is no start of a schedule. */
+export const TEMPLATE_REPEAT_FROM_MIN = '1970-01-01';
 
 export const repeatUnitSchema = z.enum(['day', 'week', 'month', 'year']);
 export type RepeatUnit = z.infer<typeof repeatUnitSchema>;
@@ -33,7 +35,7 @@ export type RepeatUnit = z.infer<typeof repeatUnitSchema>;
 export const templateRepeatSchema = z.strictObject({
   unit: repeatUnitSchema,
   every: z.int().min(1).max(TEMPLATE_REPEAT_EVERY_MAX),
-  from: dateSchema,
+  from: dateSchema.refine((day) => day >= TEMPLATE_REPEAT_FROM_MIN, 'The schedule starts in 1970 or later'),
 });
 export type TemplateRepeat = z.infer<typeof templateRepeatSchema>;
 

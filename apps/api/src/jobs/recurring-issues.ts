@@ -8,7 +8,7 @@ import { type IssueTemplate, issueTemplate, label, project, workspace } from '..
 import { PermissionModule } from '../permission/permission.module.js';
 import { PermissionService } from '../permission/permission.service.js';
 import { changes } from '../sync/change-writer.js';
-import { issueCreate } from '../sync/handlers/issue.js';
+import { issueCreate, lockNewLabels } from '../sync/handlers/issue.js';
 import type { MutationContext } from '../sync/mutation.js';
 import { defineJob } from './job.js';
 import { Jobs } from './jobs.js';
@@ -76,6 +76,9 @@ async function makeIssues(context: MutationContext, template: IssueTemplate, pro
             .where(and(eq(label.workspaceId, actor.workspaceId), isAnyUuid(label.id, wanted)))
         ).map((row) => row.id),
   );
+  // Every label is locked before the first issue takes the change counter too. A sub-issue's label locked only after it
+  // deadlocks with `label.update`, which holds the label while it waits for the counter.
+  await lockNewLabels(context, [...labels]);
   const assignee = (id: string | null) => (id !== null && assignable.has(id) ? id : null);
 
   const parentId = await newId(tx);

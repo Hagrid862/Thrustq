@@ -333,14 +333,14 @@ class Planner {
     );
   }
 
-  /** A comment that is there, on a document the person sees; mostly their own when `own` asks for it. */
-  documentComment(userId: string, own = false) {
+  /** A comment that is there, on a document the person sees. */
+  documentComment(userId: string) {
     const seen = new Set(this.documents(userId).map((row) => row.id));
-    const there = this.world.rows.document_comment.filter(
-      (row) => seen.has(row.document_id) && !this.world.goneDocumentRowIds.has(row.id),
+    return this.rng.maybePick(
+      this.world.rows.document_comment.filter(
+        (row) => seen.has(row.document_id) && !this.world.goneDocumentRowIds.has(row.id),
+      ),
     );
-    const mine = there.filter((row) => row.author_id === userId);
-    return this.rng.maybePick(own && mine.length > 0 && this.rng.chance(0.8) ? mine : there);
   }
 
   /** Where a new or moved document goes: the workspace, a team or a project the person mostly sees. */
@@ -1286,17 +1286,27 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
   [
     14,
     (p, userId) => {
-      const target = p.documentComment(userId, true);
+      const target = p.documentComment(userId);
       return target
-        ? { name: 'document_comment.edit', args: { document_comment_id: target.id, body: `E ${p.rng.hex(5)}` } }
+        ? {
+            userId: p.asOwner(target.author_id, userId),
+            name: 'document_comment.edit',
+            args: { document_comment_id: target.id, body: `E ${p.rng.hex(5)}` },
+          }
         : null;
     },
   ],
   [
     9,
     (p, userId) => {
-      const target = p.documentComment(userId, true);
-      return target ? { name: 'document_comment.delete', args: { document_comment_id: target.id } } : null;
+      const target = p.documentComment(userId);
+      return target
+        ? {
+            userId: p.asOwner(target.author_id, userId),
+            name: 'document_comment.delete',
+            args: { document_comment_id: target.id },
+          }
+        : null;
     },
   ],
   [

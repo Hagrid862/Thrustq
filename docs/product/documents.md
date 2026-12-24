@@ -34,6 +34,10 @@ Threads, one level deep, with reactions and "resolve", as on issues. Anyone who 
 
 Deleting a document takes everything under it to the trash. For 30 days, anyone who sees its place restores it, online; a document whose parent is gone, or has been moved so deep that the tree would pass 10 levels, comes back at the top of its place. After that an hourly job removes it with its comments, history and files. Documents of an archived project are not purged.
 
+## In the web app
+
+"Documents" in the sidebar lists them by place, each place's as a tree; a team's header links to its own, and a project's overview lists the project's. A document has its icon, title and text, its reactions, sub-documents, comments and a menu: new sub-document, move, copy link, download, version history, delete. The deleted ones are behind "Deleted" on the list.
+
 ## With the rest of the app
 
 - **Attachments:** files and images go on a document as on an issue, and are read by whoever sees the document.

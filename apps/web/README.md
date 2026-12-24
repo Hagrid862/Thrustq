@@ -17,6 +17,8 @@ Every page of the signed-in app sits under the workspace slug, so addresses are 
 | `/[workspace]/templates`                    | Issue templates and recurring issues                          | #703             |
 | `/[workspace]/teams`                        | Every team the person sees, with Join and Leave               | #715             |
 | `/[workspace]/insights`                     | Charts over the issues, and the dashboard                     | #711             |
+| `/[workspace]/documents`                    | Documents of the workspace, its teams and projects (#710)     |
+| `/[workspace]/documents/[documentId]`       | One document: text, sub-documents, comments, history          |
 | `/[workspace]/team/[teamId]`                | The team list: issues of the team's projects                  | #110             |
 | `/[workspace]/team/[teamId]/settings`       | Team settings                                                 | #180             |
 | `/[workspace]/team/[teamId]/cycle/[number]` | A team's cycle: its issues, list or board, dates and progress | #427             |

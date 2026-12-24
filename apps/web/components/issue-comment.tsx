@@ -9,9 +9,10 @@ import {
   IconQuote,
   IconRotateClockwise,
 } from '@tabler/icons-react';
-import { bodySchema, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
+import { bodySchema, MARKDOWN_MAX_LENGTH } from '@thrustq/shared';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
-import { useAttach } from '../lib/attachment/use-attach';
+import { type CommentSubject, deleteComment, editComment, subjectOf, type ThreadComment } from '../lib/comment/subject';
+import { useCommentEditing } from '../lib/comment/use-subject';
 import { cx } from '../lib/cx';
 import { useFindIssues } from '../lib/editor/issue-options';
 import { commentElementId, commentHash, quoteOf } from '../lib/issue/comment-anchor';
@@ -25,7 +26,6 @@ import { useCommentAuthor } from '../lib/store';
 import { useCanEdit, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useKeptForm } from '../lib/use-kept-form';
-import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
@@ -35,10 +35,11 @@ import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
 import { MentionMarkdown } from './mention-markdown';
 import { DropdownMenu, type MenuItem } from './menu';
 import { OnFirstPress } from './on-first-press';
-import { ReactionPicker, Reactions } from './reactions';
+import { DocumentReactionPicker, DocumentReactions, ReactionPicker, Reactions } from './reactions';
 
 type Props = {
-  comment: SyncRow<'comment'>;
+  /** A comment on an issue or on a document (#710). */
+  comment: ThreadComment;
   /** The person looking: Edit and Delete are for their own comments only (the server checks it too). */
   myId: string | null;
   /** The comment may be changed: the project isn't archived. */
@@ -58,14 +59,13 @@ const threadOf = (article: HTMLElement | null) => article?.closest<HTMLElement>(
 
 /** The editor of a comment being edited. Looks up who the `@` picker lists only now, not for every comment on the page. */
 function CommentEditor({
-  issueId,
+  subject,
   ...props
-}: { issueId: string } & Pick<
+}: { subject: CommentSubject } & Pick<
   ComponentProps<typeof MarkdownEditor>,
   'ref' | 'value' | 'onChange' | 'onSubmit' | 'filesRef' | 'onUploadingChange'
 >) {
-  const attach = useAttach({ issueId });
-  const mentionPeople = useIssueMentionPeople(issueId);
+  const { attach, mentionPeople } = useCommentEditing(subject);
   const findIssues = useFindIssues();
   return (
     <MarkdownEditor
@@ -225,7 +225,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
         toast(`A comment can’t be longer than ${MARKDOWN_MAX_LENGTH.toLocaleString('en-US')} characters.`);
       return;
     }
-    void mutate('comment.edit', { comment_id: comment.id, body: draft });
+    void editComment(mutate, comment, draft);
     stopEditing();
   };
 
@@ -281,7 +281,12 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
                   </Button>
                 </>
               )}
-              {writable && <ReactionPicker issueId={comment.issue_id} commentId={comment.id} />}
+              {writable &&
+                ('document_id' in comment ? (
+                  <DocumentReactionPicker commentId={comment.id} />
+                ) : (
+                  <ReactionPicker issueId={comment.issue_id} commentId={comment.id} />
+                ))}
               {writable && onReply && (
                 <IconButton
                   plain
@@ -313,7 +318,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
           <div className="flex flex-col gap-8">
             <CommentEditor
               ref={field}
-              issueId={comment.issue_id}
+              subject={subjectOf(comment)}
               value={draft}
               onChange={setDraft}
               onSubmit={save}
@@ -344,15 +349,17 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
               headingLevel={3}
               className="text-reading text-text-primary"
               // Ticking a box of one's own comment is an edit of it.
-              onToggleTask={
-                actions ? (body) => void mutate('comment.edit', { comment_id: comment.id, body }) : undefined
-              }
+              onToggleTask={actions ? (body) => void editComment(mutate, comment, body) : undefined}
             >
               {comment.body}
             </MentionMarkdown>
           </div>
         )}
-        <Reactions issueId={comment.issue_id} commentId={comment.id} open={open} />
+        {'document_id' in comment ? (
+          <DocumentReactions comment={comment} open={open} />
+        ) : (
+          <Reactions issueId={comment.issue_id} commentId={comment.id} open={open} />
+        )}
       </div>
       {own && (
         <ConfirmDialog
@@ -365,10 +372,10 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
             // A deleted comment that was still waiting for the server must not come back as a refused post.
             if (identity) {
               const threadId = comment.parent_id ?? undefined;
-              takePendingPost({ ...identity, issueId: comment.issue_id, threadId }, comment.id);
+              takePendingPost({ ...identity, issueId: subjectOf(comment).id, threadId }, comment.id);
             }
             forgetKept();
-            await mutate('comment.delete', { comment_id: comment.id });
+            await deleteComment(mutate, comment);
           }}
         >
           {replies > 0

@@ -12,6 +12,7 @@ import {
   type LabelColor,
   type SyncRow,
 } from '@thrustq/shared';
+import { selectDocument } from '../document/documents';
 import { issueKey } from '../issue/issue-key';
 import { routes } from '../routes';
 import { selectIssueStatusRow } from '../status/team-statuses';
@@ -38,7 +39,7 @@ export type FavoriteEntry = {
   statusColor?: LabelColor | null;
   /** A team's Triage project has the inbox icon. */
   triage: boolean;
-  /** A project's own icon and color. */
+  /** A project's or a document's own icon and color. */
   look?: Pick<SyncRow<'project'>, 'icon' | 'color'>;
 };
 
@@ -87,6 +88,12 @@ export function selectFavorites(query: Query, userId: string, workspace: string)
       const view = views?.get(targetId);
       if (!view) return [];
       return [{ ...entry, label: view.name, detail: view.team, href: routes.view(workspace, targetId) }];
+    }
+    if (kind === 'document') {
+      const document = selectDocument(query, userId, targetId);
+      if (!document) return [];
+      const look = { icon: document.icon, color: document.color };
+      return [{ ...entry, label: document.title, look, href: routes.document(workspace, targetId) }];
     }
     const cycle = query.row('cycle', targetId);
     const team = cycle && teams.find((candidate) => candidate.id === cycle.team_id);

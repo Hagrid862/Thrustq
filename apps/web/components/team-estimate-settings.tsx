@@ -89,7 +89,11 @@ export function TeamEstimateSettings({ teamId }: { teamId: string }) {
           }}
           disabled={inert}
           trigger={
-            <Button aria-label={`Estimate scale: ${SCALE_NAMES[scale]}`} aria-disabled={inert || undefined}>
+            <Button
+              aria-label={`Estimate scale: ${SCALE_NAMES[scale]}`}
+              aria-describedby={online ? undefined : noteId}
+              aria-disabled={inert || undefined}
+            >
               {SCALE_NAMES[scale]}
               <IconChevronDown aria-hidden size={14} />
             </Button>

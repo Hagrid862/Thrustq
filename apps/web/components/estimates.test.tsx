@@ -2,7 +2,7 @@
 /**
  * #702 outside the lists: the scale in team settings, the Estimate row of an issue and the chip of the create form.
  */
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EstimateScale } from '@thrustq/shared';
 import type { ReactNode } from 'react';
@@ -16,7 +16,8 @@ import { ANA, TEAM } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { findPicker } from '../lib/testing/overlay';
-import { clearToasts } from '../lib/toast';
+import { clearToasts, getToasts } from '../lib/toast';
+import { BulkEstimatePicker } from './bulk-pickers';
 import { CreateIssueDialog } from './create-issue-dialog';
 import { fakeEngine, OFFLINE } from './issue-picker-testing';
 import { IssueView } from './issue-view';
@@ -153,5 +154,51 @@ describe('the estimate of a new issue', () => {
     await user.click(chip(/^Create issue/));
     await waitFor(() => expect(mutate).toHaveBeenCalled());
     expect(mutate.mock.calls[0]?.[1]).not.toHaveProperty('estimate');
+  });
+
+  it('says that an estimate the scale stopped having is taken off, before anything is sent', async () => {
+    const data = store('fibonacci');
+    const { user, mutate } = setup(data, dialogFor);
+    await titled(user);
+    await user.click(chip('Estimate: none'));
+    await pick(user, 'Set estimate', '5');
+    const [team] = data.rows('team').filter((row) => row.id === TEAM);
+    if (!team) throw new Error('no team');
+    act(() => data.batch((tx) => tx.putConfirmed('team', { ...team, estimate_scale: 'exponential' })));
+    await user.click(chip(/^Create issue/));
+    expect(within(dialog()).getByText(/The estimate was removed/)).toBeTruthy();
+    expect(mutate).not.toHaveBeenCalled();
+    await user.click(chip(/^Create issue/));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+    expect(mutate.mock.calls[0]?.[1]).not.toHaveProperty('estimate');
+  });
+});
+
+describe('the estimate of marked issues', () => {
+  it('opens nothing and says why when their teams differ, so no estimate is cleared', async () => {
+    const data = store('fibonacci', 3);
+    const team = data.row('team', TEAM);
+    const project = data.row('project', WEB);
+    const issue = data.row('issue', ISSUE);
+    if (!team || !project || !issue) throw new Error('no fixture rows');
+    data.batch((tx) => {
+      tx.putConfirmed('team', { ...team, id: id('901'), estimate_scale: 'tshirt' });
+      tx.putConfirmed('project', { ...project, id: id('902'), team_id: id('901') });
+      tx.putConfirmed('issue', { ...issue, id: id('903'), project_id: id('902'), estimate: 5 });
+    });
+    const onOpenChange = vi.fn();
+    const { mutate } = setup(
+      data,
+      <BulkEstimatePicker
+        issueIds={[ISSUE, id('903')]}
+        open
+        onOpenChange={onOpenChange}
+        trigger={<button type="button">Estimate</button>}
+      />,
+    );
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(getToasts().map((entry) => entry.text)).toContain('The marked issues don’t share an estimate scale.');
+    expect(mutate).not.toHaveBeenCalled();
   });
 });

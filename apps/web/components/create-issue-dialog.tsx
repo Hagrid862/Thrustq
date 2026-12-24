@@ -259,13 +259,18 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
       // be made without it, and a duplicate canceled with nothing saying of what.
       const parentGone = draft.parentId !== null && parentId === null;
       const relationGone = relations.length < draft.relations.length;
-      if (parentGone || relationGone) {
+      // The team may have changed its scale while the form was open: the server would refuse the whole issue. With
+      // estimates off the chip is gone, which says it.
+      const estimate = draft.estimate !== null && isEstimateOnScale(scale, draft.estimate) ? draft.estimate : null;
+      const estimateGone = scale !== 'none' && estimate !== draft.estimate;
+      if (parentGone || relationGone || estimateGone) {
         const notes = [
+          estimateGone ? 'The estimate was removed: the team’s scale changed.' : '',
           parentGone ? 'The parent was removed: a sub-issue can no longer go under it.' : '',
           relationGone ? 'A relation was removed: its issue can no longer be related.' : '',
         ];
         setNote(notes.filter(Boolean).join(' '));
-        set({ parentId, relations });
+        set({ parentId, relations, estimate });
         return;
       }
       // A duplicate is canceled, as when the relation is added later (P15).
@@ -276,8 +281,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
           {
             ...draft,
             cycleId: chosenCycle ? draft.cycleId : null,
-            // The team may have changed its scale while the form was open: the server would refuse the issue.
-            estimate: draft.estimate !== null && isEstimateOnScale(scale, draft.estimate) ? draft.estimate : null,
+            estimate,
             parentId,
             status: duplicate ? 'canceled' : draft.status,
           },

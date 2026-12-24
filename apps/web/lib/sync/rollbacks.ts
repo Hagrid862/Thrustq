@@ -74,9 +74,23 @@ export function reasonClause(reason: RollbackReason): string | null {
   }
 }
 
+/**
+ * A refused estimate: `validation_failed` without `details` (the arguments are fine) for a change that carries one. The
+ * team's scale stopped having it before the push (sync-protocol.md, decision 69), so it is no bug.
+ */
+function isScaleChange({ name, args, reason }: Rollback): boolean {
+  return (
+    (name === 'issue.set_estimate' || name === 'issue.create') &&
+    typeof args.estimate === 'number' &&
+    reason.kind === 'rejected' &&
+    reason.code === 'validation_failed' &&
+    !reason.details
+  );
+}
+
 /** What follows "Couldn’t save WEB-42", per reason: say what happened, no blame, no exclamation mark (glossary). */
-function because(reason: RollbackReason): string {
-  const clause = reasonClause(reason);
+function because(rollback: Rollback): string {
+  const clause = isScaleChange(rollback) ? 'the team’s estimate scale changed' : reasonClause(rollback.reason);
   return clause === null ? '.' : `: ${clause}.`;
 }
 
@@ -104,11 +118,11 @@ export function rollbackNotices(rollbacks: readonly Rollback[]): string[] {
   for (const [key, group] of groups) {
     const lead = group.find((rollback) => rollback.reason.kind !== 'dangling') ?? (group[0] as Rollback);
     if (key === 'other') {
-      other = `Couldn’t save your change${because(lead.reason)}`;
+      other = `Couldn’t save your change${because(lead)}`;
       continue;
     }
     const issueKey = lead.issue?.key ?? group.find((rollback) => rollback.issue?.key)?.issue?.key;
-    texts.push(issueKey ? `Couldn’t save ${issueKey}${because(lead.reason)}` : `Couldn’t save${because(lead.reason)}`);
+    texts.push(issueKey ? `Couldn’t save ${issueKey}${because(lead)}` : `Couldn’t save${because(lead)}`);
   }
   if (other) texts.push(other);
   return texts;
@@ -132,7 +146,7 @@ export function claimRollbackNotices(mutationIds: readonly string[]): () => void
 export function showRollbackNotices(rollbacks: readonly Rollback[], raise: typeof toast = toast): void {
   for (const rollback of rollbacks) {
     const { reason } = rollback;
-    if (reason.kind === 'rejected' && REPORTED_CODES.has(reason.code)) {
+    if (reason.kind === 'rejected' && REPORTED_CODES.has(reason.code) && !isScaleChange(rollback)) {
       safeReportError(new Error(`The server rejected ${rollback.name} with ${reason.code}`));
     }
   }

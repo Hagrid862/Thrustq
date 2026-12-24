@@ -386,14 +386,16 @@ function ChangeAnnouncer({ issue }: { issue: SyncRow<'issue'> }) {
     Cycle: cycle ? cycleLabel(cycle) : 'No cycle',
     Milestone: milestone?.name ?? 'No milestone',
   };
-  const key = JSON.stringify(values);
-  const previous = useRef(values);
+  // The estimate is compared as stored: an owner changing the scale rewords it without changing the issue.
+  const compared: Record<string, string> = { ...values, Estimate: String(issue.estimate) };
+  const key = JSON.stringify(compared);
+  const previous = useRef(compared);
   const [message, setMessage] = useState('');
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for `values`, which is a new object each render.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for `compared`, which is a new object each render.
   useEffect(() => {
-    const changed = Object.keys(values).filter((name) => values[name] !== previous.current[name]);
-    previous.current = values;
+    const changed = Object.keys(compared).filter((name) => compared[name] !== previous.current[name]);
+    previous.current = compared;
     // Your own change is said by `announce` ('Status set to Done'): not again, in other words.
     if (changed.length > 0 && !madeRecentChange(issue.id))
       setMessage(changed.map((name) => `${name} changed to ${values[name]}`).join('. '));

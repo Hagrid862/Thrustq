@@ -584,6 +584,7 @@ describe.runIf(hasTestDatabase)('leak suite: the resource API, with API tokens',
     const page = await made('/documents', { title: 'In X' });
     const filters = { version: 2, match: 'all', conditions: [] };
     const view = await made('/views', { name: 'In X', scope: 'my_issues', filters });
+    const board = await made('/dashboards', { name: 'In X' });
     const before = await lastSeq();
     const writes: [string, 'post' | 'put' | 'patch', string, object][] = [
       ['a document in a team of W', 'post', `${x}/documents`, { title: 'x', team_id: world.ids.teamB }],
@@ -594,6 +595,12 @@ describe.runIf(hasTestDatabase)('leak suite: the resource API, with API tokens',
       ['a template of a team of W', 'post', `${x}/templates`, { name: 'x', team_id: world.ids.teamB }],
       ['a view of a team of W', 'post', `${x}/views`, { name: 'x', scope: 'team', team_id: world.ids.teamB, filters }],
       ['a view shared with a team of W', 'patch', `/api/views/${view}`, { shared_with_team_id: world.ids.teamB }],
+      [
+        'a dashboard shared with a team of W',
+        'patch',
+        `/api/dashboards/${board}`,
+        { shared_with_team_id: world.ids.teamB },
+      ],
       [
         'a project of W in an initiative of X',
         'put',

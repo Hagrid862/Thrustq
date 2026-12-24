@@ -118,6 +118,7 @@ describe.runIf(hasTestDatabase)('POST /api/mcp shows a token only what its perso
     const own = world.rows.find((entry) => entry.name === 'issue of workspace X');
     expect(await call('projectMember', 'get_issue', { issue: own?.id }, token)).toContain('zq-foreign');
 
+    const board = world.rows.find((entry) => entry.name === 'dashboard of a member of S');
     const before = await lastSeq();
     const byId: [string, object][] = [
       ...calls(),
@@ -127,6 +128,8 @@ describe.runIf(hasTestDatabase)('POST /api/mcp shows a token only what its perso
       ['delete_item', { kind: 'attachment', id: sent.body.id }],
       ['delete_item', { kind: 'document', id: ids.documentS }],
       ['delete_issue', { issue: ids.issueS }],
+      ['save_dashboard', { dashboard_id: board?.id, name: 'Changed' }],
+      ['delete_item', { kind: 'dashboard', id: board?.id }],
       ['set_subscription', { issue: ids.issueS, subscribed: true }],
       ['update_project', { project_id: ids.projectS, description: 'Changed' }],
     ];

@@ -35,6 +35,7 @@ import {
 import { createLeakFixture, expectNoLeak, type LeakFixture } from '../test/leak.js';
 import { changes, pruneChanges } from './change-writer.js';
 import { PullService } from './pull.service.js';
+import { syncTables } from './sync-rows.js';
 
 // `POST /api/sync/pull`: the cursor, the visibility filter at pull time, the collapse to current rows, the resets of a
 // bad, expired or ahead cursor and of an inconsistent log (#155); purge, bootstrap with its snapshot, and the
@@ -253,20 +254,18 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull', () => {
   // After a rollback the log still has the changes of entities that only the newer build knew.
   it('passes over a change of an entity this build does not know', async () => {
     const before = String(await lastSeq());
-    await database.db.execute(sql`alter table change drop constraint change_entity_check`);
-    await database.db.execute(sql`
-      with counter as (
-        update workspace_counter set last_seq = last_seq + 2 where workspace_id = ${workspaceId()} returning last_seq
-      )
-      insert into change (workspace_id, seq, entity, entity_id, op)
-      select ${workspaceId()}::uuid, last_seq - 1, 'from_a_later_build', gen_random_uuid(), 'upsert' from counter
-      union all
-      select ${workspaceId()}::uuid, last_seq, 'from_a_later_build', gen_random_uuid(), 'delete' from counter
-    `);
-
-    const answer = await pullChanges(owner(), before);
-    expect(answer.changes).toEqual([]);
-    expect(answer.cursor).toBe(String(await lastSeq()));
+    const made = await createLabel(database.db, { workspaceId: workspaceId() });
+    await database.db.transaction((tx) => changes.upsert(tx, 'label', made.id));
+    // This build, without labels: only the change writer may write the log.
+    const known = syncTables.label;
+    delete syncTables.label;
+    try {
+      const answer = await pullChanges(owner(), before);
+      expect(answer.changes).toEqual([]);
+      expect(answer.cursor).toBe(String(await lastSeq()));
+    } finally {
+      syncTables.label = known;
+    }
   });
 
   describe('visibility at pull time', () => {

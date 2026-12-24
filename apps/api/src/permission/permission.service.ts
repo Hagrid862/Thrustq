@@ -425,6 +425,15 @@ export class PermissionService {
     return names;
   }
 
+  /** Whether `userId` is listed on the team. A workspace owner who sees it without being listed is not. */
+  async isTeamMember(client: Client, userId: string, teamId: string): Promise<boolean> {
+    const [row] = await client
+      .select({ id: teamMember.id })
+      .from(teamMember)
+      .where(and(eq(teamMember.teamId, teamId), eq(teamMember.userId, userId)));
+    return row !== undefined;
+  }
+
   /** The people in each of `teamIds`, by team, in id order. A team without members is left out. For the export. */
   async teamMemberIds(client: Client, teamIds: readonly string[]): Promise<Map<string, string[]>> {
     const rows =

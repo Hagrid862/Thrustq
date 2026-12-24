@@ -102,7 +102,7 @@ export class SentryWebhookService {
           // Sentry's text, not a person's: an ID in it names nothing of this workspace.
           references: false,
         },
-        { tx, actor, permissions: this.permissions, now: this.clock.now() },
+        { tx, actor, permissions: this.permissions, now: this.clock.now(), origin: 'integration' },
       );
       await tx
         .insert(sentryIssueLink)

@@ -224,7 +224,8 @@ export interface Planned {
 /** A maker may name the sender itself, for a mutation that only one person can make: an author, a view's owner. */
 type Maker = (p: Planner, userId: string) => (Omit<Planned, 'userId'> & { userId?: string }) | null;
 
-const STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'] as const;
+const WORKFLOW_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'] as const;
+const STATUSES = ['triage', ...WORKFLOW_STATUSES, 'duplicate'] as const;
 const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
 const ESTIMATES = [1, 2, 3, 4, 5, 8, 16] as const;
 const RELATION_TYPES = ['blocks', 'related', 'duplicate_of'] as const;
@@ -452,6 +453,14 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     field('issue.set_status', (p) => ({ status: p.rng.pick(STATUSES), status_id: p.rng.maybePick(p.statuses())?.id })),
   ],
   [4, field('issue.set_priority', (p) => ({ priority: p.rng.pick(PRIORITIES) }))],
+  // Out of the triage queue for a while, or back in it: an issue not in triage is left as it is.
+  [3, field('issue.snooze', (p) => ({ until: p.rng.chance(0.3) ? null : '2027-03-14T09:00:00.000Z' }))],
+  [
+    3,
+    field('issue.mark_duplicate', (p, issueId) => ({
+      duplicate_of_id: p.rng.maybePick(p.issues().filter((row) => row.id !== issueId))?.id ?? issueId,
+    })),
+  ],
   [
     5,
     field('issue.set_assignee', (p, issueId) => {
@@ -702,7 +711,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
   [2, () => ({ name: 'assignment.mark_all_seen', args: {} })],
   // Notifications (#431): mostly the person's own, sometimes another's (not_found) or one that does not exist.
   [
-    7,
+    8,
     (p, userId) => {
       const all = p.world.rows.notification;
       const own = all.filter((row) => row.user_id === userId);
@@ -1254,7 +1263,7 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
       args: {
         id: p.rng.uuid7(),
         team_id: p.rng.pick(p.teams()).id,
-        category: p.rng.pick(STATUSES),
+        category: p.rng.pick(WORKFLOW_STATUSES),
         name: p.rng.chance(0.2) ? 'Todo' : `Status ${p.rng.hex(4)}`,
       },
     }),
@@ -1291,6 +1300,14 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [1, (p) => ({ name: 'team.rename', args: { team_id: p.rng.pick(p.teams()).id, name: `Team ${p.rng.hex(4)}` } })],
+  [2, (p) => ({ name: 'team.set_triage', args: { team_id: p.rng.pick(p.teams()).id, enabled: p.rng.chance(0.6) } })],
+  [
+    2,
+    (p) => ({
+      name: 'team.set_sla_rules',
+      args: { team_id: p.rng.pick(p.teams()).id, urgent: p.rng.chance(0.2) ? null : p.rng.between(1, 72), high: 24 },
+    }),
+  ],
   [
     3,
     (p) => ({

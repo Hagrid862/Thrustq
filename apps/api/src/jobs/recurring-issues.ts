@@ -158,7 +158,7 @@ async function runSchedule(
       home.archivedAt === null && member !== undefined && (await permissions.canSeeProject(tx, actor, home.id));
     if (allowed) {
       const on = lastOccurrenceOnOrBefore(repeat, today) ?? next;
-      await makeIssues({ tx, actor, permissions, now }, template, home.id, on);
+      await makeIssues({ tx, actor, permissions, now, origin: 'schedule' }, template, home.id, on);
     }
     await tx
       .update(issueTemplate)

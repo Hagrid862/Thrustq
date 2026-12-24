@@ -102,6 +102,7 @@ A sprite only pays off for hundreds of different icons on one page, which Thrust
   - Backlog is dashed.
   - In Progress and In Review add a pie fill (half and three quarters).
   - Done and Canceled are filled discs with a 1.5 px check or × in `surface/panel`.
+  - Triage is a filled disc with a two-headed arrow, in `label/orange`; Duplicate is a filled disc with two slanted lines, in `status/canceled` (#708; not in Figma).
 - **Priorities.**
   - Three 3 px bars with 1 px radius; filled bars in `text/secondary`, empty bars in `text/disabled`.
   - Urgent is a filled 12 px rounded square with "!".
@@ -168,7 +169,7 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/cloud-off` | Offline (#39) | `cloud-off` (`IconCloudOff`) | `icloud.slash` | `7:4561` |
 | `icon/message` | Comments (#38), comment count on board cards | `message` (`IconMessage`) | `bubble.left` | `7:4563`. Reused for the card's comment count instead of adding `message-circle` |
 | `dot/label` | Label color in pickers | custom | `circle.fill` | 8 px dot (`4:3139`), fill bound to a `label/*` color. A helper, not an icon: the picker's leading slot takes it like an icon |
-| `icon/status/*` (6) | Statuses | custom | custom | See "Custom icons" |
+| `icon/status/*` (8) | Statuses | custom | custom | See "Custom icons" |
 | `icon/priority/*` (5) | Priorities | custom | custom | See "Custom icons" |
 
 ## Figma

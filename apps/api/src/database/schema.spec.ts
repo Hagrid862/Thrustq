@@ -508,6 +508,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'issue_reminder USING btree (remind_at)',
         'issue_search USING gin (thrustq_trigram_keys(workspace_id, description))',
         'issue_search USING gin (thrustq_trigram_keys(workspace_id, title))',
+        'issue USING btree (sla_breaches_at) WHERE ((sla_completed_at IS NULL) AND (sla_breach_noticed_for IS DISTINCT FROM sla_breaches_at))',
+        'issue USING btree (snoozed_until) WHERE (snoozed_by IS NOT NULL)',
         'issue USING btree (status_id) WHERE (status_id IS NOT NULL)',
         'issue_subscription USING btree (issue_id)',
         'issue_template USING btree (repeat_next) WHERE (repeat_next IS NOT NULL)',

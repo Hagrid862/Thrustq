@@ -39,6 +39,13 @@ describe('the dangling rule', () => {
     expect(anchorsOf(entry('m', 'saved_view.create', { id: 'v', scope: 'project', project_id: PROJECT }))).toEqual([]);
   });
 
+  it('anchors marking a duplicate on both issues (#708)', () => {
+    expect(anchorsOf(entry('m', 'issue.mark_duplicate', { issue_id: ISSUE, duplicate_of_id: NEW_ISSUE }))).toEqual([
+      { entity: 'issue', id: ISSUE },
+      { entity: 'issue', id: NEW_ISSUE },
+    ]);
+  });
+
   it('anchors a snooze on its notification, and a delete on nothing: another device may have deleted it', () => {
     expect(anchorsOf(entry('m', 'notification.snooze', { notification_id: 'n', until: null }))).toEqual([
       { entity: 'notification', id: 'n' },

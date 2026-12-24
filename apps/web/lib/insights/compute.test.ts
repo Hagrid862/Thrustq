@@ -146,6 +146,11 @@ describe('a burn-up', () => {
     ]);
   });
 
+  it('leaves out what waits in triage and what is a duplicate (#708)', () => {
+    const days = burnupDays([timed('triage'), timed('duplicate'), timed('todo')], '2026-12-03', '2026-12-03');
+    expect(days.map((day) => day.scope)).toEqual([1]);
+  });
+
   it('starts all time at the first issue, held to a limit', () => {
     expect(burnupDays([timed('todo')], null, '2026-12-03').map((day) => day.scope)).toEqual([1, 1, 1]);
     const old = burnupDays([timed('todo', [], { created: '2015-01-01' })], null, '2026-12-03');

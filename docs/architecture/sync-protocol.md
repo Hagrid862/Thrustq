@@ -51,7 +51,7 @@ Types used below:
 | `text` | string | 0–100,000 characters. Markdown. Not trimmed |
 | `body` | string | 1–100,000 characters, not empty after trimming. Markdown. Not trimmed |
 | `relation_type` | string | `blocks`, `related`, `duplicate_of` |
-| `status` | string | `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled` |
+| `status` | string | `triage`, `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled`, `duplicate` |
 | `priority` | string | `urgent`, `high`, `medium`, `low`, `none` |
 | `color` | string | `red`, `blue`, `purple`, `orange`, `green` |
 | `prefix` | string | `^[A-Z]{2,5}$` |
@@ -198,7 +198,7 @@ Synced entities and the columns sent. Types follow the [data model](data-model.m
 | `user` | workspace | `id`, `email`, `name`, `avatar_id` (#700) only |
 | `workspace_member` | workspace | `id`, `workspace_id`, `user_id`, `role`, `removed_at`, `created_at`, `updated_at` |
 | `label` | workspace | `id`, `workspace_id`, `name`, `color`, `description`, `parent_id`, `is_group` ([labels](../product/labels.md)), `created_at`, `updated_at` |
-| `team` | team | `id`, `workspace_id`, `name`, `default_project_id`, `cycles_enabled`, `cycle_length_weeks`, `cycle_start_weekday`, `cycle_settings_by`, `cycle_cooldown_weeks`, `cycle_auto_add`, `auto_close_months`, `auto_archive_months`, `lifecycle_settings_by`, `estimate_scale` ([estimates](../product/estimates.md)), `created_at`, `updated_at` |
+| `team` | team | `id`, `workspace_id`, `name`, `default_project_id`, `cycles_enabled`, `cycle_length_weeks`, `cycle_start_weekday`, `cycle_settings_by`, `cycle_cooldown_weeks`, `cycle_auto_add`, `auto_close_months`, `auto_archive_months`, `lifecycle_settings_by`, `estimate_scale` ([estimates](../product/estimates.md)), `triage_enabled`, `sla_urgent_hours`, `sla_high_hours`, `sla_medium_hours`, `sla_low_hours` ([triage and SLA](../product/triage.md)), `created_at`, `updated_at` |
 | `cycle` | team | `id`, `workspace_id`, `team_id`, `number`, `name`, `starts_on`, `ends_on`, `description`, `created_at` |
 | `team_member` | team | `id`, `team_id`, `user_id`, `created_at` |
 | `team_status` | team | `id`, `workspace_id`, `team_id`, `category`, `name`, `color`, `position`, `created_at`, `updated_at` |
@@ -209,7 +209,7 @@ Synced entities and the columns sent. Types follow the [data model](data-model.m
 | `initiative` | workspace ([decision 76](#decisions-made-here)) | All columns |
 | `initiative_project` | project | All columns |
 | `initiative_update` | workspace | All columns |
-| `issue` | project | All columns, `cycle_id` ([cycles](../product/cycles.md), P2), `milestone_id`, `archived_at` and `estimate` ([estimates](../product/estimates.md)) included. **Not** `deleted_at`, `deleted_by` or `detached_parent_id`: an issue in the trash is not sent at all |
+| `issue` | project | All columns, `cycle_id` ([cycles](../product/cycles.md), P2), `milestone_id`, `archived_at`, `estimate` ([estimates](../product/estimates.md)), `sla_started_at`, `sla_breaches_at`, `sla_completed_at` and `snoozed_until` ([triage and SLA](../product/triage.md)) included. **Not** `deleted_at`, `deleted_by` or `detached_parent_id`: an issue in the trash is not sent at all |
 | `issue_alias` | project, plus `ref_project_id` when `project_id` differs from the issue's | All columns |
 | `issue_label` | project | All columns |
 | `issue_relation` | project, plus `ref_project_id` when the project of `related_issue_id` differs from that of `issue_id` | All columns |
@@ -498,6 +498,8 @@ Issues, comments, labels, markers:
 | `issue.set_title` | `issue_id: uuid`, `title: title` | `{}` |
 | `issue.set_description` | `issue_id: uuid`, `description: text`, `base_version: integer` | `{ "description_version": integer }` |
 | `issue.set_status` | `issue_id: uuid`, `status: status`, `status_id?: uuid` | `{}` |
+| `issue.snooze` | `issue_id: uuid`, `until: timestamp \| null`. Only an issue in triage is changed; one that left it meanwhile is a [no-op](#no-ops) | `{}` |
+| `issue.mark_duplicate` | `issue_id: uuid`, `duplicate_of_id: uuid`: the status `duplicate` and the `duplicate_of` relation | `{}` |
 | `issue.set_priority` | `issue_id: uuid`, `priority: priority` | `{}` |
 | `issue.set_assignee` | `issue_id: uuid`, `assignee_id: uuid \| null` | `{}` |
 | `issue.add_label` | `issue_id: uuid`, `label_id: uuid` | `{}` |
@@ -621,7 +623,9 @@ Workspace, teams, projects, members (online; owners only, except `workspace.leav
 | `cycle.set_dates` | `cycle_id: uuid`, `starts_on: date`, `ends_on: date` (not before `starts_on`, at most 56 days) | `{}` |
 | `cycle.end` | `cycle_id: uuid` | `{}` |
 | `team.set_estimate_scale` | `team_id: uuid`, `scale: estimate_scale` (`none`, `exponential`, `fibonacci`, `linear`, `tshirt`) | `{}` |
-| `team_status.create` | `id: uuid7`, `team_id: uuid`, `category: status`, `name: text` (1 to 40), `color?: label_color \| null` | `{}` |
+| `team.set_triage` | `team_id: uuid`, `enabled: boolean` | `{}` |
+| `team.set_sla_rules` | `team_id: uuid`, and at least one of `urgent?`, `high?`, `medium?`, `low?`: hours from 1 to 8760, or `null` (no rule) | `{}` |
+| `team_status.create` | `id: uuid7`, `team_id: uuid`, `category: status` (not `triage` or `duplicate`), `name: text` (1 to 40), `color?: label_color \| null` | `{}` |
 | `team_status.update` | `id: uuid`, and at least one of `name?`, `color?` | `{}` |
 | `team_status.delete` | `id: uuid`, `move_to_id?: uuid` | `{}` |
 | `team_status.reorder` | `team_id: uuid`, `category: status`, `ids: uuid[]` | `{}` |
@@ -1057,6 +1061,7 @@ Open points the earlier documents left, decided for protocol version 1.
 75. **Statuses per team: `team_status.create`, `.update`, `.delete`, `.reorder`** (#714, [statuses](../product/statuses.md)). `issue.status` stays one of the six values and is now the *category*; `issue.status_id` names a `team_status` (team scope) inside it, and `issue` rows carry it. `issue.set_status` and `issue.create` take an optional `status_id`: one of the issue's team wins over `status`, and one the team does not have (deleted, or moved, while the change waited offline) falls back to `status`, so queued changes apply. A writer that names only a category gets the team's status of it (a database trigger), so older clients need nothing. The four team mutations are online and owners only, with the checks of decision 47; `not_found` for a status of a team the person can't see. `delete` moves the issues (upserts for them, `updated_at` unchanged, no Activity) and writes a `delete` for the status. Local schema version 22.
 76. **Initiatives: `initiative.create`, `.update`, `.delete`, `.add_project`, `.remove_project` and `initiative_update.create`, `.edit`, `.delete`** (#709, [initiatives](../product/initiatives.md)). All are online and write no Activity. `initiative` and `initiative_update` are in the **workspace** scope; `initiative_project`, which says that a project belongs to an initiative, is in the **project** scope. So the server filters nothing extra and a client counts an initiative's projects, progress, health and dates from the rows it holds, which are only of projects it can see. For the same reason adding or removing a project never writes the `initiative` row. A project lost is purged with its `initiative_project` rows. `add_project` and `remove_project` of a project the person can't see are `not_found`. Deleting an initiative writes a `delete` for every row that goes, the links in their projects' scopes. The new entities are ignored by an older client; a client that knows them downloads everything once (its local schema version).
 77. **Roles, public teams and sub-teams** (#715, [permissions](permissions.md)). Four online mutations (`team.set_access`, `team.set_parent`, `team.join`, `team.leave`), `access` and `parent_id` on `team`, and the roles `admin` and `guest`. A public team and its public projects reach a member who is not in the team through the ordinary bootstrap and purge, because the views decide it. A guest's `user` and `workspace_member` rows are the exception: which of them a guest may hold follows memberships, not a scope column, so a change that could alter them (any `workspace_member` change, or a change of a team or its members among the teams the guest sees or holds) answers `reset` with `cursor_expired`, and the first sync that follows is filtered as the guest is now. A guest holds no initiative, initiative project or initiative update either. A guest who is promoted is sent all of these and the workspace templates again as upserts. No protocol version change: `invalid_team` answers only the new mutations and arguments, which an older client never sends, and `access` and `parent_id` are keys it ignores. An older tab does read an `admin` or `guest` row as invalid and its pull fails until it is reloaded, as with decisions 48 and 52; the local schema version went up. Vector 41.
+78. **Triage and SLA: `issue.snooze`, `issue.mark_duplicate`, `team.set_triage`, `team.set_sla_rules`** (#708, [triage and SLA](../product/triage.md)). `status` gains `triage` and `duplicate`; every team has one status of each. The two issue mutations are offline and optimistic, the two team ones online, for an owner or an admin who sees the team, with the checks of the other team settings. Roles add no other rule ([permissions](permissions.md)): whoever can work with the issue may accept, decline, snooze and mark it. **An `issue.create` that names no status** goes to `triage` where the team's queue is on and the person is not in the team, or an integration made the issue; the client's optimistic create does the same from its copy, and the server decides when the change arrives. `issue.mark_duplicate` checks both issues as `issue_relation.add` does, then writes `status_changed` and `relation_added`. `issue.snooze` writes no Activity and leaves `updated_at`; a new comment, or leaving triage, clears `snoozed_until`. **The SLA times are the database's** (a trigger on `issue`, for every writer), and the client works out the same with `slaAfter`. The clock of a pushed change is the time in its `mutation_id`, never later than the server's now, so a change that waited offline keeps the deadline the person saw. New row columns have defaults an older client never reads. A display's `order_by` gains `sla`; an older client reads such a saved view's display as the default. A tab left open across the deploy fails its pull on a `triage` or `duplicate` status until it reloads, as decisions 48 and 52 describe; no protocol version change. The web client raises its local schema version. Vector 42.
 
 ## Left open
 

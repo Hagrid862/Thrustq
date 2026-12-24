@@ -128,7 +128,7 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
       inputSchema: {
         team_id: z.array(uuidSchema).max(20).optional().describe('Only issues in these teams'),
         project_id: z.array(uuidSchema).max(20).optional().describe('Only issues in these projects'),
-        status: z.array(issueStatusSchema).max(6).optional().describe('Only these statuses'),
+        status: z.array(issueStatusSchema).max(8).optional().describe('Only these statuses'),
         priority: z.array(issuePrioritySchema).max(5).optional().describe('Only these priorities'),
         assignee_id: z
           .array(z.union([uuidSchema, z.literal('me'), z.literal('none')]))

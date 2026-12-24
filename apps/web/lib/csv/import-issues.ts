@@ -116,7 +116,9 @@ const guessStatus = lookup<IssueStatus>([
   ['in_progress', 'in progress|doing|started|in development|wip|active'],
   ['in_review', 'in review|review|code review|qa|testing'],
   ['done', 'done|complete|completed|closed|resolved|shipped|finished'],
-  ['canceled', 'canceled|cancelled|wont do|wont fix|duplicate'],
+  ['canceled', 'canceled|cancelled|wont do|wont fix'],
+  ['duplicate', 'duplicate'],
+  ['triage', 'triage'],
 ]);
 
 const guessPriority = lookup<IssuePriority>([
@@ -609,7 +611,8 @@ export function importRequests(
           title: issue.title,
           // The IDs in an imported text are those of the file, not necessarily of this workspace.
           ...(issue.description ? { description: issue.description, references: false } : {}),
-          ...(issue.status === 'backlog' ? {} : { status: issue.status }),
+          // Always named: without a status, an outsider's import would wait in the team's triage queue (#708).
+          status: issue.status,
           ...(issue.statusId ? { status_id: issue.statusId } : {}),
           ...(issue.priority === 'none' ? {} : { priority: issue.priority }),
           ...(issue.assigneeId ? { assignee_id: issue.assigneeId } : {}),

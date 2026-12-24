@@ -156,6 +156,12 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.team', 'access exclusive'],
     ['public.invitation', 'access exclusive'],
   ],
+  '0057_triage-sla': [
+    ['public.issue', 'access exclusive'],
+    ['public.team', 'access exclusive'],
+    ['public.team_status', 'access exclusive'],
+    ['public.group_collapse', 'access exclusive'],
+  ],
 };
 
 /**

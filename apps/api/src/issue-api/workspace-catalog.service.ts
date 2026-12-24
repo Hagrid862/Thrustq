@@ -19,12 +19,14 @@ import { type Actor, PermissionService } from '../permission/permission.service.
 import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
 
 const STATUS_NAMES = {
+  triage: 'Triage',
   backlog: 'Backlog',
   todo: 'Todo',
   in_progress: 'In Progress',
   in_review: 'In Review',
   done: 'Done',
   canceled: 'Canceled',
+  duplicate: 'Duplicate',
 } as const;
 
 const PRIORITY_NAMES = { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low', none: 'No priority' } as const;

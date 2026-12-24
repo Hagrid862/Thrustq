@@ -84,7 +84,7 @@ export function cycleDays(cycle: Dated, issues: readonly HistoryIssue[], today: 
       const cycleId = live ? issue.cycle_id : valueAt(cycles, until, confirmed.cycle_id);
       if (cycleId !== cycle.id) continue;
       const status = live ? issue.status : valueAt(statuses, until, confirmed.status);
-      if (status === 'canceled') continue;
+      if (status === 'canceled' || status === 'duplicate' || status === 'triage') continue;
       day.scope++;
       if (status === 'done') day.completed++;
       else if (status === 'in_progress' || status === 'in_review') day.started++;

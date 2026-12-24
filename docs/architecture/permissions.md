@@ -35,13 +35,13 @@ So that an admin can't shut themself out: a team they create has them as a membe
 
 | Action | Owner | Admin | Member | Guest |
 | --- | --- | --- | --- | --- |
-| Work with issues, comments, reactions, attachments, saved views, team templates, project overview, milestones and updates, where they can see them | yes | yes | yes | yes |
+| Work with issues, comments, reactions, attachments, saved views, team templates, project overview, milestones and updates, where they can see them; accept, decline, snooze and mark as duplicate in [triage](../product/triage.md) | yes | yes | yes | yes |
 | Create and edit labels | yes | yes | yes | no |
 | See, create and edit [initiatives](../product/initiatives.md), post updates on them | yes | yes | yes | no, they see none |
 | Delete another person's initiative or initiative update | yes | yes | no | no |
 | Delete and merge labels; workspace issue templates | yes | yes | no | no |
 | Rename the workspace, set its logo | yes | yes | no | no |
-| Create teams; rename them, their members, access, parent, cycles, statuses, estimates, automations | yes | yes, teams they see | no | no |
+| Create teams; rename them, their members, access, parent, cycles, statuses, estimates, automations, triage and SLA rules | yes | yes, teams they see | no | no |
 | Create projects; rename, access, members, archive | yes | yes, projects they see | no | no |
 | Join a public team | yes | yes | yes | no (they can't see it) |
 | Leave a team | yes | yes | yes | yes |
@@ -104,7 +104,7 @@ Someone outside that set who once wrote something the guest can see (they left t
 | GitHub, GitLab, Sentry: settings and incoming events | `forbidden`; they answer to an owner | `forbidden` | - | - |
 | Attachments | as a member; may delete others' where they see the issue | only on issues they see | every non-guest | - |
 | Pictures | logo: may set it | avatars of the people they know | - | - |
-| Jobs: digest, push, due-soon notices, cycle rollover, recurring issues, auto-close | filtered by the same views | filtered by the same views | filtered by the same views | each team on its own |
+| Jobs: digest, push, due-soon, snooze-end and SLA notices, cycle rollover, recurring issues, auto-close | filtered by the same views | filtered by the same views | filtered by the same views | each team on its own |
 
 ## Invitations
 

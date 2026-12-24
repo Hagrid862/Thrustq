@@ -27,6 +27,7 @@ const values = (result: BarsResult) => result.rows.map((row) => [row.name, row.v
 
 /** The fixture's issues, the two Ben can't see finished too. */
 const finished: TableRows = {
+  team: listRows.team.map((team) => ({ ...team, estimate_scale: 'fibonacci' as const })),
   issue: listRows.issue.map((issue) =>
     [LOGIN, KEYS, OPS_TASK, APP_TASK].includes(issue.id)
       ? { ...issue, status: 'done' as const, created_at: '2026-12-01T09:00:00.000Z', estimate: 3 }

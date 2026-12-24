@@ -8,11 +8,20 @@ import { uniqueList } from './sync/types.js';
 export const DISPLAY_OPTIONS_VERSION = 1;
 
 /** What the groups of a list and the columns of a board are. `none` is one flat list; a board then shows statuses. */
-export const DISPLAY_GROUPINGS = ['status', 'assignee', 'priority', 'project', 'label', 'cycle', 'none'] as const;
+export const DISPLAY_GROUPINGS = [
+  'status',
+  'assignee',
+  'priority',
+  'project',
+  'label',
+  'cycle',
+  'estimate',
+  'none',
+] as const;
 export type DisplayGrouping = (typeof DISPLAY_GROUPINGS)[number];
 
 /** What orders the issues inside a group. */
-export const DISPLAY_ORDERINGS = ['priority', 'created', 'updated', 'due_date', 'title'] as const;
+export const DISPLAY_ORDERINGS = ['priority', 'created', 'updated', 'due_date', 'title', 'estimate'] as const;
 export type DisplayOrdering = (typeof DISPLAY_ORDERINGS)[number];
 
 /** What a row or a card can show besides the title, in the order the display menu lists them. */
@@ -42,7 +51,7 @@ export const HIDDEN_COLUMNS_MAX = 100;
  */
 export const displayColumnKeySchema = z
   .string()
-  .regex(/^(status|assignee|priority|project|label|cycle):[0-9a-z_-]{1,64}$/);
+  .regex(/^(status|assignee|priority|project|label|cycle|estimate):[0-9a-z_-]{1,64}$/);
 
 export const displayOptionsSchema = z.strictObject({
   version: z.literal(DISPLAY_OPTIONS_VERSION),
@@ -50,7 +59,7 @@ export const displayOptionsSchema = z.strictObject({
   order_by: z.enum(DISPLAY_ORDERINGS),
   /**
    * `false` is each ordering's own direction: most urgent, newest created, newest updated, earliest due date (no date
-   * stays last) and A to Z. `true` turns it around.
+   * stays last), A to Z and largest estimate (none stays last). `true` turns it around.
    */
   reverse: z.boolean(),
   /** Whether Done and Canceled issues show. */

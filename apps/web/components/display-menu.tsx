@@ -123,6 +123,9 @@ function Properties({ display, kind, layout }: Props) {
 
 function DisplayPanel({ display, kind, layout, onLayoutChange }: Props) {
   const { options, update } = display;
+  // Offered where a team estimates, or where it is what the page does already (a saved view).
+  const estimates = useEstimatesInUse();
+  const offered = (value: string, chosen: string) => value !== 'estimate' || estimates || chosen === 'estimate';
   const noBoard = useNoBoard();
   const grouping = effectiveGrouping(options.group_by, kind, layout);
   const direction = DIRECTION_NAMES[options.order_by];
@@ -140,13 +143,17 @@ function DisplayPanel({ display, kind, layout, onLayoutChange }: Props) {
       <Choice
         label={layout === 'board' ? 'Columns' : 'Grouping'}
         value={grouping}
-        options={groupingsFor(kind, layout).map((value) => [value, GROUPING_NAMES[value]] as const)}
+        options={groupingsFor(kind, layout)
+          .filter((value) => offered(value, grouping))
+          .map((value) => [value, GROUPING_NAMES[value]] as const)}
         onChange={(group_by) => update({ group_by })}
       />
       <Choice<DisplayOptions['order_by']>
         label="Ordering"
         value={options.order_by}
-        options={DISPLAY_ORDERINGS.map((value) => [value, ORDERING_NAMES[value]] as const)}
+        options={DISPLAY_ORDERINGS.filter((value) => offered(value, options.order_by)).map(
+          (value) => [value, ORDERING_NAMES[value]] as const,
+        )}
         // A new ordering starts in its own direction.
         onChange={(order_by) => update({ order_by, reverse: false })}
       />

@@ -7,6 +7,7 @@ import {
   cycleLabel,
   type DisplayGrouping,
   type DisplayOptions,
+  ESTIMATE_SCALE_VALUES,
   type IssuePriority,
   type IssueStatus,
   issuePrioritySchema,
@@ -19,6 +20,7 @@ import { priorityNames } from '../../components/priority-icon';
 import { statusNames } from '../../components/status-icon';
 import { cycleStage } from '../cycle/cycles';
 import type { IssueFilters } from '../filters/model';
+import { sharedEstimateName } from '../issue/estimate';
 import { applicableLabels } from '../issue/label-groups';
 import { issueTextTest } from '../issue/search';
 import { selectTeamStatuses } from '../status/team-statuses';
@@ -59,6 +61,7 @@ export type GroupDefaults = {
   projectId?: string;
   labelIds?: readonly string[];
   cycleId?: string;
+  estimate?: number;
 };
 
 export function groupDefaults({ grouping, value, status }: GroupRef): GroupDefaults {
@@ -76,6 +79,8 @@ export function groupDefaults({ grouping, value, status }: GroupRef): GroupDefau
       return { labelIds: [value] };
     case 'cycle':
       return { cycleId: value };
+    case 'estimate':
+      return { estimate: Number(value) };
     case 'none':
       return {};
   }
@@ -138,6 +143,13 @@ export function compareBy(
       };
     case 'title':
       return (a, b) => sign * titles.compare(a.title, b.title) || newest(a, b);
+    case 'estimate':
+      return (a, b) => {
+        if (a.estimate === b.estimate) return compareIssues(a, b);
+        if (a.estimate === null) return 1;
+        if (b.estimate === null) return -1;
+        return sign * (b.estimate - a.estimate);
+      };
   }
 }
 
@@ -174,6 +186,10 @@ function possibleValues(
       return teamIds().flatMap((id) => selectSidebarProjects(query, id, userId).map((project) => project.id));
     case 'cycle':
       return [...teamIds().flatMap((id) => selectCyclesOf(query, id).map((cycle) => cycle.id)), null];
+    case 'estimate': {
+      const scales = teamIds().map((id) => query.row('team', id)?.estimate_scale ?? 'none');
+      return [...new Set(scales.flatMap((scale) => ESTIMATE_SCALE_VALUES[scale]).map(String)), null];
+    }
     case 'none':
       return [null];
   }
@@ -192,6 +208,8 @@ function valuesOf(query: Query, grouping: DisplayGrouping, issue: SyncRow<'issue
       return [issue.project_id];
     case 'cycle':
       return [issue.cycle_id];
+    case 'estimate':
+      return [issue.estimate === null ? null : String(issue.estimate)];
     case 'label': {
       const labels: string[] = [];
       for (const linkId of query.ids('labelsByIssue', issue.id)) {
@@ -234,6 +252,12 @@ export function selectGroupName(query: Query, { grouping, value, status }: Group
       const cycle = query.row('cycle', value);
       return cycle ? cycleLabel(cycle) : 'Unknown cycle';
     }
+    case 'estimate':
+      if (value === null) return 'No estimate';
+      return sharedEstimateName(
+        query.rows('team').map((team) => team.estimate_scale ?? 'none'),
+        Number(value),
+      );
     case 'none':
       return 'Issues';
   }
@@ -257,7 +281,10 @@ function sortValues(
   const named = values.filter((value): value is string => value !== null);
   const name = (value: string) => selectGroupName(query, { grouping, value });
   const byName = (a: string, b: string) => titles.compare(name(a), name(b)) || compareText(a, b);
-  if (grouping === 'cycle') {
+  if (grouping === 'estimate') {
+    // The largest first, as the ordering has it.
+    named.sort((a, b) => Number(b) - Number(a));
+  } else if (grouping === 'cycle') {
     // The running cycle, then the ones to come from the nearest, then the past ones from the latest.
     const today = utcDate(new Date());
     const rank = { current: 0, upcoming: 1, past: 2 } as const;

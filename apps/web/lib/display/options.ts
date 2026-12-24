@@ -59,6 +59,7 @@ export const GROUPING_NAMES: Readonly<Record<DisplayGrouping, string>> = {
   project: 'Project',
   label: 'Label',
   cycle: 'Cycle',
+  estimate: 'Estimate',
   none: 'No grouping',
 };
 
@@ -68,6 +69,7 @@ export const ORDERING_NAMES: Readonly<Record<DisplayOptions['order_by'], string>
   updated: 'Updated',
   due_date: 'Due date',
   title: 'Title',
+  estimate: 'Estimate',
 };
 
 /** What the two directions of an ordering are called: `[reverse: false, reverse: true]`. */
@@ -77,6 +79,7 @@ export const DIRECTION_NAMES: Readonly<Record<DisplayOptions['order_by'], readon
   updated: ['Latest first', 'Oldest first'],
   due_date: ['Earliest first', 'Latest first'],
   title: ['A to Z', 'Z to A'],
+  estimate: ['Largest first', 'Smallest first'],
 };
 
 export const PROPERTY_NAMES: Readonly<Record<DisplayProperty, string>> = {

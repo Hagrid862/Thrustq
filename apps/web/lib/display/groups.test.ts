@@ -187,3 +187,41 @@ describe('groupDefaults', () => {
     expect(createInGroupLabel('assignee', 'Ben')).toBe('Create issue in Ben');
   });
 });
+
+describe('by estimate (#775)', () => {
+  const estimated = new Store();
+  estimated.batch((tx) => {
+    tx.replaceConfirmed({
+      ...issueRows,
+      team: issueRows.team.map((team) => (team.id === TEAM ? { ...team, estimate_scale: 'tshirt' as const } : team)),
+      issue: [{ ...one, estimate: 2 }, { ...two, estimate: 8 }, three],
+    });
+    tx.setStatus('ready');
+  });
+  const read = new Query(estimated);
+  const select = (options: Partial<DisplayOptions>) =>
+    selectDisplayGroups(read, {
+      scope: { projectId: WEB },
+      options: { ...DEFAULT_DISPLAY_OPTIONS, ...options },
+      layout: 'list',
+      userId: BEN,
+      filtered: false,
+    }).map((group) => [
+      selectGroupName(read, group),
+      group.issueIds.map((issueId) => estimated.row('issue', issueId)?.number),
+    ]);
+
+  it('groups the largest first with none last, named as the scale calls them', () => {
+    expect(select({ group_by: 'estimate' })).toEqual([
+      ['XL', [2]],
+      ['S', [1]],
+      ['No estimate', [3]],
+    ]);
+    expect(groupDefaults({ grouping: 'estimate', value: '8' })).toEqual({ estimate: 8 });
+  });
+
+  it('orders the largest first, and keeps the issues with none last both ways', () => {
+    expect(select({ group_by: 'none', order_by: 'estimate' })).toEqual([['Issues', [2, 1, 3]]]);
+    expect(select({ group_by: 'none', order_by: 'estimate', reverse: true })).toEqual([['Issues', [1, 2, 3]]]);
+  });
+});

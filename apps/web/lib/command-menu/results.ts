@@ -50,9 +50,8 @@ export function resolveResults({
     ranked.push({ command, rank, order: ranked.length });
   };
 
-  // A step that searches lists its own rows only while nothing is typed (most have none).
-  if (step?.search && trimmed) {
-    for (const command of step.search(trimmed)) add(command, 0);
+  if (step?.search) {
+    for (const command of trimmed ? step.search(trimmed) : step.commands) add(command, 0);
   } else if (step) {
     for (const command of step.commands) {
       const rank = matchRank(command, trimmed);

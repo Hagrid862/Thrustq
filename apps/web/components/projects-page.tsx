@@ -3,16 +3,21 @@
 import { IconArrowDown, IconArrowUp } from '@tabler/icons-react';
 import { issuePrioritySchema, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { healthNames } from '../lib/project/health';
 import {
   filterProjects,
   NO_FILTERS,
   type ProjectListFilters,
-  type ProjectSort,
   type ProjectSortKey,
   sortProjects,
 } from '../lib/project/list';
+import {
+  DEFAULT_PROJECTS_VIEW,
+  type ProjectsView,
+  readProjectsView,
+  writeProjectsView,
+} from '../lib/project/list-preference';
 import {
   dayLabel,
   PROJECT_HEALTHS,
@@ -53,7 +58,7 @@ const columns: readonly { key: ProjectSortKey; label: string }[] = [
 /**
  * Every project the person can see (#696), `/{workspace}/projects`: a table sorted by a column and narrowed by status,
  * health, team and lead. Archived projects are left out until asked for; an owner unarchives one from its row. It reads
- * the local copy, so it works offline.
+ * the local copy, so it works offline. The sort and filters are remembered.
  */
 export function ProjectsPage({ workspace }: { workspace: string }) {
   const identity = useSyncIdentity();
@@ -61,20 +66,35 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
   const sync = useSyncStatus();
   const rows = useProjectList(identity?.userId);
   const owner = useWorkspaceRole(identity?.userId) === 'owner';
-  const [filters, setFilters] = useState<ProjectListFilters>(NO_FILTERS);
-  const [sort, setSort] = useState<ProjectSort>({ key: 'name', descending: false });
+  // Remembered per browser and workspace (#775): what was stored, until something is changed here.
+  const workspaceId = identity?.workspaceId;
+  const stored = useMemo(() => (workspaceId ? readProjectsView(workspaceId) : DEFAULT_PROJECTS_VIEW), [workspaceId]);
+  const [changed, setChanged] = useState<{ workspaceId: string; view: ProjectsView } | null>(null);
+  const view = changed && changed.workspaceId === workspaceId ? changed.view : stored;
 
   // A copy that has not had its first pull holds no project yet: not "no projects".
   if (!identity || status !== 'ready' || (rows.length === 0 && !sync.hasCopy)) {
     return <ShellPlaceholder title={TITLE} />;
   }
 
-  const shown = sortProjects(filterProjects(rows, filters), sort);
-  const set = (change: Partial<ProjectListFilters>) => setFilters((current) => ({ ...current, ...change }));
-  const sortBy = (key: ProjectSortKey) =>
-    setSort((current) => ({ key, descending: current.key === key && !current.descending }));
   const teams = new Map(rows.map((row) => [row.project.team_id, row.teamName]));
   const leads = new Map(rows.flatMap((row) => (row.project.lead_id ? [[row.project.lead_id, row.leadName]] : [])));
+  const { sort } = view;
+  // A remembered team or lead that no project has any more narrows nothing: its picker could not show it.
+  const { teamId, leadId } = view.filters;
+  const filters: ProjectListFilters = {
+    ...view.filters,
+    teamId: teams.has(teamId) ? teamId : '',
+    leadId: leadId === 'none' || leads.has(leadId) ? leadId : '',
+  };
+  const remember = (next: ProjectsView) => {
+    setChanged({ workspaceId: identity.workspaceId, view: next });
+    writeProjectsView(identity.workspaceId, next);
+  };
+  const shown = sortProjects(filterProjects(rows, filters), sort);
+  const set = (change: Partial<ProjectListFilters>) => remember({ sort, filters: { ...filters, ...change } });
+  const sortBy = (key: ProjectSortKey) =>
+    remember({ filters: view.filters, sort: { key, descending: sort.key === key && !sort.descending } });
   const byName = (a: [string, string | null], b: [string, string | null]) => (a[1] ?? '').localeCompare(b[1] ?? '');
 
   return (
@@ -144,7 +164,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
               <p role="status" className="text-reading text-text-secondary">
                 No projects match these filters.
               </p>
-              <Button onClick={() => setFilters(NO_FILTERS)}>Clear filters</Button>
+              <Button onClick={() => remember({ sort, filters: NO_FILTERS })}>Clear filters</Button>
             </div>
           ) : (
             <div className="relative overflow-x-auto">

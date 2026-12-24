@@ -1149,7 +1149,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "project_update_comment" | "project_update_reaction" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -1391,6 +1391,8 @@ export interface components {
                     workspace_id: string;
                     project_id: string;
                     name: string;
+                    /** @default  */
+                    description: string;
                     /** Format: date */
                     target_date: string | null;
                     /** Format: date-time */
@@ -1414,6 +1416,41 @@ export interface components {
                     body: string;
                     /** Format: date-time */
                     edited_at: string | null;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "project_update_comment";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    project_id: string;
+                    project_update_id: string;
+                    author_id: string;
+                    body: string;
+                    /** Format: date-time */
+                    edited_at: string | null;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "project_update_reaction";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    project_id: string;
+                    project_update_id: string;
+                    comment_id: string | null;
+                    user_id: string;
+                    emoji: string;
                     /** Format: date-time */
                     created_at: string;
                 };
@@ -1446,6 +1483,11 @@ export interface components {
                     milestone_id: string | null;
                     /** @default null */
                     estimate: number | null;
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
+                    completed_at: string | null;
                     /**
                      * Format: date-time
                      * @default null
@@ -1880,6 +1922,61 @@ export interface components {
                             field: "relation";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "team_status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team_status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "estimate";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "estimate";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "subscriber";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: "me"[];
+                        } | {
+                            /** @enum {string} */
+                            field: "subscriber";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "content";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "content";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "completed";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "completed";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
                         })[];
                         groups?: {
                             /** @enum {string} */
@@ -2036,6 +2133,61 @@ export interface components {
                             } | {
                                 /** @enum {string} */
                                 field: "relation";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "team_status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team_status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "estimate";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "estimate";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "subscriber";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: "me"[];
+                            } | {
+                                /** @enum {string} */
+                                field: "subscriber";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "content";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "content";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "completed";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "completed";
                                 /** @enum {string} */
                                 op: "is_empty" | "is_not_empty";
                             })[];
@@ -2196,6 +2348,61 @@ export interface components {
                                     field: "relation";
                                     /** @enum {string} */
                                     op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team_status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team_status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "estimate";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "estimate";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "subscriber";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: "me"[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "subscriber";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "content";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "content";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
                                 })[];
                             }[];
                         }[];
@@ -2213,9 +2420,9 @@ export interface components {
                         /** @enum {number} */
                         version: 1;
                         /** @enum {string} */
-                        group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "none";
+                        group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "estimate" | "none";
                         /** @enum {string} */
-                        order_by: "priority" | "created" | "updated" | "due_date" | "title";
+                        order_by: "priority" | "created" | "updated" | "due_date" | "title" | "estimate";
                         reverse: boolean;
                         show_completed: boolean;
                         show_empty_groups: boolean | null;
@@ -2382,6 +2589,8 @@ export interface components {
                     description: string;
                     /** @enum {string|null} */
                     status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | null;
+                    /** @default null */
+                    status_id: string | null;
                     /** @enum {string|null} */
                     priority: "urgent" | "high" | "medium" | "low" | "none" | null;
                     assignee_id: string | null;
@@ -2394,6 +2603,7 @@ export interface components {
                         description: string;
                         /** @enum {string|null} */
                         status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | null;
+                        status_id?: string | null;
                         /** @enum {string|null} */
                         priority: "urgent" | "high" | "medium" | "low" | "none" | null;
                         estimate: number | null;
@@ -2494,11 +2704,14 @@ export interface components {
             parent_id?: string | null;
             cycle_id?: string | null;
             estimate?: number | null;
+            milestone_id?: string | null;
         };
         "SyncMutationResult.issue.create": {
             number: number;
             /** @enum {boolean} */
             estimate_dropped?: true;
+            /** @enum {boolean} */
+            milestone_dropped?: true;
         };
         "SyncMutationArgs.issue.set_title": {
             issue_id: string;
@@ -2950,6 +3163,61 @@ export interface components {
                     field: "relation";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "team_status";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "team_status";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "estimate";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "estimate";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "subscriber";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: "me"[];
+                } | {
+                    /** @enum {string} */
+                    field: "subscriber";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "content";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "content";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "completed";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "completed";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
                 })[];
                 groups?: {
                     /** @enum {string} */
@@ -3108,6 +3376,61 @@ export interface components {
                         field: "relation";
                         /** @enum {string} */
                         op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "team_status";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "team_status";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "estimate";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "estimate";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "subscriber";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: "me"[];
+                    } | {
+                        /** @enum {string} */
+                        field: "subscriber";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "content";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "content";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "completed";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "completed";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
                     })[];
                     groups?: {
                         /** @enum {string} */
@@ -3264,6 +3587,61 @@ export interface components {
                         } | {
                             /** @enum {string} */
                             field: "relation";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "team_status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team_status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "estimate";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "estimate";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "subscriber";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: "me"[];
+                        } | {
+                            /** @enum {string} */
+                            field: "subscriber";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "content";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "content";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "completed";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "completed";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
                         })[];
@@ -3559,6 +3937,61 @@ export interface components {
                     field: "relation";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "team_status";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "team_status";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "estimate";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "estimate";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "subscriber";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: "me"[];
+                } | {
+                    /** @enum {string} */
+                    field: "subscriber";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "content";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "content";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "completed";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "completed";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
                 })[];
                 groups?: {
                     /** @enum {string} */
@@ -3717,6 +4150,61 @@ export interface components {
                         field: "relation";
                         /** @enum {string} */
                         op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "team_status";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "team_status";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "estimate";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "estimate";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "subscriber";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: "me"[];
+                    } | {
+                        /** @enum {string} */
+                        field: "subscriber";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "content";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "content";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "completed";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "completed";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
                     })[];
                     groups?: {
                         /** @enum {string} */
@@ -3873,6 +4361,61 @@ export interface components {
                         } | {
                             /** @enum {string} */
                             field: "relation";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "team_status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team_status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "estimate";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "estimate";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "subscriber";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: "me"[];
+                        } | {
+                            /** @enum {string} */
+                            field: "subscriber";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "content";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "content";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "completed";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "completed";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
                         })[];
@@ -4168,6 +4711,61 @@ export interface components {
                     field: "relation";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "team_status";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "team_status";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "estimate";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "estimate";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "subscriber";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: "me"[];
+                } | {
+                    /** @enum {string} */
+                    field: "subscriber";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "content";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "content";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "completed";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "completed";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
                 })[];
                 groups?: {
                     /** @enum {string} */
@@ -4326,6 +4924,61 @@ export interface components {
                         field: "relation";
                         /** @enum {string} */
                         op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "team_status";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "team_status";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "estimate";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "estimate";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "subscriber";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: "me"[];
+                    } | {
+                        /** @enum {string} */
+                        field: "subscriber";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "content";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "content";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "completed";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "completed";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
                     })[];
                     groups?: {
                         /** @enum {string} */
@@ -4482,6 +5135,61 @@ export interface components {
                         } | {
                             /** @enum {string} */
                             field: "relation";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "team_status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team_status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "estimate";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "estimate";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "subscriber";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: "me"[];
+                        } | {
+                            /** @enum {string} */
+                            field: "subscriber";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "content";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "content";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "completed";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "completed";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
                         })[];
@@ -4778,6 +5486,61 @@ export interface components {
                     field: "relation";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "team_status";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "team_status";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "estimate";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "estimate";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "subscriber";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: "me"[];
+                } | {
+                    /** @enum {string} */
+                    field: "subscriber";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "content";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "content";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "completed";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "completed";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
                 })[];
                 groups?: {
                     /** @enum {string} */
@@ -4934,6 +5697,61 @@ export interface components {
                     } | {
                         /** @enum {string} */
                         field: "relation";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "team_status";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "team_status";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "estimate";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "estimate";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "subscriber";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: "me"[];
+                    } | {
+                        /** @enum {string} */
+                        field: "subscriber";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "content";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "content";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "completed";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "completed";
                         /** @enum {string} */
                         op: "is_empty" | "is_not_empty";
                     })[];
@@ -5094,6 +5912,61 @@ export interface components {
                             field: "relation";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "team_status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team_status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "estimate";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "estimate";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "subscriber";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: "me"[];
+                        } | {
+                            /** @enum {string} */
+                            field: "subscriber";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "content";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "content";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "completed";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "completed";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
                         })[];
                     }[];
                 }[];
@@ -5123,9 +5996,9 @@ export interface components {
                 /** @enum {number} */
                 version: 1;
                 /** @enum {string} */
-                group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "none";
+                group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "estimate" | "none";
                 /** @enum {string} */
-                order_by: "priority" | "created" | "updated" | "due_date" | "title";
+                order_by: "priority" | "created" | "updated" | "due_date" | "title" | "estimate";
                 reverse: boolean;
                 show_completed: boolean;
                 show_empty_groups: boolean | null;
@@ -5408,6 +6281,7 @@ export interface components {
             id: string;
             project_id: string;
             name: string;
+            description?: string;
             /** Format: date */
             target_date?: string | null;
         };
@@ -5415,6 +6289,7 @@ export interface components {
         "SyncMutationArgs.milestone.update": {
             milestone_id: string;
             name?: string;
+            description?: string;
             /** Format: date */
             target_date?: string | null;
         };
@@ -5442,6 +6317,34 @@ export interface components {
             project_update_id: string;
         };
         "SyncMutationResult.project_update.delete": Record<string, never>;
+        "SyncMutationArgs.project_update_comment.create": {
+            id: string;
+            project_update_id: string;
+            body: string;
+        };
+        "SyncMutationResult.project_update_comment.create": Record<string, never>;
+        "SyncMutationArgs.project_update_comment.edit": {
+            comment_id: string;
+            body: string;
+        };
+        "SyncMutationResult.project_update_comment.edit": Record<string, never>;
+        "SyncMutationArgs.project_update_comment.delete": {
+            comment_id: string;
+        };
+        "SyncMutationResult.project_update_comment.delete": Record<string, never>;
+        "SyncMutationArgs.project_update_reaction.add": {
+            id: string;
+            project_update_id: string;
+            comment_id?: string | null;
+            emoji: string;
+        };
+        "SyncMutationResult.project_update_reaction.add": Record<string, never>;
+        "SyncMutationArgs.project_update_reaction.remove": {
+            project_update_id: string;
+            comment_id?: string | null;
+            emoji: string;
+        };
+        "SyncMutationResult.project_update_reaction.remove": Record<string, never>;
         "SyncMutationArgs.issue_template.create": {
             id: string;
             team_id: string | null;
@@ -5450,6 +6353,7 @@ export interface components {
             description: string;
             /** @enum {string|null} */
             status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | null;
+            status_id?: string | null;
             /** @enum {string|null} */
             priority: "urgent" | "high" | "medium" | "low" | "none" | null;
             estimate: number | null;
@@ -5462,6 +6366,7 @@ export interface components {
                 description: string;
                 /** @enum {string|null} */
                 status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | null;
+                status_id?: string | null;
                 /** @enum {string|null} */
                 priority: "urgent" | "high" | "medium" | "low" | "none" | null;
                 estimate: number | null;
@@ -5484,6 +6389,7 @@ export interface components {
             description: string;
             /** @enum {string|null} */
             status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | null;
+            status_id?: string | null;
             /** @enum {string|null} */
             priority: "urgent" | "high" | "medium" | "low" | "none" | null;
             estimate: number | null;
@@ -5496,6 +6402,7 @@ export interface components {
                 description: string;
                 /** @enum {string|null} */
                 status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | null;
+                status_id?: string | null;
                 /** @enum {string|null} */
                 priority: "urgent" | "high" | "medium" | "low" | "none" | null;
                 estimate: number | null;

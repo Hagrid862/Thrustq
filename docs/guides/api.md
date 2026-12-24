@@ -58,12 +58,14 @@ All need a token of either scope.
 | `GET /api/workspaces/{workspaceId}/projects` | The projects you may see, archived ones too. `?team_id=` narrows it |
 | `GET /api/workspaces/{workspaceId}/cycles` | The [cycles](#cycles) of the teams you may see, newest first within a team. `?team_id=` (one or more ids) and `?current=true\|false` narrow it |
 | `GET /api/workspaces/{workspaceId}/members` | The current members, with `user_id`, name, address and role |
-| `GET /api/workspaces/{workspaceId}/labels` | The workspace's labels |
+| `GET /api/workspaces/{workspaceId}/labels` | The workspace's labels and [label groups](../product/labels.md): `id`, `name`, `color`, `description`, `parent_id` (its group, or `null`) and `is_group` |
 | `GET /api/workspaces/{workspaceId}/statuses` | The six statuses in workflow order and the five priorities, highest first |
 | `GET /api/workspaces/{workspaceId}/search?q=` | The command menu's search (below) |
 | `GET /api/workspaces/{workspaceId}/notifications` | Your [Inbox](#notifications-the-inbox): unread first, paged |
 
 A workspace you are not a current member of is `404`, the same as one that does not exist.
+
+**Deleted and archived issues** ([issue lifecycle](../product/issue-lifecycle.md)). A deleted issue is in no answer and is `404` by its key or id. An archived issue has `archived_at` set: the list leaves it out unless you ask with `include_archived=true`; reading it and searching find it. Deleting, restoring and archiving have no REST route yet.
 
 ```bash
 # What do I have to do? My open issues in a team, newest changes first.
@@ -100,6 +102,7 @@ curl -s "$TQ/api/workspaces/$WS/issues?assignee_id=me&status=todo,in_progress&te
 | `assignee_id` | Ids, `me`, or `none` for unassigned |
 | `label_id` | Issues with any of these labels |
 | `parent_id` | The sub-issues of one issue, or `none` for issues that are not sub-issues |
+| `include_archived` | `true` to list archived issues too; `false`, the default, leaves them out |
 | `cycle` | The issues in a [cycle](#cycles): `current` (the cycle that is running today, of every team you see), a cycle id, or `none` for issues in no cycle. A cycle of a team you may not see matches nothing, exactly like an id that does not exist |
 | `filter` | The [filter model](#filters-v2-the-filter-parameter) as JSON: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty", on the status, priority, label, assignee, creator, project, cycle, due date, created, updated, team, milestone, parent or relations of an issue, with [groups](#filter-version-3-groups-ranges-and-more-fields) |
 | `time_zone` | The IANA time zone name (`Europe/Warsaw`; a UTC offset such as `+02:00` also works) whose calendar the `filter` reads "overdue", "due this week" and the custom ranges of created and updated in; `UTC` when left out. `400` for a name that is not a time zone |
@@ -196,7 +199,7 @@ All need a token made with **Read and write**; a `read` token is `403` before an
 | --- | --- | --- |
 | `POST /api/workspaces/{workspaceId}/issues` | `issue.create` | `201`. Name `project_id`, or `team_id` for the team's Triage project; a sub-issue (`parent_id`) may name neither and goes to its parent's project. `cycle_id` puts the issue in a [cycle](#cycles) of the project's team, `estimate` sizes it on the team's scale |
 | `PATCH /api/issues/{idOrKey}` | `issue.set_title`, `…_description`, `…_status`, `…_priority`, `…_assignee`, `…_due_date`, `…_estimate`, `…_parent`, `…_cycle` | The fields of the body, in that order. `assignee_id: null` unassigns, `due_date: null`, `estimate: null`, `parent_id: null` and `cycle_id: null` clear |
-| `POST /api/issues/{idOrKey}/labels` | `issue.add_label` | `{ "label_id" }`. Adding one the issue has is fine |
+| `POST /api/issues/{idOrKey}/labels` | `issue.add_label` | `{ "label_id" }`. Adding one the issue has is fine. A second label of a [group](../product/labels.md) replaces the first; a group itself is `409` |
 | `DELETE /api/issues/{idOrKey}/labels/{labelId}` | `issue.remove_label` | Removing one it doesn't have is fine |
 | `POST /api/issues/{idOrKey}/relations` | `issue_relation.add` | `{ "type", "related_issue" }`, answers the issue with its [relations](#relations). Adding one that exists is fine |
 | `DELETE /api/issues/{idOrKey}/relations/{relationId}` | `issue_relation.remove` | The `id` the issue lists the relation with. Answers the issue. A relation that is not on this issue is `404` |

@@ -4,6 +4,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadIssueBoard } from '../../../components/lazy-issue-board';
 import BoardPage from './page';
 
+// The command menu can leave the page (deleting and duplicating an issue), so it asks for the router.
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
 // The board is loaded on demand; these tests are about the board once it is there (lazy-issue-board.test.tsx).
 beforeAll(() => loadIssueBoard());
 

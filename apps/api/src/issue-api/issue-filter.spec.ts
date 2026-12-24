@@ -644,4 +644,28 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
     expect(await listed(filter)).toContain(target.id);
     expect(await listed(filter, memberToken)).not.toContain(target.id);
   });
+
+  it('does not count a blocker or a sub-issue that is in the trash', async () => {
+    const db = database.db;
+    const own = { projectId: projects[0] as string, creatorId: owner, status: 'todo' as const };
+    const target = await createIssue(db, { ...own, title: 'Target' });
+    const trashed = { ...own, deletedAt: new Date(), deletedBy: owner };
+    const blocker = await createIssue(db, { ...trashed, title: 'Trashed blocker' });
+    await createIssue(db, { ...trashed, parentId: target.id, title: 'Trashed sub-issue' });
+    await createIssueRelation(db, {
+      issueId: blocker.id,
+      relatedIssueId: target.id,
+      type: 'blocks',
+      createdBy: owner,
+      workspaceId,
+    });
+    for (const value of ['blocked', 'has_sub_issues']) {
+      const filter = asParam({
+        version: ISSUE_FILTER_NESTED_VERSION,
+        match: 'all',
+        conditions: [{ field: 'relation', op: 'is_any_of', values: [value] }],
+      });
+      expect(await listed(filter), value).not.toContain(target.id);
+    }
+  });
 });

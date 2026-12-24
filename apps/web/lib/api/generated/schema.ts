@@ -481,6 +481,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspaceId}/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TrashController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspaceId}/teams": {
         parameters: {
             query?: never;
@@ -1070,6 +1086,12 @@ export interface components {
                     name: string;
                     /** @enum {string} */
                     color: "red" | "blue" | "purple" | "orange" | "green";
+                    /** @default  */
+                    description: string;
+                    /** @default null */
+                    parent_id: string | null;
+                    /** @default false */
+                    is_group: boolean;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -1090,11 +1112,12 @@ export interface components {
                     cycle_length_weeks: number;
                     cycle_start_weekday: number;
                     cycle_settings_by: string | null;
-                    /**
-                     * @default none
-                     * @enum {string}
-                     */
-                    estimate_scale: "none" | "exponential" | "fibonacci" | "linear" | "tshirt";
+                    /** @default null */
+                    auto_close_months: (1 | 3 | 6 | 9 | 12) | null;
+                    /** @default null */
+                    auto_archive_months: (1 | 3 | 6 | 9 | 12) | null;
+                    /** @default null */
+                    lifecycle_settings_by: string | null;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -1259,8 +1282,11 @@ export interface components {
                     cycle_id: string | null;
                     /** @default null */
                     milestone_id: string | null;
-                    /** @default null */
-                    estimate: number | null;
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
+                    archived_at: string | null;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -1361,7 +1387,7 @@ export interface components {
                     issue_id: string;
                     actor_id: string;
                     /** @enum {string} */
-                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed" | "estimate_changed";
+                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed" | "archived" | "unarchived" | "deleted" | "restored";
                     data: {
                         [key: string]: unknown;
                     };
@@ -2198,7 +2224,7 @@ export interface components {
                 /** @enum {string} */
                 status: "rejected";
                 /** @enum {string} */
-                code: "unknown_mutation" | "validation_failed" | "not_found" | "forbidden" | "archived" | "description_conflict" | "comment_deleted" | "assignee_no_access" | "id_conflict" | "invalid_parent" | "invalid_cycle" | "label_name_taken" | "prefix_taken" | "last_owner" | "triage_project" | "membership_invalid";
+                code: "unknown_mutation" | "validation_failed" | "not_found" | "forbidden" | "archived" | "description_conflict" | "comment_deleted" | "assignee_no_access" | "id_conflict" | "invalid_parent" | "invalid_cycle" | "invalid_label" | "label_name_taken" | "prefix_taken" | "last_owner" | "triage_project" | "membership_invalid";
                 message: string;
                 details?: {
                     issues?: {
@@ -2235,7 +2261,6 @@ export interface components {
             due_date?: string | null;
             parent_id?: string | null;
             cycle_id?: string | null;
-            estimate?: number | null;
         };
         "SyncMutationResult.issue.create": {
             number: number;
@@ -2301,11 +2326,6 @@ export interface components {
             milestone_id: string | null;
         };
         "SyncMutationResult.issue.set_milestone": Record<string, never>;
-        "SyncMutationArgs.issue.set_estimate": {
-            issue_id: string;
-            estimate: number | null;
-        };
-        "SyncMutationResult.issue.set_estimate": Record<string, never>;
         "SyncMutationArgs.issue.move": {
             issue_id: string;
             project_id: string;
@@ -2313,6 +2333,22 @@ export interface components {
         "SyncMutationResult.issue.move": {
             number: number;
         };
+        "SyncMutationArgs.issue.delete": {
+            issue_id: string;
+        };
+        "SyncMutationResult.issue.delete": Record<string, never>;
+        "SyncMutationArgs.issue.restore": {
+            issue_id: string;
+        };
+        "SyncMutationResult.issue.restore": Record<string, never>;
+        "SyncMutationArgs.issue.archive": {
+            issue_id: string;
+        };
+        "SyncMutationResult.issue.archive": Record<string, never>;
+        "SyncMutationArgs.issue.unarchive": {
+            issue_id: string;
+        };
+        "SyncMutationResult.issue.unarchive": Record<string, never>;
         "SyncMutationArgs.issue_relation.add": {
             issue_id: string;
             related_issue_id: string;
@@ -2366,8 +2402,29 @@ export interface components {
             name: string;
             /** @enum {string} */
             color: "red" | "blue" | "purple" | "orange" | "green";
+            description?: string;
+            parent_id?: string | null;
+            is_group?: boolean;
         };
         "SyncMutationResult.label.create": Record<string, never>;
+        "SyncMutationArgs.label.update": {
+            label_id: string;
+            name?: string;
+            /** @enum {string} */
+            color?: "red" | "blue" | "purple" | "orange" | "green";
+            description?: string;
+            parent_id?: string | null;
+        };
+        "SyncMutationResult.label.update": Record<string, never>;
+        "SyncMutationArgs.label.delete": {
+            label_id: string;
+        };
+        "SyncMutationResult.label.delete": Record<string, never>;
+        "SyncMutationArgs.label.merge": {
+            label_id: string;
+            into_label_id: string;
+        };
+        "SyncMutationResult.label.merge": Record<string, never>;
         "SyncMutationArgs.assignment.mark_seen": {
             issue_id: string;
         };
@@ -4946,12 +5003,12 @@ export interface components {
             cycle_start_weekday?: number;
         };
         "SyncMutationResult.team.set_cycle_settings": Record<string, never>;
-        "SyncMutationArgs.team.set_estimate_scale": {
+        "SyncMutationArgs.team.set_lifecycle_settings": {
             team_id: string;
-            /** @enum {string} */
-            scale: "none" | "exponential" | "fibonacci" | "linear" | "tshirt";
+            auto_close_months?: (1 | 3 | 6 | 9 | 12) | null;
+            auto_archive_months?: (1 | 3 | 6 | 9 | 12) | null;
         };
-        "SyncMutationResult.team.set_estimate_scale": Record<string, never>;
+        "SyncMutationResult.team.set_lifecycle_settings": Record<string, never>;
         "SyncMutationArgs.cycle.rename": {
             cycle_id: string;
             name: string | null;
@@ -6847,6 +6904,7 @@ export interface operations {
                 /** @description The filter model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"creator"|"project"|"cycle"|"due_date"|"created"|"updated","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. Version 3 adds groups ("groups":[{"match","conditions","groups"?}], two levels), the fields team, milestone, parent (an issue id) and relation (blocked | blocking | related | duplicate | has_sub_issues), and date ranges such as "2026-01-01..2026-01-31" (either side may be left out) for due_date, created and updated. At most 20 conditions in all; is_empty and is_not_empty have no values; null in assignee values is unassigned. Values: due_date overdue | due_this_week; created and updated last_24h | last_7d | last_30d; cycle current | upcoming | a cycle id; creator a user id. Dates are counted in the time_zone parameter (UTC without it). Joined with the other filters by AND. */
                 filter?: string;
                 time_zone?: string;
+                include_archived?: "true" | "false";
                 q?: string;
                 sort?: "updated_at" | "created_at" | "priority" | "due_date";
                 order?: "asc" | "desc";
@@ -6918,7 +6976,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
-                            estimate: number | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -7015,7 +7074,6 @@ export interface operations {
                     due_date?: string | null;
                     parent_id?: string | null;
                     cycle_id?: string | null;
-                    estimate?: number | null;
                 };
             };
         };
@@ -7078,7 +7136,8 @@ export interface operations {
                         } | null;
                         /** Format: date */
                         due_date: string | null;
-                        estimate: number | null;
+                        /** Format: date-time */
+                        archived_at: string | null;
                         /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
@@ -7141,7 +7200,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
-                            estimate: number | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -7281,6 +7341,10 @@ export interface operations {
                             name: string;
                             /** @enum {string} */
                             color: "red" | "blue" | "purple" | "orange" | "green";
+                            description: string;
+                            /** Format: uuid */
+                            parent_id: string | null;
+                            is_group: boolean;
                         }[];
                     };
                 };
@@ -7527,7 +7591,8 @@ export interface operations {
                         } | null;
                         /** Format: date */
                         due_date: string | null;
-                        estimate: number | null;
+                        /** Format: date-time */
+                        archived_at: string | null;
                         /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
@@ -7590,7 +7655,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
-                            estimate: number | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -7670,7 +7736,7 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 /** @enum {string} */
-                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed" | "estimate_changed";
+                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed" | "archived" | "unarchived" | "deleted" | "restored";
                                 actor: {
                                     /** Format: uuid */
                                     id: string;
@@ -7783,7 +7849,6 @@ export interface operations {
                     due_date?: string | null;
                     parent_id?: string | null;
                     cycle_id?: string | null;
-                    estimate?: number | null;
                 };
             };
         };
@@ -7846,7 +7911,8 @@ export interface operations {
                         } | null;
                         /** Format: date */
                         due_date: string | null;
-                        estimate: number | null;
+                        /** Format: date-time */
+                        archived_at: string | null;
                         /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
@@ -7909,7 +7975,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
-                            estimate: number | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -8325,7 +8392,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed" | "estimate_changed";
+                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed" | "archived" | "unarchived" | "deleted" | "restored";
                             actor: {
                                 /** Format: uuid */
                                 id: string;
@@ -8424,9 +8491,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    label_id: string;
-                };
+                "application/json": components["schemas"]["SyncMutationArgs.label.delete"];
             };
         };
         responses: {
@@ -8488,7 +8553,8 @@ export interface operations {
                         } | null;
                         /** Format: date */
                         due_date: string | null;
-                        estimate: number | null;
+                        /** Format: date-time */
+                        archived_at: string | null;
                         /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
@@ -8551,7 +8617,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
-                            estimate: number | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -8743,7 +8810,8 @@ export interface operations {
                         } | null;
                         /** Format: date */
                         due_date: string | null;
-                        estimate: number | null;
+                        /** Format: date-time */
+                        archived_at: string | null;
                         /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
@@ -8806,7 +8874,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
-                            estimate: number | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -9005,7 +9074,8 @@ export interface operations {
                         } | null;
                         /** Format: date */
                         due_date: string | null;
-                        estimate: number | null;
+                        /** Format: date-time */
+                        archived_at: string | null;
                         /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
@@ -9068,7 +9138,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
-                            estimate: number | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -9260,7 +9331,8 @@ export interface operations {
                         } | null;
                         /** Format: date */
                         due_date: string | null;
-                        estimate: number | null;
+                        /** Format: date-time */
+                        archived_at: string | null;
                         /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
@@ -9323,7 +9395,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
-                            estimate: number | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -9988,6 +10061,147 @@ export interface operations {
             };
         };
     };
+    TrashController_list: {
+        parameters: {
+            query?: {
+                project_id?: string;
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            number: number;
+                            /** Format: uuid */
+                            workspace_id: string;
+                            title: string;
+                            /** @enum {string} */
+                            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            /** @enum {string} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none";
+                            assignee: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            } | null;
+                            labels: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** @enum {string} */
+                                color: "red" | "blue" | "purple" | "orange" | "green";
+                            }[];
+                            project: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                prefix: string;
+                                /** Format: uuid */
+                                team_id: string;
+                                archived: boolean;
+                            };
+                            parent: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                            } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
+                            } | null;
+                            /** Format: date */
+                            due_date: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                            /** Format: date-time */
+                            deleted_at: string;
+                            deleted_by: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            } | null;
+                            /** Format: date-time */
+                            purge_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     WorkspaceCatalogController_teams: {
         parameters: {
             query?: never;
@@ -10011,8 +10225,6 @@ export interface operations {
                             name: string;
                             /** Format: uuid */
                             default_project_id: string;
-                            /** @enum {string} */
-                            estimate_scale: "none" | "exponential" | "fibonacci" | "linear" | "tshirt";
                             /** Format: date-time */
                             created_at: string;
                         }[];
@@ -10467,7 +10679,8 @@ export interface operations {
                                 } | null;
                                 /** Format: date */
                                 due_date: string | null;
-                                estimate: number | null;
+                                /** Format: date-time */
+                                archived_at: string | null;
                                 /** Format: date-time */
                                 created_at: string;
                                 /** Format: date-time */

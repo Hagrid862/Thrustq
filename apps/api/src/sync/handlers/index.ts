@@ -20,8 +20,9 @@ import {
   issueSetTitle,
 } from './issue.js';
 import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
+import { issueArchive, issueDelete, issueRestore, issueUnarchive } from './issue-lifecycle.js';
 import { issueRelationAdd, issueRelationRemove } from './issue-relation.js';
-import { labelCreate } from './label.js';
+import { labelCreate, labelDelete, labelMerge, labelUpdate } from './label.js';
 import { milestoneCreate, milestoneDelete, milestoneUpdate } from './milestone.js';
 import {
   issueSubscribe,
@@ -43,7 +44,14 @@ import {
   savedViewSetSharing,
   savedViewUpdate,
 } from './saved-view.js';
-import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename, teamSetEstimateScale } from './team.js';
+import {
+  teamCreate,
+  teamMemberAdd,
+  teamMemberRemove,
+  teamRename,
+  teamSetEstimateScale,
+  teamSetLifecycleSettings,
+} from './team.js';
 import { userSetName } from './user.js';
 import { workspaceDelete, workspaceRename, workspaceRestore } from './workspace.js';
 import { workspaceLeave, workspaceMemberRemove, workspaceMemberSetRole } from './workspace-member.js';
@@ -73,6 +81,10 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.set_milestone': issueSetMilestone,
   'issue.set_estimate': issueSetEstimate,
   'issue.move': issueMove,
+  'issue.delete': issueDelete,
+  'issue.restore': issueRestore,
+  'issue.archive': issueArchive,
+  'issue.unarchive': issueUnarchive,
   'issue.add_label': issueAddLabel,
   'issue.remove_label': issueRemoveLabel,
   'issue_relation.add': issueRelationAdd,
@@ -84,6 +96,9 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'reaction.add': reactionAdd,
   'reaction.remove': reactionRemove,
   'label.create': labelCreate,
+  'label.update': labelUpdate,
+  'label.delete': labelDelete,
+  'label.merge': labelMerge,
   'saved_view.create': savedViewCreate,
   'saved_view.update': savedViewUpdate,
   'saved_view.delete': savedViewDelete,
@@ -118,6 +133,7 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'team_member.remove': teamMemberRemove,
   'team.set_cycle_settings': teamSetCycleSettings,
   'team.set_estimate_scale': teamSetEstimateScale,
+  'team.set_lifecycle_settings': teamSetLifecycleSettings,
   'cycle.rename': cycleRename,
   'project.set_overview': projectSetOverview,
   'project.unarchive': projectUnarchive,

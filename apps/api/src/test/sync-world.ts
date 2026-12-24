@@ -8,9 +8,9 @@ import {
   syncEntities,
   syncRowSchemas,
 } from '@thrustq/shared';
-import { eq } from 'drizzle-orm';
+import { eq, isNotNull } from 'drizzle-orm';
 import type { Db } from '../database/database.js';
-import { project, workspaceCounter } from '../database/schema.js';
+import { issue, project, workspaceCounter } from '../database/schema.js';
 import { syncTableOf } from '../sync/sync-rows.js';
 
 // What the property-based sync tests (`sync-properties.spec.ts`) compare the server against: the whole database read
@@ -28,6 +28,8 @@ export interface World {
   readonly nextIssueNumber: ReadonlyMap<string, number>;
   /** `workspace_counter.last_seq` of the workspace under test. */
   readonly lastSeq: number;
+  /** The issues in the trash. `issue.deleted_at` is not on the wire: nobody holds a deleted issue or a row under it. */
+  readonly deletedIssueIds: ReadonlySet<string>;
 }
 
 const toCamel = (key: string) => key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
@@ -54,10 +56,12 @@ export async function readWorld(db: Db, workspaceId: string): Promise<World> {
   ) as unknown as World['rows'];
   const [counter] = await db.select().from(workspaceCounter).where(eq(workspaceCounter.workspaceId, workspaceId));
   const projects = await db.select({ id: project.id, next: project.nextIssueNumber }).from(project);
+  const deleted = await db.select({ id: issue.id }).from(issue).where(isNotNull(issue.deletedAt));
   return {
     rows,
     nextIssueNumber: new Map(projects.map((row) => [row.id, row.next])),
     lastSeq: counter?.lastSeq ?? 0,
+    deletedIssueIds: new Set(deleted.map((row) => row.id)),
   };
 }
 
@@ -70,6 +74,7 @@ export function fingerprint(world: World, withCounters = true): string {
     const sorted = [...world.rows[entity]].sort((a, b) => (a.id < b.id ? -1 : 1));
     hash.update(`${entity}:${JSON.stringify(sorted)};`);
   }
+  hash.update(JSON.stringify([...world.deletedIssueIds].sort()));
   if (withCounters) {
     hash.update(JSON.stringify([...world.nextIssueNumber].sort()));
     hash.update(String(world.lastSeq));
@@ -177,7 +182,7 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'project_update',
     rows.project_update.filter((row) => projects.has(row.project_id)),
   );
-  const issues = byId(rows.issue.filter((row) => projects.has(row.project_id)));
+  const issues = byId(rows.issue.filter((row) => projects.has(row.project_id) && !world.deletedIssueIds.has(row.id)));
   add('issue', [...issues.values()]);
   add(
     'issue_alias',
@@ -403,7 +408,7 @@ function outOfScope(
   const events = byId(world.rows.activity_event);
   const issueSeen = (issueId: unknown) => {
     const issue = issues.get(issueId as string);
-    return issue !== undefined && seen.projects.has(issue.project_id);
+    return issue !== undefined && !world.deletedIssueIds.has(issue.id) && seen.projects.has(issue.project_id);
   };
   switch (entity) {
     case 'workspace':
@@ -430,6 +435,7 @@ function outOfScope(
     case 'project_update':
       return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
     case 'issue':
+      if (world.deletedIssueIds.has(row.id as string)) return 'a deleted issue';
       return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
     case 'issue_alias':
       return issueSeen(row.issue_id) && seen.projects.has(row.project_id as string)
@@ -626,6 +632,9 @@ export function checkActivity(before: World, after: World, actorIds: readonly st
   };
   const labelsBefore = labelsOf(before);
   const labelsAfter = labelsOf(after);
+  // Deleting or merging a label changes many issues and writes no entry: it is a change of the workspace's labels.
+  const stillThere = new Set(after.rows.label.map((row) => row.id));
+  const gone = new Set(before.rows.label.map((row) => row.id).filter((id) => !stillThere.has(id)));
   for (const issue of after.rows.issue) {
     const old = issuesBefore.get(issue.id);
     if (!old) {
@@ -644,14 +653,20 @@ export function checkActivity(before: World, after: World, actorIds: readonly st
     changed('estimate', 'estimate_changed');
     changed('parent_id', 'parent_changed');
     changed('project_id', 'moved');
+    changed('archived_at', issue.archived_at === null ? 'unarchived' : 'archived');
+    const wasDeleted = before.deletedIssueIds.has(issue.id);
+    if (wasDeleted !== after.deletedIssueIds.has(issue.id)) {
+      expect(issue.id, wasDeleted ? 'restored' : 'deleted', wasDeleted ? 'restored' : 'deleted');
+    }
     const was = labelsBefore.get(issue.id) ?? new Set<string>();
     const is = labelsAfter.get(issue.id) ?? new Set<string>();
+    const merged = [...was].some((labelId) => gone.has(labelId));
     for (const labelId of is) {
-      if (!was.has(labelId))
+      if (!was.has(labelId) && !merged)
         expect(issue.id, 'label_added', `label ${labelId} added`, (data) => (data as Row)?.label_id === labelId);
     }
     for (const labelId of was) {
-      if (!is.has(labelId))
+      if (!is.has(labelId) && !gone.has(labelId))
         expect(issue.id, 'label_removed', `label ${labelId} removed`, (data) => (data as Row)?.label_id === labelId);
     }
   }
@@ -703,6 +718,22 @@ export function checkRules(world: World, workspaceId: string): string[] {
   }
   const current = new Set(members.filter((row) => row.removed_at === null).map((row) => row.user_id));
   const projects = byId(rows.project);
+  // Label groups (#697): a group is on no issue and in no group, and an issue has one label of a group.
+  const labels = byId(rows.label);
+  for (const row of rows.label) {
+    if (row.parent_id === null) continue;
+    const group = labels.get(row.parent_id);
+    if (!group?.is_group || row.is_group) problems.push(`label ${row.id} is not in a proper group`);
+  }
+  const slots = new Set<string>();
+  for (const row of rows.issue_label) {
+    const applied = labels.get(row.label_id);
+    if (applied?.is_group) problems.push(`group ${applied.id} is on issue ${row.issue_id}`);
+    if (!applied?.parent_id) continue;
+    const slot = `${row.issue_id}#${applied.parent_id}`;
+    if (slots.has(slot)) problems.push(`issue ${row.issue_id} has two labels of group ${applied.parent_id}`);
+    slots.add(slot);
+  }
   const teamMembers = new Set(rows.team_member.map((row) => `${row.team_id}#${row.user_id}`));
   for (const row of rows.team_member) {
     const team = rows.team.find((candidate) => candidate.id === row.team_id);

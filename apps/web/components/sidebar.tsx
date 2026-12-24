@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  IconArchive,
   IconBell,
   IconBellCog,
   IconBrandGithub,
@@ -21,6 +22,7 @@ import {
   IconSettings,
   IconStack2,
   IconSunMoon,
+  IconTag,
   IconUserCircle,
   IconUserEdit,
   IconUserPlus,
@@ -117,6 +119,7 @@ function WorkspaceMenu({
       id: 'pages',
       items: [
         { id: 'members', label: 'Members', icon: IconUsers, onSelect: open(routes.members(workspace)) },
+        { id: 'labels', label: 'Labels', icon: IconTag, onSelect: open(routes.labels(workspace)) },
         ...(owner
           ? [
               { id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) },
@@ -637,6 +640,12 @@ export function Sidebar({ workspace, className }: Props) {
       </section>
 
       <div className="flex shrink-0 flex-col gap-2">
+        <SidebarItem
+          icon={IconArchive}
+          label="Archive"
+          href={routes.archive(workspace)}
+          selected={isAt(pathname, routes.archive(workspace)) || isAt(pathname, routes.trash(workspace))}
+        />
         {owner && <InviteButton />}
         <SyncIndicator state={sync.state} stopped={needsReload(sync.stopped)} refused={refused} />
       </div>

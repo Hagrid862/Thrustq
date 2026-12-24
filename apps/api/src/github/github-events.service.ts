@@ -8,6 +8,7 @@ import {
   type GitStatusRule,
   gitStatusFor,
   type IssueStatus,
+  isClosedStatus,
 } from '@thrustq/shared';
 import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -51,6 +52,7 @@ interface TargetIssue {
   readonly id: string;
   readonly projectId: string;
   status: IssueStatus;
+  archivedAt: Date | null;
 }
 
 /** What a delivery wrote, recorded in the change log once every row is written. */
@@ -318,7 +320,7 @@ export class GithubEvents {
     return relationsOf(references, await this.idsOf(tx, workspaceId, keysOf(references)));
   }
 
-  /** The issues, locked in id order. One of an archived project is not there: nothing of it changes. */
+  /** The issues, locked in id order. One in the trash or of an archived project is not there: nothing of it changes. */
   private async lockIssues(tx: Transaction, issueIds: readonly string[]): Promise<TargetIssue[]> {
     const ids = [...new Set(issueIds)];
     if (ids.length === 0) return [];
@@ -330,7 +332,7 @@ export class GithubEvents {
       .for('update');
     // Read after the lock, so a move or a change of status that was ahead of this one is seen.
     return tx
-      .select({ id: issue.id, projectId: issue.projectId, status: issue.status })
+      .select({ id: issue.id, projectId: issue.projectId, status: issue.status, archivedAt: issue.archivedAt })
       .from(issue)
       .innerJoin(project, eq(project.id, issue.projectId))
       .where(
@@ -339,6 +341,7 @@ export class GithubEvents {
             issue.id,
             locked.map((row) => row.id),
           ),
+          isNull(issue.deletedAt),
           isNull(project.archivedAt),
         ),
       )
@@ -415,8 +418,17 @@ export class GithubEvents {
     written: Written,
   ): Promise<void> {
     if (status === 'none' || status === target.status || target.status === 'canceled') return;
-    await tx.update(issue).set({ status }).where(eq(issue.id, target.id));
+    // An open status unarchives the issue, as `issue.set_status` does.
+    const reopened = target.archivedAt !== null && !isClosedStatus(status);
+    await tx
+      .update(issue)
+      .set({ status, ...(reopened && { archivedAt: null }) })
+      .where(eq(issue.id, target.id));
     const context = { tx, actor: { userId: delivery.actorId, workspaceId: delivery.workspaceId } };
+    if (reopened) {
+      written.events.push(await writeActivity(context, target.id, 'unarchived', {}));
+      target.archivedAt = null;
+    }
     written.events.push(
       await writeActivity(context, target.id, 'status_changed', { from: target.status, to: status, via: 'github' }),
     );

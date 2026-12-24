@@ -102,6 +102,10 @@ export const exportedLabelSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   color: labelColorSchema,
+  /** A file made before label groups has none of the three. */
+  description: z.string().default(''),
+  parentId: z.uuid().nullable().default(null),
+  isGroup: z.boolean().default(false),
   createdAt: timestamp,
 });
 
@@ -185,6 +189,8 @@ export const exportedIssueSchema = z.object({
   milestoneId: z.uuid().nullable().default(null),
   /** The issue's size, on its team's `estimateScale`. */
   estimate: z.number().int().nullable().default(null),
+  /** When the issue was archived. A file made before archiving has none: null. Issues in the trash are not exported. */
+  archivedAt: timestamp.nullable().default(null),
   createdAt: timestamp,
   updatedAt: timestamp,
   comments: z.array(exportedCommentSchema),

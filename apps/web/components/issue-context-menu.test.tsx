@@ -71,10 +71,23 @@ describe('the context menu of a list row', () => {
       'Copy link',
       'Copy git branch name',
       'Copy prompt',
+      /^Duplicate issue/,
+      /^Archive issue/,
+      /^Delete issue/,
     ])
       await waitFor(() => item(popup, name));
     // Parent and relation commands stay in the command menu.
-    expect(within(popup).queryByRole('menuitem', { name: /parent|block|relat|duplicate/i })).toBeNull();
+    expect(within(popup).queryByRole('menuitem', { name: /parent|block|relat|duplicate of/i })).toBeNull();
+  });
+
+  it('asks before it deletes, once the menu is gone', async () => {
+    const { user } = await openBulk(two(), list);
+    fireEvent.contextMenu(rowOf(1));
+
+    await user.click(await waitFor(async () => item(await menu(), /^Delete issue/)));
+
+    expect(await screen.findByRole('alertdialog', { name: 'Delete WEB-1?' })).toBeDefined();
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('sets the status from its submenu, the current one checked', async () => {

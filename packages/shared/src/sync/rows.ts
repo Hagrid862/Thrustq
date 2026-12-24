@@ -11,6 +11,7 @@ import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
+import { lifecycleMonthsSchema } from '../lifecycle.js';
 import { notificationTypeSchema } from '../notification.js';
 import { projectAccessSchema, workspaceRoleSchema } from '../organization.js';
 import { projectHealthSchema, projectStatusSchema } from '../project.js';
@@ -60,6 +61,12 @@ export const syncRowSchemas = {
     workspace_id: uuidSchema,
     name: z.string(),
     color: labelColorSchema,
+    // Label management (#697). A row without these, from before them, is a plain label in no group.
+    description: z.string().default(''),
+    /** The group the label is in; `null` for a label in none. */
+    parent_id: uuidSchema.nullable().default(null),
+    /** A group holds labels and is never put on an issue. */
+    is_group: z.boolean().default(false),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
@@ -77,6 +84,10 @@ export const syncRowSchemas = {
     cycle_settings_by: uuidSchema.nullable(),
     /** Which estimates the team's issues take; `none` is off. A row from a server before estimates reads as off. */
     estimate_scale: estimateScaleSchema.default('none'),
+    // The lifecycle automations (#697); null while off. A row without the key, from before them, reads as off.
+    auto_close_months: lifecycleMonthsSchema.nullable().default(null),
+    auto_archive_months: lifecycleMonthsSchema.nullable().default(null),
+    lifecycle_settings_by: uuidSchema.nullable().default(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
@@ -156,6 +167,8 @@ export const syncRowSchemas = {
     milestone_id: uuidSchema.nullable().default(null),
     /** The issue's size, on its team's `estimate_scale`. */
     estimate: z.int().positive().nullable().default(null),
+    /** Set while the issue is archived (#697). A row without the key reads as not archived. */
+    archived_at: timestampSchema.nullable().default(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),

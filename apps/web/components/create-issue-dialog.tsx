@@ -36,6 +36,7 @@ import {
   writeLastProject,
 } from '../lib/issue/create-issue';
 import { estimateName } from '../lib/issue/estimate';
+import { pickedLabels } from '../lib/issue/label-groups';
 import { addRelationArgs } from '../lib/issue/relations';
 import { useEstimateScale } from '../lib/issue/use-estimate-scale';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
@@ -157,6 +158,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   );
   const chosenCycle = cycleChoices.cycles.find((cycle) => cycle.id === draft.cycleId);
   const scale = useEstimateScale(draft.projectId);
+  const created = useRef(new Set<string>());
   const chosenLabels = labels.filter((label) => draft.labelIds.includes(label.id));
 
   // The page is about to load again: what is in the form waits in this tab and opens again. `CreateIssueProvider`
@@ -235,6 +237,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     if (!handle) return;
     const outcome = await handle.settled;
     if (outcome.status === 'applied') {
+      created.current.add(id);
       setDraft((current) => ({ ...current, labelIds: [...current.labelIds, id] }));
     } else if (outcome.status === 'rejected' && outcome.code === 'label_name_taken') {
       toast(`A label named “${valid.data}” already exists.`);
@@ -284,6 +287,11 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
             estimate,
             parentId,
             status: duplicate ? 'canceled' : draft.status,
+            // A label deleted or merged while the form was open is left out, not a reason to refuse the issue.
+            labelIds: draft.labelIds.filter(
+              // One made in this form may not have been pulled yet.
+              (labelId) => created.current.has(labelId) || chosenLabels.some((label) => label.id === labelId),
+            ),
           },
           id,
         ),
@@ -522,7 +530,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                     placeholder="Add labels…"
                     items={labelRows}
                     value={draft.labelIds}
-                    onValueChange={(labelIds) => set({ labelIds })}
+                    onValueChange={(labelIds) => set({ labelIds: pickedLabels(labels, draft.labelIds, labelIds) })}
                     create={{
                       label: (query) => `Create label “${query}”`,
                       onCreate: (query) => void createLabel(query),

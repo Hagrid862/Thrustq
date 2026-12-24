@@ -115,7 +115,7 @@ Every status report, oldest first: `id`, `projectId`, `authorId`, `health` (`on_
 
 ### `labels`
 
-Workspace-wide: `id`, `name`, `color` (`red`, `blue`, `purple`, `orange`, `green`), `createdAt`.
+Workspace-wide: `id`, `name`, `color` (`red`, `blue`, `purple`, `orange`, `green`), `description`, `parentId` (the `id` of the [group](../product/labels.md) it is in, or null), `isGroup`, `createdAt`.
 
 ### `cycles`
 
@@ -152,6 +152,7 @@ Grouped by project in the order of `projects`, then by number.
 | `cycleId` | uuid or null | The `id` of an entry of `cycles` (version 2). Null: in no cycle |
 | `milestoneId` | uuid or null | The `id` of an entry of `milestones` |
 | `reactions` | array | The reactions on the description, `{ "userId", "emoji" }` |
+| `archivedAt` | timestamp or null | When the issue was [archived](../product/issue-lifecycle.md). Issues in the trash are not in the file |
 | `createdAt`, `updatedAt` | timestamp | |
 | `comments` | array | Oldest first, below |
 | `activity` | array | Oldest first, below |
@@ -164,7 +165,7 @@ Grouped by project in the order of `projects`, then by number.
 | --- | --- | --- |
 | `id`, `createdAt` | | |
 | `actorId` | uuid | Who made the change. For an automatic unassignment, the person whose action caused it |
-| `kind` | string | `issue_created`, `title_changed`, `description_changed`, `status_changed`, `priority_changed`, `assignee_changed`, `label_added`, `label_removed`, `due_date_changed`, `estimate_changed`, `parent_changed`, `cycle_changed`, `cycle_rollover`, `milestone_changed`, `moved`, `comment_created`, `comment_edited`, `comment_deleted`, `comment_resolved`, `comment_unresolved`, `relation_added`, `relation_removed` |
+| `kind` | string | `issue_created`, `title_changed`, `description_changed`, `status_changed`, `priority_changed`, `assignee_changed`, `label_added`, `label_removed`, `due_date_changed`, `estimate_changed`, `parent_changed`, `cycle_changed`, `cycle_rollover`, `milestone_changed`, `moved`, `comment_created`, `comment_edited`, `comment_deleted`, `comment_resolved`, `comment_unresolved`, `relation_added`, `relation_removed`, `archived`, `unarchived`, `deleted`, `restored` |
 | `data` | object | Old and new values; the shape follows from `kind`, as in the [data model](../architecture/data-model.md#activity_event) (`{ "from": "todo", "to": "done" }`; `label_*` carry `label_id`) |
 | `commentId` | uuid or null | For the comment kinds. The comment may be deleted |
 | `relatedIssue` | object or null | For `relation_added` and `relation_removed`: `{ "projectId", "identifier" }`, the issue at the other end and its ID then. `data` says only how this issue read the relation, so this is what names the other issue, also after the relation was removed. `null` for the other kinds |

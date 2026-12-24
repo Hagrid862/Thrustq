@@ -1,5 +1,5 @@
 {
-  "id": "2866bbc0-846f-455b-9af0-aa1eb91c0c3c",
+  "id": "0bc39f3e-2066-47b4-b581-046cad1171df",
   "prevId": "e959804a-3a1b-49f1-b8d3-2c2ad5bed6b5",
   "version": "7",
   "dialect": "postgresql",
@@ -126,7 +126,7 @@
       "checkConstraints": {
         "activity_event_kind_check": {
           "name": "activity_event_kind_check",
-          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'comment_resolved', 'comment_unresolved', 'relation_added', 'relation_removed', 'milestone_changed', 'estimate_changed')"
+          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'comment_resolved', 'comment_unresolved', 'relation_added', 'relation_removed', 'milestone_changed', 'archived', 'unarchived', 'deleted', 'restored')"
         }
       },
       "isRLSEnabled": false
@@ -1878,12 +1878,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "estimate": {
-          "name": "estimate",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "cycle_id": {
           "name": "cycle_id",
           "type": "uuid",
@@ -1892,6 +1886,30 @@
         },
         "milestone_id": {
           "name": "milestone_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_by": {
+          "name": "deleted_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "detached_parent_id": {
+          "name": "detached_parent_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -1940,6 +1958,44 @@
           ],
           "isUnique": false,
           "where": "\"issue\".\"milestone_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "issue_deleted_at_id_idx": {
+          "name": "issue_deleted_at_id_idx",
+          "columns": [
+            {
+              "expression": "deleted_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"issue\".\"deleted_at\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "issue_detached_parent_id_idx": {
+          "name": "issue_detached_parent_id_idx",
+          "columns": [
+            {
+              "expression": "detached_parent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"issue\".\"detached_parent_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2156,6 +2212,19 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
+        "issue_deleted_by_user_id_fk": {
+          "name": "issue_deleted_by_user_id_fk",
+          "tableFrom": "issue",
+          "tableTo": "user",
+          "columnsFrom": [
+            "deleted_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
         "issue_milestone_fk": {
           "name": "issue_milestone_fk",
           "tableFrom": "issue",
@@ -2223,10 +2292,6 @@
         "issue_priority_check": {
           "name": "issue_priority_check",
           "value": "\"issue\".\"priority\" in ('urgent', 'high', 'medium', 'low', 'none')"
-        },
-        "issue_estimate_check": {
-          "name": "issue_estimate_check",
-          "value": "\"issue\".\"estimate\" between 1 and 100"
         }
       },
       "isRLSEnabled": false
@@ -4752,12 +4817,23 @@
           "primaryKey": false,
           "notNull": false
         },
-        "estimate_scale": {
-          "name": "estimate_scale",
-          "type": "text",
+        "auto_close_months": {
+          "name": "auto_close_months",
+          "type": "smallint",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'none'"
+          "notNull": false
+        },
+        "auto_archive_months": {
+          "name": "auto_archive_months",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lifecycle_settings_by": {
+          "name": "lifecycle_settings_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -4818,6 +4894,19 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
+        "team_lifecycle_settings_by_user_id_fk": {
+          "name": "team_lifecycle_settings_by_user_id_fk",
+          "tableFrom": "team",
+          "tableTo": "user",
+          "columnsFrom": [
+            "lifecycle_settings_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
         "team_default_project_fk": {
           "name": "team_default_project_fk",
           "tableFrom": "team",
@@ -4862,13 +4951,17 @@
           "name": "team_cycle_start_weekday_check",
           "value": "\"team\".\"cycle_start_weekday\" between 0 and 6"
         },
+        "team_auto_close_months_check": {
+          "name": "team_auto_close_months_check",
+          "value": "\"team\".\"auto_close_months\" in (1, 3, 6, 9, 12)"
+        },
+        "team_auto_archive_months_check": {
+          "name": "team_auto_archive_months_check",
+          "value": "\"team\".\"auto_archive_months\" in (1, 3, 6, 9, 12)"
+        },
         "team_name_check": {
           "name": "team_name_check",
           "value": "char_length(btrim(\"team\".\"name\", E' \\t\\n\\r')) between 1 and 80"
-        },
-        "team_estimate_scale_check": {
-          "name": "team_estimate_scale_check",
-          "value": "\"team\".\"estimate_scale\" in ('none', 'exponential', 'fibonacci', 'linear', 'tshirt')"
         }
       },
       "isRLSEnabled": false

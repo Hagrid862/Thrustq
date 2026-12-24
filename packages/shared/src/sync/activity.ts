@@ -14,10 +14,10 @@ export const mutationActivityKinds = {
   'issue.create': ['issue_created'],
   'issue.set_title': ['title_changed'],
   'issue.set_description': ['description_changed'],
-  'issue.set_status': ['status_changed'],
+  'issue.set_status': ['status_changed', 'unarchived'],
   'issue.set_priority': ['priority_changed'],
   'issue.set_assignee': ['assignee_changed'],
-  'issue.add_label': ['label_added'],
+  'issue.add_label': ['label_added', 'label_removed'],
   'issue.remove_label': ['label_removed'],
   'issue.set_due_date': ['due_date_changed'],
   'issue.set_parent': ['parent_changed'],
@@ -25,6 +25,10 @@ export const mutationActivityKinds = {
   'issue.set_milestone': ['milestone_changed'],
   'issue.set_estimate': ['estimate_changed'],
   'issue.move': ['parent_changed', 'cycle_changed', 'milestone_changed', 'moved', 'assignee_changed'],
+  'issue.delete': ['deleted', 'parent_changed'],
+  'issue.restore': ['restored', 'parent_changed'],
+  'issue.archive': ['archived'],
+  'issue.unarchive': ['unarchived'],
   'issue_relation.add': ['relation_added'],
   'issue_relation.remove': ['relation_removed'],
   'comment.create': ['comment_created'],
@@ -34,6 +38,11 @@ export const mutationActivityKinds = {
   'reaction.add': [],
   'reaction.remove': [],
   'label.create': [],
+  'label.update': [],
+  // Changing the workspace's labels is nothing a person did to one issue: no entry, so no webhook and no new activity
+  // for auto-close to count.
+  'label.delete': [],
+  'label.merge': [],
   'assignment.mark_seen': [],
   'assignment.mark_all_seen': [],
   'saved_view.create': [],
@@ -64,6 +73,7 @@ export const mutationActivityKinds = {
   'team_member.remove': ['assignee_changed'],
   'team.set_cycle_settings': [],
   'team.set_estimate_scale': [],
+  'team.set_lifecycle_settings': [],
   'cycle.rename': [],
   'project.create': [],
   'project.rename': [],
@@ -88,5 +98,8 @@ export const mutationActivityKinds = {
  *
  * `cycle_rollover`: the job of #425 moves the issues of an ended cycle to the next one (P3), recorded as the person who
  * last changed the team's cycle settings.
+ *
+ * The lifecycle job (#697) writes `status_changed` (auto-close) and `archived` (auto-archive), with a `reason`. People
+ * write both too, so they are in `mutationActivityKinds` and not here.
  */
 export const jobActivityKinds = ['cycle_rollover'] as const satisfies readonly ActivityEventKind[];

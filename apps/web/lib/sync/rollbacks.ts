@@ -35,6 +35,7 @@ export type Rollback = {
 /** Codes shown inline in the dialog that sent the (online) mutation: it waits for `settled`, no toast. */
 const INLINE_CODES = new Set<RejectionCode>([
   'label_name_taken',
+  'invalid_label',
   'prefix_taken',
   'last_owner',
   'triage_project',
@@ -65,6 +66,8 @@ export function reasonClause(reason: RollbackReason): string | null {
       return 'the assignee can’t see this project';
     case 'invalid_parent':
       return 'it can’t be a sub-issue there';
+    case 'invalid_label':
+      return 'that label can’t be used like that';
     case 'invalid_cycle':
       return 'that cycle belongs to another team';
     case 'description_conflict':

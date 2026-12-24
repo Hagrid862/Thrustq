@@ -71,6 +71,7 @@ describe('the project contract', () => {
     'team.rename',
     'team.set_cycle_settings',
     'team.set_estimate_scale',
+    'team.set_lifecycle_settings',
     'team_member.add',
     'team_member.remove',
   ];
@@ -95,6 +96,7 @@ describe('the project contract', () => {
       'team.rename',
       'team.set_cycle_settings',
       'team.set_estimate_scale',
+      'team.set_lifecycle_settings',
       'team_member.add',
       'team_member.remove',
     ]);

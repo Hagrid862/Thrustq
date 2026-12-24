@@ -203,3 +203,24 @@ export const teamMemberRemove: MutationHandler<'team_member.remove'> = async ({ 
   await writeLostAccessChanges(tx, lost);
   return {};
 };
+
+/**
+ * `team.set_lifecycle_settings` (owners only, online): auto-close and auto-archive, both off by default. The job that
+ * applies them records its changes as the owner who last set them (`lifecycle_settings_by`). Nothing is closed or
+ * archived here: the next run of the job does it.
+ */
+export const teamSetLifecycleSettings: MutationHandler<'team.set_lifecycle_settings'> = async (args, context) => {
+  const { tx, actor } = context;
+  const current = await lockVisibleTeam(context, args.team_id);
+  const autoCloseMonths = args.auto_close_months === undefined ? current.autoCloseMonths : args.auto_close_months;
+  const autoArchiveMonths =
+    args.auto_archive_months === undefined ? current.autoArchiveMonths : args.auto_archive_months;
+  if (autoCloseMonths === current.autoCloseMonths && autoArchiveMonths === current.autoArchiveMonths) return {};
+
+  await tx
+    .update(team)
+    .set({ autoCloseMonths, autoArchiveMonths, lifecycleSettingsBy: actor.userId })
+    .where(eq(team.id, args.team_id));
+  await changes.upsert(tx, 'team', args.team_id);
+  return {};
+};

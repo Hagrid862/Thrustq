@@ -589,7 +589,14 @@ describe('read tools', () => {
   });
 
   it('pages the lists the API answers whole, 50 at a time', async () => {
-    const labels = Array.from({ length: 60 }, (_, index) => ({ id: ids.label, name: `Label ${index}`, color: 'red' }));
+    const labels = Array.from({ length: 60 }, (_, index) => ({
+      id: ids.label,
+      name: `Label ${index}`,
+      color: 'red',
+      description: '',
+      parent_id: null,
+      is_group: false,
+    }));
     const { client } = await start(
       api('read', (request) => (path(request) === `${ws}/labels` ? { body: { labels } } : undefined)),
     );

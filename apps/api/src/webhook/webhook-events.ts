@@ -23,6 +23,8 @@ export function eventOfKind(kind: ActivityEventKind): WebhookEvent | null {
       return 'comment.deleted';
     case 'relation_added':
     case 'relation_removed':
+    // Nothing of an issue in the trash is sent.
+    case 'deleted':
       return null;
     default:
       return 'issue.updated';
@@ -39,6 +41,7 @@ export type ChangedField =
   | { field: 'assignee'; from: unknown; to: unknown; reason: unknown }
   | { field: 'cycle'; from: unknown; to: unknown; reason: unknown }
   | { field: 'milestone'; from: unknown; to: unknown; reason: unknown }
+  | { field: 'archived' | 'deleted'; from: boolean; to: boolean }
   | { field: 'labels'; added: unknown }
   | { field: 'labels'; removed: unknown };
 
@@ -75,6 +78,13 @@ export function changedFieldOf(kind: ActivityEventKind, data: Record<string, unk
       return { field: 'milestone', from: scalar(data.from), to: scalar(data.to), reason: scalar(data.reason) };
     case 'cycle_rollover':
       return { field: 'cycle', from: scalar(data.from), to: scalar(data.to), reason: 'rollover' };
+    case 'archived':
+      return { field: 'archived', from: false, to: true };
+    case 'unarchived':
+      return { field: 'archived', from: true, to: false };
+    // A deletion is no event, so this is the only one about the trash: the issue is back.
+    case 'restored':
+      return { field: 'deleted', from: true, to: false };
     case 'label_added':
       return { field: 'labels', added: scalar(data.label_id) };
     case 'label_removed':

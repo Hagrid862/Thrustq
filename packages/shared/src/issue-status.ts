@@ -4,3 +4,6 @@ import { z } from 'zod';
 export const issueStatusSchema = z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled']);
 
 export type IssueStatus = z.infer<typeof issueStatusSchema>;
+
+/** Done and canceled: no work left. */
+export const isClosedStatus = (status: IssueStatus): boolean => status === 'done' || status === 'canceled';

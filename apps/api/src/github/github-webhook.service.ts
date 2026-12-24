@@ -67,7 +67,7 @@ export class GithubWebhookService {
   ) {}
 
   async receiveGitlab(request: GithubRequest): Promise<{ status: 'ok' }> {
-    const delivery = await this.verify(request, sentByGitlab);
+    const delivery = await this.verify(request, sentByGitlab, 'gitlab');
     const payload = payloadOf(request.body, request.contentType);
     if (request.event === 'Merge Request Hook') {
       const read = readMergeRequest(payload);
@@ -82,7 +82,7 @@ export class GithubWebhookService {
   }
 
   async receive(request: GithubRequest): Promise<{ status: 'ok' }> {
-    const delivery = await this.verify(request, signedByGithub);
+    const delivery = await this.verify(request, signedByGithub, 'github');
     const payload = payloadOf(request.body, request.contentType);
     if (request.event === 'pull_request' || request.event === 'pull_request_review') {
       const parsed = pullRequestEventSchema.safeParse(payload);
@@ -110,7 +110,7 @@ export class GithubWebhookService {
   /**
    * Whose delivery this is, once its proof is checked. An unknown integration and a wrong proof answer alike.
    */
-  private async verify(request: GithubRequest, proof: Proof): Promise<Delivery> {
+  private async verify(request: GithubRequest, proof: Proof, via: Delivery['via']): Promise<Delivery> {
     const [row] = await this.database.db
       .select()
       .from(githubIntegration)
@@ -134,7 +134,7 @@ export class GithubWebhookService {
       .update(githubIntegration)
       .set({ lastDeliveryAt: sql`now()`, updatedAt: sql`${githubIntegration.updatedAt}` })
       .where(eq(githubIntegration.id, row.id));
-    return { workspaceId: row.workspaceId, actorId: row.createdBy, linkCommits: row.linkCommits };
+    return { workspaceId: row.workspaceId, actorId: row.createdBy, linkCommits: row.linkCommits, via };
   }
 
   private unread(request: GithubRequest): void {

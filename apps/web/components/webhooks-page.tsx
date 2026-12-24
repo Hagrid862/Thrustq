@@ -135,9 +135,11 @@ function Webhooks({ userId }: { userId: string }) {
   );
 }
 
-/** A chat webhook has no secret of ours to rotate. */
+/** A chat webhook has no secret of ours to rotate, and its address can't be read back to be checked. */
 const rotateToo = (webhook: Webhook, who: string) =>
-  webhook.format === 'json' ? `, and rotate the secret, which ${who} may know` : '';
+  webhook.format === 'json'
+    ? `, and rotate the secret, which ${who} may know`
+    : '. It is not shown in full: if you are not sure of it, enter it again under Edit first';
 
 type ClickFrom = { currentTarget: HTMLElement };
 

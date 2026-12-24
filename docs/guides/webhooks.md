@@ -16,7 +16,7 @@ A webhook can post a short message to a chat channel instead of the signed JSON 
 
 A message says who did what, names the issue with a link to it, and quotes a new or edited comment (up to 280 characters). Nobody is pinged by it. Delivery, retries, the log and the address rules are those of every webhook. A chat service checks no signature, so there is no secret to copy.
 
-- **The URL is a secret** (whoever has it can post to your channel). It is shown this once; afterwards only the server and the last 4 characters are. To replace it, edit the webhook and enter the new one.
+- **The URL is a secret** (whoever has it can post to your channel). It is shown this once; afterwards only the server, the last 4 characters and a fingerprint (which changes whenever the URL does) are. To replace it, edit the webhook and enter the new one.
 - **Private projects are left out** unless you tick **Include private projects**: everyone in the channel reads the message, not only those who can see the project. It is checked when the message is sent, so an issue moved into a private project stops being named.
 - A webhook of one team posts only that team's events. The move that takes an issue out of the team posts nothing.
 

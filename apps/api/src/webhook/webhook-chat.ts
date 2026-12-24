@@ -42,6 +42,8 @@ export interface ChatEvent {
   readonly changes?: readonly { field: string; to?: unknown }[];
   /** The Markdown of a comment that was written or edited. */
   readonly comment?: string;
+  /** A `comment.updated` that only resolved or reopened the thread: the text did not change. */
+  readonly thread?: 'resolved' | 'reopened';
 }
 
 /** What happened, as the words between the person and the issue's key, and after it. */
@@ -54,7 +56,7 @@ function phrase(event: ChatEvent): [before: string, after: string] {
     case 'comment.created':
       return ['commented on', ''];
     case 'comment.updated':
-      return ['updated a comment on', ''];
+      return [event.thread ? `${event.thread} a thread on` : 'updated a comment on', ''];
     case 'comment.deleted':
       return ['deleted a comment on', ''];
     default: {
@@ -90,14 +92,48 @@ export function plainExcerpt(markdown: string): string {
 const TEST_MESSAGE = 'Test message from Thrustq. This channel is connected.';
 
 const escapeSlack = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-const escapeMarkdown = (text: string) => text.replace(/[\\`*_~|<>[\]()#]/g, '\\$&');
+const escapeMarkdownText = (text: string) => text.replace(/[\\`*_~|<>[\]()#]/g, '\\$&');
+
+/** Punctuation that ends a sentence or wraps an address, and is not part of it. */
+const TRAILING = new Set(['.', ',', ';', ':', '!', '?', '*', '_', '~', '|', "'", '"']);
+
+/**
+ * How much of a run is the address: without the punctuation after it, and without a `)` that nothing in it opens.
+ */
+function addressLength(run: string): number {
+  let open = 0;
+  for (const character of run) open += character === '(' ? 1 : character === ')' ? -1 : 0;
+  let end = run.length;
+  while (end > 0) {
+    const last = run[end - 1] ?? '';
+    if (last === ')' && open < 0) open += 1;
+    else if (!TRAILING.has(last)) break;
+    end -= 1;
+  }
+  return end;
+}
+
+/**
+ * Text for Discord or Teams, escaped but for bare addresses, which a backslash would break. An address run holds no
+ * bracket, backslash or backtick, so it can't make a masked link or take the escape of what follows it.
+ */
+const escapeMarkdown = (text: string) =>
+  text
+    .split(/(https?:\/\/[^\s<>[\]\\`]+)/)
+    .map((part, index) => {
+      if (index % 2 === 0) return escapeMarkdownText(part);
+      const end = addressLength(part);
+      return part.slice(0, end) + escapeMarkdownText(part.slice(end));
+    })
+    .join('');
 
 /** The request body for a chat service. */
 export function chatBody(format: ChatFormat, event: ChatEvent): string {
   const title = cut(event.issue?.title.replace(/\s+/g, ' ') ?? '', TITLE_MAX);
-  const excerpt = event.comment ? plainExcerpt(event.comment) : '';
+  // Resolving a thread does not post its comment again.
+  const excerpt = event.comment && !event.thread ? plainExcerpt(event.comment) : '';
   const [before, after] = phrase(event);
-  const actor = event.actor ?? 'Someone';
+  const actor = (event.actor ?? 'Someone').replace(/\s+/g, ' ');
   const sentence = (plain: (text: string) => string, link: string) =>
     `${plain(actor)} ${before} ${link}${plain(after)}: ${plain(title)}`;
   const { issue } = event;
@@ -106,7 +142,9 @@ export function chatBody(format: ChatFormat, event: ChatEvent): string {
     const text = issue ? sentence(escapeSlack, `<${issue.url}|${issue.key}>`) : TEST_MESSAGE;
     return JSON.stringify({
       text: excerpt ? `${text}\n> ${escapeSlack(excerpt)}` : text,
+      // No previews of addresses or pictures a title or a comment names.
       unfurl_links: false,
+      unfurl_media: false,
     });
   }
   if (format === 'discord') {
@@ -115,6 +153,8 @@ export function chatBody(format: ChatFormat, event: ChatEvent): string {
       content: cut(excerpt ? `${text}\n> ${escapeMarkdown(excerpt)}` : text, 2000),
       // Nobody is pinged, whatever a title says.
       allowed_mentions: { parse: [] },
+      // SUPPRESS_EMBEDS: no previews of addresses a title or a comment names.
+      flags: 4,
     });
   }
   // Teams: the Adaptive Card message a "Workflows" webhook takes.

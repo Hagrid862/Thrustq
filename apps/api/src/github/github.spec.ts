@@ -673,6 +673,25 @@ describe.runIf(hasTestDatabase)('github integration', { timeout: 60_000 }, () =>
       await send(connection, 'Merge Request Hook', mergeRequest({ action: 'merge', state: 'merged' }, 2));
       expect(await statusOf(first.id)).toBe('done');
       expect(await linksOf(first.id)).toMatchObject([{ state: 'merged', author: 'kim' }]);
+      expect(await statusChanges(first.id)).toMatchObject([{ via: 'gitlab' }, { via: 'gitlab' }, { via: 'gitlab' }]);
+    });
+
+    it('takes no repository without a namespace, which could read as a GitHub one', async () => {
+      const { owner, first } = await setup();
+      const connection = await gitlab(owner);
+      const forged = { ...project, web_url: 'https://acme', path_with_namespace: 'app' };
+      await send(connection, 'Merge Request Hook', { ...mergeRequest(), project: forged });
+      expect(await linksOf(first.id)).toHaveLength(0);
+    });
+
+    it('closes a merge request whose source fork is gone', async () => {
+      const { owner, first } = await setup();
+      const connection = await gitlab(owner);
+      const own = { ...project, visibility_level: 0 };
+      await send(connection, 'Merge Request Hook', { ...mergeRequest({ source_project_id: 99 }), project: own });
+      const gone = mergeRequest({ source_project_id: null, action: 'close', state: 'closed' });
+      await send(connection, 'Merge Request Hook', { ...gone, project: own });
+      expect(await linksOf(first.id)).toMatchObject([{ state: 'closed' }]);
     });
 
     it('takes nothing from a fork of a public project until it is merged', async () => {

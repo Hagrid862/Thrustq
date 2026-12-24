@@ -593,9 +593,19 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
       .innerJoin(workspace, eq(workspace.id, project.workspaceId))
       .where(eq(issue.id, id));
     if (!found || (found.access === 'private' && !hook.includePrivate)) return { skipped: 'private_project' };
+    let thread: 'resolved' | 'reopened' | undefined;
+    if (payload.type === 'comment.updated') {
+      const [event] = await this.database.db
+        .select({ kind: activityEvent.kind })
+        .from(activityEvent)
+        .where(eq(activityEvent.id, payload.id));
+      if (event?.kind === 'comment_resolved') thread = 'resolved';
+      else if (event?.kind === 'comment_unresolved') thread = 'reopened';
+    }
     return {
       body: chatBody(format, {
         type: payload.type,
+        thread,
         actor: payload.actor?.name ?? null,
         issue: { key, title, url: `${this.appUrl}/${found.slug}/issue/${key}` },
         changes: data.changes,

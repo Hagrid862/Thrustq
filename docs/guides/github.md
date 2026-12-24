@@ -99,7 +99,9 @@ Merge requests and pushes of GitLab projects (gitlab.com or your own server) lin
 
 What differs from GitHub:
 
-- GitLab does not sign a delivery; it sends the token in `X-Gitlab-Token`. The token is its own, made from the secret, so it can't sign a GitHub delivery.
+- Thrustq checks the **secret token**, which GitLab sends as it is in `X-Gitlab-Token`; it does not read the signing token of GitLab 19.0 and later. The token is its own, made from the secret, so it can't sign a GitHub delivery.
+- GitLab lists only the newest 20 commits of a push, so older ones of the same push neither link nor finish an issue. It sends no push event at all when one push changes more than 3 branches or tags (GitLab's `push_event_hooks_limit`). Merging through a merge request is not affected.
+- GitLab turns a webhook off after 4 failed answers in a row, for good after 40. After you rotate the secret, give GitLab the new token and send a **Test** event.
 - A repository is shown with its host (`gitlab.com/group/app`), and a merge request as `!12`.
 - A **review** is a merge request with reviewers, or an approval by someone other than its author.
 - A merge request from a **fork** of a public or internal project does nothing until it is merged: GitLab doesn't say whether its author belongs to the project.

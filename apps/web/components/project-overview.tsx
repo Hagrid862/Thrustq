@@ -2,6 +2,7 @@
 
 import {
   issuePrioritySchema,
+  isWorkspaceAdmin,
   labelColorSchema,
   type ParsedMutationArgs,
   type ProjectIcon,
@@ -79,7 +80,7 @@ function useSetOverview(projectId: string) {
 
 function Overview({ workspace, project, userId }: { workspace: string; project: SyncRow<'project'>; userId: string }) {
   const team = useRow('team', project.team_id);
-  const owner = useWorkspaceRole(userId) === 'owner';
+  const manages = isWorkspaceAdmin(useWorkspaceRole(userId));
   const health = useProjectHealth(project.id);
   const progress = useProjectProgress(project.id);
   const archived = project.archived_at !== null;
@@ -93,7 +94,7 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
       />
       <ShellContent>
         <div className="flex w-full max-w-720 flex-col gap-32 px-24 py-24 max-md:px-16">
-          {archived && <ArchivedNotice projectId={project.id} owner={owner} />}
+          {archived && <ArchivedNotice projectId={project.id} manages={manages} />}
           <div className="flex flex-wrap items-center gap-16">
             {health ? (
               <HealthBadge health={health} />
@@ -106,14 +107,14 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
           <Description project={project} readOnly={archived} />
           <ProjectInitiatives workspace={workspace} projectId={project.id} readOnly={archived} />
           <ProjectMilestones projectId={project.id} readOnly={archived} />
-          <ProjectUpdates projectId={project.id} readOnly={archived} owner={owner} />
+          <ProjectUpdates projectId={project.id} readOnly={archived} manages={manages} />
         </div>
       </ShellContent>
     </>
   );
 }
 
-function ArchivedNotice({ projectId, owner }: { projectId: string; owner: boolean }) {
+function ArchivedNotice({ projectId, manages }: { projectId: string; manages: boolean }) {
   const engine = useSyncEngine();
   const { unavailable } = useConnectionGuard();
   const unarchive = async () => {
@@ -123,7 +124,7 @@ function ArchivedNotice({ projectId, owner }: { projectId: string; owner: boolea
   return (
     <div className="flex flex-wrap items-center gap-12 rounded-8 border border-border-default p-12">
       <p className="min-w-0 flex-1 text-body text-text-secondary">This project is archived. It is read-only.</p>
-      {owner && (
+      {manages && (
         <Button size="small" aria-disabled={unavailable ? true : undefined} onClick={() => void unarchive()}>
           Unarchive
         </Button>

@@ -1,7 +1,7 @@
 'use client';
 
 import { IconArrowDown, IconArrowUp } from '@tabler/icons-react';
-import { issuePrioritySchema, type SyncRow } from '@thrustq/shared';
+import { issuePrioritySchema, isWorkspaceAdmin, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { useState } from 'react';
 import { dayLabel, progressSentence } from '../lib/project/format';
@@ -46,7 +46,7 @@ const columns: readonly { key: ProjectSortKey; label: string }[] = [
 
 /**
  * Every project the person can see (#696), `/{workspace}/projects`: a table sorted by a column and narrowed by status,
- * health, team and lead. Archived projects are left out until asked for; an owner unarchives one from its row. It reads
+ * health, team and lead. Archived projects are left out until asked for; an owner or admin unarchives one from its row. It reads
  * the local copy, so it works offline.
  */
 export function ProjectsPage({ workspace }: { workspace: string }) {
@@ -54,7 +54,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
   const status = useStoreStatus();
   const sync = useSyncStatus();
   const rows = useProjectList(identity?.userId);
-  const owner = useWorkspaceRole(identity?.userId) === 'owner';
+  const manages = isWorkspaceAdmin(useWorkspaceRole(identity?.userId));
   const [filters, setFilters] = useState<ProjectListFilters>(NO_FILTERS);
   const [sort, setSort] = useState<ProjectSort>({ key: 'name', descending: false });
 
@@ -170,7 +170,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
                 </thead>
                 <tbody>
                   {shown.map((row) => (
-                    <ProjectTableRow key={row.project.id} workspace={workspace} row={row} owner={owner} />
+                    <ProjectTableRow key={row.project.id} workspace={workspace} row={row} manages={manages} />
                   ))}
                 </tbody>
               </table>
@@ -184,7 +184,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
 
 const cell = 'whitespace-nowrap px-8 py-6 text-text-secondary';
 
-function ProjectTableRow({ workspace, row, owner }: { workspace: string; row: ProjectListRow; owner: boolean }) {
+function ProjectTableRow({ workspace, row, manages }: { workspace: string; row: ProjectListRow; manages: boolean }) {
   const { project, health } = row;
   return (
     <tr className="border-border-default border-b hover:bg-surface-hover">
@@ -201,7 +201,7 @@ function ProjectTableRow({ workspace, row, owner }: { workspace: string; row: Pr
           {project.archived_at !== null && (
             <>
               <span className="text-small text-text-tertiary">Archived</span>
-              {owner && <Unarchive project={project} />}
+              {manages && <Unarchive project={project} />}
             </>
           )}
         </span>

@@ -21,8 +21,8 @@ import {
 import { cx } from '../lib/cx';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { safeReportError } from '../lib/report-error';
-import { Query, selectLabels, selectProjectViewers, useStore } from '../lib/store';
-import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
+import { Query, selectLabels, selectProjectViewers, selectWorkspaceRole, useStore } from '../lib/store';
+import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { claimRollbackNotices } from '../lib/sync/rollbacks';
 import { toast } from '../lib/toast';
 import { Button } from './button';
@@ -111,6 +111,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
   const [choices, setChoices] = useState<Record<string, IssueStatus>>({});
   const [busy, setBusy] = useState(false);
 
+  const userId = useSyncIdentity()?.userId;
   const contextNow = () => {
     const query = new Query(store);
     const team = query.row('team', query.row('project', project.id)?.team_id ?? '');
@@ -118,6 +119,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
       people: selectProjectViewers(query, project.id),
       labels: selectLabels(query),
       scale: team?.estimate_scale ?? ('none' as const),
+      makesLabels: !userId || selectWorkspaceRole(query, userId) !== 'guest',
     };
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: the summary is of the copy as it was; the import reads it again.

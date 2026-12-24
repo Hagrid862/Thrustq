@@ -22,6 +22,7 @@ import {
   IconTrash,
   IconUserCircle,
   IconUsers,
+  IconUsersGroup,
 } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { type FavoriteEntry, selectFavorites } from '../favorite/select';
@@ -57,7 +58,10 @@ export function selectNavigationTargets(query: Query, userId: string, workspace:
 
 export type NavigationOptions = {
   workspace: string;
-  owner: boolean;
+  /** An owner or admin: they have workspace settings. */
+  manages: boolean;
+  /** A guest: they have no initiatives (#715). */
+  guest?: boolean;
   targets: NavigationTargets;
   /** Opens a page: the router's `push`. */
   go: (href: string) => void;
@@ -156,7 +160,7 @@ export function favoriteStep({ targets, go }: NavigationOptions): CommandStep {
  * (each a step), and, once something is typed, every team, project and view by name.
  */
 export function navigationCommands(options: NavigationOptions): Command[] {
-  const { workspace, owner, targets, go } = options;
+  const { workspace, manages, targets, go } = options;
   const open = (href: string) => opener(go, href);
 
   const commands: Command[] = [
@@ -288,7 +292,7 @@ export function navigationCommands(options: NavigationOptions): Command[] {
     keywords: ['roadmap'],
     run: open(routes.projects(workspace)),
   });
-  commands.push(
+  const initiativePages: Command[] = [
     {
       id: 'go:initiatives',
       title: 'Go to Initiatives',
@@ -305,7 +309,8 @@ export function navigationCommands(options: NavigationOptions): Command[] {
       keywords: ['roadmap', 'gantt', 'milestones'],
       run: open(routes.timeline(workspace)),
     },
-  );
+  ];
+  if (!options.guest) commands.push(...initiativePages);
   commands.push({
     id: 'go:members',
     title: 'Go to Members',
@@ -314,7 +319,15 @@ export function navigationCommands(options: NavigationOptions): Command[] {
     keywords: ['people'],
     run: open(routes.members(workspace)),
   });
-  if (owner) {
+  commands.push({
+    id: 'go:teams',
+    title: 'Go to Teams',
+    group: 'navigation',
+    icon: IconUsersGroup,
+    keywords: ['join', 'leave'],
+    run: open(routes.teams(workspace)),
+  });
+  if (manages) {
     commands.push({
       id: 'go:settings',
       title: 'Go to Settings',

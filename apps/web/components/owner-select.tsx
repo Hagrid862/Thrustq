@@ -4,7 +4,7 @@ import { personLabel, useUser, useWorkspaceMembers } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { Select } from './select';
 
-/** Picks the owner of an initiative (#709): a current member of the workspace, or nobody. */
+/** Picks the owner of an initiative (#709): a current member of the workspace who is not a guest, or nobody. */
 export function OwnerSelect({
   value,
   disabled,
@@ -14,7 +14,10 @@ export function OwnerSelect({
   disabled?: boolean;
   onChange: (userId: string | null) => void;
 }) {
-  const members = useWorkspaceMembers(useSyncIdentity()?.workspaceId ?? '');
+  // A guest sees no initiative, so can't own one (#715).
+  const members = useWorkspaceMembers(useSyncIdentity()?.workspaceId ?? '').filter(
+    ({ membership }) => membership.role !== 'guest',
+  );
   const owner = useUser(value);
   return (
     <Select value={value ?? ''} disabled={disabled} onChange={(event) => onChange(event.target.value || null)}>

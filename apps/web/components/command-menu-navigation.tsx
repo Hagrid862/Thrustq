@@ -1,6 +1,7 @@
 'use client';
 
 import { IconEdit, IconLogout, IconPlus, IconTarget, IconUserPlus } from '@tabler/icons-react';
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
 import type { Command, CommandSource } from '../lib/command-menu/commands';
@@ -85,7 +86,7 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
       icon: IconUserPlus,
       keywords: ['add member'],
     });
-    // Every member of the workspace makes an initiative (#709).
+    // Every member of the workspace but a guest makes an initiative (#709, #715).
     const initiative = opens('initiative', {
       id: 'create-initiative',
       title: 'Create initiative',
@@ -105,16 +106,17 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
         menu.afterClose(() => void signOut.current());
       },
     };
-    const owner = role === 'owner';
+    const manages = isWorkspaceAdmin(role);
+    const guest = role === 'guest';
     return {
       id: 'workspace',
       commands: [
         create,
-        ...(owner ? [...(hasTeams ? [createOf('project')] : []), createOf('team'), invite] : []),
-        initiative,
+        ...(manages ? [...(hasTeams ? [createOf('project')] : []), createOf('team'), invite] : []),
+        ...(guest ? [] : [initiative]),
         themeCommand(readThemeChoice),
         signOutCommand,
-        ...navigationCommands({ workspace, owner, targets, go: (href) => router.push(href) }),
+        ...navigationCommands({ workspace, manages, guest, targets, go: (href) => router.push(href) }),
       ],
     };
   }, [userId, workspace, role, targets, hasTeams, createIssue, router, online, needsConnection]);

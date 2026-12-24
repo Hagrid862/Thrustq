@@ -20,8 +20,7 @@ import { readThemeChoice } from '../lib/theme';
 import { openWorkspacePage, useWorkspaces } from '../lib/workspace/use-workspaces';
 import { useRegisterCommands } from './command-menu-provider';
 import { useCreateIssue } from './create-issue-provider';
-import { CreateProjectDialog } from './create-project-dialog';
-import { CreateTeamDialog } from './create-team-dialog';
+import { LazyCreateProjectDialog, LazyCreateTeamDialog } from './lazy-create-dialogs';
 import { LazyCreateInitiativeDialog } from './lazy-create-initiative-dialog';
 import { LazyInviteDialog } from './lazy-invite-dialog';
 import { themeCommand } from './theme-command';
@@ -169,8 +168,13 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
   const created = (prefix: string) => router.push(routes.project(workspace, prefix));
   return (
     <>
-      <CreateProjectDialog open={dialog === 'project'} onOpenChange={close} teamId={pageTeamId} onCreated={created} />
-      <CreateTeamDialog open={dialog === 'team'} onOpenChange={close} onCreated={created} />
+      <LazyCreateProjectDialog
+        open={dialog === 'project'}
+        onOpenChange={close}
+        teamId={pageTeamId}
+        onCreated={created}
+      />
+      <LazyCreateTeamDialog open={dialog === 'team'} onOpenChange={close} onCreated={created} />
       <LazyCreateInitiativeDialog
         open={dialog === 'initiative'}
         onOpenChange={close}

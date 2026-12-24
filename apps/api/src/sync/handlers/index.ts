@@ -20,6 +20,7 @@ import {
 } from './issue.js';
 import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
 import { issueRelationAdd, issueRelationRemove } from './issue-relation.js';
+import { issueTemplateCreate, issueTemplateDelete, issueTemplateUpdate } from './issue-template.js';
 import { labelCreate } from './label.js';
 import { milestoneCreate, milestoneDelete, milestoneUpdate } from './milestone.js';
 import {
@@ -124,4 +125,7 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'project_update.create': projectUpdateCreate,
   'project_update.edit': projectUpdateEdit,
   'project_update.delete': projectUpdateDelete,
+  'issue_template.create': issueTemplateCreate,
+  'issue_template.update': issueTemplateUpdate,
+  'issue_template.delete': issueTemplateDelete,
 };

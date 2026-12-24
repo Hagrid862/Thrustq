@@ -131,6 +131,9 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'project_update.create': () => 'New project update',
   'project_update.edit': () => 'Edit of a project update',
   'project_update.delete': () => 'Deletion of a project update',
+  'issue_template.create': (_, args) => `New template${named(text(args.name))}`,
+  'issue_template.update': (_, args) => `Change of the template${named(text(args.name))}`,
+  'issue_template.delete': () => 'Deletion of a template',
   'project_member.add': () => 'New member of a project',
   'project_member.remove': () => 'Removal of a project member',
 };

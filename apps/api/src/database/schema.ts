@@ -49,7 +49,9 @@ import {
   projectIconSchema,
   projectStatusSchema,
   REACTION_EMOJI_MAX_LENGTH,
+  type RepeatUnit,
   rejectedResultSchema,
+  repeatUnitSchema,
   type SavedViewFilters,
   type SavedViewLayout,
   type SavedViewScope,
@@ -59,6 +61,10 @@ import {
   savedViewScopeSchema,
   syncChangeOpSchema,
   syncEntities,
+  TEMPLATE_DUE_IN_DAYS_MAX,
+  TEMPLATE_REPEAT_EVERY_MAX,
+  TEMPLATE_SUB_ISSUE_LIMIT,
+  type TemplateSubIssue,
   WEBHOOK_DISABLED_REASON_MAX_LENGTH,
   WEBHOOK_URL_MAX_LENGTH,
   type WebhookDeliveryEvent,
@@ -1099,6 +1105,70 @@ export const favorite = pgTable(
   ],
 );
 
+/**
+ * Issue templates (#703): a preset of an issue and its sub-issues, of the workspace (`team_id` null) or of a team. A
+ * team template with a project may repeat; `jobs/recurring-issues.ts` then makes its issues. The ids inside
+ * `label_ids` and `sub_issues` have no foreign keys: whoever uses a template drops the ones that are gone.
+ */
+export const issueTemplate = pgTable(
+  'issue_template',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    teamId: uuid().references(() => team.id, { onDelete: 'restrict' }),
+    name: text().notNull(),
+    title: text().notNull(),
+    description: text().notNull(),
+    status: text().$type<IssueStatus>(),
+    priority: text().$type<IssuePriority>(),
+    assigneeId: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    labelIds: uuid().array().notNull(),
+    projectId: uuid().references(() => project.id, { onDelete: 'restrict' }),
+    dueInDays: integer(),
+    subIssues: jsonb().$type<TemplateSubIssue[]>().notNull(),
+    repeatUnit: text().$type<RepeatUnit>(),
+    repeatEvery: integer(),
+    repeatFrom: date({ mode: 'string' }),
+    repeatNext: date({ mode: 'string' }),
+    repeatLast: date({ mode: 'string' }),
+    repeatBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    createdBy: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('issue_template_workspace_id_idx').on(t.workspaceId),
+    // What the job looks for: the schedules that are due.
+    index('issue_template_repeat_next_idx').on(t.repeatNext).where(sql`${t.repeatNext} is not null`),
+    check('issue_template_name_check', isName(t.name)),
+    check('issue_template_title_check', isAtMost(t.title, ISSUE_TITLE_MAX_LENGTH)),
+    check('issue_template_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
+    check('issue_template_status_check', isOneOf(t.status, issueStatusSchema.options)),
+    check('issue_template_priority_check', isOneOf(t.priority, issuePrioritySchema.options)),
+    check('issue_template_due_in_days_check', sql`${t.dueInDays} between 0 and ${number(TEMPLATE_DUE_IN_DAYS_MAX)}`),
+    check(
+      'issue_template_sub_issues_check',
+      sql`jsonb_typeof(${t.subIssues}) = 'array' and jsonb_array_length(${t.subIssues}) <= ${number(TEMPLATE_SUB_ISSUE_LIMIT)}`,
+    ),
+    check('issue_template_project_check', sql`${t.projectId} is null or ${t.teamId} is not null`),
+    check('issue_template_repeat_unit_check', isOneOf(t.repeatUnit, repeatUnitSchema.options)),
+    check(
+      'issue_template_repeat_every_check',
+      sql`${t.repeatEvery} between 1 and ${number(TEMPLATE_REPEAT_EVERY_MAX)}`,
+    ),
+    // A schedule is whole or absent, and needs a project to make issues in.
+    check(
+      'issue_template_repeat_check',
+      sql`num_nonnulls(${t.repeatUnit}, ${t.repeatEvery}, ${t.repeatFrom}, ${t.repeatNext}, ${t.repeatBy}) in (0, 5)
+        and (${t.repeatUnit} is null or ${t.projectId} is not null)`,
+    ),
+  ],
+);
+
 // Sync (ADR 0002, data-model.md "Sync"). Server-only: none of these syncs. Only `src/sync/change-writer.ts` writes
 // `workspace_counter` and `change`; `src/sync/change-writer.spec.ts` fails when other code does.
 
@@ -1705,4 +1775,5 @@ export type WebhookDeliveryRow = typeof webhookDelivery.$inferSelect;
 export type IssueGitLink = typeof issueGitLink.$inferSelect;
 export type NewWebhookDeliveryRow = typeof webhookDelivery.$inferInsert;
 export type Favorite = typeof favorite.$inferSelect;
+export type IssueTemplate = typeof issueTemplate.$inferSelect;
 export type NewFavorite = typeof favorite.$inferInsert;

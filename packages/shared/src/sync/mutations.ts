@@ -9,6 +9,7 @@ import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
+import { createIssueTemplateSchema, updateIssueTemplateSchema } from '../issue-template.js';
 import { notificationTypeSchema } from '../notification.js';
 import { personNameSchema, projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
 import { projectHealthSchema, projectIconSchema, projectStatusSchema } from '../project.js';
@@ -675,6 +676,30 @@ export const projectUpdateDelete = defineMutation({
   online: true,
 });
 
+// Issue templates and their schedules (#703): a workspace template by an owner, a team template by the team's people.
+
+export const issueTemplateCreate = defineMutation({
+  name: 'issue_template.create',
+  args: createIssueTemplateSchema,
+  result: empty,
+  online: true,
+});
+
+/** Replaces what a person edits of a template; where it belongs stays. */
+export const issueTemplateUpdate = defineMutation({
+  name: 'issue_template.update',
+  args: updateIssueTemplateSchema,
+  result: empty,
+  online: true,
+});
+
+export const issueTemplateDelete = defineMutation({
+  name: 'issue_template.delete',
+  args: z.strictObject({ template_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
 /** Every mutation of protocol version 1. Server handlers and client mutators are keyed by these names. */
 export const mutationRegistry = createMutationRegistry([
   issueCreate,
@@ -743,6 +768,9 @@ export const mutationRegistry = createMutationRegistry([
   projectUpdateCreate,
   projectUpdateEdit,
   projectUpdateDelete,
+  issueTemplateCreate,
+  issueTemplateUpdate,
+  issueTemplateDelete,
 ]);
 
 type Definition = (typeof mutationRegistry.definitions)[number];

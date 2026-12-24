@@ -38,6 +38,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `30-delete-workspace.json`           | An owner schedules the deletion with the name typed, everyone gets the date, and takes it back; a member may not (#700)                             |
 | `31-favorites.json`                  | Favorites: only the person's own rows, added at the end, reordered and removed offline; a target they cannot see is refused (#699)                  |
 | `32-saved-view-nested-filters.json`  | Saved view filters v3: groups, a date range and the new fields are stored as sent; a v2 filter stays version 2 (#706)                               |
+| `33-issue-templates.json`            | Issue templates: a member receives the workspace and team ones, never one in a project they can't see; used offline; a move takes it back (#703)    |
 
 ## Format
 

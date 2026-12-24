@@ -246,6 +246,15 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'favorite',
     rows.favorite.filter((row) => row.user_id === userId && row.workspace_id === workspaceId),
   );
+  // Issue templates (#703): who sees the project it names, else its team, else every member.
+  add(
+    'issue_template',
+    rows.issue_template.filter(
+      (row) =>
+        row.workspace_id === workspaceId &&
+        (row.project_id !== null ? projects.has(row.project_id) : row.team_id === null || teams.has(row.team_id)),
+    ),
+  );
   add(
     'issue_git_link',
     rows.issue_git_link.filter((row) => issues.has(row.issue_id)),
@@ -322,6 +331,11 @@ export class LocalCopy {
     this.removeWhere('team', (row) => teams.has(row.id as string));
     this.removeWhere('team_member', (row) => teams.has(row.team_id as string));
     this.removeWhere('cycle', (row) => teams.has(row.team_id as string));
+    // A template goes with the project it names, else with its team (#703).
+    this.removeWhere(
+      'issue_template',
+      (row) => projects.has(row.project_id as string) || teams.has(row.team_id as string),
+    );
   }
 
   private removeWhere(entity: SyncEntity, test: (row: Row) => boolean): void {
@@ -467,6 +481,12 @@ function outOfScope(
       return row.user_id === userId && row.workspace_id === workspaceId ? null : "someone else's group collapse";
     case 'favorite':
       return row.user_id === userId && row.workspace_id === workspaceId ? null : "someone else's favorite";
+    case 'issue_template':
+      if (row.workspace_id !== workspaceId) return 'another workspace';
+      if (row.project_id !== null) {
+        return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
+      }
+      return row.team_id === null || seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
   }
 }
 

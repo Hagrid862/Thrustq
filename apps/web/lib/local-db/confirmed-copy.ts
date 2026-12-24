@@ -103,12 +103,15 @@ export async function purgeScopes(db: LocalDatabase, purge: PullChanges['purge']
       .anyOf(projects)
       .filter((view) => view.shared_with_team_id !== null)
       .delete();
+    // A template that names a project is delivered with it (#703).
+    await db.issue_template.where('project_id').anyOf(projects).delete();
   }
   if (teams.length > 0) {
     await db.team_member.where('team_id').anyOf(teams).delete();
     await db.cycle.where('team_id').anyOf(teams).delete();
     // The views shared with the team, the person's own included: they are delivered with the team (#444).
     await db.saved_view.where('shared_with_team_id').anyOf(teams).delete();
+    await db.issue_template.where('team_id').anyOf(teams).delete();
     await db.team.bulkDelete(teams);
   }
 }

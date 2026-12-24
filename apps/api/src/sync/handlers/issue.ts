@@ -26,11 +26,17 @@ import { notifyMentions, recordMentions } from './mention.js';
 import { createNotifications, recordNotifications } from './notify.js';
 import { recordReferences, relateReferences } from './references.js';
 import { chosenStatus, forgetStatusNames, statusChangeNames } from './status.js';
+import { createdStatus, slaClock } from './triage.js';
 
 /** Locks the issue row, then checks visibility (step 3) and `archived` (step 5). Returns the issue as it is now. */
-async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, issueId: string) {
+async function lockVisibleIssue(context: MutationContext, issueId: string) {
+  const { tx, actor, permissions } = context;
   // Lock first, then check: a concurrent move or edit has committed by the time the checks read the row.
-  await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, issueId)).for('update');
+  await tx
+    .select({ id: issue.id, at: slaClock(context) })
+    .from(issue)
+    .where(eq(issue.id, issueId))
+    .for('update');
   const current = await permissions.assertCanSeeIssue(tx, actor, issueId);
   await assertProjectNotArchived(tx, current.projectId);
   return current;
@@ -129,11 +135,12 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   const { id, project_id: projectId, title } = args;
   const cycleId = args.cycle_id ?? null;
   // Locks only a row of this workspace; whether the person may see it is checked below.
-  await tx
-    .select({ id: project.id })
+  const [locked] = await tx
+    .select({ id: project.id, triage: team.triageEnabled, at: slaClock(context) })
     .from(project)
+    .innerJoin(team, eq(team.id, project.teamId))
     .where(and(eq(project.id, projectId), eq(project.workspaceId, actor.workspaceId)))
-    .for('no key update');
+    .for('no key update', { of: project });
   const inProject = await permissions.assertCanSeeProject(tx, actor, projectId);
   // The project row first, then the cycle's team row: the order of the README's "One lock order" (see `lockCycle`).
   const cycleRow = cycleId === null ? null : await lockCycle(context, cycleId);
@@ -168,7 +175,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
     }
   }
   const chosen = await chosenStatus(context, projectId, args.status_id);
-  const status = chosen?.category ?? args.status ?? 'backlog';
+  const status =
+    chosen?.category ?? args.status ?? (await createdStatus(context, inProject.teamId, locked?.triage ?? false));
   // Without a cycle of its own, an issue created as started joins the running one, where the team asks for that.
   const joins = cycleId ?? (await cycleToJoin(context, projectId, null, status));
   const labelIds = oneOfEachGroup(wantedLabels);
@@ -366,6 +374,24 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async (args, 
   const eventIds = [eventId, unarchivedId, joinedId].filter((id) => id !== null);
   await changes.upsert(context.tx, 'activity_event', eventIds);
   await recordNotifications(context.tx, notified);
+  return {};
+};
+
+/**
+ * `issue.snooze`: out of the triage queue until a time, or back in it with `null`. Only an issue in triage is snoozed,
+ * so one accepted meanwhile is left as it is. No Activity: nothing about the issue changed, only when to look at it.
+ */
+export const issueSnooze: MutationHandler<'issue.snooze'> = async ({ issue_id, until }, context) => {
+  const current = await lockVisibleIssue(context, issue_id);
+  const snoozedUntil = until === null ? null : new Date(until);
+  if (current.status !== 'triage' || (current.snoozedUntil?.getTime() ?? null) === (snoozedUntil?.getTime() ?? null))
+    return {};
+
+  await context.tx
+    .update(issue)
+    .set({ snoozedUntil, snoozedBy: until === null ? null : context.actor.userId, updatedAt: sql`${issue.updatedAt}` })
+    .where(eq(issue.id, issue_id));
+  await changes.upsert(context.tx, 'issue', issue_id);
   return {};
 };
 

@@ -106,10 +106,16 @@ export function columnKeyIn(
  * Why the issue can't move to the column, or `null` when it can. The server refuses the same: saying so before the card
  * moves is better than rolling it back.
  */
-export function moveRefusal(query: Query, issueId: string, { grouping, value }: GroupRef): string | null {
+export function moveRefusal(query: Query, issueId: string, { grouping, value, status }: GroupRef): string | null {
   if (value === null) return null;
   const issue = query.row('issue', issueId);
   if (!issue) return null;
+  if (grouping === 'status') {
+    // Set by their own actions: a duplicate names the issue it duplicates, and triage is for new issues (#708).
+    const category = status?.category ?? value;
+    if (category === 'duplicate') return 'Use “Mark as duplicate of…” on the issue instead.';
+    if (category === 'triage') return 'Only new issues wait in triage.';
+  }
   if (grouping === 'cycle') {
     const teamId = query.row('project', issue.project_id)?.team_id;
     return query.row('cycle', value)?.team_id === teamId ? null : 'That cycle belongs to another team.';

@@ -91,6 +91,11 @@ export const mutationActivityKinds = {
   'team_status.reorder': [],
   'team.set_estimate_scale': [],
   'team.set_lifecycle_settings': [],
+  'team.set_triage': [],
+  'team.set_sla_rules': [],
+  // Snoozing changes only when a person sees the issue in the queue.
+  'issue.snooze': [],
+  'issue.mark_duplicate': ['relation_added', 'status_changed'],
   'cycle.rename': [],
   'team.set_cycle_options': [],
   'cycle.set_description': [],

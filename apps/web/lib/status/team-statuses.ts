@@ -3,7 +3,7 @@
  * `issue.status_id` the team's status inside it. Where the local copy has no statuses of a team, the six categories
  * stand in, under their usual names.
  */
-import { type IssueStatus, issueStatusSchema, type LabelColor, type SyncRow, statusOfIssue } from '@thrustq/shared';
+import { type IssueStatus, type LabelColor, type SyncRow, statusOfIssue, workflowStatusSchema } from '@thrustq/shared';
 import { statusNames } from '../../components/status-icon';
 import type { Query } from '../store/query';
 
@@ -45,14 +45,19 @@ export function toChoice(row: SyncRow<'team_status'>): StatusChoice {
   return { category: row.category, id: row.id, name: row.name, color: row.color };
 }
 
-export const categoryChoices: readonly StatusChoice[] = issueStatusSchema.options.map((category) => ({
+export const categoryChoices: readonly StatusChoice[] = workflowStatusSchema.options.map((category) => ({
   category,
   name: statusNames[category],
 }));
 
-/** What a picker offers for a team: its statuses, or the six categories. */
+const isWorkflow = (status: SyncRow<'team_status'>) => workflowStatusSchema.safeParse(status.category).success;
+
+/**
+ * What a picker offers for a team: its statuses, or the six categories. Never Triage or Duplicate, which are not picked:
+ * an issue gets there by being created by an outsider, or by being marked a duplicate of another (#708).
+ */
 export function statusChoices(rows: readonly SyncRow<'team_status'>[]): readonly StatusChoice[] {
-  return rows.length > 0 ? rows.map(toChoice) : categoryChoices;
+  return rows.length > 0 ? rows.filter(isWorkflow).map(toChoice) : categoryChoices;
 }
 
 /** The value of a choice in a picker. */

@@ -35,6 +35,7 @@ export * from './reaction.js';
 // Types only: the schemas are the API's (`@thrustq/shared/sentry`), and zod calls are not dropped from the web bundle.
 export type * from './sentry.js';
 export * from './session.js';
+export * from './sla.js';
 export * from './sync/index.js';
 export * from './team.js';
 export * from './team-status.js';

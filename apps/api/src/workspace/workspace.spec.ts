@@ -158,20 +158,20 @@ describe.runIf(hasTestDatabase)('POST /api/workspaces', () => {
       { seq: 3, entity: 'workspace_member', entityId: members[0]?.id, op: 'upsert' },
       { seq: 4, entity: 'team', entityId: created.team.id, op: 'upsert' },
       { seq: 5, entity: 'team_member', entityId: teamMembers[0]?.id, op: 'upsert' },
-      // The six default statuses of the first team.
-      ...[6, 7, 8, 9, 10, 11].map((seq) => ({
+      // The eight default statuses of the first team.
+      ...[6, 7, 8, 9, 10, 11, 12, 13].map((seq) => ({
         seq,
         entity: 'team_status',
         entityId: expect.any(String),
         op: 'upsert',
       })),
-      { seq: 12, entity: 'project', entityId: created.triageProject.id, op: 'upsert' },
+      { seq: 14, entity: 'project', entityId: created.triageProject.id, op: 'upsert' },
     ]);
     const [counter] = await database.db
       .select()
       .from(workspaceCounter)
       .where(eq(workspaceCounter.workspaceId, workspaceId));
-    expect(counter?.lastSeq).toBe(12);
+    expect(counter?.lastSeq).toBe(14);
 
     const current = await me(first.id);
     expect(current.workspace).toMatchObject(created.workspace);

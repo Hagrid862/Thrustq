@@ -1,5 +1,5 @@
 {
-  "id": "c68e7966-4294-4471-89a9-fc0b35e3d356",
+  "id": "438f62aa-7c2e-4351-8e10-c4e9c963faf1",
   "prevId": "94efa890-dea1-42ed-a663-acaf96df07f7",
   "version": "7",
   "dialect": "postgresql",
@@ -249,12 +249,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "name": {
           "name": "name",
           "type": "text",
@@ -315,21 +309,6 @@
           "method": "btree",
           "with": {}
         },
-        "api_token_workspace_id_idx": {
-          "name": "api_token_workspace_id_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "api_token_expires_at_idx": {
           "name": "api_token_expires_at_idx",
           "columns": [
@@ -353,19 +332,6 @@
           "tableTo": "user",
           "columnsFrom": [
             "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "api_token_workspace_id_workspace_id_fk": {
-          "name": "api_token_workspace_id_workspace_id_fk",
-          "tableFrom": "api_token",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
           ],
           "columnsTo": [
             "id"
@@ -1918,7 +1884,7 @@
       "checkConstraints": {
         "group_collapse_status_check": {
           "name": "group_collapse_status_check",
-          "value": "\"group_collapse\".\"status\" in ('backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled')"
+          "value": "\"group_collapse\".\"status\" in ('triage', 'backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled', 'duplicate')"
         }
       },
       "isRLSEnabled": false
@@ -2722,6 +2688,48 @@
           "primaryKey": false,
           "notNull": false
         },
+        "sla_started_at": {
+          "name": "sla_started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sla_breaches_at": {
+          "name": "sla_breaches_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sla_completed_at": {
+          "name": "sla_completed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "snoozed_until": {
+          "name": "snoozed_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "snoozed_by": {
+          "name": "snoozed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sla_risk_noticed_for": {
+          "name": "sla_risk_noticed_for",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sla_breach_noticed_for": {
+          "name": "sla_breach_noticed_for",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "archived_at": {
           "name": "archived_at",
           "type": "timestamp with time zone",
@@ -2865,6 +2873,38 @@
           ],
           "isUnique": false,
           "where": "\"issue\".\"status_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "issue_snoozed_until_idx": {
+          "name": "issue_snoozed_until_idx",
+          "columns": [
+            {
+              "expression": "snoozed_until",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"issue\".\"snoozed_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "issue_sla_running_idx": {
+          "name": "issue_sla_running_idx",
+          "columns": [
+            {
+              "expression": "sla_breaches_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"issue\".\"sla_completed_at\" is null and \"issue\".\"sla_breach_noticed_for\" is distinct from \"issue\".\"sla_breaches_at\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -3148,7 +3188,7 @@
         },
         "issue_status_check": {
           "name": "issue_status_check",
-          "value": "\"issue\".\"status\" in ('backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled')"
+          "value": "\"issue\".\"status\" in ('triage', 'backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled', 'duplicate')"
         },
         "issue_priority_check": {
           "name": "issue_priority_check",
@@ -6567,6 +6607,37 @@
           "notNull": true,
           "default": "'none'"
         },
+        "triage_enabled": {
+          "name": "triage_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "sla_urgent_hours": {
+          "name": "sla_urgent_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sla_high_hours": {
+          "name": "sla_high_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sla_medium_hours": {
+          "name": "sla_medium_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sla_low_hours": {
+          "name": "sla_low_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "auto_close_months": {
           "name": "auto_close_months",
           "type": "smallint",
@@ -6758,6 +6829,10 @@
         "team_estimate_scale_check": {
           "name": "team_estimate_scale_check",
           "value": "\"team\".\"estimate_scale\" in ('none', 'exponential', 'fibonacci', 'linear', 'tshirt')"
+        },
+        "team_sla_hours_check": {
+          "name": "team_sla_hours_check",
+          "value": "least(\"team\".\"sla_urgent_hours\", \"team\".\"sla_high_hours\", \"team\".\"sla_medium_hours\", \"team\".\"sla_low_hours\") >= 1 and greatest(\"team\".\"sla_urgent_hours\", \"team\".\"sla_high_hours\", \"team\".\"sla_medium_hours\", \"team\".\"sla_low_hours\") <= 8760"
         }
       },
       "isRLSEnabled": false
@@ -7021,7 +7096,7 @@
       "checkConstraints": {
         "team_status_category_check": {
           "name": "team_status_category_check",
-          "value": "\"team_status\".\"category\" in ('backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled')"
+          "value": "\"team_status\".\"category\" in ('triage', 'backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled', 'duplicate')"
         },
         "team_status_name_check": {
           "name": "team_status_name_check",

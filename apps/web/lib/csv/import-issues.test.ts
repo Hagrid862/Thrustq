@@ -169,8 +169,15 @@ describe('importRequests', () => {
     const requests = importRequests(made, 'project', context.labels, () => `id${++next}`);
     expect(requests).toEqual([
       { name: 'label.create', args: { id: 'id1', name: 'New', color: 'blue' } },
-      { name: 'issue.create', args: { id: 'id2', project_id: 'project', title: 'A', label_ids: [BUG, 'id1'] } },
-      { name: 'issue.create', args: { id: 'id3', project_id: 'project', title: 'B', parent_id: 'id2' } },
+      // The status is named even when it is Backlog, so none of them waits in a triage queue (#708).
+      {
+        name: 'issue.create',
+        args: { id: 'id2', project_id: 'project', title: 'A', status: 'backlog', label_ids: [BUG, 'id1'] },
+      },
+      {
+        name: 'issue.create',
+        args: { id: 'id3', project_id: 'project', title: 'B', status: 'backlog', parent_id: 'id2' },
+      },
     ]);
   });
 });

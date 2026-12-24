@@ -228,6 +228,13 @@ export class WorkspaceExportService {
             cycleCooldownWeeks: row.cycleCooldownWeeks,
             cycleAutoAdd: row.cycleAutoAdd,
             estimateScale: row.estimateScale,
+            triageEnabled: row.triageEnabled,
+            slaRules: {
+              urgent: row.slaUrgentHours,
+              high: row.slaHighHours,
+              medium: row.slaMediumHours,
+              low: row.slaLowHours,
+            },
             statuses: statuses
               .filter((status) => status.teamId === row.id)
               .map(({ id, category, name, color }) => ({ id, category, name, color })),
@@ -495,6 +502,9 @@ export class WorkspaceExportService {
         cycleId: row.cycleId && cycleIds.has(row.cycleId) ? row.cycleId : null,
         milestoneId: row.milestoneId,
         estimate: row.estimate,
+        slaStartedAt: row.slaStartedAt ? iso(row.slaStartedAt) : null,
+        slaBreachesAt: row.slaBreachesAt ? iso(row.slaBreachesAt) : null,
+        slaCompletedAt: row.slaCompletedAt ? iso(row.slaCompletedAt) : null,
         archivedAt: row.archivedAt ? iso(row.archivedAt) : null,
         createdAt: iso(row.createdAt),
         updatedAt: iso(row.updatedAt),

@@ -223,6 +223,10 @@ describe.runIf(hasTestDatabase)('several workspaces per person', () => {
       { name: 'favorite.add', args: { kind: 'issue', target_id: ids.issueP } },
       { name: 'issue.subscribe', args: { issue_id: ids.issueP } },
       { name: 'issue.set_reminder', args: { issue_id: ids.issueP, remind_at: '2099-01-01T00:00:00.000Z' } },
+      { name: 'issue.snooze', args: { issue_id: ids.issueP, until: '2099-01-01T00:00:00.000Z' } },
+      { name: 'issue.mark_duplicate', args: { issue_id: own.issue, duplicate_of_id: ids.issueP } },
+      { name: 'team.set_triage', args: { team_id: ids.teamT, enabled: true } },
+      { name: 'team.set_sla_rules', args: { team_id: ids.teamT, urgent: 1 } },
       { name: 'workspace_member.set_role', args: { user_id: user, role: 'admin' } },
       { name: 'workspace_member.remove', args: { user_id: user } },
     ];

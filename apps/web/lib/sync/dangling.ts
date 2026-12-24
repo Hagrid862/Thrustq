@@ -13,6 +13,7 @@ import type { SyncEntity } from '@thrustq/shared';
 const ANCHORS = [
   ['issue_id', 'issue'],
   ['related_issue_id', 'issue'],
+  ['duplicate_of_id', 'issue'],
   ['comment_id', 'comment'],
   ['notification_id', 'notification'],
   ['project_id', 'project'],

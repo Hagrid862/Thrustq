@@ -1171,12 +1171,14 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
     it('lists the statuses in workflow order and the priorities, highest first', async () => {
       const statuses = statusListSchema.parse((await get(`${base()}/statuses`)).body);
       expect(statuses.statuses.map((entry) => entry.id)).toEqual([
+        'triage',
         'backlog',
         'todo',
         'in_progress',
         'in_review',
         'done',
         'canceled',
+        'duplicate',
       ]);
       expect(statuses.priorities.map((entry) => entry.id)).toEqual(['urgent', 'high', 'medium', 'low', 'none']);
     });

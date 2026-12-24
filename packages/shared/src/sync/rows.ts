@@ -93,6 +93,12 @@ export const syncRowSchemas = {
     cycle_auto_add: z.boolean().default(false),
     /** Which estimates the team's issues take; `none` is off. A row from a server before estimates reads as off. */
     estimate_scale: estimateScaleSchema.default('none'),
+    // Triage and SLA rules (#708). A row without the keys, from before them, reads as off.
+    triage_enabled: z.boolean().default(false),
+    sla_urgent_hours: z.int().positive().nullable().default(null),
+    sla_high_hours: z.int().positive().nullable().default(null),
+    sla_medium_hours: z.int().positive().nullable().default(null),
+    sla_low_hours: z.int().positive().nullable().default(null),
     // The lifecycle automations (#697); null while off. A row without the key, from before them, reads as off.
     auto_close_months: lifecycleMonthsSchema.nullable().default(null),
     auto_archive_months: lifecycleMonthsSchema.nullable().default(null),
@@ -229,6 +235,12 @@ export const syncRowSchemas = {
     milestone_id: uuidSchema.nullable().default(null),
     /** The issue's size, on its team's `estimate_scale`. */
     estimate: z.int().positive().nullable().default(null),
+    /** The SLA of the issue (#708), all `null` without one. See `slaAfter` and `slaStateOf`. */
+    sla_started_at: timestampSchema.nullable().default(null),
+    sla_breaches_at: timestampSchema.nullable().default(null),
+    sla_completed_at: timestampSchema.nullable().default(null),
+    /** An issue in triage is out of the queue until then. */
+    snoozed_until: timestampSchema.nullable().default(null),
     /** Set while the issue is archived (#697). A row without the key reads as not archived. */
     archived_at: timestampSchema.nullable().default(null),
     created_at: timestampSchema,

@@ -55,6 +55,11 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
     const status = own ?? statusNames[args.status as IssueStatus];
     return `Status of ${issueName(query, args.issue_id)}${status ? `, changed to ${status}` : ''}`;
   },
+  'issue.snooze': (query, args) =>
+    args.until === null
+      ? `Return of ${issueName(query, args.issue_id)} to the triage queue`
+      : `Snooze of ${issueName(query, args.issue_id)}`,
+  'issue.mark_duplicate': (query, args) => `Duplicate mark on ${issueName(query, args.issue_id)}`,
   'issue.set_priority': (query, args) => {
     const priority = priorityNames[args.priority as IssuePriority];
     return `Priority of ${issueName(query, args.issue_id)}${priority ? `, changed to ${priority}` : ''}`;
@@ -142,6 +147,8 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'team_status.delete': () => 'Deletion of a status of a team',
   'team_status.reorder': () => 'New order of the statuses of a team',
   'team.set_lifecycle_settings': () => 'Auto-close and auto-archive of a team',
+  'team.set_triage': () => 'Triage queue of a team',
+  'team.set_sla_rules': () => 'SLA rules of a team',
   'cycle.rename': () => 'New name of a cycle',
   'team.set_cycle_options': () => 'Cycle settings of a team',
   'cycle.set_description': () => 'Description of a cycle',

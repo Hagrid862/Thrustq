@@ -47,6 +47,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `39-team-statuses.json`              | A team's own statuses: added, renamed, reordered and deleted by an owner; refused names, the last of a category and a member; an issue put on one, by id and by category alone (#714) |
 | `40-initiatives.json`                | Initiatives: created, changed and deleted, updates posted, edited and deleted; a person gets only the links to projects they see (#709)                                               |
 | `41-roles-and-public-teams.json`     | A public team reaches a member who is not in it; join and leave; a sub-team stays hidden; a guest receives only their team, and starts over when who they know changes (#715)         |
+| `42-triage-sla.json`                 | Triage and SLA: who starts in triage, snooze and the comment that ends it, accept, mark as duplicate, and SLA times a client works out offline (#708)                                 |
 
 ## Format
 

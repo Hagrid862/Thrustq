@@ -16,13 +16,14 @@ import { initiativeStatusSchema } from '../initiative.js';
 import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
-import { issueStatusSchema } from '../issue-status.js';
+import { issueStatusSchema, workflowStatusSchema } from '../issue-status.js';
 import { createIssueTemplateSchema, updateIssueTemplateSchema } from '../issue-template.js';
 import { lifecycleMonthsSchema } from '../lifecycle.js';
 import { notificationTypeSchema } from '../notification.js';
 import { personNameSchema, projectPrefixSchema, teamAccessSchema, workspaceRoleSchema } from '../organization.js';
 import { projectHealthSchema, projectIconSchema, projectStatusSchema } from '../project.js';
 import { emojiSchema } from '../reaction.js';
+import { slaHoursSchema } from '../sla.js';
 import { teamStatusNameSchema } from '../team-status.js';
 import { createMutationRegistry, defineMutation } from './registry.js';
 import { savedViewFiltersSchema } from './rows.js';
@@ -138,6 +139,25 @@ export const issueSetDueDate = defineMutation({
 export const issueSetEstimate = defineMutation({
   name: 'issue.set_estimate',
   args: issueField({ estimate: estimateSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
+/** Takes an issue in triage out of the queue until `until`; `null` brings it back. An issue not in triage is left. */
+export const issueSnooze = defineMutation({
+  name: 'issue.snooze',
+  args: issueField({ until: timestampSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
+/** Marks the issue as a duplicate of another: the `duplicate_of` relation and the Duplicate status in one. */
+export const issueMarkDuplicate = defineMutation({
+  name: 'issue.mark_duplicate',
+  args: issueField({ duplicate_of_id: uuidSchema }).refine((args) => args.issue_id !== args.duplicate_of_id, {
+    message: 'An issue is not a duplicate of itself',
+    path: ['duplicate_of_id'],
+  }),
   result: empty,
   online: false,
 });
@@ -668,6 +688,32 @@ export const teamSetEstimateScale = defineMutation({
   online: true,
 });
 
+/** Turns the team's triage queue on or off. Issues already in triage stay there. */
+export const teamSetTriage = defineMutation({
+  name: 'team.set_triage',
+  args: z.strictObject({ team_id: uuidSchema, enabled: z.boolean() }),
+  result: empty,
+  online: true,
+});
+
+/** The team's SLA rules, hours by priority, `null` for none. A key left out keeps its value. */
+export const teamSetSlaRules = defineMutation({
+  name: 'team.set_sla_rules',
+  args: z
+    .strictObject({
+      team_id: uuidSchema,
+      urgent: slaHoursSchema.nullable().optional(),
+      high: slaHoursSchema.nullable().optional(),
+      medium: slaHoursSchema.nullable().optional(),
+      low: slaHoursSchema.nullable().optional(),
+    })
+    .refine((args) => [args.urgent, args.high, args.medium, args.low].some((hours) => hours !== undefined), {
+      message: 'Needs at least one of urgent, high, medium, low',
+    }),
+  result: empty,
+  online: true,
+});
+
 export const teamMemberAdd = defineMutation({
   name: 'team_member.add',
   args: z.strictObject({ team_id: uuidSchema, user_id: uuidSchema }),
@@ -689,7 +735,7 @@ export const teamStatusCreate = defineMutation({
   args: z.strictObject({
     id: uuid7Schema,
     team_id: uuidSchema,
-    category: issueStatusSchema,
+    category: workflowStatusSchema,
     name: teamStatusNameSchema,
     color: labelColorSchema.nullable().optional(),
   }),
@@ -1104,6 +1150,8 @@ export const mutationRegistry = createMutationRegistry([
   issueSetCycle,
   issueSetMilestone,
   issueSetEstimate,
+  issueSnooze,
+  issueMarkDuplicate,
   issueMove,
   issueDelete,
   issueRestore,
@@ -1163,6 +1211,8 @@ export const mutationRegistry = createMutationRegistry([
   teamStatusDelete,
   teamStatusReorder,
   teamSetEstimateScale,
+  teamSetTriage,
+  teamSetSlaRules,
   teamSetLifecycleSettings,
   cycleRename,
   teamSetCycleOptions,

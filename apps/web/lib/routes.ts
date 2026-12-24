@@ -76,6 +76,8 @@ export const routes = {
   teams: (workspace: string) => `/${segment(workspace)}/teams`,
   team: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}`,
   teamSettings: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/settings`,
+  /** A team's triage queue (#708). */
+  triage: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/triage`,
   /** A team's cycle by its number (P1, #427): its issues, list or board, with dates and progress. */
   cycle: (workspace: string, teamId: string, number: number) =>
     `/${segment(workspace)}/team/${segment(teamId)}/cycle/${segment(String(number))}`,
@@ -141,6 +143,7 @@ export const routePatterns: Record<RouteName, string> = {
   teams: '/[workspace]/teams',
   team: '/[workspace]/team/[teamId]',
   teamSettings: '/[workspace]/team/[teamId]/settings',
+  triage: '/[workspace]/team/[teamId]/triage',
   cycle: '/[workspace]/team/[teamId]/cycle/[number]',
   cycles: '/[workspace]/team/[teamId]/cycles',
   project: '/[workspace]/project/[prefix]',

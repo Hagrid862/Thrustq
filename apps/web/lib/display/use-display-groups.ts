@@ -30,12 +30,17 @@ export function useDisplayGroups(
   );
 }
 
-/** Whether a group's "+" can start an issue in it: not in the group of an archived project, which takes none. */
-export function useCanCreateIn({ grouping, value }: GroupRef): boolean {
+/**
+ * Whether a group's "+" can start an issue in it: not in the group of an archived project, which takes none, nor in a
+ * Triage or Duplicate one, which no picker offers (#708).
+ */
+export function useCanCreateIn({ grouping, value, status }: GroupRef): boolean {
   const userId = useSyncIdentity()?.userId ?? '';
+  const category = grouping === 'status' ? (status?.category ?? value) : null;
+  const offered = category !== 'triage' && category !== 'duplicate';
   return useQuery(
-    `group-create:${userId}:${grouping}:${value}`,
-    (query) => grouping !== 'project' || value === null || canPickProject(query, userId, value),
+    `group-create:${userId}:${grouping}:${value}:${offered}`,
+    (query) => offered && (grouping !== 'project' || value === null || canPickProject(query, userId, value)),
   );
 }
 

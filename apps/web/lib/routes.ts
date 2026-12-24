@@ -53,8 +53,8 @@ export function isProjectPrefix(value: string): boolean {
 
 const segment = encodeURIComponent;
 
-/** Another workspace for someone who has one (#716). Of no workspace, so outside every slug and the table below. */
-export const createWorkspacePath = '/create-workspace';
+/** Another workspace for someone who has one (#716): the start page with its form, so outside the table below. */
+export const createWorkspacePath = '/?new-workspace';
 
 /** Builders for every page of the shell. Arguments are raw values; each is encoded once, here. */
 export const routes = {

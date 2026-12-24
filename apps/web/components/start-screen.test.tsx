@@ -46,8 +46,39 @@ describe('StartScreen', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.mocked(redirectToSignIn).mockClear();
+    window.history.replaceState(null, '', '/');
     localStorage.clear();
     sessionStorage.clear();
+  });
+
+  describe('another workspace (#716)', () => {
+    beforeEach(() => window.history.replaceState(null, '', '/?new-workspace'));
+
+    it('shows the form to someone who has one and may make another, and opens the new one', async () => {
+      const fetch = stubApi({ ...member, canCreateWorkspace: true });
+      const navigate = vi.fn();
+      render(<StartScreen navigate={navigate} />);
+      await heading('Create a workspace');
+      expect(screen.getByRole('link', { name: 'Cancel' }).getAttribute('href')).toBe('/');
+      expect(screen.queryByRole('button', { name: 'Use a different email' })).toBeNull();
+      await userEvent.setup().keyboard('Acme{Enter}');
+      await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/acme/project/ACM?first-run'));
+      expect(requests(fetch)).toContain('/api/workspaces');
+    });
+
+    it('sends someone who may not create one on to their workspace', async () => {
+      stubApi(member);
+      const navigate = vi.fn();
+      render(<StartScreen navigate={navigate} />);
+      await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/acme/my-issues'));
+      expect(screen.queryByRole('textbox')).toBeNull();
+    });
+
+    it('is the first run for someone in no workspace', async () => {
+      stubApi(newcomer);
+      render(<StartScreen navigate={vi.fn()} />);
+      await heading('Name your workspace');
+    });
   });
 
   it('takes a new allowlisted user from the name to the app in one pass', async () => {

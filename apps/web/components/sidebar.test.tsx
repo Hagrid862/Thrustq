@@ -595,7 +595,7 @@ describe('Sidebar', () => {
         rememberWorkspaces({ userId: ANA, workspaces: [acme], canCreate: true });
         const { user, menu } = await open(ANA);
         await user.click(within(menu).getByRole('menuitem', { name: 'Create workspace' }));
-        expect(openWorkspacePage).toHaveBeenCalledWith('/create-workspace');
+        expect(openWorkspacePage).toHaveBeenCalledWith('/?new-workspace');
       });
 
       it('says nothing of workspaces to someone who has just this one and may make none', async () => {

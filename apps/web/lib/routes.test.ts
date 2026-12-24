@@ -108,7 +108,6 @@ describe('isWorkspaceSlug', () => {
       'favicon.ico',
       'a b',
       'api',
-      'create-workspace',
       'dev',
       'invite',
       'sign-in',

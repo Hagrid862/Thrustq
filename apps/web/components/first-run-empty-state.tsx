@@ -7,8 +7,8 @@ import { routes } from '../lib/routes';
 import { useQuery, useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useCreateIssue } from './create-issue-provider';
-import { CreateProjectDialog } from './create-project-dialog';
 import { EmptyState } from './empty-state';
+import { LazyCreateProjectDialog } from './lazy-create-dialogs';
 
 type Props = {
   /** The workspace slug from the address. */
@@ -51,7 +51,7 @@ export function FirstRunEmptyState({ workspace, prefix }: Props) {
         }
       />
       {manages && (
-        <CreateProjectDialog
+        <LazyCreateProjectDialog
           open={open}
           onOpenChange={setOpen}
           teamId={teamId}

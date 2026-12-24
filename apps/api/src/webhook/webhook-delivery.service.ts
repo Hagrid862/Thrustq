@@ -15,6 +15,7 @@ import {
   change,
   issue,
   project,
+  team,
   type WebhookRow,
   webhook,
   webhookDelivery,
@@ -589,8 +590,9 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
 
   /**
    * The payload as a chat message (#707). A chat channel has readers the webhook's maker did not pick one by one, so an
-   * issue of a private project is left out unless an owner chose to include it, asked of the project the issue is in
-   * now. The move that took an issue out of a team names no issue to say anything about, and is left out too.
+   * issue of a private project, or of any project of a private team, is left out unless an owner chose to include it,
+   * asked of the project the issue is in now. The move that took an issue out of a team names no issue to say anything
+   * about, and is left out too.
    */
   private async chatMessageOf(
     hook: WebhookRow,
@@ -620,12 +622,14 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
     const deleted = payload.type === 'issue.deleted';
     if (title === undefined && !deleted) return { skipped: 'left_team' };
     const [found] = await this.database.db
-      .select({ access: project.access, slug: workspace.slug })
+      .select({ access: project.access, teamAccess: team.access, slug: workspace.slug })
       .from(issue)
       .innerJoin(project, eq(project.id, issue.projectId))
+      .innerJoin(team, eq(team.id, project.teamId))
       .innerJoin(workspace, eq(workspace.id, project.workspaceId))
       .where(eq(issue.id, id));
-    if (!found || (found.access === 'private' && !hook.includePrivate)) return { skipped: 'private_project' };
+    const isPrivate = found?.access === 'private' || found?.teamAccess === 'private';
+    if (!found || (isPrivate && !hook.includePrivate)) return { skipped: 'private_project' };
     let thread: 'resolved' | 'reopened' | undefined;
     if (payload.type === 'comment.updated') {
       const [event] = await this.database.db

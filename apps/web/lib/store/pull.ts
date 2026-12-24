@@ -65,9 +65,9 @@ function purgeScopes(tx: StoreTransaction, purge: PullChanges['purge']): void {
     deleteWhere(tx, 'milestone', inProject);
     deleteWhere(tx, 'project_update', inProject);
     deleteWhere(tx, 'initiative_project', inProject);
-    deleteDocuments(tx, inProject);
     // A template that names a project is delivered with it (#703).
     deleteWhere(tx, 'issue_template', inProject);
+    deleteDocuments(tx, inProject);
     deleteWhere(tx, 'project_update_comment', inProject);
     deleteWhere(tx, 'project_update_reaction', inProject);
     for (const id of projects) tx.deleteConfirmed('project', id);

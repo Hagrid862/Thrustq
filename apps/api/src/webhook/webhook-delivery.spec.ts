@@ -15,6 +15,7 @@ import {
   change,
   comment,
   project,
+  team,
   webhook,
   webhookDelivery,
   workspaceCounter,
@@ -2024,9 +2025,12 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
 
   describe('chat formats (#707)', () => {
     const textOf = (index = 0) => payloadOf(index).text as string;
+    /** A new team is private: made public here, so that only the project says what is private. */
+    const openTeam = (w: World) => database.db.update(team).set({ access: 'public' }).where(eq(team.id, w.team.id));
 
     it('posts a message with a link, and leaves a private project out unless an owner chose it', async () => {
       const w = await world();
+      await openTeam(w);
       const { id: webhookId } = await hook(w, { format: 'slack' });
       await newIssue(w, w.open.id, 'In the open');
       await newIssue(w, w.secret.id, 'zq-hidden');
@@ -2045,8 +2049,27 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
       expect(textOf()).toContain('zq-chosen');
     });
 
+    it('follows the team’s access too, in issue and comment messages', async () => {
+      const w = await world();
+      const { id: webhookId } = await hook(w, { format: 'slack', events: ['issue.created', 'comment.created'] });
+      const issueId = await newIssue(w, w.open.id, 'zq-team');
+      await pushAs(w, w.owner, 'comment.create', { id: uuid7(), issue_id: issueId, body: 'zq-said' });
+      await delivery.run();
+      expect(hits).toHaveLength(0);
+      expect((await rows(webhookId)).map((row) => row.error)).toEqual([
+        'skipped:private_project',
+        'skipped:private_project',
+      ]);
+
+      await database.db.update(webhook).set({ includePrivate: true }).where(eq(webhook.id, webhookId));
+      await newIssue(w, w.open.id, 'zq-chosen');
+      await delivery.run();
+      expect(textOf()).toContain('zq-chosen');
+    });
+
     it('asks where the issue is when it is sent, not when it happened', async () => {
       const w = await world();
+      await openTeam(w);
       await hook(w, { format: 'discord' });
       const issueId = await newIssue(w, w.open.id, 'Was open');
       await pushAs(w, w.owner, 'issue.move', { issue_id: issueId, project_id: w.secret.id });

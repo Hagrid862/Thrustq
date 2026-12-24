@@ -98,7 +98,7 @@ const bringing = (heavy: RegExp, except: readonly string[] = []) =>
     .filter((entry) => !except.includes(entry))
     .flatMap((entry) => [...packagesOf(entry)].filter(([name]) => heavy.test(name)).map(([, chain]) => chain));
 
-const renderer = /^(react-markdown|remark-gfm|remark-parse|unified)$/;
+const renderer = /^(react-markdown|mdast-util-gfm|micromark-extension-gfm|remark-parse|unified)$/;
 const dragLibrary = /^@dnd-kit\//;
 
 describe('the walk', () => {
@@ -132,6 +132,13 @@ describe('first load', () => {
     const lazy = 'components/invite-dialog.tsx';
     expect(existsSync(path.join(root, lazy))).toBe(true);
     expect(entries.filter((entry) => reach(entry).files.includes(lazy))).toEqual([]);
+  });
+
+  it('has the create project and create team dialogs on no page', () => {
+    for (const lazy of ['components/create-project-dialog.tsx', 'components/create-team-dialog.tsx']) {
+      expect(existsSync(path.join(root, lazy))).toBe(true);
+      expect(entries.filter((entry) => reach(entry).files.includes(lazy))).toEqual([]);
+    }
   });
 
   it('has the CSV import and export on no page', () => {

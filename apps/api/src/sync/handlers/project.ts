@@ -109,7 +109,7 @@ export const projectCreate: MutationHandler<'project.create'> = async (args, con
   await lockVisibleTeam(context, team_id);
   const [taken] = await tx.select({ id: project.id }).from(project).where(eq(project.id, id));
   if (taken) throw new MutationRejection('id_conflict', 'This id is already in use');
-  const memberIds = args.access === 'private' ? await privateMemberIds(context, team_id, args.member_ids) : [];
+  const memberIds = args.access === 'private' ? await privateMemberIds(context, team_id, args.member_ids ?? []) : [];
   await assertTeamMembers(context, team_id, memberIds);
 
   await insertProject(context, { id, workspaceId: actor.workspaceId, teamId: team_id, name, prefix, access });

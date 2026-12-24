@@ -223,6 +223,11 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'project_update',
     rows.project_update.filter((row) => projects.has(row.project_id)),
   );
+  // Only the links to projects the person can see (#709), and a guest holds nothing of initiatives (#715).
+  const guest = currentMembership(world, workspaceId, userId)?.role === 'guest';
+  add('initiative', guest ? [] : rows.initiative.filter((row) => row.workspace_id === workspaceId));
+  add('initiative_project', guest ? [] : rows.initiative_project.filter((row) => projects.has(row.project_id)));
+  add('initiative_update', guest ? [] : rows.initiative_update.filter((row) => row.workspace_id === workspaceId));
   const issues = byId(rows.issue.filter((row) => projects.has(row.project_id) && !world.deletedIssueIds.has(row.id)));
   add('issue', [...issues.values()]);
   add(
@@ -379,6 +384,7 @@ export class LocalCopy {
     this.removeWhere('project_member', (row) => projects.has(row.project_id as string));
     this.removeWhere('milestone', (row) => projects.has(row.project_id as string));
     this.removeWhere('project_update', (row) => projects.has(row.project_id as string));
+    this.removeWhere('initiative_project', (row) => projects.has(row.project_id as string));
     // The references: every alias and every Activity reference that names a purged project, wherever its issue is.
     this.removeWhere('activity_event_ref', (row) => projects.has(row.project_id as string));
     this.removeWhere('issue_alias', (row) => projects.has(row.project_id as string));
@@ -490,6 +496,11 @@ function outOfScope(
       return row.workspace_id === workspaceId ? null : 'another workspace';
     case 'label':
       return row.workspace_id === workspaceId ? null : 'another workspace';
+    case 'initiative':
+    case 'initiative_update':
+      // `seen.people` is null for everyone but a guest.
+      if (seen.people) return 'an initiative, sent to a guest';
+      return row.workspace_id === workspaceId ? null : 'another workspace';
     case 'team':
       return seen.teams.has(row.id as string) ? null : 'a team the person cannot see';
     case 'team_member':
@@ -502,6 +513,9 @@ function outOfScope(
     case 'project_member':
     case 'milestone':
     case 'project_update':
+      return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
+    case 'initiative_project':
+      if (seen.people) return 'an initiative, sent to a guest';
       return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
     case 'issue':
       if (world.deletedIssueIds.has(row.id as string)) return 'a deleted issue';

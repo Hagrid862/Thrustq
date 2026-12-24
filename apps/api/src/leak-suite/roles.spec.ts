@@ -7,6 +7,7 @@ import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { ApiTokenService } from '../auth/api-token.service.js';
 import type { Transaction } from '../database/database.js';
 import {
+  initiative,
   issueTemplate,
   projectMember,
   rateLimitCounter,
@@ -17,6 +18,9 @@ import {
 } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createInitiative,
+  createInitiativeProject,
+  createInitiativeUpdate,
   createIssue,
   createIssueTemplate,
   createLabel,
@@ -79,6 +83,8 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
   const projects = {} as Record<Place, string>;
   const issues = {} as Record<Place, string>;
   let labelId: string;
+  const goal = { id: '', reportId: '' };
+  const GOAL_ENTITIES = ['initiative', 'initiative_project', 'initiative_update'];
 
   const who = (person: Person) => as(app, people[person]);
   const base = () => `/api/workspaces/${workspaceId}`;
@@ -134,6 +140,14 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
     }
     labelId = (await createLabel(db, { workspaceId, name: 'shared-label' })).id;
     await createIssueTemplate(db, { workspaceId, createdBy: people.owner, name: 'zq-workspace-template' });
+    const made = await createInitiative(db, { workspaceId, creatorId: people.owner, name: 'zq-goal-name' });
+    goal.id = made.id;
+    // Of the guest's own project too: they learn of the goal through neither.
+    for (const place of ['g', 'o'] as const) {
+      await createInitiativeProject(db, { initiativeId: made.id, projectId: projects[place] });
+    }
+    const report = { initiativeId: made.id, authorId: people.owner, body: 'zq-goal-update' };
+    goal.reportId = (await createInitiativeUpdate(db, report)).id;
   });
   afterAll(() => app?.close());
 
@@ -491,6 +505,41 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
       await refused('member', 'issue_template.delete', { template_id: template?.id }, 'forbidden');
     });
 
+    it('shows a guest no initiative, and lets them change none', async () => {
+      const answer = await pull(app, people.guest, workspaceId, null);
+      expect(answer.parsed?.changes.filter((c) => GOAL_ENTITIES.includes(c.entity))).toEqual([]);
+      expect(JSON.stringify(answer.body)).not.toContain('zq-goal');
+      const create = { id: uuid7(), name: 'x' };
+      await refused('guest', 'initiative.create', create, 'forbidden');
+      const of = { initiative_id: goal.id };
+      await refused('guest', 'initiative.update', { ...of, name: 'x' }, 'not_found');
+      await refused('guest', 'initiative.delete', of, 'not_found');
+      await refused('guest', 'initiative.add_project', { ...of, project_id: projects.g }, 'not_found');
+      await refused('guest', 'initiative.remove_project', { ...of, project_id: projects.g }, 'not_found');
+      const post = { id: uuid7(), ...of, health: 'on_track', body: 'x' };
+      await refused('guest', 'initiative_update.create', post, 'not_found');
+      const report = { initiative_update_id: goal.reportId };
+      await refused('guest', 'initiative_update.edit', { ...report, body: 'x' }, 'not_found');
+      await refused('guest', 'initiative_update.delete', report, 'not_found');
+      await refused('owner', 'initiative.update', { ...of, owner_id: people.guest }, 'membership_invalid');
+    });
+
+    it('lets an admin, not a member, delete another person’s initiative and update', async () => {
+      const id = uuid7();
+      const reportId = uuid7();
+      await applied('owner', 'initiative.create', { id, name: 'other' });
+      await applied('owner', 'initiative_update.create', {
+        id: reportId,
+        initiative_id: id,
+        health: 'at_risk',
+        body: 'b',
+      });
+      await refused('member', 'initiative_update.delete', { initiative_update_id: reportId }, 'forbidden');
+      await refused('member', 'initiative.delete', { initiative_id: id }, 'forbidden');
+      await applied('admin', 'initiative_update.delete', { initiative_update_id: reportId });
+      await applied('admin', 'initiative.delete', { initiative_id: id });
+    });
+
     it('does not let an owner who is demoted while their change waits still make an owner', async () => {
       await database.db.update(workspaceMember).set({ role: 'owner' }).where(membership('teammate'));
       const result = await whileLocked(
@@ -543,6 +592,9 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
       const after = await pull(app, people.guest, workspaceId, before.cursor, before.held);
       const text = JSON.stringify(after.body);
       expect(text).toContain('zq-workspace-template');
+      expect(text).toContain('zq-goal-name');
+      expect(text).toContain('zq-goal-update');
+      expect(after.parsed?.changes.map((c) => c.entity)).toContain('initiative_project');
       expect(after.parsed?.changes.filter((c) => c.entity === 'user')).toHaveLength(PEOPLE.length);
       expect(after.parsed?.bootstrap.teams).toContain(teams.o);
       expectNoLeak(
@@ -553,12 +605,16 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
     });
 
     it('rebuilds the copy of a member who becomes a guest, with nothing of the public teams', async () => {
+      await applied('owner', 'initiative.update', { initiative_id: goal.id, owner_id: people.teammate });
       const before = await fresh('teammate');
       await applied('admin', 'workspace_member.set_role', { user_id: people.teammate, role: 'guest' });
+      const [owned] = await database.db.select().from(initiative).where(eq(initiative.id, goal.id));
+      expect(owned?.ownerId).toBeNull();
       const reset = await pull(app, people.teammate, workspaceId, before.cursor, before.held);
       expect(reset.body).toMatchObject({ type: 'reset' });
       const again = await pull(app, people.teammate, workspaceId, null, NOTHING);
       expect(JSON.stringify(again.body)).not.toContain('zq-o-');
+      expect(JSON.stringify(again.body)).not.toContain('zq-goal');
       const [row] = await database.db
         .select({ role: workspaceMember.role })
         .from(workspaceMember)

@@ -22,6 +22,8 @@ const ANCHORS = [
   ['parent_id', 'issue'],
   ['milestone_id', 'milestone'],
   ['project_update_id', 'project_update'],
+  ['initiative_id', 'initiative'],
+  ['initiative_update_id', 'initiative_update'],
 ] as const satisfies readonly (readonly [string, SyncEntity])[];
 
 /** Mutations whose `id` is a row they create. */
@@ -34,6 +36,8 @@ const CREATES_ID = new Set([
   'project.create',
   'milestone.create',
   'project_update.create',
+  'initiative.create',
+  'initiative_update.create',
 ]);
 
 export type Anchor = { entity: SyncEntity; id: string };

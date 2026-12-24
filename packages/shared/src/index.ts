@@ -11,6 +11,7 @@ export * from './favorite.js';
 export * from './git.js';
 export * from './group-collapse.js';
 export * from './health.js';
+export * from './initiative.js';
 export * from './invitation.js';
 export * from './issue.js';
 export * from './issue-api.js';

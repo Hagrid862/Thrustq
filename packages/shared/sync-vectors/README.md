@@ -45,7 +45,8 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `37-issue-templates.json`            | Issue templates: a member receives the workspace and team ones, never one in a project they can't see; used offline; a move takes it back (#703)                                      |
 | `38-inbox-actions.json`              | Snooze a notification, delete one and the read ones, set and remove a reminder, all offline (#704)                                                                                    |
 | `39-team-statuses.json`              | A team's own statuses: added, renamed, reordered and deleted by an owner; refused names, the last of a category and a member; an issue put on one, by id and by category alone (#714) |
-| `40-roles-and-public-teams.json`     | A public team reaches a member who is not in it; join and leave; a sub-team stays hidden; a guest receives only their team, and starts over when who they know changes (#715)         |
+| `40-initiatives.json`                | Initiatives: created, changed and deleted, updates posted, edited and deleted; a person gets only the links to projects they see (#709)                                               |
+| `41-roles-and-public-teams.json`     | A public team reaches a member who is not in it; join and leave; a sub-team stays hidden; a guest receives only their team, and starts over when who they know changes (#715)         |
 
 ## Format
 

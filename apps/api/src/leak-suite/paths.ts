@@ -218,7 +218,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
 
 /**
  * - `member`: any member who can see the project the mutation names (issues, comments, labels, a project's overview,
- *   milestones and updates, a team's issue templates): a hidden project is
+ *   milestones and updates, the projects of an initiative, a team's issue templates; an initiative and its updates are
+ *   every member's): a hidden project is
  *   `not_found`, tested in `owner-actions.spec.ts` ("writes under a hidden project").
  * - `own`: only the person's own rows (saved views, which a team that a person shares one with may name but not change, markers, notifications, subscriptions, preferences). Another person's saved view is `not_found`; another
  *   person's marker is a no-op that writes nothing, so nobody learns whom an issue is assigned to. An issue they
@@ -253,6 +254,14 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'project_update.create': 'member',
   'project_update.edit': 'member',
   'project_update.delete': 'member',
+  'initiative.create': 'member',
+  'initiative.update': 'member',
+  'initiative.delete': 'member',
+  'initiative.add_project': 'member',
+  'initiative.remove_project': 'member',
+  'initiative_update.create': 'member',
+  'initiative_update.edit': 'member',
+  'initiative_update.delete': 'member',
   'issue_template.create': 'member',
   'issue_template.update': 'member',
   'issue_template.delete': 'member',

@@ -127,7 +127,7 @@ Every milestone of every project: `id`, `projectId`, `name`, `targetDate` (`YYYY
 
 ### `projectUpdates`
 
-Every status report, oldest first: `id`, `projectId`, `authorId`, `health` (`on_track`, `at_risk`, `off_track`), `body` (Markdown), `createdAt`, `editedAt`.
+Every status report, oldest first: `id`, `projectId`, `authorId`, `health` (`on_track`, `at_risk`, `off_track`), `body` (Markdown), `createdAt`, `editedAt`, `reactions` (`userId`, `emoji`), `comments` (oldest first: `id`, `authorId`, `body`, `createdAt`, `editedAt`, `reactions`).
 
 ### `templates`
 

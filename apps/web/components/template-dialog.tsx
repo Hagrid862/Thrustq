@@ -3,12 +3,14 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { IconFlag, IconPlus, IconSquareRounded, IconTag, IconUser, IconX } from '@tabler/icons-react';
 import {
+  ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
   type IssueStatus,
   MARKDOWN_MAX_LENGTH,
   type RepeatUnit,
   repeatUnitSchema,
   type SyncRow,
+  TEMPLATE_REPEAT_FROM_MIN,
   TEMPLATE_SUB_ISSUE_LIMIT,
 } from '@thrustq/shared';
 import { type FormEvent, type ReactNode, type RefObject, useId, useMemo, useRef, useState } from 'react';
@@ -22,6 +24,7 @@ import {
   useLabels,
   useMoveTargets,
   useProjectViewers,
+  useRow,
   useStore,
   useWorkspaceMembers,
 } from '../lib/store';
@@ -31,6 +34,7 @@ import {
   emptyPreset,
   fieldsOf,
   formOf,
+  onlyAssignable,
   type PresetForm,
   type TemplateForm,
   type TemplateProblems,
@@ -98,6 +102,9 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
   );
   const projects = targets.find((target) => target.team.id === form.teamId)?.projects ?? [];
   const project = projects.find((entry) => entry.id === form.projectId);
+  // An archived project can't be picked, but a template still names it until another is.
+  const named = useRow('project', form.projectId);
+  const projectName = project?.name ?? (named?.archived_at ? `${named.name} (archived)` : undefined);
 
   const set = (change: Partial<TemplateForm>) => {
     setForm((current) => ({ ...current, ...change }));
@@ -123,7 +130,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (sending.current || !online || !engine) return;
-    const result = fieldsOf(form);
+    const result = fieldsOf(onlyAssignable(form, people));
     if ('problems' in result) {
       setProblems(result.problems);
       return;
@@ -189,6 +196,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
             <Field label="Issue title" hint="Optional. The template’s name is used by a repeat without one.">
               <TextInput
                 autoComplete="off"
+                maxLength={ISSUE_TITLE_MAX_LENGTH}
                 value={form.title}
                 onChange={(event) => set({ title: event.target.value })}
               />
@@ -212,8 +220,8 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                   value={form.projectId ?? NO_PROJECT}
                   onValueChange={pickProject}
                   trigger={
-                    <Button size="small" icon={IconSquareRounded} aria-label={`Project: ${project?.name ?? 'none'}`}>
-                      <span className="max-w-200 truncate">{project?.name ?? 'Project'}</span>
+                    <Button size="small" icon={IconSquareRounded} aria-label={`Project: ${projectName ?? 'none'}`}>
+                      <span className="max-w-200 truncate">{projectName ?? 'Project'}</span>
                     </Button>
                   }
                 />
@@ -246,6 +254,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                       aria-label={`Sub-issue ${index + 1} title`}
                       placeholder="Sub-issue title"
                       autoComplete="off"
+                      maxLength={ISSUE_TITLE_MAX_LENGTH}
                       value={sub.title}
                       onChange={(event) => setSub(sub.key, { title: event.target.value })}
                       className="min-w-0 flex-1"
@@ -319,6 +328,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                     <Field label="Starting">
                       <TextInput
                         type="date"
+                        min={TEMPLATE_REPEAT_FROM_MIN}
                         value={form.from}
                         onChange={(event) => set({ from: event.target.value })}
                       />
@@ -441,10 +451,7 @@ function PresetChips({
         value={preset.labelIds}
         onValueChange={(next) => onChange({ labelIds: pickedLabels(labels, preset.labelIds, next) })}
         trigger={
-          <Button
-            size="small"
-            aria-label={chip('Labels', chosen.length === 0 ? 'none' : chosen.map((label) => label.name).join(', '))}
-          >
+          <Button size="small" aria-label={chip('Labels', chosen.length === 0 ? 'none' : labelText)}>
             <Icon as={IconTag} className="text-text-secondary" />
             <span className="max-w-160 truncate">{labelText}</span>
           </Button>

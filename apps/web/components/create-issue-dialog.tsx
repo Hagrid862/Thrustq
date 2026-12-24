@@ -49,7 +49,13 @@ import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useCannotEditText, useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { REFUSED_FIELD_TEXT } from '../lib/sync/use-not-ready';
 import { useRefusedChange } from '../lib/sync/use-refused-change';
-import { applyTemplate, selectUsableTemplates, templateSubIssues } from '../lib/template/apply';
+import {
+  applyTemplate,
+  removeTemplate,
+  selectUsableTemplates,
+  templateNote,
+  templateSubIssues,
+} from '../lib/template/apply';
 import { toast } from '../lib/toast';
 import { useKeptForm } from '../lib/use-kept-form';
 import { mentionPeopleOf } from '../lib/use-mention-people';
@@ -155,13 +161,19 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const chosenCycle = cycleChoices.cycles.find((cycle) => cycle.id === draft.cycleId);
   const created = useRef(new Set<string>());
   const chosenLabels = labels.filter((label) => draft.labelIds.includes(label.id));
-  const templateItems = useMemo(
-    () => [
+  const templateItems = useMemo(() => {
+    const teamName = (teamId: string | null) =>
+      teamId === null ? 'Workspace' : targets.find((target) => target.team.id === teamId)?.team.name;
+    // Two teams may name theirs alike, and picking the other one moves the issue to its team.
+    const twice = (name: string) => templates.filter((entry) => entry.name === name).length > 1;
+    return [
       { value: NO_TEMPLATE, label: 'No template' },
-      ...templates.map((entry) => ({ value: entry.id, label: entry.name })),
-    ],
-    [templates],
-  );
+      ...templates.map((entry) => ({
+        value: entry.id,
+        label: twice(entry.name) ? `${entry.name} · ${teamName(entry.team_id)}` : entry.name,
+      })),
+    ];
+  }, [templates, targets]);
 
   // The page is about to load again: what is in the form waits in this tab and opens again. `CreateIssueProvider`
   // forgets it when the form closes.
@@ -226,15 +238,13 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
 
   const pickTemplate = (value: string | null) => {
     if (value === null || !myId) return;
-    setNote('');
+    const query = new Query(store);
     const chosen = templates.find((entry) => entry.id === value);
-    if (!chosen) {
-      set({ templateId: null });
-      return;
-    }
+    const next = chosen ? applyTemplate(query, myId, draft, chosen) : removeTemplate(query, draft);
+    setNote(chosen ? templateNote(query, removeTemplate(query, draft), next) : '');
     // What was filled in is shown, so the person sees it before it is made.
-    setExpanded(true);
-    setDraft((current) => applyTemplate(new Query(store), myId, current, chosen));
+    if (chosen) setExpanded(true);
+    setDraft(next);
   };
 
   const createLabel = async (name: string) => {
@@ -280,6 +290,14 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
         ];
         setNote(notes.filter(Boolean).join(' '));
         set({ parentId, relations });
+        return;
+      }
+      // The same for a template deleted or out of reach meanwhile: its sub-issues can't be made any more.
+      if (draft.templateId && !template && parentId === null) {
+        setNote(
+          'The template is gone, so its sub-issues won’t be made. Create the issue again to make it without them.',
+        );
+        set({ templateId: null, templateFill: null });
         return;
       }
       // A duplicate is canceled, as when the relation is added later (P15).

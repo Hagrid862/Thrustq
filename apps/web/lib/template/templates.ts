@@ -1,4 +1,4 @@
-import { describeRepeat, type MutationArgs, type SyncRow } from '@thrustq/shared';
+import { describeRepeat, ISSUE_TEMPLATE_LIMIT, type MutationArgs, type SyncRow } from '@thrustq/shared';
 import { dueLabel } from '../board/format-due';
 import { type Query, selectProjectViewers, selectTeams } from '../store/query';
 import type { SyncEngine } from '../sync/engine';
@@ -57,7 +57,7 @@ export async function sendTemplateChange<N extends TemplateMutation>(
   name: N,
   args: MutationArgs<N>,
 ): Promise<string | null> {
-  const failed = 'Couldn’t save the template. Try again.';
+  const failed = `Couldn’t ${name === 'issue_template.delete' ? 'delete' : 'save'} the template. Try again.`;
   try {
     const outcome = await (await engine.mutate(name, args)).settled;
     if (outcome.status === 'applied' || outcome.status === 'elsewhere') return null;
@@ -65,6 +65,10 @@ export async function sendTemplateChange<N extends TemplateMutation>(
     if (outcome.code === 'forbidden') return 'Only owners can change a workspace template.';
     if (outcome.code === 'assignee_no_access') return 'An assignee can’t see the project. Pick someone else.';
     if (outcome.code === 'archived') return 'That project is archived. Pick another one.';
+    // The form checks what it sends, so what is left of a refused new template is the limit.
+    if (outcome.code === 'validation_failed' && name === 'issue_template.create') {
+      return `A workspace holds at most ${ISSUE_TEMPLATE_LIMIT} templates. Delete one first.`;
+    }
     if (outcome.code === 'not_found') return 'The template, its project or a label was deleted meanwhile.';
     return failed;
   } catch {

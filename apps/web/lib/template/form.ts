@@ -5,6 +5,7 @@ import {
   type IssueTemplateFields,
   type RepeatUnit,
   type SyncRow,
+  TEMPLATE_REPEAT_FROM_MIN,
   utcDate,
 } from '@thrustq/shared';
 
@@ -83,6 +84,20 @@ const presetFields = (preset: PresetForm) => ({
   label_ids: [...preset.labelIds],
 });
 
+/**
+ * The form with nobody assigned who can't be picked any more (they left, or lost the project): their chip already reads
+ * "Unassigned", and the server refuses to save them.
+ */
+export function onlyAssignable(form: TemplateForm, people: readonly { id: string }[]): TemplateForm {
+  const can = new Set(people.map((user) => user.id));
+  const kept = (id: string | null) => (id !== null && can.has(id) ? id : null);
+  return {
+    ...form,
+    assigneeId: kept(form.assigneeId),
+    subIssues: form.subIssues.map((sub) => ({ ...sub, assigneeId: kept(sub.assigneeId) })),
+  };
+}
+
 /** A whole number typed into a field, or `NaN`. */
 const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) : Number.NaN);
 
@@ -101,6 +116,7 @@ export function fieldsOf(form: TemplateForm): { fields: IssueTemplateFields } | 
     if (form.projectId === null) problems.project = 'Pick the project the issue is made in.';
     if (!(every >= 1 && every <= 99)) problems.repeat = 'Repeat every 1 to 99.';
     else if (!/^\d{4}-\d{2}-\d{2}$/.test(form.from)) problems.repeat = 'Pick the day it starts.';
+    else if (form.from < TEMPLATE_REPEAT_FROM_MIN) problems.repeat = 'Start in 1970 or later.';
   }
   if (Object.keys(problems).length > 0) return { problems };
   const parsed = createIssueTemplateSchema.safeParse({

@@ -185,6 +185,31 @@ describe('the templates page', () => {
     expect(screen.getByText(/connection/i)).toBeTruthy();
   });
 
+  it('saves without an assignee who can’t be picked any more', async () => {
+    const stale = {
+      ...(templates[1] as SyncRow<'issue_template'>),
+      assignee_id: id('ee'),
+      sub_issues: [
+        { title: 'Notes', description: '', status: null, priority: null, assignee_id: id('ee'), label_ids: [] },
+      ],
+    };
+    const { user, mutate } = show({ issue_template: [stale] });
+    await user.click(screen.getByRole('button', { name: 'Actions for Release' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit template' });
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(mutate).toHaveBeenCalledExactlyOnceWith(
+      'issue_template.update',
+      expect.objectContaining({ assignee_id: null, sub_issues: [expect.objectContaining({ assignee_id: null })] }),
+    );
+  });
+
+  it('says why an empty page changes nothing offline', () => {
+    show({ issue_template: [], status: OFFLINE });
+    expect(screen.getByText(/connection/i)).toBeTruthy();
+    expect(screen.getByText('No templates yet.')).toBeTruthy();
+  });
+
   it('says there are none yet', () => {
     show({ issue_template: [] });
     expect(screen.getByText('No templates yet.')).toBeTruthy();

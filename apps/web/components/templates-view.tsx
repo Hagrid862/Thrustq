@@ -77,11 +77,12 @@ export function TemplatesView() {
       <ShellContent>
         {!ready ? (
           <SkeletonList />
-        ) : groups.length === 0 ? (
+        ) : groups.length === 0 && online ? (
           <EmptyState kind="templates" />
         ) : (
           <div className="flex flex-col gap-16 p-8">
             {!online && <p className="px-8 text-small text-text-tertiary">{needsConnection}</p>}
+            {groups.length === 0 && <EmptyState kind="templates" />}
             {groups.map((group) => (
               <section key={group.teamId ?? ''} aria-label={group.name} className="flex flex-col">
                 <h2 className="flex min-h-44 items-center px-8 text-body-medium text-text-primary">{group.name}</h2>

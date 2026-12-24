@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Making an issue from a template (#703): the form is filled, and the sub-issues follow the issue, offline too. */
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -8,7 +8,7 @@ import { emptyDraft } from '../lib/issue/create-issue';
 import { id, rows, TEAM, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { BUG, issueRows } from '../lib/store/issue-fixture';
-import { ANA, APPS, BEN, OTHER_TEAM, WEBSITE } from '../lib/store/sidebar-fixture';
+import { ANA, BEN, OTHER_TEAM, WEBSITE } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import type { SyncStatus } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
@@ -64,7 +64,7 @@ function setup({
       </SyncIdentityProvider>
     </StoreProvider>,
   );
-  return { user: userEvent.setup(), mutate };
+  return { user: userEvent.setup(), mutate, store };
 }
 
 const dialog = () => screen.getByRole('dialog', { name: 'Create issue' });
@@ -123,12 +123,59 @@ describe('the create form with a template', () => {
     await pick(user, /Mobile bug/);
     expect(chip('Project: Mobile')).toBeTruthy();
     await pick(user, /No template/);
+    // The project the template moved the form to goes back with it.
+    expect(chip('Project: Triage')).toBeTruthy();
     await user.type(screen.getByRole('textbox', { name: 'Issue title' }), 'Crash');
     await user.click(chip(/^Create issue/));
     expect(mutate).toHaveBeenCalledExactlyOnceWith(
       'issue.create',
-      expect.objectContaining({ project_id: APPS, title: 'Crash' }),
+      expect.objectContaining({ project_id: WEB, title: 'Crash' }),
     );
+  });
+
+  it('takes back what a template filled in when another is picked or none, and keeps what was typed', async () => {
+    const chore = rows.template(id('e3'), { name: 'Chore', team_id: TEAM });
+    const { user, mutate } = setup({ issue_template: [release, chore] });
+    await user.type(screen.getByRole('textbox', { name: 'Issue title' }), 'Typed');
+    await pick(user, /Release/);
+    await pick(user, /Chore/);
+    expect((screen.getByRole('textbox', { name: 'Issue title' }) as HTMLInputElement).value).toBe('Typed');
+    // A team template of the same team leaves the form on its own project, not the one the first template picked.
+    expect(chip('Project: Triage')).toBeTruthy();
+    expect(chip('Priority: No priority')).toBeTruthy();
+    await pick(user, /No template/);
+    await user.click(chip(/^Create issue/));
+    expect(mutate).toHaveBeenCalledExactlyOnceWith('issue.create', {
+      id: expect.any(String),
+      project_id: WEB,
+      title: 'Typed',
+    });
+  });
+
+  it('keeps what was changed after the template when it is taken off', async () => {
+    const { user, mutate } = setup();
+    await pick(user, /Release/);
+    const title = screen.getByRole('textbox', { name: 'Issue title' });
+    await user.clear(title);
+    await user.type(title, 'Mine');
+    await pick(user, /No template/);
+    await user.click(chip(/^Create issue/));
+    expect(mutate).toHaveBeenCalledExactlyOnceWith('issue.create', {
+      id: expect.any(String),
+      project_id: WEB,
+      title: 'Mine',
+    });
+  });
+
+  it('does not make the issue of a template deleted meanwhile without saying so', async () => {
+    const { user, mutate, store } = setup();
+    await pick(user, /Release/);
+    act(() => store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue_template: [] })));
+    await user.click(chip(/^Create issue/));
+    expect(mutate).not.toHaveBeenCalled();
+    expect(within(dialog()).getByText(/The template is gone/)).toBeTruthy();
+    await user.click(chip(/^Create issue/));
+    expect(mutate).toHaveBeenCalledExactlyOnceWith('issue.create', expect.objectContaining({ project_id: WEBSITE }));
   });
 
   it('makes the sub-issues once: “Create more” takes the template off for the next issue', async () => {

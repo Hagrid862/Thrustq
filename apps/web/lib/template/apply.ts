@@ -1,6 +1,7 @@
-import { type MutationArgs, type SyncRow, utcDate } from '@thrustq/shared';
-import { assigneeAfterMove, type Draft } from '../issue/create-issue';
-import { type Query, selectMoveTargets } from '../store/query';
+import { addDays, type MutationArgs, type SyncRow } from '@thrustq/shared';
+import { assigneeAfterMove, type Draft, type TemplateFields } from '../issue/create-issue';
+import { localDay } from '../issue/due-date';
+import { personLabel, type Query, selectMoveTargets } from '../store/query';
 
 // What the create form does with an issue template (#703): using one is no mutation of its own, so it works offline. The
 // form is filled in, and `issue.create` makes the issue and then each sub-issue under it.
@@ -33,30 +34,90 @@ export function selectUsableTemplates(query: Query, userId: string, projectId: s
 const liveLabels = (query: Query, ids: readonly string[]) =>
   ids.filter((id) => query.row('label', id)?.is_group === false);
 
-/** The due date of an issue made today: the day in UTC, as the job of a schedule counts it. */
-export const templateDueDate = (days: number, now: number = Date.now()) => utcDate(new Date(now + days * 86_400_000));
+/** The due date of an issue made today: the person's own day, as every due date they pick (a schedule counts UTC). */
+export const templateDueDate = (days: number, now: number = Date.now()) => addDays(localDay(now), days);
 
-/** The draft with what the template presets. What it leaves empty keeps what the form had. */
-export function applyTemplate(query: Query, userId: string, draft: Draft, template: SyncRow<'issue_template'>): Draft {
-  const projectId = templateProject(query, userId, template, draft.projectId) ?? draft.projectId;
-  const labelIds = liveLabels(query, template.label_ids);
-  const sameTeam = query.row('project', projectId)?.team_id === query.row('project', draft.projectId)?.team_id;
+const fieldsOfDraft = (draft: Draft): TemplateFields => ({
+  projectId: draft.projectId,
+  title: draft.title,
+  description: draft.description,
+  status: draft.status,
+  priority: draft.priority,
+  assigneeId: draft.assigneeId,
+  labelIds: draft.labelIds,
+  cycleId: draft.cycleId,
+  dueDate: draft.dueDate,
+  parentId: draft.parentId,
+});
+
+/** The draft with the template taken off: what it filled in and the person has not changed since is as it was. */
+export function removeTemplate(query: Query, draft: Draft): Draft {
+  const { templateId: _id, templateFill: fill, ...rest } = draft;
+  if (!fill) return rest;
+  const { before, after } = fill;
+  const kept = <K extends keyof TemplateFields>(key: K): TemplateFields[K] =>
+    JSON.stringify(rest[key]) === JSON.stringify(after[key]) ? before[key] : rest[key];
+  const projectId = kept('projectId');
+  // A cycle and a parent are of the project: they come back with it only.
+  const back = projectId === before.projectId;
   return {
-    ...draft,
-    templateId: template.id,
+    ...rest,
     projectId,
-    title: template.title || draft.title,
-    description: template.description || draft.description,
-    status: template.status ?? draft.status,
-    priority: template.priority ?? draft.priority,
-    // Only someone who can see the project can be given its issue (F6).
-    assigneeId: assigneeAfterMove(query, projectId, template.assignee_id ?? draft.assigneeId),
-    labelIds: labelIds.length > 0 ? labelIds : draft.labelIds,
-    cycleId: sameTeam ? draft.cycleId : null,
-    dueDate: template.due_in_days === null ? draft.dueDate : templateDueDate(template.due_in_days),
-    // A parent is of the project, so another project leaves it behind.
-    parentId: projectId === draft.projectId ? draft.parentId : null,
+    title: kept('title'),
+    description: kept('description'),
+    status: kept('status'),
+    priority: kept('priority'),
+    assigneeId: assigneeAfterMove(query, projectId, kept('assigneeId')),
+    labelIds: kept('labelIds'),
+    cycleId: back ? kept('cycleId') : rest.cycleId,
+    dueDate: kept('dueDate'),
+    parentId: back ? kept('parentId') : rest.parentId,
   };
+}
+
+/**
+ * The draft with what the template presets, in place of what another template filled in. What it leaves empty keeps
+ * what the form had.
+ */
+export function applyTemplate(query: Query, userId: string, draft: Draft, template: SyncRow<'issue_template'>): Draft {
+  const base = removeTemplate(query, draft);
+  const projectId = templateProject(query, userId, template, base.projectId) ?? base.projectId;
+  const labelIds = liveLabels(query, template.label_ids);
+  const sameTeam = query.row('project', projectId)?.team_id === query.row('project', base.projectId)?.team_id;
+  const filled: Draft = {
+    ...base,
+    projectId,
+    title: template.title || base.title,
+    description: template.description || base.description,
+    status: template.status ?? base.status,
+    priority: template.priority ?? base.priority,
+    // Only someone who can see the project can be given its issue (F6).
+    assigneeId:
+      assigneeAfterMove(query, projectId, template.assignee_id) ?? assigneeAfterMove(query, projectId, base.assigneeId),
+    labelIds: labelIds.length > 0 ? labelIds : base.labelIds,
+    cycleId: sameTeam ? base.cycleId : null,
+    dueDate: template.due_in_days === null ? base.dueDate : templateDueDate(template.due_in_days),
+    // A parent is of the project, so another project leaves it behind.
+    parentId: projectId === base.projectId ? base.parentId : null,
+  };
+  return {
+    ...filled,
+    templateId: template.id,
+    templateFill: { before: fieldsOfDraft(base), after: fieldsOfDraft(filled) },
+  };
+}
+
+/** What picking a template took out of the form without being asked to, to tell the person. Empty when nothing. */
+export function templateNote(query: Query, from: Draft, to: Draft): string {
+  const name = query.row('project', to.projectId)?.name ?? 'the project';
+  const assignee = to.assigneeId === null && from.assigneeId ? query.row('user', from.assigneeId) : undefined;
+  return [
+    assignee ? `${personLabel(assignee)} was unassigned: they can't see ${name}.` : '',
+    from.cycleId && to.cycleId === null ? `The cycle was removed: it belongs to another team than ${name}.` : '',
+    from.parentId && to.parentId === null ? 'The parent was removed: it is in another project.' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 /** The `issue.create` arguments of the template's sub-issues, under the issue the form just made. */

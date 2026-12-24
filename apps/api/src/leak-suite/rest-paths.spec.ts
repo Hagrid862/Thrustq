@@ -521,4 +521,44 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
       expect({ issues: await ofW(), links: await linksOfW() }).toEqual(before);
     });
   });
+
+  describe('POST /api/integrations/gitlab/{integrationId}/webhook', () => {
+    it('writes only in the integration’s workspace, and answers nothing about any issue', async () => {
+      const read = async (viewer: Viewer) => {
+        // The workspaces are connected by the GitHub test above.
+        const response = await as_(viewer).post('/api/integrations/github/rotate-secret');
+        expect(response.status, label(viewer)).toBe(200);
+        const { integration, gitlabToken } = githubIntegrationWithSecretSchema.parse(response.body);
+        return { path: new URL(integration.gitlabWebhookUrl).pathname, token: gitlabToken };
+      };
+      const theirs = await read('outsider');
+      const ours = await read('owner');
+      const keys = (await database.db.select({ prefix: project.prefix, id: project.id }).from(project)).flatMap(
+        ({ prefix }) => [1, 2, 3, 4, 5].map((number) => `${prefix}-${number}`),
+      );
+      const payload = JSON.stringify({
+        ref: 'refs/heads/main',
+        after: 'a'.repeat(40),
+        project: { path_with_namespace: 'acme/app', web_url: 'https://gitlab.com/acme/app', default_branch: 'main' },
+        commits: [
+          { id: 'a'.repeat(40), message: `zq-hostile fixes ${keys.join(', ')}`, url: 'https://gitlab.com/acme/app' },
+        ],
+      });
+      const linksOfW = () =>
+        database.db.select().from(issueGitLink).where(eq(issueGitLink.workspaceId, world.workspaceId));
+      const before = await linksOfW();
+      const send = (path: string, token: string) =>
+        as_(null)
+          .raw(path, payload)
+          .set('content-type', 'application/json')
+          .set('x-gitlab-event', 'Push Hook')
+          .set('x-gitlab-token', token);
+      const accepted = await send(theirs.path, theirs.token);
+      expect(accepted.status).toBe(200);
+      expect(accepted.body).toEqual({ status: 'ok' });
+      // W's own endpoint doesn't take X's token.
+      expect((await send(ours.path, theirs.token)).status).toBe(401);
+      expect(await linksOfW()).toEqual(before);
+    });
+  });
 });

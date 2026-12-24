@@ -134,6 +134,13 @@ describe('first load', () => {
     expect(entries.filter((entry) => reach(entry).files.includes(lazy))).toEqual([]);
   });
 
+  it('has the CSV import and export on no page', () => {
+    for (const lazy of ['components/import-csv-dialog.tsx', 'lib/csv/import-issues.ts', 'lib/csv/export-issues.ts']) {
+      expect(existsSync(path.join(root, lazy))).toBe(true);
+      expect(entries.filter((entry) => reach(entry).files.includes(lazy))).toEqual([]);
+    }
+  });
+
   it('has the board’s drag library on no page', () => {
     expect(bringing(dragLibrary)).toEqual([]);
     expect([...packagesOf('components/issue-board.tsx').keys()]).toContain('@dnd-kit/react');

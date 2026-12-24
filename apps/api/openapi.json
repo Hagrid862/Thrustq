@@ -17682,6 +17682,9 @@
                         "webhookUrl": {
                           "type": "string"
                         },
+                        "gitlabWebhookUrl": {
+                          "type": "string"
+                        },
                         "linkCommits": {
                           "type": "boolean"
                         },
@@ -17703,6 +17706,7 @@
                       "required": [
                         "id",
                         "webhookUrl",
+                        "gitlabWebhookUrl",
                         "linkCommits",
                         "lastDeliveryAt",
                         "paused",
@@ -17809,6 +17813,9 @@
                         "webhookUrl": {
                           "type": "string"
                         },
+                        "gitlabWebhookUrl": {
+                          "type": "string"
+                        },
                         "linkCommits": {
                           "type": "boolean"
                         },
@@ -17830,6 +17837,7 @@
                       "required": [
                         "id",
                         "webhookUrl",
+                        "gitlabWebhookUrl",
                         "linkCommits",
                         "lastDeliveryAt",
                         "paused",
@@ -17839,11 +17847,15 @@
                     },
                     "secret": {
                       "type": "string"
+                    },
+                    "gitlabToken": {
+                      "type": "string"
                     }
                   },
                   "required": [
                     "integration",
-                    "secret"
+                    "secret",
+                    "gitlabToken"
                   ],
                   "additionalProperties": false
                 }
@@ -17966,6 +17978,9 @@
                     "webhookUrl": {
                       "type": "string"
                     },
+                    "gitlabWebhookUrl": {
+                      "type": "string"
+                    },
                     "linkCommits": {
                       "type": "boolean"
                     },
@@ -17987,6 +18002,7 @@
                   "required": [
                     "id",
                     "webhookUrl",
+                    "gitlabWebhookUrl",
                     "linkCommits",
                     "lastDeliveryAt",
                     "paused",
@@ -18098,6 +18114,9 @@
                         "webhookUrl": {
                           "type": "string"
                         },
+                        "gitlabWebhookUrl": {
+                          "type": "string"
+                        },
                         "linkCommits": {
                           "type": "boolean"
                         },
@@ -18119,6 +18138,7 @@
                       "required": [
                         "id",
                         "webhookUrl",
+                        "gitlabWebhookUrl",
                         "linkCommits",
                         "lastDeliveryAt",
                         "paused",
@@ -18227,6 +18247,9 @@
                         "webhookUrl": {
                           "type": "string"
                         },
+                        "gitlabWebhookUrl": {
+                          "type": "string"
+                        },
                         "linkCommits": {
                           "type": "boolean"
                         },
@@ -18248,6 +18271,7 @@
                       "required": [
                         "id",
                         "webhookUrl",
+                        "gitlabWebhookUrl",
                         "linkCommits",
                         "lastDeliveryAt",
                         "paused",
@@ -18257,11 +18281,15 @@
                     },
                     "secret": {
                       "type": "string"
+                    },
+                    "gitlabToken": {
+                      "type": "string"
                     }
                   },
                   "required": [
                     "integration",
-                    "secret"
+                    "secret",
+                    "gitlabToken"
                   ],
                   "additionalProperties": false
                 }
@@ -19373,6 +19401,91 @@
         "security": [],
         "tags": [
           "GithubWebhook"
+        ]
+      }
+    },
+    "/api/integrations/gitlab/{integrationId}/webhook": {
+      "post": {
+        "operationId": "GitlabWebhookController_receive",
+        "parameters": [
+          {
+            "name": "integrationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token does not match, or there is no such integration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Whoever made the secret is no longer an owner of the workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "GitlabWebhook"
         ]
       }
     },

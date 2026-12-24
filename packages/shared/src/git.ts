@@ -123,9 +123,11 @@ export const githubIntegrationSchema = z.object({
   id: z.uuid(),
   /** The payload URL to give GitHub. */
   webhookUrl: z.string(),
+  /** The URL to give a GitLab project or group webhook. */
+  gitlabWebhookUrl: z.string(),
   /** Whether commits pushed with a magic word and an issue ID are linked. */
   linkCommits: z.boolean(),
-  /** When GitHub last sent a delivery with a valid signature, or `null`. */
+  /** When GitHub or GitLab last sent a delivery with a valid signature or token, or `null`. */
   lastDeliveryAt: timestampSchema.nullable(),
   /**
    * Deliveries are refused because the owner who was shown the secret is no longer an owner of the workspace. Rotating
@@ -140,10 +142,12 @@ export type GithubIntegration = z.infer<typeof githubIntegrationSchema>;
 export const githubIntegrationStateSchema = z.object({ integration: githubIntegrationSchema.nullable() });
 export type GithubIntegrationState = z.infer<typeof githubIntegrationStateSchema>;
 
-/** The answer of the create and of the rotation: the only times the secret is shown. */
+/** The answer of the create and of the rotation: the only times the secret and GitLab's token are shown. */
 export const githubIntegrationWithSecretSchema = z.object({
   integration: githubIntegrationSchema,
   secret: z.string(),
+  /** The "Secret token" of a GitLab webhook. It is made from the secret, and changes with it. */
+  gitlabToken: z.string(),
 });
 export type GithubIntegrationWithSecret = z.infer<typeof githubIntegrationWithSecretSchema>;
 

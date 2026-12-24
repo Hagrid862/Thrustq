@@ -91,6 +91,8 @@ const PUBLIC_ROUTES = [
   'POST /api/auth/sign-out',
   // The delivery's signature is the proof (docs/guides/github.md).
   'POST /api/integrations/github/{integrationId}/webhook',
+  // GitLab's secret token is the proof (docs/guides/github.md#gitlab).
+  'POST /api/integrations/gitlab/{integrationId}/webhook',
   'POST /api/invitations/lookup',
   'POST /api/notifications/unsubscribe',
 ];

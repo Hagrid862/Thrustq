@@ -16,7 +16,9 @@ import {
   IconStack2,
   IconStar,
   IconTag,
+  IconTarget,
   IconTemplate,
+  IconTimeline,
   IconTrash,
   IconUserCircle,
   IconUsers,
@@ -286,6 +288,24 @@ export function navigationCommands(options: NavigationOptions): Command[] {
     keywords: ['roadmap'],
     run: open(routes.projects(workspace)),
   });
+  commands.push(
+    {
+      id: 'go:initiatives',
+      title: 'Go to Initiatives',
+      group: 'navigation',
+      icon: IconTarget,
+      keywords: ['goals', 'roadmap'],
+      run: open(routes.initiatives(workspace)),
+    },
+    {
+      id: 'go:timeline',
+      title: 'Go to Timeline',
+      group: 'navigation',
+      icon: IconTimeline,
+      keywords: ['roadmap', 'gantt', 'milestones'],
+      run: open(routes.timeline(workspace)),
+    },
+  );
   commands.push({
     id: 'go:members',
     title: 'Go to Members',

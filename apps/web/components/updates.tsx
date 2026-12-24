@@ -1,0 +1,264 @@
+'use client';
+
+/**
+ * Status updates, newest first: how something is going, in words and as On track, At risk or Off track. A project has
+ * them (#696) and an initiative does (#709). The parent sends the changes: it says which mutation each one is.
+ */
+
+import { MARKDOWN_MAX_LENGTH, type ProjectHealth, projectHealthSchema } from '@thrustq/shared';
+import { useRef, useState } from 'react';
+import { useRelativeTime } from '../lib/issue/use-now';
+import { fullDate } from '../lib/list/format-date';
+import { healthNames } from '../lib/project/health';
+import { personLabel, useUser } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
+import { Avatar } from './avatar';
+import { Button } from './button';
+import { ConfirmDialog } from './confirm-dialog';
+import { HealthBadge } from './health-badge';
+import { LazyMarkdown } from './lazy-markdown';
+import { MarkdownEditor } from './markdown-editor';
+import { SegmentedControl } from './segmented-control';
+
+const healthOptions = projectHealthSchema.options.map((value) => ({ value, label: healthNames[value] }));
+
+type UpdateRow = {
+  id: string;
+  author_id: string;
+  health: ProjectHealth;
+  body: string;
+  edited_at: string | null;
+  created_at: string;
+};
+
+type Actions = {
+  /** Each answers what went wrong, or `null`. */
+  onPost: (health: ProjectHealth, body: string) => Promise<string | null>;
+  onEdit: (id: string, health: ProjectHealth, body: string) => Promise<string | null>;
+  onDelete: (id: string) => Promise<string | null>;
+};
+
+type Props = Actions & {
+  headingId: string;
+  /** The accessible name of the list. */
+  listLabel: string;
+  /** The accessible name of the text field, and its placeholder. */
+  label: string;
+  placeholder: string;
+  updates: readonly UpdateRow[];
+  /** Why nothing can be sent now; `undefined` while it can. */
+  unavailable: string | undefined;
+  /** The updates are read, not changed. */
+  readOnly: boolean;
+  /** A workspace owner deletes anyone's update. */
+  owner: boolean;
+};
+
+export function Updates({ headingId, listLabel, updates, readOnly, owner, onPost, onEdit, onDelete, ...field }: Props) {
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-8">
+      <h2 id={headingId} className="text-section text-text-primary">
+        Updates
+      </h2>
+      {!readOnly && <NewUpdate {...field} onPost={onPost} />}
+      {updates.length === 0 ? (
+        <p className="text-body text-text-tertiary">No updates yet.</p>
+      ) : (
+        <ul aria-label={listLabel} className="flex flex-col gap-12">
+          {updates.map((update) => (
+            <UpdateEntry
+              key={update.id}
+              update={update}
+              {...field}
+              readOnly={readOnly}
+              owner={owner}
+              onEdit={onEdit}
+              onDelete={onDelete}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function NewUpdate({
+  onPost,
+  ...field
+}: {
+  label: string;
+  placeholder: string;
+  unavailable: string | undefined;
+  onPost: Actions['onPost'];
+}) {
+  // A new key empties the form after each update posted.
+  const [posted, setPosted] = useState(0);
+  return (
+    <UpdateForm
+      key={posted}
+      {...field}
+      initial={{ health: 'on_track', body: '' }}
+      submitLabel="Post update"
+      onSubmit={async (health, body) => {
+        const failure = await onPost(health, body);
+        if (!failure) setPosted((count) => count + 1);
+        return failure;
+      }}
+    />
+  );
+}
+
+function UpdateForm({
+  initial,
+  submitLabel,
+  label,
+  placeholder,
+  unavailable,
+  onSubmit,
+  onCancel,
+}: {
+  label: string;
+  placeholder: string;
+  unavailable: string | undefined;
+  initial: { health: ProjectHealth; body: string };
+  submitLabel: string;
+  /** Answers what went wrong, or `null`. */
+  onSubmit: (health: ProjectHealth, body: string) => Promise<string | null>;
+  onCancel?: () => void;
+}) {
+  const [health, setHealth] = useState(initial.health);
+  const [body, setBody] = useState(initial.body);
+  const sending = useRef(false);
+  const empty = body.trim() === '';
+
+  const submit = async () => {
+    if (sending.current || unavailable || empty) return;
+    if (body.length > MARKDOWN_MAX_LENGTH) {
+      toast('This update is too long.');
+      return;
+    }
+    sending.current = true;
+    try {
+      const failure = await onSubmit(health, body);
+      if (failure) toast(failure);
+    } finally {
+      sending.current = false;
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-8">
+      <SegmentedControl label="Health" options={healthOptions} value={health} onValueChange={setHealth} />
+      <MarkdownEditor
+        aria-label={label}
+        placeholder={placeholder}
+        value={body}
+        onChange={setBody}
+        onSubmit={() => void submit()}
+      />
+      <div className="flex items-center gap-8">
+        <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
+          {submitLabel}
+        </Button>
+        {onCancel && (
+          <Button size="small" variant="text" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+        {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
+      </div>
+    </div>
+  );
+}
+
+function UpdateEntry({
+  update,
+  label,
+  placeholder,
+  unavailable,
+  readOnly,
+  owner,
+  onEdit,
+  onDelete,
+}: {
+  update: UpdateRow;
+  label: string;
+  placeholder: string;
+  unavailable: string | undefined;
+  readOnly: boolean;
+  owner: boolean;
+  onEdit: Actions['onEdit'];
+  onDelete: Actions['onDelete'];
+}) {
+  const me = useSyncIdentity()?.userId;
+  const author = useUser(update.author_id);
+  const ago = useRelativeTime(update.created_at);
+  const [editing, setEditing] = useState(false);
+  const name = author ? personLabel(author) : 'Someone';
+  const mine = update.author_id === me;
+
+  const remove = async () => {
+    const failure = await onDelete(update.id);
+    if (!failure) return;
+    toast(failure);
+    throw new Error(failure);
+  };
+
+  return (
+    <li className="flex flex-col gap-8 rounded-8 border border-border-default p-12">
+      <div className="flex flex-wrap items-center gap-8">
+        <Avatar aria-hidden name={name} userId={update.author_id} size={18} />
+        <span className="text-body-medium text-text-primary">{name}</span>
+        <HealthBadge health={update.health} />
+        <time
+          dateTime={update.created_at}
+          title={fullDate(update.created_at)}
+          className="text-small text-text-tertiary"
+        >
+          {ago}
+        </time>
+        {update.edited_at && <span className="text-small text-text-tertiary">(edited)</span>}
+        <span className="flex-1" />
+        {!readOnly && mine && !editing && (
+          <Button size="small" aria-label={`Edit the update by ${name}`} onClick={() => setEditing(true)}>
+            Edit
+          </Button>
+        )}
+        {!readOnly && (mine || owner) && (
+          <ConfirmDialog
+            title="Delete this update?"
+            confirmLabel="Delete update"
+            tone="danger"
+            unavailable={unavailable ?? undefined}
+            onConfirm={remove}
+            trigger={
+              <Button size="small" variant="danger-text" aria-label={`Delete the update by ${name}`}>
+                Delete
+              </Button>
+            }
+          >
+            It can’t be brought back.
+          </ConfirmDialog>
+        )}
+      </div>
+      {editing ? (
+        <UpdateForm
+          initial={{ health: update.health, body: update.body }}
+          submitLabel="Save update"
+          label={label}
+          placeholder={placeholder}
+          unavailable={unavailable}
+          onCancel={() => setEditing(false)}
+          onSubmit={async (health, body) => {
+            const failure = await onEdit(update.id, health, body);
+            if (!failure) setEditing(false);
+            return failure;
+          }}
+        />
+      ) : (
+        <LazyMarkdown>{update.body}</LazyMarkdown>
+      )}
+    </li>
+  );
+}

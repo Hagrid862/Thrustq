@@ -11,19 +11,25 @@ import {
   fold,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
+  type IssueRelationKey,
+  type IssueRelationSide,
   type IssueStatus,
+  issueRelationKeyFromSide,
   type LabelColor,
   MARKDOWN_MAX_LENGTH,
   type SyncRow,
 } from '@thrustq/shared';
 import { withLabel } from '../issue/label-groups';
 import type { MutationRequest } from '../sync/engine';
+import { readComments } from './comments';
 import { parseCsv, unguardCell } from './csv';
 
-export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 export const IMPORT_MAX_ROWS = 500;
 export const IMPORT_MAX_COLUMNS = 100;
 export const IMPORT_MAX_NEW_LABELS = 50;
+export const IMPORT_MAX_COMMENTS = 2000;
+export const IMPORT_MAX_RELATIONS = 1000;
 const MAX_LABELS_PER_ISSUE = 20;
 /** `NAME_MAX_LENGTH` of the server's names. */
 const LABEL_NAME_MAX = 80;
@@ -181,6 +187,8 @@ function cut(value: string, max: number): string {
 
 /** Text the server stores: no U+0000 and no half of a character. */
 const storable = (value: string) => value.replaceAll('\u0000', '').toWellFormed();
+/** A title as one line, as a row's is read and as an issue's is compared with it. */
+const oneLine = (value: string) => storable(value).replace(/\s+/g, ' ').trim();
 
 function labelOfText(text: string, known: ReadonlyMap<string, unknown>): { name: string; color: LabelColor } | null {
   // Spaces first: the Trello pattern takes quadratic time on a long run of them.
@@ -199,6 +207,10 @@ export type ImportContext = {
   labels: readonly SyncRow<'label'>[];
   /** The estimate scale of the project's team. */
   scale: EstimateScale;
+  /** The statuses of the project's team (#714). */
+  statuses: readonly Pick<SyncRow<'team_status'>, 'id' | 'name' | 'category'>[];
+  /** The project's issues, to tell a file that was imported before. */
+  existing: readonly Pick<SyncRow<'issue'>, 'id' | 'title' | 'description' | 'created_at' | 'parent_id'>[];
   /** `false` for a guest, who can't make labels (#715): only the ones that are there are put on. */
   makesLabels?: boolean;
 };
@@ -207,19 +219,40 @@ export type PlannedIssue = {
   title: string;
   description: string;
   status: IssueStatus;
+  /** A status of the project's team, whose category `status` is. */
+  statusId: string | null;
   priority: IssuePriority;
   assigneeId: string | null;
   /** Lower-cased names: of a label that is there, or of one of `newLabels`. */
   labels: string[];
   dueDate: string | null;
   estimate: number | null;
-  /** Where in `issues` the parent is, always before this one. */
+  /** ISO time the file says the issue was made. */
+  createdAt: string | null;
+  comments: PlannedComment[];
+  /** Where in `issues` the parent is, always before this one, or the id of an issue that is there already. */
+  parent: number | string | null;
+};
+
+export type PlannedComment = {
+  body: string;
+  /** Where in the issue's comments the first comment of its thread is, for a reply. */
   parent: number | null;
+};
+
+/** An end of a relation: a place in `issues`, or the id of an issue that is there already. */
+type PlannedEnd = number | string;
+export type PlannedRelation = Omit<IssueRelationKey, 'issue_id' | 'related_issue_id'> & {
+  from: PlannedEnd;
+  to: PlannedEnd;
 };
 
 export type ImportPlan = {
   issues: PlannedIssue[];
   newLabels: { name: string; color: LabelColor }[];
+  relations: PlannedRelation[];
+  /** Rows that are issues of the project already: skipped, unless asked for. */
+  duplicates: number;
   /** Rows that make no issue, and values that an issue is made without. */
   left: {
     untitled: number;
@@ -230,6 +263,12 @@ export type ImportPlan = {
     parents: number;
     labels: number;
     shortened: number;
+    teamStatuses: number;
+    created: number;
+    comments: number;
+    relations: number;
+    /** Relations over `IMPORT_MAX_RELATIONS`. */
+    relationsOver: number;
   };
 };
 
@@ -268,14 +307,74 @@ function assigneeOf(value: string, people: ImportContext['people']): string | nu
   return null;
 }
 
+/** The time a cell says an issue was made: the instant where it has one, else the middle of its day. */
+function readCreated(value: string): string | null {
+  if (/^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:?\d\d)$/.test(value)) {
+    const at = new Date(value);
+    return Number.isNaN(at.getTime()) ? null : at.toISOString();
+  }
+  const date = readDate(value);
+  return date && `${date}T12:00:00.000Z`;
+}
+
+/** A comment as the importer writes it: who said it and when first, unless an earlier import put that there. */
+function commentBody({ author, at, body }: ReturnType<typeof readComments>[number]): string {
+  const said = /^\*\*[^\n]{1,200}\*\* commented on \d{4}-\d\d-\d\d:/.test(body);
+  const heading = author && at && !said ? `**${author.replaceAll('*', '')}** commented on ${at.slice(0, 10)}:\n\n` : '';
+  return cut(`${heading}${storable(body)}`, MARKDOWN_MAX_LENGTH).trim();
+}
+
+const RELATION_COLUMNS: readonly (readonly [IssueRelationSide, string])[] = [
+  ['blocks', 'blocks'],
+  ['blocked_by', 'blocked by'],
+  ['related', 'related to'],
+  ['duplicate_of', 'duplicate of'],
+];
+
+const sameText = (a: string, b: string) => a.replace(/\r\n?/g, '\n').trim() === b.replace(/\r\n?/g, '\n').trim();
+
+/**
+ * Which issue of the project each row already is, if any: the same title, and the same creation time or, where that
+ * can't tell, the same description. An issue stands for one row only.
+ */
+function findExisting(
+  existing: ImportContext['existing'],
+): (row: Pick<PlannedIssue, 'title' | 'description' | 'createdAt'>) => ImportContext['existing'][number] | undefined {
+  const byTitle = new Map<string, ImportContext['existing'][number][]>();
+  for (const issue of existing) {
+    const title = cut(oneLine(issue.title), ISSUE_TITLE_MAX_LENGTH).trim();
+    const found = byTitle.get(title);
+    if (found) found.push(issue);
+    else byTitle.set(title, [issue]);
+  }
+  return ({ title, description, createdAt }) => {
+    const candidates = byTitle.get(title) ?? [];
+    const made = createdAt === null ? null : Date.parse(createdAt);
+    let at = made === null ? -1 : candidates.findIndex((issue) => Date.parse(issue.created_at) === made);
+    // With a time in the file, two issues without a description are not one for having the same title.
+    if (at < 0 && (made === null || description.trim() !== '')) {
+      at = candidates.findIndex((issue) => sameText(issue.description, description));
+    }
+    return at < 0 ? undefined : candidates.splice(at, 1)[0];
+  };
+}
+
 export function planImport(
   file: CsvFile,
   mapping: Mapping,
   choices: Readonly<Record<string, IssueStatus>>,
   context: ImportContext,
+  { includeDuplicates = false }: { includeDuplicates?: boolean } = {},
 ): ImportPlan {
   const completed = columnOf(file.headers, ['completed at', 'completed']);
   const archived = columnOf(file.headers, ['archived']);
+  // Read without being offered, like the two above: the columns Thrustq's export writes, and their usual names.
+  const teamStatusColumn = columnOf(file.headers, ['team status']);
+  const createdColumn = columnOf(file.headers, ['created', 'created at', 'date created', 'created date']);
+  const commentsColumn = columnOf(file.headers, ['comments']);
+  const relationColumns = RELATION_COLUMNS.map(([side, name]) => [side, columnOf(file.headers, [name])] as const);
+  const statusByName = new Map(context.statuses.map((status) => [fold(status.name.trim()), status]));
+  const existingOf = findExisting(context.existing);
   const left = {
     untitled: 0,
     archived: 0,
@@ -285,7 +384,14 @@ export function planImport(
     parents: 0,
     labels: 0,
     shortened: 0,
+    teamStatuses: 0,
+    created: 0,
+    comments: 0,
+    relations: 0,
+    relationsOver: 0,
   };
+  let duplicates = 0;
+  let commentCount = 0;
   const known = new Map(context.labels.map((label) => [label.name.toLowerCase(), label]));
   const newLabels = new Map<string, { name: string; color: LabelColor }>();
   const cell = cellsOf(file);
@@ -296,7 +402,7 @@ export function planImport(
       left.archived++;
       return [];
     }
-    const whole = storable(at(mapping.title)).replace(/\s+/g, ' ').trim();
+    const whole = oneLine(at(mapping.title));
     if (!whole) {
       left.untitled++;
       return [];
@@ -309,7 +415,9 @@ export function planImport(
     const statusText = at(mapping.status);
     // A yes or a date (Asana): "Not yet", "N" or "0%" in somebody's own column is neither.
     const isComplete = /^(true|yes|1)$|^\d+[-/.]\d|\d{4}/i.test(at(completed));
-    const status = isComplete ? 'done' : statusOf(statusText, choices);
+    const teamStatusText = at(teamStatusColumn);
+    const teamStatus = isComplete ? undefined : statusByName.get(fold(teamStatusText));
+    const status = teamStatus?.category ?? (isComplete ? 'done' : statusOf(statusText, choices));
 
     const assigneeText = at(mapping.assignee);
     const assigneeId = assigneeText ? assigneeOf(assigneeText, context.people) : null;
@@ -325,6 +433,47 @@ export function planImport(
         (value) => estimateText === String(value) || estimateText === estimateLabel(context.scale, value).toLowerCase(),
       ) ?? null;
     if (estimateText && estimate === null) left.estimates++;
+
+    const createdText = at(createdColumn);
+    const createdAt = createdText ? readCreated(createdText) : null;
+    if (createdText && !createdAt) left.created++;
+
+    const match = existingOf({ title, description, createdAt });
+    if (match) duplicates++;
+    const skipped = match !== undefined && !includeDuplicates;
+    const entry = {
+      id: at(mapping.id),
+      name: whole,
+      parent: at(mapping.parent),
+      relations: relationColumns.flatMap(([side, column]) =>
+        at(column)
+          .split(',')
+          .map((key) => key.trim())
+          .filter(Boolean)
+          .map((key) => [side, key] as const),
+      ),
+    };
+    // A skipped row is still there to be a parent or the other end of a relation.
+    if (skipped) return [{ ...entry, issue: null, existing: match }];
+
+    if (teamStatusText && !teamStatus && !isComplete && words(teamStatusText) !== words(status.replace('_', ' '))) {
+      left.teamStatuses++;
+    }
+
+    const comments: PlannedComment[] = [];
+    let thread: number | null = null;
+    for (const read of readComments(commentsColumn === null ? '' : cell(row[commentsColumn] ?? ''))) {
+      const body = commentBody(read);
+      if (!body) continue;
+      if (commentCount >= IMPORT_MAX_COMMENTS) {
+        left.comments++;
+        continue;
+      }
+      commentCount++;
+      const parent: number | null = read.reply ? thread : null;
+      if (parent === null) thread = comments.length;
+      comments.push({ body, parent });
+    }
 
     const labels: string[] = [];
     for (const part of at(mapping.labels).split(',')) {
@@ -347,14 +496,23 @@ export function planImport(
       title,
       description,
       status,
+      statusId: teamStatus?.id ?? null,
       priority: guessPriority(at(mapping.priority)) ?? 'none',
       assigneeId,
       labels,
       dueDate,
       estimate,
+      createdAt,
+      comments,
       parent: null,
     };
-    return [{ issue, id: at(mapping.id), name: whole, parent: at(mapping.parent) }];
+    return [
+      {
+        ...entry,
+        issue: issue as PlannedIssue | null,
+        existing: undefined as ImportContext['existing'][number] | undefined,
+      },
+    ];
   });
 
   // A parent is named by its ID (Thrustq) or its title (Asana). One level of sub-issues: a parent has no parent here.
@@ -365,20 +523,48 @@ export function planImport(
     const parent = entry.parent ? (byId.get(entry.parent) ?? byName.get(entry.parent)) : undefined;
     return parent && parent !== entry ? parent : undefined;
   };
-  const placed = new Map<(typeof read)[number], number>();
+  const placed = new Map<(typeof read)[number], PlannedEnd>();
   const issues: PlannedIssue[] = [];
-  const place = (entry: (typeof read)[number]): number => {
+  const place = (entry: (typeof read)[number]): PlannedEnd => {
     const done = placed.get(entry);
     if (done !== undefined) return done;
+    if (!entry.issue) {
+      const id = entry.existing?.id as string;
+      placed.set(entry, id);
+      return id;
+    }
     const parent = parentOf(entry);
-    if (parent && !parentOf(parent)) entry.issue.parent = place(parent);
+    // One level: neither the file's parent nor the issue that is there already may have a parent of its own.
+    if (parent && !parentOf(parent) && !parent.existing?.parent_id) entry.issue.parent = place(parent);
     else if (entry.parent) left.parents++;
     placed.set(entry, issues.length);
     return issues.push(entry.issue) - 1;
   };
   for (const entry of read) place(entry);
 
-  return { issues, newLabels: [...newLabels.values()], left };
+  const relations = new Map<string, PlannedRelation>();
+  for (const entry of read) {
+    for (const [side, key] of entry.relations) {
+      const other = byId.get(key);
+      if (!other) {
+        if (entry.issue) left.relations++;
+        continue;
+      }
+      // Between two issues that are there already nothing is changed: a relation may have been removed on purpose.
+      if (other === entry || (!entry.issue && !other.issue)) continue;
+      const ends = [place(entry), place(other)] as const;
+      // Stand-ins in id order, so only "blocked by" turns the pair around.
+      const { issue_id, type } = issueRelationKeyFromSide(side, '0', '1');
+      const [from, to] = issue_id === '0' ? ends : [ends[1], ends[0]];
+      const pair = type === 'related' ? [String(from), String(to)].sort() : [String(from), String(to)];
+      const identity = `${type} ${pair.join(' ')}`;
+      if (relations.has(identity)) continue;
+      if (relations.size >= IMPORT_MAX_RELATIONS) left.relationsOver++;
+      else relations.set(identity, { from, to, type });
+    }
+  }
+
+  return { issues, newLabels: [...newLabels.values()], relations: [...relations.values()], duplicates, left };
 }
 
 /** The plan as mutations: the new labels, then the issues in order, so a parent is there before its sub-issues. */
@@ -393,6 +579,20 @@ export function importRequests(
     [...labels, ...created].map((label) => [label.name.toLowerCase(), label.id] as const),
   );
   const issueIds = plan.issues.map(() => newId());
+  const idOf = (end: PlannedEnd) => (typeof end === 'string' ? end : (issueIds[end] as string));
+  const comments = plan.issues.flatMap((issue, index): MutationRequest[] => {
+    const ids = issue.comments.map(() => newId());
+    return issue.comments.map((comment, at) => ({
+      name: 'comment.create',
+      args: {
+        id: ids[at] as string,
+        issue_id: issueIds[index] as string,
+        body: comment.body,
+        references: false,
+        ...(comment.parent === null ? {} : { parent_id: ids[comment.parent] }),
+      },
+    }));
+  });
   return [
     ...created.map((args): MutationRequest => ({ name: 'label.create', args })),
     ...plan.issues.map((issue, index): MutationRequest => {
@@ -407,16 +607,26 @@ export function importRequests(
           id: issueIds[index] as string,
           project_id: projectId,
           title: issue.title,
-          ...(issue.description ? { description: issue.description } : {}),
+          // The IDs in an imported text are those of the file, not necessarily of this workspace.
+          ...(issue.description ? { description: issue.description, references: false } : {}),
           ...(issue.status === 'backlog' ? {} : { status: issue.status }),
+          ...(issue.statusId ? { status_id: issue.statusId } : {}),
           ...(issue.priority === 'none' ? {} : { priority: issue.priority }),
           ...(issue.assigneeId ? { assignee_id: issue.assigneeId } : {}),
           ...(labelIds.length ? { label_ids: labelIds } : {}),
           ...(issue.dueDate ? { due_date: issue.dueDate } : {}),
           ...(issue.estimate === null ? {} : { estimate: issue.estimate }),
-          ...(issue.parent === null ? {} : { parent_id: issueIds[issue.parent] }),
+          ...(issue.parent === null ? {} : { parent_id: idOf(issue.parent) }),
+          ...(issue.createdAt ? { created_at: issue.createdAt } : {}),
         },
       };
     }),
+    ...comments,
+    ...plan.relations.map(
+      (relation): MutationRequest => ({
+        name: 'issue_relation.add',
+        args: { issue_id: idOf(relation.from), related_issue_id: idOf(relation.to), type: relation.type },
+      }),
+    ),
   ];
 }

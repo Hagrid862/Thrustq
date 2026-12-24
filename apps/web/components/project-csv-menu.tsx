@@ -5,6 +5,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { type ComponentType, useCallback, useMemo, useRef, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
 import { type CsvView, useExportCsv } from '../lib/csv/use-export-csv';
+import { cx } from '../lib/cx';
 import { safeReportError } from '../lib/report-error';
 import { toast } from '../lib/toast';
 import { useRegisterCommands } from './command-menu-provider';
@@ -23,6 +24,27 @@ type Props = {
  * menu too. The import dialog's code is fetched when it is first asked for.
  */
 export function ProjectCsvMenu({ project, view }: Props) {
+  return <CsvMenu label="Project menu" name={project.prefix} view={view} project={project} />;
+}
+
+/** The same menu on a list that is no one project's (#776): there is nothing to import into. */
+export function ListCsvMenu({ name, view, className }: { name: string; view: Props['view']; className?: string }) {
+  return <CsvMenu label="Page menu" name={name} view={view} className={className} />;
+}
+
+function CsvMenu({
+  label,
+  name,
+  view,
+  project,
+  className,
+}: {
+  label: string;
+  name: string;
+  view: Props['view'];
+  project?: Props['project'];
+  className?: string;
+}) {
   const button = useRef<HTMLButtonElement>(null);
   const [Dialog, setDialog] = useState<ComponentType<ImportCsvDialogProps> | null>(null);
   const [open, setOpen] = useState(false);
@@ -30,8 +52,8 @@ export function ProjectCsvMenu({ project, view }: Props) {
   const { scope, options, filters } = view;
 
   const exportNow = useCallback(
-    () => void exportCsv({ name: project.prefix, scope, options, filters }),
-    [exportCsv, project.prefix, scope, options, filters],
+    () => void exportCsv({ name, scope, options, filters }),
+    [exportCsv, name, scope, options, filters],
   );
   const importNow = useCallback(async () => {
     try {
@@ -44,7 +66,7 @@ export function ProjectCsvMenu({ project, view }: Props) {
     }
   }, []);
 
-  const importable = project.archived_at === null || project.archived_at === undefined;
+  const importable = project !== undefined && !project.archived_at;
   const items: MenuItem[] = [
     { id: 'export', label: 'Export as CSV', icon: IconFileExport, onSelect: exportNow },
     ...(importable
@@ -78,20 +100,20 @@ export function ProjectCsvMenu({ project, view }: Props) {
   return (
     <>
       <DropdownMenu
-        label="Project menu"
+        label={label}
         align="end"
         items={items}
         trigger={
           <IconButton
             ref={button}
             icon={IconDots}
-            label="Project menu"
+            label={label}
             aria-haspopup="menu"
-            className="max-md:size-44"
+            className={cx('max-md:size-44', className)}
           />
         }
       />
-      {Dialog && <Dialog open={open} onOpenChange={setOpen} project={project} returnFocus={button} />}
+      {Dialog && project && <Dialog open={open} onOpenChange={setOpen} project={project} returnFocus={button} />}
     </>
   );
 }

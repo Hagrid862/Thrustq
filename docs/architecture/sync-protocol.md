@@ -494,7 +494,7 @@ Issues, comments, labels, markers:
 
 | Mutation | `args` | `result` |
 | --- | --- | --- |
-| `issue.create` | `id: uuid7`, `project_id: uuid`, `title: title`, `description?: text`, `status?: status`, `priority?: priority`, `assignee_id?: uuid \| null`, `label_ids?: uuid[]`, `due_date?: date \| null`, `parent_id?: uuid \| null`, `cycle_id?: uuid \| null`, `estimate?: estimate \| null` (an integer from 1 to 100 on the team's scale) | `{ "number": integer, "estimate_dropped"?: true }` |
+| `issue.create` | `id: uuid7`, `project_id: uuid`, `title: title`, `description?: text`, `status?: status`, `priority?: priority`, `assignee_id?: uuid \| null`, `label_ids?: uuid[]`, `due_date?: date \| null`, `parent_id?: uuid \| null`, `cycle_id?: uuid \| null`, `estimate?: estimate \| null` (an integer from 1 to 100 on the team's scale), `created_at?: datetime` (when an imported issue was written; a later time is read as now) | `{ "number": integer, "estimate_dropped"?: true }` |
 | `issue.set_title` | `issue_id: uuid`, `title: title` | `{}` |
 | `issue.set_description` | `issue_id: uuid`, `description: text`, `base_version: integer` | `{ "description_version": integer }` |
 | `issue.set_status` | `issue_id: uuid`, `status: status`, `status_id?: uuid` | `{}` |

@@ -21,7 +21,7 @@ Anyone who can see an issue may delete, restore, archive, unarchive and duplicat
 - **Sub-issues stay.** They become issues of their own. Restoring the parent links them again, unless they were given another parent or moved in the meantime.
 - **The trash** lists the deleted issues of the projects a person can see, the last deleted first, with who deleted each and how long it has. It is not in the local copy: it is read from the server (`GET /api/workspaces/{workspaceId}/trash`), so it needs a connection. The route takes the session only, not an API token.
 - **Restore** (`issue.restore`, online) puts the issue back with everything under it, and under its parent when the parent can still have it.
-- **Purge.** An issue that has been in the trash for 30 days (`ISSUE_TRASH_DAYS`) is removed for good by the [hourly job](../guides/setup.md#the-lifecycle-job), with its comments, Activity, relations and notifications. Its ID is never given to another issue. An issue of an archived project is not purged, because it can't be restored there either; once the project is unarchived, an issue whose 30 days are over goes with the next run. An issue the job can't remove is logged and holds back no other.
+- **Purge.** An issue that has been in the trash for 30 days (`ISSUE_TRASH_DAYS`) is removed for good by the [hourly job](../guides/setup.md#the-lifecycle-job), with its comments, Activity, relations, notifications and favorites. Its ID is never given to another issue. An issue of an archived project is not purged, because it can't be restored there either; once the project is unarchived, an issue whose 30 days are over goes with the next run. An issue the job can't remove is logged and holds back no other.
 
 ## Archive
 

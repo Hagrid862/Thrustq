@@ -1,6 +1,6 @@
 import type { IssueFilterCondition } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
-import { filterChips } from './chips';
+import { filterChips, rangeName } from './chips';
 import { type FilterField, filtersFromFields, NO_ASSIGNEE } from './model';
 
 const ALL: readonly FilterField[] = [
@@ -126,5 +126,46 @@ describe('chips for the fields of #433', () => {
   it('leave out a field the page does not have', () => {
     const chips = filterChips(v2({ field: 'cycle', op: 'is_any_of', values: ['current'] }), named, ['status', 'label']);
     expect(chips).toEqual([]);
+  });
+});
+
+describe('chips of groups and ranges (#706)', () => {
+  it('say a group in words, with a group inside it in brackets', () => {
+    const filters = {
+      version: 3 as const,
+      match: 'all' as const,
+      conditions: [],
+      groups: [
+        {
+          match: 'any' as const,
+          conditions: [{ field: 'status' as const, op: 'is_any_of' as const, values: ['done' as const] }],
+          groups: [
+            {
+              match: 'all' as const,
+              conditions: [
+                { field: 'status' as const, op: 'is_any_of' as const, values: ['todo' as const] },
+                { field: 'priority' as const, op: 'is_none_of' as const, values: ['urgent' as const] },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    expect(filterChips(filters, nameOf, ALL)).toEqual([
+      {
+        field: 'group:0',
+        name: 'Group',
+        operator: ':',
+        value: 'Status: Done or (Status: Todo and Priority is not Urgent)',
+      },
+    ]);
+  });
+
+  it('name a custom range by its days, open on either side', () => {
+    expect(rangeName('2026-01-05..2026-01-05')).not.toContain(' to ');
+    expect(rangeName('2026-01-05..')).toMatch(/^From /);
+    expect(rangeName('..2026-01-05')).toMatch(/^Until /);
+    expect(rangeName('2026-01-05..2026-02-01')).toMatch(/ to /);
+    expect(rangeName('overdue')).toBeUndefined();
   });
 });

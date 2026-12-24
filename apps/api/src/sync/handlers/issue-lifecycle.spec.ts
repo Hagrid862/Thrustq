@@ -21,7 +21,7 @@ import { createIssue, createProject } from '../../test/factories.js';
 import { createLeakFixture, type LeakFixture } from '../../test/leak.js';
 
 // Delete and restore, archive, and the team's lifecycle settings (#697), through the real endpoints. Who may do it to
-// what is in the leak suite; the rows a local copy keeps are in the property tests and in vector 26.
+// what is in the leak suite; the rows a local copy keeps are in the property tests and in vector 33.
 
 let counter = 0;
 const uuid7 = () => `0193f900-0000-7000-8000-${(++counter).toString(16).padStart(12, '0')}`;
@@ -159,6 +159,15 @@ describe.runIf(hasTestDatabase)('the lifecycle of an issue', () => {
     }
     await on('restore', parent.id);
     expect((await row(child.id)).parentId).toBeNull();
+  });
+
+  it('takes no favorite of an issue in the trash', async () => {
+    const gone = await publicIssue();
+    await on('delete', gone.id);
+    expect(await run(member(), 'favorite.add', { kind: 'issue', target_id: gone.id })).toMatchObject({
+      status: 'rejected',
+      code: 'not_found',
+    });
   });
 
   it('leaves a sub-issue where a person put it since its parent was deleted', async () => {

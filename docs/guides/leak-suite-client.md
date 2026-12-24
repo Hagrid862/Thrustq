@@ -27,6 +27,7 @@ The world: a team with a public project (`OPEN`), a private project (`SECR`, mem
 | Saved views | A personal view is its owner's only: nobody else holds it, its address is Not found for the owner of the workspace too; a personal view of a lost project stays, lists no issue and names nothing of the project |
 | Shared views (#444) | A view shared with a team is held by that team's people and the owners only, and the one of a private project only by those who also see the project; a person outside has no address for it (Not found, nothing of it on the page); leaving the team purges it, the creator's own too; losing the project purges a shared view of it but keeps the personal one |
 | Collapsed list groups (#449) | A person holds only their own `group_collapse` rows, never another person's, and a lost project does not touch them (they name no project). |
+| Favorites (#699) | A person holds only their own `favorite` rows, and one whose target they lost is listed nowhere. |
 | Losing access | Removed from the private project, from the team, a project made private: the next pull purges, and every path above comes back empty; a queued change to a lost project is dropped with a notice and never sent |
 | Removed, other workspace | A 404 `not_found` stops the engine once and says so; what the app then does (delete the database) leaves nothing; a member of another workspace asking for this one gets the same 404 |
 

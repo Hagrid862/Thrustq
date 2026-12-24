@@ -12,6 +12,8 @@ import {
   CYCLE_LENGTH_WEEKS_MAX,
   CYCLE_LENGTH_WEEKS_MIN,
   type DisplayOptions,
+  type FavoriteKind,
+  favoriteKindSchema,
   GIT_BRANCH_FORMAT_MAX_LENGTH,
   type GitAutomation,
   type GitLinkKind,
@@ -37,6 +39,9 @@ import {
   NAME_MAX_LENGTH,
   type NotificationType,
   notificationTypeSchema,
+  PICTURE_MAX_BYTES,
+  PICTURE_TYPES,
+  type PictureType,
   PROJECT_PREFIX_PATTERN,
   type ProjectAccess,
   type ProjectHealth,
@@ -105,6 +110,9 @@ const id = () => uuid().primaryKey().default(sql`uuidv7()`);
 
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 
+/** Raw bytes. node-postgres reads `bytea` as a `Buffer` and writes a `Buffer` as `bytea`. */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
 /** The write time of the transaction as text, or null while it has inserted nothing with `writeTime`. */
 export const writeTimeSoFar = sql<string | null>`nullif(current_setting('thrustq.written_at', true), '')`;
 
@@ -148,6 +156,25 @@ const isName = (column: AnyPgColumn): SQL => hasTrimmedLength(column, NAME_MAX_L
 
 const isAtMost = (column: AnyPgColumn, max: number): SQL => sql`char_length(${column}) <= ${number(max)}`;
 
+/**
+ * An avatar or a workspace logo (#700). Small (`PICTURE_MAX_BYTES`), and only the three formats whose bytes are
+ * checked on upload. A new upload is a new row with a new id, so what an address shows never changes; the old row is
+ * deleted in the same transaction.
+ */
+export const picture = pgTable(
+  'picture',
+  {
+    id: id(),
+    contentType: text().$type<PictureType>().notNull(),
+    data: bytea().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('picture_content_type_check', isOneOf(t.contentType, PICTURE_TYPES)),
+    check('picture_size_check', sql`octet_length(${t.data}) <= ${number(PICTURE_MAX_BYTES)}`),
+  ],
+);
+
 /** A person's account. Not tied to a workspace (D13). */
 export const user = pgTable(
   'user',
@@ -156,6 +183,8 @@ export const user = pgTable(
     /** Stored trimmed and lowercased: the writer does that. */
     email: text().notNull(),
     name: text(),
+    /** The person's picture (#700). */
+    avatarId: uuid().references(() => picture.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -169,6 +198,10 @@ export const workspace = pgTable(
     name: text().notNull(),
     /** The `{workspace}` part of URLs. Never changes. */
     slug: text().notNull(),
+    /** The workspace's logo (#700). */
+    logoId: uuid().references(() => picture.id, { onDelete: 'set null' }),
+    /** When an owner's deletion takes effect (#700). The cleanup job then removes the workspace and all its data. */
+    deleteAfter: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1068,6 +1101,31 @@ export const groupCollapse = pgTable(
   ],
 );
 
+/**
+ * A favorite of a person (#699): an issue, project, saved view or cycle, in their order. `target_id` has no foreign key:
+ * it names a row of the table `kind` says. A favorite whose target is out of the person's sight stays, and the client
+ * doesn't show it; deleting a saved view or a cycle deletes its favorites.
+ */
+export const favorite = pgTable(
+  'favorite',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    kind: text().$type<FavoriteKind>().notNull(),
+    targetId: uuid().notNull(),
+    position: integer().notNull(),
+  },
+  (t) => [
+    unique('favorite_user_id_workspace_id_kind_target_id_unique').on(t.userId, t.workspaceId, t.kind, t.targetId),
+    check('favorite_kind_check', isOneOf(t.kind, favoriteKindSchema.options)),
+  ],
+);
+
 // Sync (ADR 0002, data-model.md "Sync"). Server-only: none of these syncs. Only `src/sync/change-writer.ts` writes
 // `workspace_counter` and `change`; `src/sync/change-writer.spec.ts` fails when other code does.
 
@@ -1153,14 +1211,11 @@ export const clientMutationResult = pgTable(
   ],
 );
 
-/** Raw bytes. node-postgres reads `bytea` as a `Buffer` and writes a `Buffer` as `bytea`. */
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
-
 /** The zero UUID: stands in for a null scope in the one-open-invitation index, which treats nulls as equal. */
 const NIL_UUID = sql`'00000000-0000-0000-0000-000000000000'::uuid`;
 
 /**
- * An offer to join a workspace, team or project, always as a Member (D18). By email it works only for the invited
+ * An offer to join a workspace, team or project (D18), as a Member or, by email only, as an owner (#700). By email it works only for the invited
  * address; by link it is single-use. Only a hash of the token is stored (ADR 0003): a link invitation gets it at
  * creation, an email invitation when the worker makes the token and sends the email. Server-only: it doesn't sync.
  * Pending means not accepted, not revoked and not expired.
@@ -1179,6 +1234,8 @@ export const invitation = pgTable(
     kind: text().$type<InvitationKind>().notNull(),
     /** Trimmed and lowercased. Set when `kind` is `email`, null for a link. */
     email: text(),
+    /** The role accepting gives a new member (#700). Only an email invitation can give `owner`. */
+    role: text().$type<WorkspaceRole>().notNull().default('member'),
     /** SHA-256 of the token. Null until the worker makes the token of an email invitation. */
     tokenHash: bytea(),
     invitedById: uuid()
@@ -1217,6 +1274,9 @@ export const invitation = pgTable(
     // The cleanup job's lookup (jobs/cleanup.ts).
     index('invitation_expires_at_idx').on(t.expiresAt),
     check('invitation_kind_check', isOneOf(t.kind, invitationKindSchema.options)),
+    check('invitation_role_check', isOneOf(t.role, workspaceRoleSchema.options)),
+    // A link is for whoever holds it, so it never gives more than membership.
+    check('invitation_link_role_check', sql`${t.kind} <> 'link' or ${t.role} = 'member'`),
     check(
       'invitation_email_check',
       sql`(${t.kind} = 'email' and ${t.email} is not null) or (${t.kind} = 'link' and ${t.email} is null)`,
@@ -1671,3 +1731,5 @@ export type NewWebhookRow = typeof webhook.$inferInsert;
 export type WebhookDeliveryRow = typeof webhookDelivery.$inferSelect;
 export type IssueGitLink = typeof issueGitLink.$inferSelect;
 export type NewWebhookDeliveryRow = typeof webhookDelivery.$inferInsert;
+export type Favorite = typeof favorite.$inferSelect;
+export type NewFavorite = typeof favorite.$inferInsert;

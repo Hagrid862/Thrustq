@@ -22,6 +22,7 @@ import { restoreLostFocus } from '../lib/focus';
 import { useIssueArchived } from '../lib/issue/use-archived';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { useRememberTrail } from '../lib/issue/use-remember-trail';
+import { useReportFindCount } from '../lib/list/find-in-view';
 import { type RowPicker, useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { type IssueScope, useIssue, useStore } from '../lib/store';
 import { Query } from '../lib/store/query';
@@ -132,6 +133,8 @@ export function IssueBoard({
   const groups = useDisplayGroups(scope, options, 'board', filters);
   const hidden = options.hidden_columns;
   const shownGroups = useMemo(() => groups.filter((group) => !hidden.includes(group.key)), [groups, hidden]);
+  // The cards on screen: a match in a hidden column is not one "Find in view" shows.
+  useReportFindCount(useMemo(() => new Set(shownGroups.flatMap((group) => group.issueIds)).size, [shownGroups]));
   const hiddenGroups = useMemo(() => groups.filter((group) => hidden.includes(group.key)), [groups, hidden]);
   const { properties: chosen, order_by: orderBy, reverse } = options;
   const properties = useMemo(

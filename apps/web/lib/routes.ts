@@ -71,6 +71,8 @@ export const routes = {
   projectOverview: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}/overview`,
   /** Every project the person can see, with sorting and filtering (#696). */
   projects: (workspace: string) => `/${segment(workspace)}/projects`,
+  /** Search issues and projects, with filters and recent searches (#706). `?q=` carries the words. */
+  search: (workspace: string) => `/${segment(workspace)}/search`,
   issue: (workspace: string, issue: string) => `/${segment(workspace)}/issue/${segment(issue)}`,
   /** A saved view (F19, #129): personal, so the address only opens for the person who made it. */
   view: (workspace: string, viewId: string) => `/${segment(workspace)}/views/${segment(viewId)}`,
@@ -119,6 +121,7 @@ export const routePatterns: Record<RouteName, string> = {
   projectSettings: '/[workspace]/project/[prefix]/settings',
   projectOverview: '/[workspace]/project/[prefix]/overview',
   projects: '/[workspace]/projects',
+  search: '/[workspace]/search',
   issue: '/[workspace]/issue/[issue]',
   view: '/[workspace]/views/[viewId]',
   settings: '/[workspace]/settings',

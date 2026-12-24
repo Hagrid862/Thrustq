@@ -103,8 +103,8 @@ curl -s "$TQ/api/workspaces/$WS/issues?assignee_id=me&status=todo,in_progress&te
 | `parent_id` | The sub-issues of one issue, or `none` for issues that are not sub-issues |
 | `include_archived` | `true` to list archived issues too; `false`, the default, leaves them out |
 | `cycle` | The issues in a [cycle](#cycles): `current` (the cycle that is running today, of every team you see), a cycle id, or `none` for issues in no cycle. A cycle of a team you may not see matches nothing, exactly like an id that does not exist |
-| `filter` | The [filters v2 model](#filters-v2-the-filter-parameter) as JSON: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty", on the status, priority, label, assignee, creator, project, cycle, due date, created or updated of an issue |
-| `time_zone` | The IANA time zone name (`Europe/Warsaw`; a UTC offset such as `+02:00` also works) whose calendar the `filter` reads "overdue" and "due this week" in; `UTC` when left out. `400` for a name that is not a time zone |
+| `filter` | The [filter model](#filters-v2-the-filter-parameter) as JSON: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty", on the status, priority, label, assignee, creator, project, cycle, due date, created, updated, team, milestone, parent or relations of an issue, with [groups](#filter-version-3-groups-ranges-and-more-fields) |
+| `time_zone` | The IANA time zone name (`Europe/Warsaw`; a UTC offset such as `+02:00` also works) whose calendar the `filter` reads "overdue", "due this week" and the custom ranges of created and updated in; `UTC` when left out. `400` for a name that is not a time zone |
 | `q` | Up to 8 words that must all be in the title or the first 50,000 characters of the description (case and accents don't count) |
 | `sort`, `order` | `updated_at` (default, newest first), `created_at`, `priority` (urgent first), `due_date` (earliest first; `desc` is latest first; no date last in both); `order=asc\|desc` |
 | `limit`, `cursor` | Page size (1 to 100) and the cursor of the last answer |
@@ -119,7 +119,7 @@ All the filters of the table are joined with AND, `filter` included: `assignee_i
 { "version": 2, "match": "all", "conditions": [ { "field": "status", "op": "is_none_of", "values": ["done"] } ] }
 ```
 
-- `match` is `all` (every condition holds) or `any` (at least one does). No condition at all keeps every issue. There are no nested groups.
+- `match` is `all` (every condition holds) or `any` (at least one does). No condition at all keeps every issue. Groups need [`version` 3](#filter-version-3-groups-ranges-and-more-fields).
 - `field` is `status`, `priority`, `label`, `assignee`, `creator`, `project`, `cycle`, `due_date`, `created` or `updated`. `values` are statuses, priorities, label ids, user ids (`null` is "Unassigned" for the assignee; the creator is always a person), project ids, and for the fields of [#433](https://github.com/Hagrid862/Thrustq/issues/433) the words below. `"me"` is **not** a value here (it is a shortcut of `assignee_id`): use `assignee_id=me` next to the filter, or the user's id from `GET …/members`.
 - `op` is `is_any_of`, `is_none_of` (both need at least one value, no repeats), `is_empty` or `is_not_empty` (no `values` key). `label` is empty when the issue has none. Status, priority, project, creator, created and updated are always set, so `is_empty` on them matches nothing and `is_not_empty` everything. "Is none of" keeps the issues that have no value at all (no label, no cycle, no due date).
 - `due_date` values are `overdue` (a due date before today) and `due_this_week` (a due date from the Monday to the Sunday of the week today is in); `is_empty` is "no due date". "Today" is the date on the calendar of the `time_zone` parameter, UTC without it; a due date is a plain date with no zone, so the same issue is overdue from midnight in Warsaw and later in Los Angeles. Past days of this week count as this week, so an overdue issue due on Monday is also "due this week" on Wednesday.
@@ -128,6 +128,22 @@ All the filters of the table are joined with AND, `filter` included: `assignee_i
 - `creator` values are user ids (`GET …/members`).
 - A project you may not see and an id that does not exist are alike: "is any of" matches nothing and "is none of" excludes nothing. Visibility is applied first, as for every list.
 - A filter that is not JSON, not this shape, has more than 20 conditions or is longer than 8,000 characters is `400` with what is wrong in `issues` (a URL past Node's 16 KB header limit never reaches the API: `431`). The old parameters keep working as they did.
+
+#### Filter version 3: groups, ranges and more fields
+
+`{"version": 3, …}` ([#706](https://github.com/Hagrid862/Thrustq/issues/706)) is everything version 2 is, and:
+
+- `groups`: parts in brackets, each with its own `match`, `conditions` and, one level down, `groups`. A group counts as one condition of the level it is in. An empty group is left out. At most 10 groups, and the 20 conditions are counted over all levels.
+- Custom ranges for `due_date`, `created` and `updated`: `"2026-01-01..2026-01-31"`, both days included, either side may be left out (`"2026-01-01.."`, `"..2026-01-31"`). A due date is compared as a date; `created` and `updated` are the days of the `time_zone` calendar.
+- `team` (team ids), `milestone` (milestone ids, `is_empty` is "no milestone"), `parent` (the ids of parent issues, `is_empty` is "not a sub-issue").
+- `relation`, with the values `blocked` (an open issue blocks it), `blocking` (it is open and blocks an open issue), `related`, `duplicate` (it is a duplicate of another issue) and `has_sub_issues`. `is_empty` is none of these. Only issues you may see count at the other end.
+
+```json
+{ "version": 3, "match": "all", "conditions": [ { "field": "priority", "op": "is_any_of", "values": ["urgent"] } ],
+  "groups": [ { "match": "any", "conditions": [ { "field": "relation", "op": "is_any_of", "values": ["blocked"] }, { "field": "due_date", "op": "is_any_of", "values": ["overdue"] } ] } ] }
+```
+
+A `version` 2 filter with a field, value or key of version 3 is `400`.
 
 ```bash
 # My issues that are not Done (nor Canceled), a filter next to assignee_id=me

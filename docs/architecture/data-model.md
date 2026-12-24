@@ -77,6 +77,7 @@ erDiagram
   issue ||--o{ issue_subscription : "followed by"
   user ||--o{ notification_preference : "sets"
   user ||--o{ group_collapse : "closes groups"
+  user ||--o{ favorite : "keeps"
   user ||--o{ session : has
   user ||--o{ api_token : makes
   workspace ||--o{ webhook : has
@@ -105,9 +106,10 @@ A person's account (glossary: person). Not tied to a workspace, so one person ca
 | `id` | `uuid` | PK |
 | `email` | `text` | U. Lowercased |
 | `name` | `text` | Null. Display name. The UI falls back to the email when it's null. The person sets it with `user.set_name` (#585) |
+| `avatar_id` | `uuid` | Null. FK `picture`, `ON DELETE SET NULL`. The person's picture (#700) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
-Created at the first successful sign-in of an email that may sign in (allowlisted, first user, or holding a valid invitation). Never deleted in the MVP. At sign-in, "first user" means no `user` row exists yet; new users are created one at a time (an advisory lock in the confirmation), so only one person can be it. Creating a workspace (D17) then checks that no workspace exists.
+Created at the first successful sign-in of an email that may sign in (allowlisted, first user, or holding a valid invitation). Never deleted in the MVP. At sign-in, "first user" means no `user` row exists yet; new users are created one at a time (an advisory lock in the confirmation), so only one person can be it. Creating a workspace (D17) then checks that no workspace exists and that theirs is the oldest account (#700: once a workspace can be deleted, an empty instance must not let every account left on it make a new one).
 
 #### `workspace`
 
@@ -116,7 +118,25 @@ Created at the first successful sign-in of an email that may sign in (allowliste
 | `id` | `uuid` | PK |
 | `name` | `text` | |
 | `slug` | `text` | U. The `{workspace}` part of URLs (`/{workspace}/issue/WEB-42`, ADR 0001 rule 7). `^[a-z0-9][a-z0-9-]{0,39}$`, so a one-character name still gives a slug. Made from the name at creation, fixed afterwards |
+| `logo_id` | `uuid` | Null. FK `picture`, `ON DELETE SET NULL`. The workspace's logo (#700) |
+| `delete_after` | `timestamptz` | Null. Set while the workspace is scheduled for deletion (#700): the cleanup job removes it after this time ([deletion](#deletion)) |
 | `created_at`, `updated_at` | `timestamptz` | |
+
+#### `picture`
+
+The bytes of an avatar or a workspace logo (#700), kept in the database.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `content_type` | `text` | `image/png`, `image/jpeg`, `image/webp`. Told by the file's first bytes, not by what the upload calls it. No SVG: it can carry script |
+| `data` | `bytea` | At most 512 KiB (`PICTURE_MAX_BYTES`, also a check). The header may declare at most 4096 pixels a side |
+| `created_at` | `timestamptz` | |
+
+One row per person or workspace that has a picture: an upload inserts a new row, points `avatar_id` or `logo_id` at it and deletes the old one in the same transaction, so what a picture's address shows never changes and browsers may keep it. The server stores the bytes as sent; the web app sends a 256 × 256 square it has drawn anew, on white, which leaves a photo's metadata behind. A person may upload 20 pictures in ten minutes.
+
+- **Who reads it** (`GET /api/pictures/{pictureId}`, session only): an avatar, its person and the current members of a workspace the person is or was in; a logo, the workspace's current members. Anyone else gets 404, as for a picture that doesn't exist.
+- **Who writes it:** a person their own avatar (`PUT`, `DELETE /api/me/avatar`), an owner the logo (`PUT`, `DELETE /api/workspaces/{workspaceId}/logo`). Plain endpoints, online; the body of a `PUT` is the file. The change reaches clients as an upsert of the `user` or `workspace` row.
 
 #### `workspace_member`
 
@@ -474,7 +494,7 @@ Saved views (Should, F19): personal, and, from #444, shareable with the team (po
 | `scope` | `text` | `project`, `team`, `my_issues` |
 | `project_id` | `uuid` | Null. FK `project`. Set only when `scope = project` |
 | `team_id` | `uuid` | Null. FK `team`. Set only when `scope = team` |
-| `filters` | `jsonb` | Validated by a shared zod schema, in one of two shapes. **v2** (written by every current client, #420): `{ version: 2, match: "all" \| "any", conditions: [...] }`, see [filters v2](#filters-v2). **MVP** (rows saved before, and older clients): `{ status?, priority?, label_ids?, assignee_ids?, project_ids? }`, each an array, `null` in `assignee_ids` for "Unassigned". Both are read; no migration rewrites the old ones |
+| `filters` | `jsonb` | Validated by a shared zod schema, in one of three shapes. **v3** (#706) is written only when v2 cannot say the filter, see [version 3](#filters-version-3). **v2** (#420): `{ version: 2, match: "all" \| "any", conditions: [...] }`, see [filters v2](#filters-v2). **MVP** (rows saved before, and older clients): `{ status?, priority?, label_ids?, assignee_ids?, project_ids? }`, each an array, `null` in `assignee_ids` for "Unassigned". Both are read; no migration rewrites the old ones |
 | `layout` | `text` | `list`, `board` |
 | `display` | `jsonb` | Null for the default. The view's [display options](#display-options) ([#694](https://github.com/Hagrid862/Thrustq/issues/694), migration `0036`); a check requires an object when set |
 | `shared_with_team_id` | `uuid` | Null while the view is personal. FK `team`, `ON DELETE RESTRICT`. The team the view is shared with, added by [#444](https://github.com/Hagrid862/Thrustq/issues/444) (migration `0022`), see [shared views](#shared-views) |
@@ -517,7 +537,7 @@ Post-MVP decision P5 ([roadmap](../roadmap-post-mvp.md#decisions)), [#444](https
 
 Post-MVP decision P4 ([roadmap](../roadmap-post-mvp.md#decisions)), model in `packages/shared/src/issue-filter.ts`, shared by the web app and (#428) the issue API.
 
-- `match`: `all` (every condition holds) or `any` (at least one does). At most 20 conditions, no nested groups.
+- `match`: `all` (every condition holds) or `any` (at least one does). At most 20 conditions. Groups are [version 3](#filters-version-3).
 - A condition is `{ field, op, values }` or, for the two operators that take no values, `{ field, op }`. `field` is `status`, `priority`, `label`, `assignee`, `creator`, `project`, `cycle`, `due_date`, `created` or `updated` (the last five came with [#433](https://github.com/Hagrid862/Thrustq/issues/433), see [the date, creator and cycle fields](#filters-v2-the-date-creator-and-cycle-fields)). `op` is `is_any_of`, `is_none_of` (both need at least one unique value, at most 100; `assignee` values are user IDs or `null` for "Unassigned") or `is_empty`, `is_not_empty` (no `values` key). A status, priority and project are always set, so `is_empty` on them matches nothing.
 - No condition keeps every issue, under `all` and `any`. A label is empty when the issue has none; "none of" a set of labels also keeps an issue with no labels.
 - The MVP shape is `match: all` with one `is_any_of` per field that has values. It is read that way, never rewritten by the server; the web app writes v2 the next time the person updates the view.
@@ -539,6 +559,15 @@ Added by [#433](https://github.com/Hagrid862/Thrustq/issues/433). No migration (
 - **Cycle.** `current` is a cycle with `starts_on <= today (UTC) <= ends_on`, `upcoming` one with `starts_on > today`; an ID matches by `issue.cycle_id`. The API only matches a cycle of the issue's own team that the caller sees (the rule of the `cycle` parameter); the web reads the cycle rows of its copy, so a cycle it doesn't hold matches by ID only.
 - **Values.** The date and cycle conditions have one `none` row in the panel, read as `is_empty` ("No cycle", "No due date"); Created and Updated take one window in the panel (the stored filter may hold several, which is the widest).
 
+
+###### Filters version 3
+
+Added by [#706](https://github.com/Hagrid862/Thrustq/issues/706). No migration (`filters` is `jsonb`).
+
+- **Groups.** `groups: [{ match, conditions, groups? }]` beside the conditions of the outermost level: three levels in all, at most 10 groups and 20 conditions over all levels. A group counts as one condition of the level it is in; a group with nothing in it is left out.
+- **Custom ranges.** `due_date`, `created` and `updated` also take `from..to` (`2026-01-01..2026-01-31`, both days included, either side may be open). The days of `created` and `updated` are read in the viewer's time zone, which is not stored.
+- **Fields.** `team` (the team of the issue's project), `milestone` and `parent` (ids; `is_empty` is none) and `relation`: `blocked`, `blocking`, `related`, `duplicate`, `has_sub_issues`, several of which an issue can be at once; `is_empty` is none of them. "Blocked" and "blocking" count open issues only, like the blocked mark; only issues the viewer can see count at the other end.
+- **Which version is written.** `normalizeIssueFilter` writes v2 whenever v2 can say the filter, so a view that uses nothing new reads the same in every client, and a client from before #706 is not affected. A v3 view reads as `filters: {}` in such a client (see above): it shows the view unfiltered until it is reloaded, and keeps the stored filters unless the person presses "Update view" there.
 
 The layout remembered per project, the last-used project of quick create and the collapsed filter sections are per browser in the MVP, not in the database. The saved group collapse state ([#41](group-collapse-state.md)) has its own table, [`group_collapse`](#group_collapse) (post-MVP, #449).
 
@@ -613,6 +642,21 @@ Whether one person closed (`true`) or opened (`false`) the group of one issue st
 | `collapsed` | `boolean` | |
 
 U `(user_id, workspace_id, status)`. User scope only, like `notification_preference`: a setting names no issue, project or team. No Activity: a view preference is not issue data.
+
+#### `favorite`
+
+An issue, project, saved view or cycle one person keeps at hand (#699), listed in the sidebar in their order. User scope; [sync-protocol.md decision 67](sync-protocol.md#decisions-made-here).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | |
+| `workspace_id` | `uuid` | |
+| `user_id` | `uuid` | |
+| `kind` | `text` | `issue`, `project`, `view` or `cycle` |
+| `target_id` | `uuid` | A row of the table `kind` names. No foreign key: a favorite may lose sight of its target, and the client then leaves it out. Deleting a saved view or a cycle deletes its favorites |
+| `position` | `integer` | The place in the person's list, from 1 |
+
+Unique on (`user_id`, `workspace_id`, `kind`, `target_id`).
 
 ### GitHub integration
 
@@ -755,7 +799,7 @@ PK `(key, window_start)`. Incremented with `INSERT … ON CONFLICT DO UPDATE SET
 
 #### `invitation`
 
-An offer to join a workspace, team or project (D18). Always gives the Member role.
+An offer to join a workspace, team or project (D18). It gives the workspace role chosen when it was made (#700): Member unless an owner chose Owner for an email invitation. A link always gives Member.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -765,6 +809,7 @@ An offer to join a workspace, team or project (D18). Always gives the Member rol
 | `project_id` | `uuid` | Null. Set for project invitations. FK `(project_id, team_id)` → `project (id, team_id)` |
 | `kind` | `text` | `email`, `link` |
 | `email` | `text` | Null. Required when `kind = email`, null when `kind = link` |
+| `role` | `text` | `owner`, `member`. `member` by default. The role accepting gives to someone joining, or joining again; a current member keeps the role they have. Resending with a role changes it, resending without one keeps it |
 | `token_hash` | `bytea` | Null, U. Null until the worker makes the token of an email invitation (ADR 0003). A link invitation gets it at creation, and the link is shown once |
 | `invited_by_id` | `uuid` | FK `user` |
 | `expires_at` | `timestamptz` | `created_at` + 7 days. "Resend" makes a new token and sets it to now + 7 days |
@@ -774,7 +819,7 @@ An offer to join a workspace, team or project (D18). Always gives the Member rol
 | `excluded_user_ids` | `uuid[]` | The people a link invitation is no longer for. Empty by default |
 | `created_at` | `timestamptz` | |
 
-- Checks: `kind` matches `email`; `project_id` set means `team_id` set.
+- Checks: `kind` matches `email`; `project_id` set means `team_id` set; `role` is `owner` or `member`, and `member` for a link (a link is for whoever holds it, so it never makes an owner).
 - Scope: workspace when `team_id` is null, team when only `team_id` is set, project when `project_id` is set.
 - State: **Pending** when not accepted, not revoked and not expired; then **Expired**, **Revoked** or accepted.
 - **The sender must still be an owner.** An invitation whose `invited_by_id` is not a current owner of the workspace answers `revoked` on lookup and accept, and lets nobody sign in. `workspace_member.remove` and a demotion (`set_role` to member) set `revoked_at` on the pending invitations the person sent, in the same transaction.
@@ -848,8 +893,9 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 
 | What | How |
 | --- | --- |
-| User, workspace, team, project | Not deleted. Projects are archived |
+| User, team, project | Not deleted on their own. Projects are archived. They go only with their workspace |
 | Issue | `deleted_at` set ([trash](../product/issue-lifecycle.md)). The row and every row under it are deleted 30 days later by the lifecycle job; the project's number counter keeps its ID from being given out again |
+| Workspace (#700) | `workspace.delete` sets `delete_after`, 14 days ahead (`WORKSPACE_DELETION_GRACE_DAYS`). Until then it works as before, every member sees the date, and any owner can take it back (`workspace.restore`). After it, the cleanup job deletes the workspace and every row in it in one transaction: issues and what hangs off them, projects, teams, cycles, labels, milestones, project updates, reactions, memberships, invitations, webhooks, the GitHub integration with its settings and links, saved views, notifications, its change log and counter, and its logo. Accounts, sessions, avatars and API tokens stay. There is no way back after that |
 | Workspace member | `removed_at` set. Their `team_member` and `project_member` rows are deleted |
 | Team member, project member | Row deleted. A team removal also deletes the person's `project_member` rows in that team |
 | Milestone | Row deleted by `milestone.delete`, after its issues are taken out of it |
@@ -866,6 +912,7 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | Issue subscription | Flipped in place by `issue.subscribe` and `issue.unsubscribe`, never deleted |
 | Notification preference | Updated in place by `notification_preference.set`, never deleted |
 | Group collapse | Updated in place by `preference.set_group_collapsed`, never deleted |
+| Favorite | Renumbered in place by `favorite.move`, deleted by `favorite.remove` |
 | Sign-in request, client mutation result | Deleted by the cleanup job when expired |
 | Rate limit counter | Deleted by the rate limiter a day after its window started |
 | Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry or 90 days after it was created |
@@ -874,7 +921,7 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | GitHub integration | Row deleted when an owner disconnects. Its links stay |
 | Issue Git link | Row deleted when the pull request no longer names the issue |
 
-The cleanup job is a pg-boss schedule, hourly by default (`CLEANUP_CRON`, [setup guide](../guides/setup.md#background-jobs)). It deletes in batches of 1,000 rows, each its own statement, and skips rows another transaction holds.
+The cleanup job is a pg-boss schedule, hourly by default (`CLEANUP_CRON`, [setup guide](../guides/setup.md#background-jobs)). It deletes in batches of 1,000 rows, each its own statement, and skips rows another transaction holds. A due workspace is the exception: it goes whole, one transaction per workspace, under the invitation lock and the row's lock, with the date read again under them.
 | Invitation | Revoked (`revoked_at`). Deleted by the cleanup job once past `expires_at`, unless accepted: an accepted one stays as the record of who joined |
 
 ## The permission rule
@@ -987,7 +1034,7 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | **Team** | `team_id` | `team`, `team_member`, `cycle` | Members of the team, and owners |
 | **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
-| **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
+| **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `favorite`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 | **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
 
 Not synced: `sign_in_request`, `session`, `api_token`, `webhook`, `webhook_delivery` (owners manage webhooks through plain endpoints, online), `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`, `issue_search`, `comment_search`.
@@ -1056,11 +1103,15 @@ All offline, and all about the person's own rows only: another person's notifica
 | `issue.unsubscribe` | `issue_id` | yes | The row says `subscribed: false`, made if there was none: a manual unsubscribe wins over the automatic rules (P7) |
 | `notification_preference.set` | `type`, `in_app` and/or `email` (at least one) | yes | A switch left out keeps its value, which with no row is the default of P11 |
 | `preference.set_group_collapsed` | `status`, `collapsed` | yes | One group of the person's lists, for every list. The same value again is a no-op. The person is never an argument (strict) |
+| `favorite.add` | `kind`, `target_id` | yes | Adds something the person sees to the end of their favorites (at most 100) |
+| `favorite.remove` | `kind`, `target_id` | yes | Takes it out. Needs no access to the target |
+| `favorite.move` | `kind`, `target_id`, `before_target_id` | yes | Puts it before another one, or last |
 
 ### Your own account: any member, online
 
 | Mutation | Arguments | Notes |
 | --- | --- | --- |
+| `workspace.leave` | | The person takes themselves out, with the effects of `workspace_member.remove` (#700). Refused for the only owner (`last_owner`, D10). Their next pull is refused and the client deletes the local copy |
 | `user.set_name` | `name` | The person's own display name: 1 to 80 characters on one line, with at least one visible character (no control or direction characters). The person is the one who pushes, never an argument (strict). Written to every workspace the person is or was a member of ([sync scopes](#sync-scopes)). The same name is a no-op. The name can be changed, not removed |
 
 ### Project overview, milestones and updates: any member who can see the project, all online
@@ -1082,6 +1133,8 @@ All are `archived` in an archived project.
 | Mutation | Arguments | Notes |
 | --- | --- | --- |
 | `workspace.rename` | `name` | The slug stays |
+| `workspace.delete` | `name` | Schedules the deletion ([deletion](#deletion), #700). `name` is the workspace's name, typed by the person and compared on the server. Already scheduled is a no-op: the date doesn't move |
+| `workspace.restore` | | Takes a scheduled deletion back (#700). Nothing scheduled is a no-op |
 | `workspace_member.set_role` | `user_id`, `role` | Keeps at least one owner (D10). Owner to member revokes the pending invitations the person sent, and applies D9: a demoted owner no longer sees projects they aren't in through a team or project membership. A person never in the workspace is `not_found`, a former member `membership_invalid` |
 | `workspace_member.remove` | `user_id` | Keeps at least one owner. Sets `removed_at`, deletes their team and project memberships. Sessions stay; their next pull is refused and the client deletes the local copy (F15). Revokes the pending invitations the person sent or was sent, and closes the pending links to them. Applies D9. Removing a former member is a no-op |
 | `team.create` | `id`, `name`, `default_project` (`id`, `prefix`), `member_ids` | Creates the Triage project ("Triage", public) in the same transaction |
@@ -1124,8 +1177,8 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 These run inside the mutation's transaction. Tests in #62–#64 cover each.
 
 - **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then, when a cycle is named (`issue.create` with `cycle_id`, `issue.set_cycle`), the cycle's team row (`FOR NO KEY UPDATE`, the lock `team.set_cycle_settings` takes before it removes empty upcoming cycles, so that the delete never meets the `restrict` foreign key; `issue.set_cycle` holds no project row, so the team row comes before its issue row), then the workspace row when owner counts matter, then `workspace_counter` last. A GitHub delivery (#693) locks its `github_pull_request` row, then the issues it names in id order, then the counter. `issue_relation.add` and `.remove` lock the two issue rows in one statement, in id order, like `issue.move`, and nothing before them. The change writer takes `workspace_counter` before it reads the scope of the rows it records, so a scope that another transaction changed is read after its commit, and holds it to commit ([sync protocol](sync-protocol.md#decisions-made-here), decision 55). A project row is locked `FOR NO KEY UPDATE`, not `FOR UPDATE`: rows that point at the project (a move's `from` reference) take `KEY SHARE` on it through their foreign key, and `FOR UPDATE` would make two moves in opposite directions deadlock.
-- **At least one owner (D10).** `workspace_member.set_role` and `workspace_member.remove` lock the `workspace` row, then refuse if no other current owner would remain.
-- **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `workspace_member.set_role` from owner to member, `team_member.remove`, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction clears the `lead_id` of each affected project whose lead no longer passes `visible_project`, and finds the affected issues whose `assignee_id` no longer passes it. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
+- **At least one owner (D10).** `workspace_member.set_role`, `workspace_member.remove` and `workspace.leave` lock the `workspace` row, then refuse if no other current owner would remain.
+- **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `workspace.leave`, `workspace_member.set_role` from owner to member, `team_member.remove`, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction clears the `lead_id` of each affected project whose lead no longer passes `visible_project`, and finds the affected issues whose `assignee_id` no longer passes it. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
 - **Triage project (D8, D21).** `team.default_project_id` is never null and points to a project of the same team (deferred foreign key). `project.set_access` and `project.archive` refuse it. Nothing deletes it.
 - **Fixed values (D12, D15).** No mutation changes `project.team_id`, `project.prefix` or `workspace.slug`.
 - **Archived projects** accept no issue or comment mutations, and can't be a move target. A relation changes both issues, so `issue_relation.add` and `.remove` need both projects open.
@@ -1152,7 +1205,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 | D14 Labels workspace-wide | `label.workspace_id`, workspace sync scope |
 | D15 Prefix fixed | `project.prefix` has no mutation |
 | D16 Sign-in method | `sign_in_request`: one row, `token_hash` and `code_hmac`, shared `expires_at` and `consumed_at` |
-| D17 Workspace creation | Allowlist in server configuration, no table. "First user" means no workspace exists yet |
+| D17 Workspace creation | Allowlist in server configuration, no table. "First user" means no workspace exists yet and theirs is the oldest account (#700) |
 | D18 Invitation rules | `invitation.kind`, `email`, `expires_at`, `accepted_at` (single use), `revoked_at` |
 | D19 Second workspace | The one-workspace check on accept |
 | D20 Public project membership | No `project_member` rows for public projects; `project.set_access` takes who stays |

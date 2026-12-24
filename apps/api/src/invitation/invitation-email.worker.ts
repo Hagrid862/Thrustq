@@ -48,6 +48,7 @@ export class InvitationEmailWorker implements OnModuleInit {
     const [row] = await db
       .select({
         email: invitation.email,
+        role: invitation.role,
         workspaceName: workspace.name,
         teamName: team.name,
         projectName: project.name,
@@ -82,6 +83,7 @@ export class InvitationEmailWorker implements OnModuleInit {
         inviter: row.inviterName ?? row.inviterEmail,
         workspaceName: row.workspaceName,
         scopeName: row.projectName ?? row.teamName,
+        role: row.role,
         expiresInDays: INVITATION_EXPIRES_IN_DAYS,
       });
     } catch (error) {

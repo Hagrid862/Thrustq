@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { displayOptionsSchema } from '../display-options.js';
+import { favoriteKindSchema } from '../favorite.js';
 import { gitLinkKindSchema, gitLinkRelationSchema, gitLinkStateSchema } from '../git.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
 import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter.js';
@@ -36,11 +37,15 @@ export const syncRowSchemas = {
     id,
     name: z.string(),
     slug: z.string(),
+    /** The workspace's logo (#700), read at `/api/pictures/{id}`. Missing in a copy from before it. */
+    logo_id: uuidSchema.nullable().optional(),
+    /** When the workspace will be deleted (#700), `null` while it is not scheduled. Missing in an older copy. */
+    delete_after: timestampSchema.nullable().optional(),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
-  /** Only `id`, `email`, `name`. */
-  user: z.object({ id, email: z.string(), name: z.string().nullable() }),
+  /** Only `id`, `email`, `name` and the picture (#700), which a copy from before it has not. */
+  user: z.object({ id, email: z.string(), name: z.string().nullable(), avatar_id: uuidSchema.nullable().optional() }),
   workspace_member: z.object({
     id,
     workspace_id: uuidSchema,
@@ -290,6 +295,17 @@ export const syncRowSchemas = {
     user_id: uuidSchema,
     status: issueStatusSchema,
     collapsed: z.boolean(),
+  }),
+  // The favorites of a person (#699), in the user scope: only the kind and the id of what they chose. A client shows one
+  // while its target is in the local copy.
+  favorite: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    kind: favoriteKindSchema,
+    target_id: uuidSchema,
+    /** The place in the person's list, from 1 (`compareFavorites`). */
+    position: z.number().int(),
   }),
   // The GitHub integration (#693). Both are written by the server alone.
   /**

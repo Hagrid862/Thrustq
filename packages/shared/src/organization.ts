@@ -55,3 +55,6 @@ export type WorkspaceRole = z.infer<typeof workspaceRoleSchema>;
 export const projectAccessSchema = z.enum(['public', 'private']);
 
 export type ProjectAccess = z.infer<typeof projectAccessSchema>;
+
+/** How long a deleted workspace can still be kept before its data is removed (#700). */
+export const WORKSPACE_DELETION_GRACE_DAYS = 14;

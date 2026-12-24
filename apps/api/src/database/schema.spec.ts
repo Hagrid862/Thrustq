@@ -323,7 +323,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the GitHub integration and the invitation of a sign-in request, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the pictures, the GitHub integration and the invitation of a sign-in request, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
@@ -344,6 +344,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('comment_search_comment_id_comment_id_fk', 'c'),
         key('cycle_team_fk', 'r'),
         key('cycle_workspace_id_workspace_id_fk', 'r'),
+        key('favorite_user_id_user_id_fk', 'r'),
+        key('favorite_workspace_id_workspace_id_fk', 'r'),
         key('git_settings_workspace_id_workspace_id_fk', 'c'),
         key('github_integration_created_by_user_id_fk', 'r'),
         key('github_integration_workspace_id_workspace_id_fk', 'c'),
@@ -409,6 +411,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('team_member_team_id_team_id_fk', 'c'),
         key('team_member_user_id_user_id_fk', 'r'),
         key('team_workspace_id_workspace_id_fk', 'r'),
+        key('user_avatar_id_picture_id_fk', 'n'),
         key('webhook_created_by_user_id_fk', 'r'),
         key('webhook_delivery_webhook_id_webhook_id_fk', 'c'),
         key('webhook_secret_set_by_user_id_fk', 'r'),
@@ -416,6 +419,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('webhook_url_set_by_user_id_fk', 'r'),
         key('webhook_workspace_id_workspace_id_fk', 'r'),
         key('workspace_counter_workspace_id_workspace_id_fk', 'r'),
+        key('workspace_logo_id_picture_id_fk', 'n'),
         key('workspace_member_user_id_user_id_fk', 'r'),
         key('workspace_member_workspace_id_workspace_id_fk', 'r'),
       ]);

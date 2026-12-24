@@ -4,6 +4,7 @@ import { changes } from '../sync/change-writer.js';
 import { syncTableOf } from '../sync/sync-rows.js';
 import {
   createComment,
+  createFavorite,
   createGitSettings,
   createIssue,
   createIssueGitLink,
@@ -78,6 +79,8 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
   const labels = [];
   for (let i = 0; i < 3; i++) labels.push((await createLabel(db, { workspaceId })).id);
 
+  const issueIds: string[] = [];
+
   const teamCount = rng.between(2, 3);
   for (let t = 0; t < teamCount; t++) {
     const team = await createTeam(db, { workspaceId });
@@ -99,6 +102,7 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
       for (let n = rng.between(1, 3); n > 0; n--) {
         // An owner sees every project, so one of them can always create here.
         const issue = await createIssue(db, { projectId, creatorId: rng.pick(owners) });
+        issueIds.push(issue.id);
         if (rng.chance(0.4)) await createComment(db, { issueId: issue.id, authorId: rng.pick(owners) });
         if (rng.chance(0.3)) await createIssueLabel(db, { issueId: issue.id, labelId: rng.pick(labels) });
         // Not drawn from `rng`, so the fixed seeds still cover what they covered.
@@ -130,6 +134,12 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
     });
   }
 
+  // Favorites (#699) to reorder and remove from the start, whether or not each person sees the target.
+  for (const userId of [...owners, ...members]) {
+    for (const [index, targetId] of issueIds.slice(0, 2).entries()) {
+      await createFavorite(db, { userId, workspaceId, targetId, position: index + 1 });
+    }
+  }
   await createGitSettings(db, { workspaceId });
 
   const other = await createWorkspace(db);
@@ -493,7 +503,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
   [
     2,
     (p) => {
-      const comments = p.world.rows.comment.filter((row) => p.issues().some((issue) => issue.id === row.issue_id));
+      const comments = p.world.rows.comment.filter((row) => p.live().some((issue) => issue.id === row.issue_id));
       const target = p.rng.maybePick(comments.filter((row) => row.parent_id === null));
       return target
         ? { name: 'comment.set_resolved', args: { comment_id: target.id, resolved: p.rng.chance(0.7) } }
@@ -581,6 +591,39 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       args: { status: p.rng.pick(STATUSES), collapsed: p.rng.chance(0.5) },
     }),
   ],
+  // Favorites (#699): add what the person sees (mostly), then remove and reorder what is there.
+  [
+    3,
+    (p, userId) => {
+      const { rng } = p;
+      const kind = rng.pick(['issue', 'project', 'view', 'cycle'] as const);
+      const target =
+        kind === 'issue'
+          ? p.issueFor(userId)
+          : kind === 'project'
+            ? p.projectFor(userId)
+            : rng.maybePick<{ id: string }>(kind === 'view' ? p.world.rows.saved_view : p.world.rows.cycle);
+      return target ? { name: 'favorite.add', args: { kind, target_id: target.id } } : null;
+    },
+  ],
+  [
+    2,
+    (p, userId) => {
+      const own = p.world.rows.favorite.filter((row) => row.user_id === userId && row.workspace_id === p.workspaceId);
+      const row = p.rng.maybePick(own);
+      return row ? { name: 'favorite.remove', args: { kind: row.kind, target_id: row.target_id } } : null;
+    },
+  ],
+  [
+    3,
+    (p, userId) => {
+      const own = p.world.rows.favorite.filter((row) => row.user_id === userId && row.workspace_id === p.workspaceId);
+      const row = p.rng.maybePick(own);
+      if (!row) return null;
+      const before = p.rng.chance(0.2) ? null : (p.rng.maybePick(own)?.target_id ?? null);
+      return { name: 'favorite.move', args: { kind: row.kind, target_id: row.target_id, before_target_id: before } };
+    },
+  ],
   [1, (p) => ({ name: 'user.set_name', args: { name: `Person ${p.rng.hex(4)}` } })],
   [
     9,
@@ -602,7 +645,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    7,
+    8,
     (p, userId) => {
       const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
       const own = views.filter((row) => row.user_id === userId);
@@ -927,6 +970,15 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
       };
     },
   ],
+  [1, () => ({ name: 'workspace.leave', args: {} })],
+  [
+    2,
+    (p) => ({
+      name: 'workspace.delete',
+      args: { name: p.world.rows.workspace.find((row) => row.id === p.workspaceId)?.name ?? '' },
+    }),
+  ],
+  [2, () => ({ name: 'workspace.restore', args: {} })],
 ];
 
 /** Things that name rows of another workspace, or are not valid at all. None may ever be applied. */

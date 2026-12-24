@@ -22,6 +22,7 @@ import {
   writeTime,
 } from '../database/schema.js';
 import { changes } from '../sync/change-writer.js';
+import { dropFavoritesOf } from '../sync/handlers/favorite.js';
 import { defineJob } from './job.js';
 import { Jobs } from './jobs.js';
 
@@ -176,8 +177,9 @@ async function lockExpired(tx: Transaction, cutoff: Date, where: SQL | undefined
 }
 
 /**
- * Removes the issues for good, with everything under them. No change is written: every local copy dropped these rows
- * when the issue was deleted. The issue's numbers are not given out again (the project's counter).
+ * Removes the issues for good, with everything under them and everyone's favorites of them. No change is written for
+ * what is under an issue: every local copy dropped those rows when it was deleted. A favorite is its person's own row,
+ * still in their copy, so it gets a `delete`. The issue's numbers are not given out again (the project's counter).
  */
 async function removeIssues(tx: Transaction, ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return;
@@ -199,8 +201,11 @@ async function removeIssues(tx: Transaction, ids: readonly string[]): Promise<vo
     .update(issue)
     .set({ detachedParentId: null, updatedAt: sql`${issue.updatedAt}` })
     .where(isAnyUuid(issue.detachedParentId, ids));
+  const favorites = await dropFavoritesOf(tx, 'issue', ids);
   // Labels, git links and the search's texts go with the row.
   await tx.delete(issue).where(isAnyUuid(issue.id, ids));
+  // Last: the change writer's counter comes after every other lock.
+  if (favorites.length > 0) await changes.delete(tx, 'favorite', favorites);
 }
 
 interface Purge {

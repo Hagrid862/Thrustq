@@ -194,7 +194,7 @@ describe('mutation arguments', () => {
       valid('saved_view.create', { ...base, filters: v2([{ field: 'status', op: 'is_any_of', values: [] }]) }),
     ).toBe(false);
     expect(valid('saved_view.create', { ...base, filters: v2([some], 'some') })).toBe(false);
-    expect(valid('saved_view.create', { ...base, filters: { version: 3, match: 'all', conditions: [] } })).toBe(false);
+    expect(valid('saved_view.create', { ...base, filters: { version: 4, match: 'all', conditions: [] } })).toBe(false);
     const many = Array.from({ length: 21 }, () => some);
     expect(valid('saved_view.create', { ...base, filters: v2(many) })).toBe(false);
   });

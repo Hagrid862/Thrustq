@@ -20,14 +20,24 @@ describe('parseCollapsed', () => {
       'due_date',
       'created',
       'updated',
+      'team',
+      'milestone',
+      'parent',
+      'relation',
     ]);
     expect(parseCollapsed(null)).toEqual(DEFAULT_COLLAPSED);
     expect(parseCollapsed('')).toEqual(DEFAULT_COLLAPSED);
   });
 
+  const added = ['team', 'milestone', 'parent', 'relation'];
+
   it('reads what was stored, in the panel’s order', () => {
-    expect(parseCollapsed('{"collapsed":["label","status"]}')).toEqual(['status', 'label']);
-    expect(parseCollapsed('{"collapsed":[]}')).toEqual([]);
+    expect(parseCollapsed('{"collapsed":["label","status"]}')).toEqual(['status', 'label', ...added]);
+    expect(parseCollapsed('{"collapsed":[]}')).toEqual(added);
+  });
+
+  it('keeps the sections added later collapsed until one is opened', () => {
+    expect(parseCollapsed('{"collapsed":[],"open":["team","relation"]}')).toEqual(['milestone', 'parent']);
   });
 
   it('reads the plain list of before the new sections, and starts the new sections collapsed', () => {
@@ -39,8 +49,9 @@ describe('parseCollapsed', () => {
       'due_date',
       'created',
       'updated',
+      ...added,
     ]);
-    expect(parseCollapsed('[]')).toEqual(['creator', 'cycle', 'due_date', 'created', 'updated']);
+    expect(parseCollapsed('[]')).toEqual(['creator', 'cycle', 'due_date', 'created', 'updated', ...added]);
   });
 
   it('falls back to the default for text this build does not understand', () => {
@@ -52,7 +63,7 @@ describe('parseCollapsed', () => {
   });
 
   it('ignores fields that no longer exist', () => {
-    expect(parseCollapsed('{"collapsed":["status","estimate"]}')).toEqual(['status']);
+    expect(parseCollapsed('{"collapsed":["status","estimate"]}')).toEqual(['status', ...added]);
   });
 
   it('round-trips', () => {
@@ -81,7 +92,7 @@ describe('useCollapsedSections', () => {
     expect(again.result.current.isCollapsed('status')).toBe(true);
     expect(again.result.current.isCollapsed('priority')).toBe(false);
     expect(window.localStorage.getItem('thrustq:filter-sections')).toBe(
-      '{"collapsed":["status","assignee","creator","project","cycle","due_date","created","updated"]}',
+      '{"collapsed":["status","assignee","creator","project","cycle","due_date","created","updated","team","milestone","parent","relation"]}',
     );
   });
 

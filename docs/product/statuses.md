@@ -42,4 +42,4 @@ Categories are what everything outside a team's own pages works with, so these b
 
 - Statuses in filters: a filter names categories.
 - Templates and recurring issues preset a category, not a team's status.
-- The importers map to categories and make no statuses.
+- The importers match a source's status names with the team's statuses and, run by an owner or admin, make the missing ones (#776; [Linear](../guides/import-linear.md), [Jira](../guides/import-jira.md)).

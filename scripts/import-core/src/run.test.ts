@@ -230,7 +230,12 @@ describe('the run, with a source that is not GitHub', () => {
     await runImport(source([issue('ENG-1', { comments: [] })]), OPTIONS, deps);
     const [target] = fake.issues;
     if (!target) throw new Error('not made');
-    target.comments.push({ id: 'typed', author: { id: 'u2', name: 'Bo' }, body: `${marker}\n\nnot it` });
+    target.comments.push({
+      id: 'typed',
+      author: { id: 'u2', name: 'Bo' },
+      body: `${marker}\n\nnot it`,
+      parent_id: null,
+    });
 
     const whole = source([issue('ENG-1', { comments })]);
     expect((await runVerify(await prepare(whole, OPTIONS, deps), 5)).mismatches).not.toEqual([]);
@@ -1309,5 +1314,121 @@ describe('an issue that goes with one above it without being its sub-issue', () 
     await runImport(source(later), OPTIONS, deps);
 
     expect(projectOf(fake, 'Issue ENG-3')).toBe('API');
+  });
+});
+
+describe('team statuses, estimates and comment threads', () => {
+  const named = [
+    issue('ENG-1', { statusName: 'To Do', status: 'todo', estimate: 3 }),
+    issue('ENG-2', { statusName: 'Code review', status: 'in_review', estimate: 4 }),
+    issue('ENG-3', { statusName: 'code  review', status: 'in_review' }),
+    // The name is taken by a status of another category.
+    issue('ENG-4', { statusName: 'Done', status: 'canceled' }),
+    // A status of another open category takes the issue with it.
+    issue('ENG-5', { statusName: 'In review', status: 'in_progress' }),
+  ];
+
+  it('matches a status by name, makes the one that is missing, and sets an estimate the scale has', async () => {
+    const { fake, deps } = setup();
+    fake.estimateScale = 'fibonacci';
+    const report = await runImport(source(named, []), OPTIONS, deps);
+
+    expect(report.failures).toEqual([]);
+    const made = fake.teamStatuses.find((status) => status.name === 'Code review');
+    expect(fake.issues.map((entry) => [entry.status_id, entry.status, entry.estimate])).toEqual([
+      ['status-todo', 'todo', 3],
+      [made?.id, 'in_review', undefined],
+      [made?.id, 'in_review', undefined],
+      [undefined, 'canceled', undefined],
+      ['status-in_review', 'in_review', undefined],
+    ]);
+    expect(report.statuses).toEqual({ made: 1, notMade: 0 });
+    expect(report.estimates).toEqual({ set: 1, left: 1 });
+    expect(formatReport(report)).toContain(
+      "Estimates of new issues: 1 set, 1 in the header only (not on the team's scale)",
+    );
+    expect((await runVerify(await prepare(source(named, []), OPTIONS, deps), 20)).mismatches).toEqual([]);
+  });
+
+  it('makes the missing status for an admin', async () => {
+    const { fake, deps } = setup();
+    fake.role = 'admin';
+    const report = await runImport(source(named, []), OPTIONS, deps);
+
+    expect(report.statuses).toEqual({ made: 1, notMade: 0 });
+    expect(fake.teamStatuses.map((status) => status.name)).toContain('Code review');
+  });
+
+  it('makes no Triage or Duplicate status, whatever the source calls its own', async () => {
+    const { fake, deps } = setup();
+    const own = [
+      issue('ENG-1', { statusName: 'Inbox', status: 'triage' }),
+      issue('ENG-2', { statusName: 'Copy', status: 'duplicate' }),
+    ];
+    const report = await runImport(source(own, []), OPTIONS, deps);
+
+    expect(report.failures).toEqual([]);
+    expect(report.statuses).toEqual({ made: 0, notMade: 0 });
+    expect(fake.issues.map((entry) => [entry.status, entry.status_id])).toEqual([
+      ['triage', undefined],
+      ['duplicate', undefined],
+    ]);
+  });
+
+  it('leaves the category for a member, who cannot make a status', async () => {
+    const { fake, deps } = setup();
+    fake.role = 'member';
+    const report = await runImport(source(named, []), OPTIONS, deps);
+
+    expect(report.failures).toEqual([]);
+    expect(fake.requests.some((request) => request.method === 'POST' && request.path.endsWith('/statuses'))).toBe(
+      false,
+    );
+    expect(fake.issues[1]).toMatchObject({ status: 'in_review' });
+    expect(fake.issues[1]?.status_id).toBeUndefined();
+    expect(report.statuses).toEqual({
+      made: 0,
+      notMade: 1,
+      why: "only the workspace's owner or an admin can make one",
+    });
+  });
+
+  it('leaves an issue for a later run when its status could not be asked for', async () => {
+    const { fake, deps } = setup();
+    // As a run alongside: the name is taken by the time it is asked for.
+    fake.teamStatuses.push = () => {
+      throw new Error('unreachable');
+    };
+    const first = await runImport(source(named, []), OPTIONS, deps);
+    expect(first.failures.length).toBeGreaterThan(0);
+    expect(fake.issues.map((entry) => entry.title)).not.toContain('Issue ENG-2');
+    delete (fake.teamStatuses as { push?: unknown }).push;
+
+    const again = await runImport(source(named, []), OPTIONS, deps);
+    expect(again.failures).toEqual([]);
+    expect(fake.issues.find((entry) => entry.title === 'Issue ENG-2')?.status_id).toBeDefined();
+  });
+
+  it('writes nothing in a dry run', async () => {
+    const { fake, deps } = setup();
+    const report = await runImport(source(named, []), { ...OPTIONS, dryRun: true }, deps);
+    expect(report.statuses).toEqual({ made: 1, notMade: 0 });
+    expect(fake.requests.filter((request) => request.method === 'POST')).toEqual([]);
+  });
+
+  it('keeps replies in their thread, also a reply added after an earlier run', async () => {
+    const { fake, deps } = setup();
+    const reply = (id: string, parentId: string) => ({ ...comment(id), parentId });
+    const first = issue('ENG-1', { comments: [comment('c1'), reply('c2', 'c1')] });
+    await runImport(source([first], []), OPTIONS, deps);
+    const more = issue('ENG-1', {
+      comments: [...first.comments, reply('c3', 'c1'), reply('c4', 'gone'), comment('c5')],
+    });
+    const report = await runImport(source([more], []), OPTIONS, deps);
+
+    expect(report.failures).toEqual([]);
+    const made = fake.issues[0]?.comments ?? [];
+    const root = made[0]?.id;
+    expect(made.map((entry) => entry.parent_id)).toEqual([null, root, root, null, null]);
   });
 });

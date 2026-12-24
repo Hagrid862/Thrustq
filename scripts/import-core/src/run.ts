@@ -15,6 +15,7 @@ import {
 } from './client.ts';
 import { planRelations, RELATION_WORDS, type Relation } from './relations.ts';
 import { type ImportSource, isCommentOf, type PlannedIssue } from './source.ts';
+import { estimateOnScale, hasPlannedStatus, type StatusCounts, type TeamStatus, TeamStatuses } from './teams.ts';
 import { clip, defuseMentions, existingQuery, LABEL_NAME_MAX, type LabelColor, type Mapping } from './text.ts';
 import type { Unreadable } from './unreadable.ts';
 
@@ -58,6 +59,10 @@ export interface Report {
   labels: { created: number; existing: number; failed: number };
   /** `missing` are the ones whose other issue is not in Thrustq (outside the import or the limit, or it failed). */
   relations: { created: number; skipped: number; failed: number; missing: number };
+  /** Team statuses made for the names of the source, and names that could not be made. */
+  statuses: StatusCounts;
+  /** Estimates of the new issues: set, or left in the header as the team's scale lacks the value. */
+  estimates: { set: number; left: number };
   /** Labels added to issues an earlier run had made without them. */
   labelsAttached: number;
   /** Issues made as the sub-issue of another. */
@@ -110,6 +115,8 @@ export interface Context {
   readonly keyScope: string;
   /** The token's person: who made what an earlier run made, and part of the id of what a write creates (`createdId`). */
   readonly userId: string;
+  /** Whether that person is an owner or admin of the workspace. */
+  readonly admin: boolean;
   /** New in every run: part of the keys of the writes that are safe to send again (`runKey`). */
   readonly runId: string;
 }
@@ -168,6 +175,7 @@ export async function prepare(input: ImportSource, options: ImportOptions, deps:
     scope: scopeOf(source, options.limit),
     keyScope: `${source.scope}\n${workspaceId}`,
     userId: me.user.id,
+    admin: me.workspace?.id === workspaceId && ['owner', 'admin'].includes(me.workspace.role),
     runId: randomBytes(6).toString('hex'),
   };
 }
@@ -324,6 +332,10 @@ interface Targets {
   readonly projectIds: ReadonlyMap<string, { id: string; name: string }>;
   /** Name by id of every archived project: nothing is written into one. */
   readonly archived: ReadonlyMap<string, string>;
+  /** Team id by project id. */
+  readonly teamOfProject: ReadonlyMap<string, string>;
+  /** Estimate scale by team id. */
+  readonly scales: ReadonlyMap<string, string>;
 }
 
 /** Finds the team and projects of the mapping. All the problems at once, so the owner fixes the file in one go. */
@@ -347,7 +359,14 @@ export function resolveTargets(mapping: Mapping, teams: readonly Team[], project
   }
   if (problems.length > 0 || !team) throw new PreflightError(problems);
   const archived = new Map(projects.filter((entry) => entry.archived).map((entry) => [entry.id, entry.name] as const));
-  return { triageTeamId: team.id, triageProjectId: team.default_project_id, projectIds, archived };
+  return {
+    triageTeamId: team.id,
+    triageProjectId: team.default_project_id,
+    projectIds,
+    archived,
+    teamOfProject: new Map(projects.map((entry) => [entry.id, entry.team_id])),
+    scales: new Map(teams.map((entry) => [entry.id, entry.estimate_scale ?? 'none'])),
+  };
 }
 
 /** The team and projects of the mapping, read from the workspace. */
@@ -375,6 +394,8 @@ function newReport(context: Context): Report {
     comments: { created: 0, skipped: 0, failed: 0 },
     labels: { created: 0, existing: 0, failed: 0 },
     relations: { created: 0, skipped: 0, failed: 0, missing: 0 },
+    statuses: { made: 0, notMade: 0 },
+    estimates: { set: 0, left: 0 },
     labelsAttached: 0,
     subIssues: 0,
     differing: 0,
@@ -457,6 +478,7 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
     const made = new Map<string, string>();
     for (const [ref, entry] of existing) made.set(ref, entry.detail.id);
     const places = placeIssues(context.scope, deps.mapping, targets, existing);
+    const teamStatuses = await loadTeamStatuses(context, report);
     // The issues a real run would have made by the time it comes to the relations: only a dry run fills this.
     const wouldMake = new Set<string>();
     /** An issue that is in Thrustq: say how it differs, and add what it lacks. */
@@ -518,6 +540,11 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         tracker.fail('issues', source.labelOf(planned.ref), blocked);
         continue;
       }
+      const teamId = targets.teamOfProject.get((nested?.project ?? project).id) ?? targets.triageTeamId;
+      const estimate = estimateOnScale(targets.scales.get(teamId), planned.estimate);
+      const countEstimate = (): void => {
+        if (planned.estimate !== undefined) report.estimates[estimate === undefined ? 'left' : 'set']++;
+      };
       const parentRef = apart || nested ? null : planned.parentRef;
       const flattened =
         nested && planned.parentRef !== null
@@ -526,6 +553,8 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
       if (options.dryRun) {
         report.issues.created++;
         wouldMake.add(planned.ref);
+        countEstimate();
+        if (planned.statusName !== undefined) await teamStatuses.idFor(teamId, planned.statusName, planned.status);
         if (parentRef !== null) report.subIssues++;
         if (elsewhere) report.apart++;
         bump(report.byProject, project.name);
@@ -548,10 +577,16 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         continue;
       }
       try {
+        const statusId =
+          planned.statusName === undefined
+            ? undefined
+            : await teamStatuses.idFor(teamId, planned.statusName, planned.status);
         const body: Record<string, unknown> = {
           title: planned.title,
           description: planned.description,
-          status: planned.status,
+          // The API takes one of the two.
+          ...(statusId === undefined ? { status: planned.status } : { status_id: statusId }),
+          ...(estimate === undefined ? {} : { estimate }),
           label_ids: uniqueIds(
             planned.labels
               .map((label) => labelIds.get(label.name.toLowerCase()))
@@ -582,6 +617,7 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
           continue;
         }
         report.issues.created++;
+        countEstimate();
         if (parentId !== null) report.subIssues++;
         if (elsewhere) report.apart++;
         bump(report.byProject, created.project.name);
@@ -629,7 +665,7 @@ function differences(planned: PlannedIssue, detail: IssueDetail): string[] {
   // The API stores a title trimmed.
   if (detail.title !== planned.title.trim()) found.push('title');
   if (detail.description !== planned.description) found.push('description');
-  if (detail.status !== planned.status) found.push('status');
+  if (!hasPlannedStatus(planned, detail)) found.push('status');
   if (planned.priority !== undefined && detail.priority !== planned.priority) found.push('priority');
   return found;
 }
@@ -741,6 +777,28 @@ export function placeIssues(
     places.set(planned.ref, { project, apart, wanted, followed });
   }
   return places;
+}
+
+/** The statuses of the workspace's teams, read only for a source that names statuses. */
+async function loadTeamStatuses(context: Context, report: Report): Promise<TeamStatuses> {
+  const { client, out } = context.deps;
+  const named = context.scope.some((planned) => planned.statusName !== undefined);
+  const list = named
+    ? await client.get<{ team_statuses?: TeamStatus[] }>(`/api/workspaces/${context.workspaceId}/statuses`)
+    : {};
+  return new TeamStatuses(list.team_statuses ?? [], {
+    // A server without team statuses lists none: nothing to match or make there.
+    mayMake: context.admin && list.team_statuses !== undefined,
+    dryRun: context.options.dryRun,
+    make: (teamId, name, category) =>
+      client.post<TeamStatus>(
+        `/api/workspaces/${context.workspaceId}/teams/${teamId}/statuses`,
+        { name, category },
+        runKey(context, `s-${teamId}-${name}`),
+      ),
+    out,
+    counts: report.statuses,
+  });
 }
 
 /** Makes the labels of the scope that the workspace lacks. Answers label id by lowercase name. */
@@ -893,9 +951,13 @@ async function importComments(
 ): Promise<void> {
   // As with the header of an issue, the first line is ordinary text, so only the person's own comments count.
   const own = existing.filter((entry) => entry.author.id === context.userId);
+  // The first comment of the thread in Thrustq, by the id in the source of each comment that is there.
+  const threads = new Map<string, string>();
   for (const comment of planned.comments) {
     const ids = madeIds(context, `c${comment.id}`, 'comment');
-    if (own.some((entry) => ids.includes(entry.id) || isCommentOf(comment, entry.body))) {
+    const already = own.find((entry) => ids.includes(entry.id) || isCommentOf(comment, entry.body));
+    if (already) {
+      threads.set(comment.id, already.parent_id ?? already.id);
       report.comments.skipped++;
       continue;
     }
@@ -907,17 +969,21 @@ async function importComments(
       report.comments.created++;
       continue;
     }
+    // A reply whose thread is not there (left out, or it failed) comes in as a comment of its own.
+    const thread = comment.parentId === undefined ? undefined : threads.get(comment.parentId);
     try {
-      const answer = await context.deps.client.create(
+      const answer = await context.deps.client.create<CommentItem>(
         `/api/issues/${issueId}/comments`,
-        { body: comment.body },
+        { body: comment.body, ...(thread === undefined ? {} : { parent_id: thread }) },
         lastingKey(context, `c${comment.id}`),
       );
+      threads.set(comment.id, answer.value.parent_id ?? answer.value.id);
       if (answer.replayed) report.comments.skipped++;
       else report.comments.created++;
       tracker.ok();
     } catch (error) {
-      // Made by an earlier run with another first line (a renamed issue changes the link in it), so it was not found.
+      // Made by an earlier run and not among the comments now: deleted in Thrustq. No thread to reply in: a reply to
+      // it comes in as a comment of its own.
       if (madeBefore(error) !== null) {
         report.comments.skipped++;
         tracker.ok();

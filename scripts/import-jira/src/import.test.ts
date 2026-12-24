@@ -62,6 +62,17 @@ describe('the import of the fixtures', () => {
     expect((await runVerify(await prepare(source, OPTIONS, deps), 20)).mismatches).toEqual([]);
   });
 
+  it('gives the core the status names that decide a category, and the story points', async () => {
+    const { source } = await setup();
+    const of = (status: string) => source.issues.filter((issue) => issue.status === status);
+    expect(of('in_progress')[0]).toMatchObject({ statusName: 'In Review', estimate: 5 });
+    // A resolution made these Canceled, and "No Category" was guessed: neither name decides a category.
+    expect([...of('canceled'), ...of('backlog').filter((issue) => issue.statusName !== undefined)]).toEqual([
+      expect.not.objectContaining({ statusName: expect.anything() }),
+      expect.not.objectContaining({ statusName: expect.anything() }),
+    ]);
+  });
+
   it('makes every issue with its status, priority, labels, parent, project, comments and header', async () => {
     const { fake, deps, source } = await setup();
     const report = await runImport(source, OPTIONS, deps);
@@ -75,9 +86,9 @@ describe('the import of the fixtures', () => {
     const byTitle = (title: string) => fake.issues.find((entry) => entry.title === title);
     expect(fake.issues.map((entry) => [entry.title, entry.status, entry.priority])).toEqual([
       ['Set up the build pipeline', 'done', 'high'],
-      ['Cache the install step', 'in_progress', 'medium'],
+      ['Cache the install step', 'in_review', 'medium'],
       ['Key the cache by lockfile hash', 'todo', 'low'],
-      ['Login page is slow', 'todo', 'urgent'],
+      ['Login page is slow', 'backlog', 'urgent'],
       ['Remove the old Jenkins job', 'canceled', 'low'],
       ['Login is slow on mobile', 'canceled', 'medium'],
       ['Upgrade the base image', 'backlog', 'none'],
@@ -250,7 +261,6 @@ describe('the import of the fixtures', () => {
     const { notes } = await setup();
     expect(notes).toEqual([
       '  Issues with an assignee: 4. Named in the header, nobody is assigned (the people of Jira are not users of Thrustq)',
-      '  Issues with story points: 1. In the header, Thrustq has no estimates',
       '  Issues in a sprint: 2. In the header, the sprints of Jira are not recreated',
       '  Issues with a due date: 1. In the header, Thrustq has no due dates',
       '  Issues under an epic (or another parent above a story): 4. The epic is in the header, Thrustq nests only sub-tasks',

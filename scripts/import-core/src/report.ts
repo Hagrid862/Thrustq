@@ -31,6 +31,17 @@ export function formatReport(report: Report): string[] {
       `Relations: ${relations.created} ${would ? 'would be created' : 'created'}, ${relations.skipped} skipped (already there), ${relations.failed} failed${missing}`,
     );
   }
+  const { statuses, estimates } = report;
+  if (statuses.made + statuses.notMade > 0) {
+    lines.push(
+      `Team statuses: ${statuses.made} ${would ? 'would be made' : 'made'}, ${statuses.notMade} not made (those issues keep the category${statuses.why ? `: ${statuses.why}` : ''})`,
+    );
+  }
+  if (estimates.set + estimates.left > 0) {
+    lines.push(
+      `Estimates of new issues: ${estimates.set} ${would ? 'would be set' : 'set'}, ${estimates.left} in the header only (not on the team's scale)`,
+    );
+  }
   if (report.labelsAttached > 0) {
     lines.push(
       `Labels ${would ? 'that would be added' : 'added'} to issues of an earlier run: ${report.labelsAttached}`,

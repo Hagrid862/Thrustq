@@ -11,7 +11,7 @@ describe('project overview rules', () => {
       'This project is archived. Nothing was changed.',
     );
     expect(overviewFailureText(rejected('forbidden'), 'project.unarchive')).toBe(
-      'Only owners can unarchive a project.',
+      'Only owners and admins can unarchive a project.',
     );
     expect(overviewFailureText(rejected('forbidden'), 'project_update.edit')).toBe('You can’t change this.');
     expect(overviewFailureText(rejected('not_found'), 'milestone.update')).toBe(

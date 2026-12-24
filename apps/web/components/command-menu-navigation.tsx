@@ -1,6 +1,7 @@
 'use client';
 
 import { IconEdit, IconLogout, IconPlus, IconUserPlus } from '@tabler/icons-react';
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
 import type { Command, CommandSource } from '../lib/command-menu/commands';
@@ -97,15 +98,15 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
         menu.afterClose(() => void signOut.current());
       },
     };
-    const owner = role === 'owner';
+    const manages = isWorkspaceAdmin(role);
     return {
       id: 'workspace',
       commands: [
         create,
-        ...(owner ? [...(hasTeams ? [createOf('project')] : []), createOf('team'), invite] : []),
+        ...(manages ? [...(hasTeams ? [createOf('project')] : []), createOf('team'), invite] : []),
         themeCommand(readThemeChoice),
         signOutCommand,
-        ...navigationCommands({ workspace, owner, targets, go: (href) => router.push(href) }),
+        ...navigationCommands({ workspace, manages, targets, go: (href) => router.push(href) }),
       ],
     };
   }, [userId, workspace, role, targets, hasTeams, createIssue, router, online, needsConnection]);

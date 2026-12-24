@@ -59,7 +59,9 @@ export function overviewFailureText(outcome: MutationOutcome, name: OverviewMuta
       case 'not_found':
         return 'This no longer exists, or you can no longer see it.';
       case 'forbidden':
-        return name === 'project.unarchive' ? 'Only owners can unarchive a project.' : 'You can’t change this.';
+        return name === 'project.unarchive'
+          ? 'Only owners and admins can unarchive a project.'
+          : 'You can’t change this.';
       case 'archived':
         return 'This project is archived. Nothing was changed.';
       case 'assignee_no_access':

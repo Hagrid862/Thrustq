@@ -52,7 +52,7 @@ const ACCESS_OPTIONS = [
 
 /** The line under the form for outcomes that keep the dialog open and are not about a field. */
 function formMessage(outcome: CreateProjectOutcome): string | undefined {
-  if (outcome.kind === 'refused') return "You can't create a project here. Only owners can.";
+  if (outcome.kind === 'refused') return "You can't create a project here. Only owners and admins can.";
   if (outcome.kind === 'members-changed')
     return 'Someone you picked is no longer in this team. Check the list and try again.';
   if (outcome.kind === 'failed') return "Couldn't create the project. Try again.";

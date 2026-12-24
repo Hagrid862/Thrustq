@@ -24,16 +24,16 @@ type Props = {
   projectId: string;
   /** The project is archived: the updates are read, not changed. */
   readOnly: boolean;
-  /** An owner deletes anyone's update. */
-  owner: boolean;
+  /** An owner or admin deletes anyone's update. */
+  manages: boolean;
 };
 
 /**
  * The updates of a project (#696), newest first: how it is going, in words and as On track, At risk or Off track. The
  * newest one's health is the project's. Anyone who sees the project posts one; its author edits it; its author or an
- * owner deletes it. All three need a connection.
+ * owner or admin deletes it. All three need a connection.
  */
-export function ProjectUpdates({ projectId, readOnly, owner }: Props) {
+export function ProjectUpdates({ projectId, readOnly, manages }: Props) {
   const updates = useProjectUpdates(projectId);
   return (
     <section aria-labelledby="project-updates-heading" className="flex flex-col gap-8">
@@ -46,7 +46,7 @@ export function ProjectUpdates({ projectId, readOnly, owner }: Props) {
       ) : (
         <ul aria-label="Project updates" className="flex flex-col gap-12">
           {updates.map((update) => (
-            <UpdateEntry key={update.id} update={update} readOnly={readOnly} owner={owner} />
+            <UpdateEntry key={update.id} update={update} readOnly={readOnly} manages={manages} />
           ))}
         </ul>
       )}
@@ -138,11 +138,11 @@ function UpdateForm({
 function UpdateEntry({
   update,
   readOnly,
-  owner,
+  manages,
 }: {
   update: SyncRow<'project_update'>;
   readOnly: boolean;
-  owner: boolean;
+  manages: boolean;
 }) {
   const engine = useSyncEngine();
   const me = useSyncIdentity()?.userId;
@@ -180,7 +180,7 @@ function UpdateEntry({
             Edit
           </Button>
         )}
-        {!readOnly && (mine || owner) && (
+        {!readOnly && (mine || manages) && (
           <ConfirmDialog
             title="Delete this update?"
             confirmLabel="Delete update"

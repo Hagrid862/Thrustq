@@ -279,7 +279,9 @@ describe('CreateProjectDialog', () => {
       const refused = setup({ status: 'rejected', code: 'forbidden', message: 'Only owners' });
       await refused.user.type(nameInput(), 'Billing');
       await refused.user.click(create());
-      expect((await screen.findByRole('alert')).textContent).toBe("You can't create a project here. Only owners can.");
+      expect((await screen.findByRole('alert')).textContent).toBe(
+        "You can't create a project here. Only owners and admins can.",
+      );
       expect(nameInput().value).toBe('Billing');
       cleanup();
 

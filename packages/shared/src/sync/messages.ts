@@ -121,6 +121,7 @@ export const rejectionCodeSchema = z.enum([
   'id_conflict',
   'invalid_parent',
   'invalid_cycle',
+  'invalid_label',
   'label_name_taken',
   'prefix_taken',
   'last_owner',

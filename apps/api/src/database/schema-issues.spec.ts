@@ -260,7 +260,7 @@ describe.runIf(hasTestDatabase)('schema: issues, labels, comments, Activity', ()
         await createActivityEvent(database.db, { issueId, actorId, kind });
       }
       await expectViolation(
-        createActivityEvent(database.db, { issueId, actorId, kind: 'archived' as 'moved' }),
+        createActivityEvent(database.db, { issueId, actorId, kind: 'pinned' as 'moved' }),
         CHECK,
         'activity_event_kind_check',
       );

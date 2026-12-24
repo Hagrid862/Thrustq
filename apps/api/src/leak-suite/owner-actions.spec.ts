@@ -489,6 +489,10 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'project_update.edit', args: (w) => ({ project_update_id: w.ids.updateS, body: 'zq-planted edit' }) },
       { name: 'project_update.delete', args: (w) => ({ project_update_id: w.ids.updateS }) },
       { name: 'issue.move', args: (w) => ({ issue_id: w.ids.issueS, project_id: w.ids.projectP }) },
+      { name: 'issue.delete', args: (w) => ({ issue_id: w.ids.issueS }) },
+      { name: 'issue.restore', args: (w) => ({ issue_id: w.ids.issueS }) },
+      { name: 'issue.archive', args: (w) => ({ issue_id: w.ids.issueS }) },
+      { name: 'issue.unarchive', args: (w) => ({ issue_id: w.ids.issueS }) },
       ...(built('assignment.mark_seen')
         ? [{ name: 'assignment.mark_seen', args: (w: World) => ({ issue_id: w.ids.issueS }) }]
         : []),

@@ -19,6 +19,9 @@ const label = (labelId: string, name: string): SyncRow<'label'> => ({
   workspace_id: id('1'),
   name,
   color: 'red',
+  description: '',
+  parent_id: null,
+  is_group: false,
   created_at: at,
   updated_at: at,
 });

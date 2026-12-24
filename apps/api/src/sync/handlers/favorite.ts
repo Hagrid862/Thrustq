@@ -1,7 +1,7 @@
 import { FAVORITE_LIMIT, type FavoriteTarget, reorderFavorites } from '@thrustq/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import { isAnyUuid, type Transaction } from '../../database/database.js';
-import { cycle, favorite, issue, project } from '../../database/schema.js';
+import { cycle, favorite } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { lockVisibleView } from './saved-view.js';
@@ -21,13 +21,8 @@ async function assertTargetVisible(context: MutationContext, { kind, target_id }
     return;
   }
   if (kind === 'issue') {
-    const [row] = await tx
-      .select({ projectId: issue.projectId })
-      .from(issue)
-      .innerJoin(project, eq(project.id, issue.projectId))
-      .where(and(eq(issue.id, target_id), eq(project.workspaceId, actor.workspaceId)));
-    if (!row) throw new MutationRejection('not_found', 'Not found');
-    await permissions.assertCanSeeProject(tx, actor, row.projectId);
+    // An issue in the trash is not found, as one the person can't see is.
+    await permissions.assertCanSeeIssue(tx, actor, target_id);
     return;
   }
   const [row] = await tx

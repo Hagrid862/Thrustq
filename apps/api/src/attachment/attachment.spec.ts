@@ -170,6 +170,19 @@ describe.runIf(hasTestDatabase)('attachments', () => {
     await get(file.id, owner).expect(200);
   });
 
+  it('hides the files of an issue in the trash, and gives them back with it', async () => {
+    const { owner, issueId } = await setup();
+    const file = await added(onIssue(issueId), owner);
+
+    await database.db.update(issue).set({ deletedAt: new Date() }).where(eq(issue.id, issueId));
+    await get(file.id, owner).expect(404);
+    await add(onIssue(issueId), owner, 'x').expect(404);
+    expect(await rows(file.id)).toHaveLength(1);
+
+    await database.db.update(issue).set({ deletedAt: null }).where(eq(issue.id, issueId));
+    await get(file.id, owner).expect(200);
+  });
+
   it('lets the person who added a file, or an owner, delete it, and its bytes go with it', async () => {
     const { owner, member, team, issueId } = await setup();
     await createTeamMember(database.db, { teamId: team.id, userId: member });

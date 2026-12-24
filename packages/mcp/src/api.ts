@@ -1,4 +1,4 @@
-import { type ApiError, apiErrorSchema } from '@thrustq/shared';
+import { type ApiError, ATTACHMENT_NAME_HEADER, apiErrorSchema } from '@thrustq/shared';
 import type { z } from 'zod';
 
 /**
@@ -34,6 +34,10 @@ export type ApiClient = {
     schema: z.ZodType<T>,
     options?: { body?: unknown; idempotencyKey?: string; query?: Query },
   ): Promise<T>;
+  /** The bytes of a file. */
+  download(path: string): Promise<{ data: Uint8Array; contentType: string }>;
+  /** Sends the bytes of a file called `name`. */
+  upload<T>(path: string, schema: z.ZodType<T>, data: Uint8Array, name: string): Promise<T>;
 };
 
 const MAX_MESSAGE_LENGTH = 600;
@@ -132,57 +136,51 @@ export function makeApiClient(options: ApiClientOptions): ApiClient {
   const doFetch = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? 30_000;
 
-  async function call<T>(
-    method: string,
-    path: string,
-    schema: z.ZodType<T>,
-    query: Query | undefined,
-    body: unknown,
-    idempotencyKey: string | undefined,
-  ): Promise<T> {
-    const url = new URL(`${options.baseUrl}${path}`);
-    for (const [name, value] of Object.entries(query ?? {})) {
+  type Outgoing = {
+    method: string;
+    path: string;
+    query?: Query;
+    headers?: Record<string, string>;
+    body?: string | Uint8Array<ArrayBuffer>;
+    timeoutMs?: number;
+  };
+
+  /** One request with the token. A network failure is a `ThrustqError`; a status is left to the caller. */
+  async function exchange<R>(outgoing: Outgoing, read: (response: Response) => Promise<R>): Promise<[Response, R]> {
+    const url = new URL(`${options.baseUrl}${outgoing.path}`);
+    for (const [name, value] of Object.entries(outgoing.query ?? {})) {
       if (value !== undefined) url.searchParams.set(name, String(value));
     }
-    const headers: Record<string, string> = { Authorization: `Bearer ${options.token}`, Accept: 'application/json' };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
-
-    let response: Response;
+    const limit = outgoing.timeoutMs ?? timeoutMs;
     try {
-      response = await doFetch(url, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+      const response = await doFetch(url, {
+        method: outgoing.method,
+        headers: { Authorization: `Bearer ${options.token}`, Accept: 'application/json', ...outgoing.headers },
+        body: outgoing.body,
         redirect: 'manual',
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(limit),
       });
+      return [response, await read(response)];
     } catch (error) {
       // The reason of a failed fetch is not shown: it can name the address, never useful to the reader.
       const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
       throw new ThrustqError(
         timedOut
-          ? `Thrustq did not answer within ${Math.round(timeoutMs / 1000)} seconds (${new URL(options.baseUrl).host}).`
+          ? `Thrustq did not answer within ${Math.round(limit / 1000)} seconds (${new URL(options.baseUrl).host}).`
           : `Cannot reach Thrustq at ${new URL(options.baseUrl).origin}. Check THRUSTQ_URL and the network.`,
       );
     }
+  }
 
-    const text = await response.text();
+  /** The answer of a request as `schema` reads it, or the error its status stands for. */
+  function answerOf<T>(response: Response, text: string, schema: z.ZodType<T>): T {
     let parsed: unknown;
     try {
       parsed = text ? JSON.parse(text) : undefined;
     } catch {
       parsed = undefined;
     }
-    if (response.status >= 300) {
-      if (response.status < 400) {
-        throw new ThrustqError(
-          `Thrustq answered with a redirect (HTTP ${response.status}); check THRUSTQ_URL.`,
-          response.status,
-        );
-      }
-      throw failureFor(response.status, parsed, response.headers.get('retry-after'));
-    }
+    refuse(response, parsed);
     const result = schema.safeParse(parsed);
     if (!result.success) {
       throw new ThrustqError(
@@ -193,9 +191,75 @@ export function makeApiClient(options: ApiClientOptions): ApiClient {
     return result.data;
   }
 
+  function refuse(response: Response, body: unknown): void {
+    if (response.status < 300) return;
+    if (response.status < 400) {
+      throw new ThrustqError(
+        `Thrustq answered with a redirect (HTTP ${response.status}); check THRUSTQ_URL.`,
+        response.status,
+      );
+    }
+    throw failureFor(response.status, body, response.headers.get('retry-after'));
+  }
+
+  async function call<T>(
+    method: string,
+    path: string,
+    schema: z.ZodType<T>,
+    query: Query | undefined,
+    body: unknown,
+    idempotencyKey: string | undefined,
+  ): Promise<T> {
+    const headers: Record<string, string> = {};
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+    const [response, text] = await exchange(
+      { method, path, query, headers, body: body === undefined ? undefined : JSON.stringify(body) },
+      (answer) => answer.text(),
+    );
+    return answerOf(response, text, schema);
+  }
+
+  /** A file takes longer than a row. */
+  const fileTimeoutMs = Math.max(timeoutMs, 60_000);
+
+  async function download(path: string) {
+    const [response, data] = await exchange(
+      { method: 'GET', path, headers: { Accept: '*/*' }, timeoutMs: fileTimeoutMs },
+      async (answer) => new Uint8Array(await answer.arrayBuffer()),
+    );
+    if (response.status >= 300) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(new TextDecoder().decode(data));
+      } catch {
+        parsed = undefined;
+      }
+      refuse(response, parsed);
+    }
+    const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() || 'application/octet-stream';
+    return { data, contentType };
+  }
+
+  async function upload<T>(path: string, schema: z.ZodType<T>, data: Uint8Array, name: string): Promise<T> {
+    const [response, text] = await exchange(
+      {
+        method: 'POST',
+        path,
+        headers: { 'Content-Type': 'application/octet-stream', [ATTACHMENT_NAME_HEADER]: encodeURIComponent(name) },
+        body: new Uint8Array(data),
+        timeoutMs: fileTimeoutMs,
+      },
+      (answer) => answer.text(),
+    );
+    return answerOf(response, text, schema);
+  }
+
   return {
     get: (path, schema, query) => call('GET', path, schema, query, undefined, undefined),
     send: (method, path, schema, sendOptions = {}) =>
       call(method, path, schema, sendOptions.query, sendOptions.body, sendOptions.idempotencyKey),
+    download,
+    upload,
   };
 }

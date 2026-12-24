@@ -101,6 +101,8 @@ describe('token reach, the static guard', () => {
       [
         'GET /api/auth/me: read',
         'GET /api/tokens/self: read',
+        // The hosted MCP endpoint (#713): a read token is offered the read tools only.
+        'POST /api/mcp: read',
         // The issue endpoints (#405): reads for any token, every write for a token made with `read_write`.
         'GET /api/workspaces/{workspaceId}/issues: read',
         'POST /api/workspaces/{workspaceId}/issues: read_write',

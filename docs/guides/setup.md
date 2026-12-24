@@ -9,7 +9,7 @@
 | `apps/web` | Next.js. A UI client only (ADR 0001). |
 | `apps/api` | NestJS. All business logic and permission checks. |
 | `packages/shared` | zod schemas used by both. |
-| `packages/mcp` | The MCP server (stdio) for agents, a layer over the issue API ([MCP](mcp.md)). |
+| `packages/mcp` | The MCP server for agents, a layer over the issue API, over stdio or hosted by the API at `/api/mcp` ([MCP](mcp.md)). |
 | `.railway/railway.ts` | The Railway project as code. |
 | `apps/e2e` | The Playwright end-to-end tests ([End-to-end tests](#end-to-end-tests)). |
 | `scripts/` | The importers and their shared core, the database backup, the smoke test and the pull request check. |

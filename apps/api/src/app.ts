@@ -11,7 +11,7 @@ import {
   PICTURE_TYPES,
   SYNC_LIMITS,
 } from '@thrustq/shared';
-import type { Request } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import { requestContext } from './common/request-context.js';
 import { securityHeaders } from './common/security-headers.js';
@@ -53,6 +53,22 @@ function isLongTextJson(incoming: IncomingMessage): boolean {
   return LONG_TEXT_ROUTES.some((route) => route.test(path)) && Boolean(request.is('application/json'));
 }
 
+/**
+ * `POST /api/mcp` reads its own body, after the guards have let the caller in (`mcp/mcp.controller.ts`): no parser
+ * here may read it first.
+ */
+function isMcp(request: Request): boolean {
+  return /^\/api\/mcp\/?$/i.test(request.path);
+}
+
+/** Every other JSON body, and every other form body: what the default parsers read. */
+function isDefaultBody(type: 'application/json' | 'application/x-www-form-urlencoded') {
+  return (incoming: IncomingMessage): boolean => {
+    const request = incoming as Request;
+    return !isMcp(request) && Boolean(request.is(type));
+  };
+}
+
 /** A picture sent to a route that takes one (#700): `PUT` of the person's avatar or a workspace's logo. */
 function isPictureUpload(incoming: IncomingMessage): boolean {
   const request = incoming as Request;
@@ -84,6 +100,14 @@ export function configureApp(app: INestApplication) {
       hsts: () => new URL(app.get<Pick<Config, 'PUBLIC_APP_URL'>>(CONFIG).PUBLIC_APP_URL).protocol === 'https:',
     }),
   );
+  // The hosted MCP server is stateless: no stream to open with `GET`, no session to end with `DELETE`.
+  app.use((request: Request, response: Response, next: NextFunction) => {
+    if (!isMcp(request) || (request.method !== 'GET' && request.method !== 'DELETE')) return next();
+    response
+      .status(405)
+      .set('Allow', 'POST')
+      .json({ code: 'bad_request', message: 'Send messages with POST', requestId: response.locals.requestId });
+  });
   // The integrations' deliveries first, whatever their content type, so no JSON parser reads them.
   // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
   (app as NestExpressApplication).useBodyParser('raw', { limit: GITHUB_WEBHOOK_MAX_BYTES, type: isSignedDelivery });
@@ -98,7 +122,10 @@ export function configureApp(app: INestApplication) {
   // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
   express.useBodyParser('json', { limit: ISSUE_API_BODY_BYTES, type: isLongTextJson });
   // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
-  express.useBodyParser('json', { limit: DEFAULT_JSON_LIMIT });
+  express.useBodyParser('json', { limit: DEFAULT_JSON_LIMIT, type: isDefaultBody('application/json') });
+  // Nest's own form parser would read every path; registered here it is replaced, and keeps to the same rule.
+  // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
+  express.useBodyParser('urlencoded', { extended: true, type: isDefaultBody('application/x-www-form-urlencoded') });
   // Pictures arrive as their own bytes, on the two upload routes only.
   // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
   express.useBodyParser('raw', { limit: PICTURE_MAX_BYTES, type: isPictureUpload });

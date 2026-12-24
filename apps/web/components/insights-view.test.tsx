@@ -6,7 +6,7 @@ import { resetCollapsedForTests } from '../lib/filters/panel-sections';
 import { DEFAULT_CHARTS, legacyKey } from '../lib/insights/dashboard';
 import { id, rows } from '../lib/local-db/testing';
 import { LOGIN, listRows, listStore } from '../lib/store/list-fixture';
-import { ANA, BEN, sidebarRows, TEAM } from '../lib/store/sidebar-fixture';
+import { ANA, BEN, OTHER_TEAM, sidebarRows, TEAM } from '../lib/store/sidebar-fixture';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { InsightsPageView } from './insights-page-view';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
@@ -235,6 +235,16 @@ describe('the dashboard', () => {
       ['dashboard.set_sharing', { dashboard_id: id('d1'), team_id: null }],
       ['dashboard.delete', { dashboard_id: id('d1') }],
     ]);
+  });
+
+  it('can still be unshared by a creator who is no longer in the team', async () => {
+    // Ben is not in Apps, and still sees it, as with a public team.
+    const user = open('dashboard', '', boards({ ...mine(), shared_with_team_id: OTHER_TEAM }));
+    await drawn();
+    expect(screen.getByText(/^Shared with Apps\./)).toBeTruthy();
+    await item(user, 'Stop sharing');
+    await user.click(await screen.findByRole('button', { name: 'Stop sharing' }));
+    expect(sent()).toEqual([['dashboard.set_sharing', { dashboard_id: id('d1'), team_id: null }]]);
   });
 
   it('is named when made, and renamed', async () => {

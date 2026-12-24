@@ -20,7 +20,7 @@ import { DIMENSION_NAMES, insightTitle, isSliced, parseInsight } from '../lib/in
 import { useDashboardActions } from '../lib/insights/use-dashboard-actions';
 import { useInsight } from '../lib/insights/use-insight';
 import { routes } from '../lib/routes';
-import { useOwnDashboards, useSidebarTeams, useStoreStatus, useTeamDashboards, useUser } from '../lib/store';
+import { useOwnDashboards, useRow, useSidebarTeams, useStoreStatus, useTeamDashboards, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { Button } from './button';
 import { DashboardMenu } from './dashboard-menu';
@@ -105,12 +105,22 @@ function useImportedDashboard(
     const key = legacyKey(owner);
     if (importing.has(key)) return;
     importing.add(key);
-    void create(has ? BROWSER_DASHBOARD_NAME : FIRST_DASHBOARD_NAME, charts).then((id) => {
-      if (id) forgetLegacyDashboard(owner);
-      importing.delete(key);
-    });
+    const make = async () => {
+      // Read again: another tab may have made it while this one waited for the lock.
+      const list = legacyDashboard(owner);
+      if (list && (await create(has ? BROWSER_DASHBOARD_NAME : FIRST_DASHBOARD_NAME, list))) {
+        forgetLegacyDashboard(owner);
+      }
+    };
+    // Tabs restored together share the list: one at a time.
+    const locks = navigator.locks;
+    void (locks ? locks.request(key, make) : make()).finally(() => importing.delete(key));
   }, [owner, has, create]);
 }
+
+/** The menu is made anew for each dashboard: after its own action, the focus it had goes back to the new button. */
+const focusMenu = () =>
+  restoreLostFocus(() => document.querySelector<HTMLElement>('[aria-label="Dashboard menu"]')?.focus());
 
 /** The address of one dashboard; the person's first one needs no id. */
 function select(id: string | null) {
@@ -137,7 +147,8 @@ export function DashboardView({ workspace }: { workspace: string }) {
   const current = own.find((row) => row.id === wanted) ?? shared.find((row) => row.dashboard.id === wanted)?.dashboard;
   const dashboard = current ?? own[0] ?? null;
   const mine = !dashboard || dashboard.user_id === userId;
-  const sharedWith = teams.find((team) => team.id === dashboard?.shared_with_team_id) ?? null;
+  // By its id: the person can see the team a dashboard is shared with without being one they can share with.
+  const sharedWith = useRow('team', dashboard?.shared_with_team_id ?? '') ?? null;
   const creator = useUser(mine ? undefined : dashboard?.user_id);
   const name = dashboard?.name ?? FIRST_DASHBOARD_NAME;
   const charts = dashboard?.charts ?? (identity ? startingCharts(identity) : DEFAULT_CHARTS);
@@ -178,6 +189,7 @@ export function DashboardView({ workspace }: { workspace: string }) {
     if (!id) return false;
     if (identity) forgetLegacyDashboard(identity);
     select(id);
+    focusMenu();
     return change(id);
   };
 
@@ -206,11 +218,18 @@ export function DashboardView({ workspace }: { workspace: string }) {
                 saved={dashboard !== null}
                 teams={teams}
                 disabled={!actions.canEdit}
-                onCreate={(title) => create(title, [])}
+                onCreate={async (title) => {
+                  const made = await create(title, []);
+                  if (made) focusMenu();
+                  return made;
+                }}
                 onRename={(title) => withRow((id) => actions.rename(id, title))}
                 onSetSharing={(teamId) => withRow((id) => actions.setSharing(id, teamId))}
                 onDelete={async () => {
-                  if (dashboard && (await actions.remove(dashboard.id))) select(null);
+                  if (dashboard && (await actions.remove(dashboard.id))) {
+                    select(null);
+                    focusMenu();
+                  }
                 }}
               />
             )}

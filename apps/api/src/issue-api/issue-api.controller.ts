@@ -92,7 +92,7 @@ import { IssueWriter, type Written } from './issue-writer.service.js';
 const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
 
 /** The key of a write, or undefined for none. A key that is empty, too long or not printable ASCII is a 400. */
-function keyOf(header: string | undefined): string | undefined {
+export function keyOf(header: string | undefined): string | undefined {
   if (header === undefined) return undefined;
   if (!isIdempotencyKey(header)) {
     throw new ValidationException([
@@ -105,7 +105,7 @@ function keyOf(header: string | undefined): string | undefined {
   return header;
 }
 
-const idempotencyHeader = applyDecorators(
+export const idempotencyHeader = applyDecorators(
   ApiHeader({
     name: IDEMPOTENCY_KEY_HEADER,
     required: false,

@@ -90,7 +90,18 @@ const FIELDS: readonly {
   { field: 'parent_id', name: 'issue.set_parent', args: (b) => ({ parent_id: b.parent_id }) },
   { field: 'cycle_id', name: 'issue.set_cycle', args: (b) => ({ cycle_id: b.cycle_id }) },
   { field: 'estimate', name: 'issue.set_estimate', args: (b) => ({ estimate: b.estimate }) },
+  { field: 'milestone_id', name: 'issue.set_milestone', args: (b) => ({ milestone_id: b.milestone_id }) },
+  // After `status`: only an issue in triage is snoozed.
+  { field: 'snoozed_until', name: 'issue.snooze', args: (b) => ({ until: b.snoozed_until }) },
 ];
+
+/** One mutation of a request of the resource API (#713). */
+export interface Step {
+  readonly name: MutationName;
+  readonly args: Record<string, unknown>;
+  /** Which part of the request it is, when the name alone does not say (several issues of one duplicate). */
+  readonly part?: string;
+}
 
 /**
  * The writes of the issue endpoints (#405). Every one is a mutation of the registry run by `PushService`, the same code
@@ -146,6 +157,7 @@ export class IssueWriter {
       parent_id: body.parent_id,
       cycle_id: body.cycle_id,
       estimate: body.estimate,
+      milestone_id: body.milestone_id,
     };
     // A label list is a set: its order does not make another request.
     const print = fingerprint(['issue.create', workspaceId], {
@@ -214,6 +226,66 @@ export class IssueWriter {
       if (error instanceof Error) noteRefusedWrite(error, { applied_fields: applied });
       throw error;
     }
+  }
+
+  /**
+   * A write of the resource API (#713): the mutations of one request, in order, with the write limit of a token, the
+   * claim of an `Idempotency-Key` for `print` and the errors of the issue writes. `steps` gets the request's ids, so
+   * a create is the same row on every retry. The first refused step stops the request; the steps before it stay done.
+   */
+  async mutate(
+    user: RequestUser,
+    workspaceId: string,
+    key: string | undefined,
+    print: Fingerprint,
+    steps: (ids: RequestIds) => readonly Step[] | Promise<readonly Step[]>,
+  ): Promise<{ replayed: boolean }> {
+    await this.limit(user);
+    const ids = new RequestIds(user.userId, key);
+    const claim = this.claim(user, ids, print);
+    let replayed = true;
+    const applied: string[] = [];
+    for (const { name, args, part = name } of await steps(ids)) {
+      try {
+        const again = await this.run(user, workspaceId, ids, part, name, args, claim);
+        replayed = replayed && again;
+      } catch (error) {
+        if (applied.length > 0 && error instanceof Error && !(error instanceof IdempotencyKeyReusedException)) {
+          noteRefusedWrite(error, { applied_fields: applied, failed_field: name });
+        }
+        throw error;
+      }
+      applied.push(name);
+    }
+    return { replayed };
+  }
+
+  /**
+   * Whether an earlier request with this key and `print` already applied the mutation `part`: a `DELETE` sent again,
+   * whose target is no longer there to be found.
+   */
+  async wasApplied(user: RequestUser, key: string | undefined, part: string, print: Fingerprint): Promise<boolean> {
+    if (key === undefined) return false;
+    const ids = new RequestIds(user.userId, key);
+    const rows = await this.database.db
+      .select({
+        mutationId: clientMutationResult.mutationId,
+        outcome: clientMutationResult.outcome,
+        result: clientMutationResult.result,
+      })
+      .from(clientMutationResult)
+      .where(
+        and(
+          eq(clientMutationResult.clientId, apiClientId(user.userId)),
+          inArray(clientMutationResult.mutationId, [ids.claim(), ids.mutation(part)]),
+        ),
+      );
+    const claimed = rows.find((row) => row.mutationId === ids.claim())?.result;
+    return (
+      claimed?.target === print.target &&
+      claimed.body === print.body &&
+      rows.some((row) => row.mutationId === ids.mutation(part) && row.outcome === 'applied')
+    );
   }
 
   /** `POST /api/issues/{idOrKey}/labels`: `issue.add_label`. */

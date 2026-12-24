@@ -28,7 +28,8 @@ import { WorkspaceCatalog } from './workspace-catalog.service.js';
     TrashPurger,
     WorkspaceCatalog,
   ],
-  // The webhook delivery builds its payloads with the reader, as the webhook's creator (#443).
-  exports: [IssueReader],
+  // The webhook delivery builds its payloads with the reader, as the webhook's creator (#443). The resource API (#713)
+  // writes with the writer, so its mutations are retried and limited as the issue writes are.
+  exports: [IssueReader, IssueWriter],
 })
 export class IssueApiModule {}

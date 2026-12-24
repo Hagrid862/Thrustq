@@ -30,6 +30,14 @@ export const ATTACHMENT_UPLOAD_LIMIT: RateLimit = { name: 'attachment_upload:use
  */
 export const UNCLAIMED_MAX_BYTES = 100 * 1024 * 1024;
 
+/**
+ * A further check on the workspace a file is in, before anything is done there: what holds an API token to its own
+ * workspace and write rate. A browser session passes `admitAll`.
+ */
+export type Admit = (workspaceId: string) => Promise<void>;
+
+const admitAll: Admit = () => Promise.resolve();
+
 type NewFile = Pick<AttachmentRow, 'id' | 'name' | 'contentType' | 'size' | 'storage'>;
 
 /** Where a new file goes: on an issue or a document, or, for one that isn't made yet, only in a workspace. */
@@ -65,8 +73,15 @@ export class AttachmentService {
    * The bytes are stored in between, under an id that is noted as trash until that transaction commits, so an upload
    * that dies half way leaves nothing for good.
    */
-  async upload(userId: string, target: UploadTarget, name: string | undefined, request: Request): Promise<Attachment> {
-    await this.assertMayAdd(this.database.db, userId, target);
+  async upload(
+    userId: string,
+    target: UploadTarget,
+    name: string | undefined,
+    request: Request,
+    admit: Admit = admitAll,
+  ): Promise<Attachment> {
+    const place = await this.assertMayAdd(this.database.db, userId, target);
+    await admit(place.workspaceId);
     await this.rateLimiter.enforce(ATTACHMENT_UPLOAD_LIMIT, userId);
     return this.gate.run(userId, async () => {
       const data = await readBody(request, ATTACHMENT_MAX_BYTES);
@@ -141,8 +156,10 @@ export class AttachmentService {
   }
 
   /** The file's row, for someone who may see it; otherwise not found, as for one that doesn't exist. */
-  async find(userId: string, attachmentId: string): Promise<AttachmentRow> {
-    return this.database.transaction((tx) => this.visible(tx, userId, attachmentId));
+  async find(userId: string, attachmentId: string, admit: Admit = admitAll): Promise<AttachmentRow> {
+    const row = await this.database.transaction((tx) => this.visible(tx, userId, attachmentId));
+    await admit(row.workspaceId);
+    return row;
   }
 
   /** The bytes of a row that `find` gave. */
@@ -153,9 +170,10 @@ export class AttachmentService {
   }
 
   /** Removes a file for good: by the person who sent it, an owner or an admin, as far as they can see it. */
-  async remove(userId: string, attachmentId: string): Promise<Attachment> {
+  async remove(userId: string, attachmentId: string, admit: Admit = admitAll): Promise<Attachment> {
     return this.database.transaction(async (tx) => {
       const row = await this.visible(tx, userId, attachmentId);
+      await admit(row.workspaceId);
       const actor = { userId, workspaceId: row.workspaceId };
       await this.permissions.lockCurrentMembers(tx, row.workspaceId, [userId]);
       const membership = await this.permissions.assertMember(tx, actor);

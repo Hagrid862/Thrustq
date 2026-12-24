@@ -13,6 +13,7 @@ import {
   ISSUE_TRASH_DAYS,
   type Issue,
   type IssueDetail,
+  type IssueFilter,
   type IssueListQuery,
   type IssuePage,
   type IssueRelationEntry,
@@ -22,6 +23,8 @@ import {
   issueRelationSide,
   parseIssueFilterParam,
   type ReactionSummary,
+  type SavedViewScope,
+  storedFiltersToIssueFilter,
   type TrashPage,
   type TrashQuery,
   utcDate,
@@ -42,9 +45,11 @@ import {
   priorityRank,
   project,
   reaction,
+  savedView,
 } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
+import { visibleRows } from '../resource-api/resource-rows.service.js';
 import { isDateKey, isTimestampKey } from './cursor-keys.js';
 import { issueFilterWhere } from './filter-sql.js';
 import {
@@ -276,17 +281,43 @@ export class IssueReader {
   }
 
   /** `GET /api/workspaces/{workspaceId}/issues`. 404 when the caller is not a current member of the workspace. */
-  list(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
+  async list(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
+    const view = query.view_id === undefined ? undefined : await this.savedView(userId, workspaceId, query.view_id);
     // A text query may scan every visible text: it takes a turn at the gate, the other lists don't.
-    return looksForText(query)
-      ? expensiveReads.run(userId, () => this.listNow(userId, workspaceId, query))
-      : this.listNow(userId, workspaceId, query);
+    const reads = looksForText(query) || (view !== undefined && readsContent(view.filter));
+    return reads
+      ? expensiveReads.run(userId, () => this.listNow(userId, workspaceId, query, view, true))
+      : this.listNow(userId, workspaceId, query, view, false);
   }
 
-  private listNow(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
+  /** A saved view the person sees (#713), with its filter in the current shape. 404 for any other. */
+  private savedView(userId: string, workspaceId: string, viewId: string): Promise<View> {
+    return this.database.snapshot(async (tx) => {
+      const visible = await visibleRows(tx, this.permissions, { userId, workspaceId }, 'saved_view');
+      const [found] = await tx
+        .select({
+          scope: savedView.scope,
+          projectId: savedView.projectId,
+          teamId: savedView.teamId,
+          filters: savedView.filters,
+        })
+        .from(savedView)
+        .where(and(visible, eq(savedView.id, viewId.toLowerCase())));
+      if (!found) throw new NotFoundException();
+      return { ...found, filter: storedFiltersToIssueFilter(found.filters) };
+    });
+  }
+
+  private listNow(
+    userId: string,
+    workspaceId: string,
+    query: IssueListQuery,
+    view: View | undefined,
+    reads: boolean,
+  ): Promise<IssuePage> {
     const actor: Actor = { userId, workspaceId };
     return this.database.snapshot(async (tx) => {
-      if (looksForText(query)) await beginTextRead(tx);
+      if (reads) await beginTextRead(tx);
       await this.permissions.assertMember(tx, actor);
       const sort = SORTS[query.sort ?? 'updated_at'];
       const order = query.order ?? sort.defaultOrder;
@@ -296,6 +327,8 @@ export class IssueReader {
         eq(project.workspaceId, workspaceId),
         projectVisibleTo(userId, project.id),
         ...projectFilters(query),
+        ...(view?.scope === 'project' && view.projectId ? [eq(project.id, view.projectId)] : []),
+        ...(view?.scope === 'team' && view.teamId ? [eq(project.teamId, view.teamId)] : []),
       ];
       // The same projects again, as ids the planner has statistics for. Without them it can't tell a person or a
       // filter that reaches a few issues from one that reaches them all, and walks a whole page-order index to find
@@ -311,6 +344,7 @@ export class IssueReader {
         isNull(issue.deletedAt),
         ...(query.include_archived === 'true' ? [] : [isNull(issue.archivedAt)]),
         ...filters(userId, query),
+        ...(view ? viewFilters(userId, view, query.time_zone) : []),
       ];
       // What follows a cursor: the rest of the issues with its key, then the later keys.
       let stretches: SQL[][] = [[]];
@@ -835,10 +869,26 @@ function looksForText({ q, filter }: IssueListQuery): boolean {
   if (q) return true;
   if (!filter) return false;
   const parsed = parseIssueFilterParam(filter);
-  if ('error' in parsed) return false;
-  return issueFilterConditions(parsed.filter).some(
-    (condition) => condition.field === 'content' && 'values' in condition,
-  );
+  return !('error' in parsed) && readsContent(parsed.filter);
+}
+
+/** What of a saved view the issue list applies. */
+interface View {
+  readonly scope: SavedViewScope;
+  readonly projectId: string | null;
+  readonly teamId: string | null;
+  readonly filter: IssueFilter;
+}
+
+/** The view's own conditions. Its project or team is applied with the projects, above. */
+function viewFilters(userId: string, view: View, timeZone: string | undefined): SQL[] {
+  const clause = issueFilterWhere(view.filter, { clock: issueFilterClock(new Date(), timeZone ?? 'UTC'), userId });
+  return [...(view.scope === 'my_issues' ? [sql`${issue.assigneeId} = ${userId}`] : []), ...(clause ? [clause] : [])];
+}
+
+/** Whether a filter has a condition on the text of an issue. */
+function readsContent(filter: IssueFilter): boolean {
+  return issueFilterConditions(filter).some((condition) => condition.field === 'content' && 'values' in condition);
 }
 
 /** The other filters of the list query, besides the workspace and the visible projects, which the caller adds. */

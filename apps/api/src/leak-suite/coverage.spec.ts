@@ -88,19 +88,45 @@ describe('leak suite: nothing that reads or changes workspace data is left out',
         'POST /api/workspaces/{workspaceId}/issues',
         'PUT /api/issues/{idOrKey}/comments/{commentId}/resolution',
         'PUT /api/issues/{idOrKey}/reactions/{emoji}',
+        'DELETE /api/issues/{idOrKey}',
+        'GET /api/documents/{documentId}/comments',
+        'POST /api/documents/{documentId}/comments',
+        'PATCH /api/document-comments/{commentId}',
+        'DELETE /api/document-comments/{commentId}',
+        'PUT /api/document-comments/{commentId}/resolution',
+        'DELETE /api/document-comments/{commentId}/resolution',
+        'PUT /api/document-comments/{commentId}/reactions/{emoji}',
+        'DELETE /api/document-comments/{commentId}/reactions/{emoji}',
+        'POST /api/issues/{idOrKey}/restore',
+        'PUT /api/issues/{idOrKey}/archive',
+        'DELETE /api/issues/{idOrKey}/archive',
+        'POST /api/issues/{idOrKey}/duplicate',
+        'PUT /api/issues/{idOrKey}/duplicate-of',
+        'PATCH /api/issues/{idOrKey}/comments/{commentId}',
+        'DELETE /api/issues/{idOrKey}/comments/{commentId}',
+        'PUT /api/issues/{idOrKey}/reminder',
+        'DELETE /api/issues/{idOrKey}/reminder',
+        'PUT /api/issues/{idOrKey}/subscription',
+        'DELETE /api/issues/{idOrKey}/subscription',
+        'GET /api/issues/{idOrKey}/git-links',
+        'GET /api/project-updates/{updateId}/comments',
+        'POST /api/project-updates/{updateId}/comments',
+        'PATCH /api/project-update-comments/{commentId}',
+        'DELETE /api/project-update-comments/{commentId}',
       ].sort(),
     );
     const reads = Object.entries(ROUTES)
       .filter(([, entry]) => entry.kind === 'read')
       .map(([route]) => route);
     expect(reads).toContain('POST /api/sync/pull');
-    // Every one of them is tested as people with and without access to the private project, in one file.
+    // Every one of them is tested as people with and without access to the private project, in the file of the issue
+    // API or of the resource API (#713).
     // The documents' trash (#710) names documents only; `rest-paths.spec.ts` tests it.
     const workspaceReads = reads.filter(
       (route) => route.startsWith('GET /api/workspaces/') && !route.endsWith('/documents/trash'),
     );
     for (const route of [...issueRoutes, ...workspaceReads]) {
-      expect(ROUTES[route]?.testedIn, route).toBe('issue-api-paths.spec.ts');
+      expect(['issue-api-paths.spec.ts', 'resource-api-paths.spec.ts'], route).toContain(ROUTES[route]?.testedIn);
     }
   });
 });

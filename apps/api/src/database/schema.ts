@@ -3,6 +3,10 @@ import {
   type ActivityEventRefSide,
   API_TOKEN_NAME_MAX_LENGTH,
   type ApiTokenScope,
+  ATTACHMENT_CONTENT_TYPES,
+  ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_NAME_MAX_LENGTH,
+  type AttachmentContentType,
   activityEventKindSchema,
   activityEventRefSideSchema,
   apiTokenScopeSchema,
@@ -1351,6 +1355,71 @@ export const rateLimitCounter = pgTable(
 
 export type User = typeof user.$inferSelect;
 export type NewUser = typeof user.$inferInsert;
+/** Where a file's bytes are (#701). */
+export const ATTACHMENT_STORAGES = ['database', 's3'] as const;
+export type AttachmentStorageKind = (typeof ATTACHMENT_STORAGES)[number];
+
+/**
+ * A file attached to an issue or one of its comments (#701). Who may read it is who may see the issue; the text that
+ * links to it decides nothing. A file uploaded for an issue that isn't made yet has no issue, and only its uploader
+ * sees it, until `issue.create` claims it. The bytes are in the storage it names, under its id. Not synced.
+ *
+ * Deleting a row releases the bytes: a trigger (hand-written in the migration) deletes them from `attachment_blob`, or
+ * notes them in `attachment_trash` for the cleanup to remove from the bucket.
+ */
+export const attachment = pgTable(
+  'attachment',
+  {
+    id: uuid().primaryKey(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    issueId: uuid().references(() => issue.id, { onDelete: 'cascade' }),
+    uploaderId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    name: text().notNull(),
+    /** Told by the file's first bytes. */
+    contentType: text().$type<AttachmentContentType>().notNull(),
+    size: integer().notNull(),
+    storage: text().$type<AttachmentStorageKind>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('attachment_workspace_id_idx').on(t.workspaceId),
+    index('attachment_issue_id_idx').on(t.issueId),
+    index('attachment_unclaimed_idx').on(t.createdAt).where(sql`${t.issueId} is null`),
+    check('attachment_name_check', sql`char_length(${t.name}) between 1 and ${number(ATTACHMENT_NAME_MAX_LENGTH)}`),
+    check('attachment_content_type_check', isOneOf(t.contentType, ATTACHMENT_CONTENT_TYPES)),
+    check('attachment_size_check', sql`${t.size} between 1 and ${number(ATTACHMENT_MAX_BYTES)}`),
+    check('attachment_storage_check', isOneOf(t.storage, ATTACHMENT_STORAGES)),
+  ],
+);
+
+/** The bytes of a file kept in the database, under the attachment's id. No foreign key: they are written first. */
+export const attachmentBlob = pgTable(
+  'attachment_blob',
+  {
+    id: uuid().primaryKey(),
+    data: bytea().notNull(),
+  },
+  (t) => [check('attachment_blob_size_check', sql`octet_length(${t.data}) <= ${number(ATTACHMENT_MAX_BYTES)}`)],
+);
+
+/**
+ * Bytes the cleanup removes: those of a deleted file in a bucket, and those of an upload that never finished (noted
+ * before they are stored, and taken out in the transaction that records the file).
+ */
+export const attachmentTrash = pgTable(
+  'attachment_trash',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    storage: text().$type<AttachmentStorageKind>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [check('attachment_trash_storage_check', isOneOf(t.storage, ATTACHMENT_STORAGES))],
+);
+
 export type Workspace = typeof workspace.$inferSelect;
 export type NewWorkspace = typeof workspace.$inferInsert;
 export type WorkspaceMember = typeof workspaceMember.$inferSelect;
@@ -1704,5 +1773,6 @@ export type NewWebhookRow = typeof webhook.$inferInsert;
 export type WebhookDeliveryRow = typeof webhookDelivery.$inferSelect;
 export type IssueGitLink = typeof issueGitLink.$inferSelect;
 export type NewWebhookDeliveryRow = typeof webhookDelivery.$inferInsert;
+export type AttachmentRow = typeof attachment.$inferSelect;
 export type Favorite = typeof favorite.$inferSelect;
 export type NewFavorite = typeof favorite.$inferInsert;

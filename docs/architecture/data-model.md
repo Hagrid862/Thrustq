@@ -138,6 +138,32 @@ One row per person or workspace that has a picture: an upload inserts a new row,
 - **Who reads it** (`GET /api/pictures/{pictureId}`, session only): an avatar, its person and the current members of a workspace the person is or was in; a logo, the workspace's current members. Anyone else gets 404, as for a picture that doesn't exist.
 - **Who writes it:** a person their own avatar (`PUT`, `DELETE /api/me/avatar`), an owner the logo (`PUT`, `DELETE /api/workspaces/{workspaceId}/logo`). Plain endpoints, online; the body of a `PUT` is the file. The change reaches clients as an upsert of the `user` or `workspace` row.
 
+#### `attachment`, `attachment_blob`, `attachment_trash`
+
+A file attached to an issue (#701), for its description or a comment. Not synced: the text holds a Markdown link to it (`![name](/api/attachments/{id})` for an image, `[name](/api/attachments/{id})` for any other file), and the file is read through the API.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. Made by the server |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `issue_id` | `uuid` | Null. FK `issue`, `ON DELETE CASCADE`. Null while the issue it was uploaded for isn't made |
+| `uploader_id` | `uuid` | FK `user` |
+| `name` | `text` | 1 to 255 characters. Control characters, direction marks and path separators are taken out |
+| `content_type` | `text` | `image/png`, `image/jpeg`, `image/gif`, `image/webp` or `application/octet-stream`. Told by the file's first bytes, never by the upload's name or type. No SVG: it can carry script. An image that declares more than 16,384 pixels a side or 64 million in all is `application/octet-stream` |
+| `size` | `integer` | 1 byte to 10 MiB (`ATTACHMENT_MAX_BYTES`) |
+| `storage` | `text` | `database`, `s3`: where the bytes are, under `id` |
+| `created_at` | `timestamptz` | |
+
+- **Who reads it** (`GET /api/attachments/{attachmentId}`, session only): whoever can see its issue **now**, checked on every request. A file with no issue: its uploader, while a current member. Anyone else gets 404. A link decides nothing: a link copied into another issue shows the file only to who can see the file's own issue.
+- **Who adds one:** whoever can see the issue, in a project that isn't archived (`POST /api/issues/{issueId}/attachments`); any current member for an issue that isn't made yet (`POST /api/workspaces/{workspaceId}/attachments`). Plain endpoints, online; the body is the file's bytes, the name is in the `X-File-Name` header.
+- **Claiming:** `issue.create` gives the new issue every file without an issue that its description links to, if the person who creates it uploaded it in this workspace.
+- **Who deletes one** (`DELETE /api/attachments/{attachmentId}`): its uploader or an owner, who can see it. The link in the text stays and stops working.
+- **Served as:** an image with its type, `Content-Disposition: inline`; anything else `application/octet-stream`, `attachment`. Always `nosniff`, `Content-Security-Policy: … sandbox`, `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: private, no-cache`, so a browser asks again, and is checked again, before showing a file it kept.
+- **Limits:** 10 MiB a file, `ATTACHMENT_WORKSPACE_LIMIT_MB` (1024) a workspace, 60 uploads a person in ten minutes, and per API process 8 uploads read at once, 3 of one person (`503` over that).
+- **Storage:** in `attachment_blob` (`id`, `data bytea`), or, when `S3_*` is set, in an S3-compatible bucket under `attachments/{id}`. New files go to the configured place; old ones are read from where their row says.
+- **Release:** a trigger on delete removes the `attachment_blob` row, or writes the id to `attachment_trash` (`id`, `storage`, `created_at`) for the cleanup job to delete from the bucket. So a file goes with its issue (cascade), its workspace (purge) or a delete, with nothing else to remember. An upload also writes its id to `attachment_trash` before storing the bytes and removes it in the transaction that writes the row, so an upload that dies is cleaned up after an hour.
+- **Cleanup:** a file without an issue is deleted 7 days after its upload.
+
 #### `workspace_member`
 
 Who is in a workspace, and their role (D3).
@@ -888,12 +914,13 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | What | How |
 | --- | --- |
 | User, team, project, issue | Not deleted on their own. Projects are archived, issues are Canceled. They go only with their workspace |
-| Workspace (#700) | `workspace.delete` sets `delete_after`, 14 days ahead (`WORKSPACE_DELETION_GRACE_DAYS`). Until then it works as before, every member sees the date, and any owner can take it back (`workspace.restore`). After it, the cleanup job deletes the workspace and every row in it in one transaction: issues and what hangs off them, projects, teams, cycles, labels, milestones, project updates, reactions, memberships, invitations, webhooks, the GitHub integration with its settings and links, saved views, notifications, its change log and counter, and its logo. Accounts, sessions, avatars and API tokens stay. There is no way back after that |
+| Workspace (#700) | `workspace.delete` sets `delete_after`, 14 days ahead (`WORKSPACE_DELETION_GRACE_DAYS`). Until then it works as before, every member sees the date, and any owner can take it back (`workspace.restore`). After it, the cleanup job deletes the workspace and every row in it in one transaction: issues and what hangs off them, projects, teams, cycles, labels, milestones, project updates, reactions, memberships, invitations, webhooks, the GitHub integration with its settings and links, saved views, notifications, its change log and counter, its attached files and its logo. Accounts, sessions, avatars and API tokens stay. There is no way back after that |
 | Workspace member | `removed_at` set. Their `team_member` and `project_member` rows are deleted |
 | Team member, project member | Row deleted. A team removal also deletes the person's `project_member` rows in that team |
 | Milestone | Row deleted by `milestone.delete`, after its issues are taken out of it |
 | Project update | Row deleted by `project_update.delete` |
 | Cycle | Row deleted only when it has not started and has no issue, by turning cycles off. A cycle that started is kept |
+| Attached file (#701) | Row deleted by `DELETE /api/attachments/{attachmentId}`, with its issue, with its workspace, or, without an issue, by the cleanup 7 days after its upload. A trigger releases the bytes |
 | Comment | Row deleted, with its reactions and its `comment_search` row. Its replies stay. `activity_event.comment_id` keeps the ID |
 | Reaction | Row deleted by `reaction.remove`, or with its comment |
 | Label | Not deleted in the MVP. If added later, `issue_label` rows cascade |

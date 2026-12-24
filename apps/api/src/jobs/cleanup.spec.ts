@@ -167,6 +167,8 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       webhookDeliveries: 2,
       notifications: 0,
       workspaces: 0,
+      unclaimedAttachments: 0,
+      attachmentFiles: 0,
     });
     expect(await remaining()).toEqual({
       webhookDeliveries: ['recent'],
@@ -209,6 +211,8 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       webhookDeliveries: 0,
       notifications: 0,
       workspaces: 0,
+      unclaimedAttachments: 0,
+      attachmentFiles: 0,
     });
     expect(await remaining()).toEqual(after);
   });

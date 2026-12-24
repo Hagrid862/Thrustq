@@ -323,7 +323,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the pictures, the GitHub integration and the invitation of a sign-in request, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the pictures, the files of an issue, the GitHub integration and the invitation of a sign-in request, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
@@ -336,6 +336,9 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('api_token_user_id_user_id_fk', 'c'),
         key('assignment_marker_issue_id_issue_id_fk', 'r'),
         key('assignment_marker_user_id_user_id_fk', 'r'),
+        key('attachment_issue_id_issue_id_fk', 'c'),
+        key('attachment_uploader_id_user_id_fk', 'r'),
+        key('attachment_workspace_id_workspace_id_fk', 'r'),
         key('change_workspace_id_workspace_id_fk', 'r'),
         key('client_mutation_result_user_id_user_id_fk', 'c'),
         key('comment_author_id_user_id_fk', 'r'),
@@ -434,6 +437,9 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'api_token USING btree (expires_at)',
         'api_token USING btree (user_id)',
         'assignment_marker USING btree (user_id) WHERE (assignment_seen_at IS NULL)',
+        'attachment USING btree (issue_id)',
+        'attachment USING btree (created_at) WHERE (issue_id IS NULL)',
+        'attachment USING btree (workspace_id)',
         'change USING btree (workspace_id, entity, entity_id, seq)',
         'client_mutation_result USING btree (client_id, user_id)',
         'client_mutation_result USING btree (created_at)',

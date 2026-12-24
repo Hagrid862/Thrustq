@@ -335,6 +335,8 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
   const [draft, setDraft] = useState(value ?? '');
   const [editing, setEditing] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // Where the focus came from: `Esc` gives it back, as closing a picker does, so the issue's keys work again.
+  const cameFrom = useRef<EventTarget | null>(null);
   const dueKeys = useAriaKeyShortcuts('issue.set-due-date');
   // `⇧D` goes to the field and opens the browser's calendar (#775).
   useShortcut(
@@ -373,8 +375,18 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
           aria-keyshortcuts={dueKeys}
           value={draft}
           disabled={!canEdit}
-          onFocus={() => setEditing(true)}
+          onFocus={(event) => {
+            cameFrom.current = event.relatedTarget;
+            setEditing(true);
+          }}
           onBlur={() => setEditing(false)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.blur();
+            if (cameFrom.current instanceof HTMLElement) cameFrom.current.focus();
+          }}
           onChange={(event) => change(event.currentTarget.value)}
           className={cx(
             'h-menu-item min-w-0 flex-1 rounded-6 bg-transparent max-md:h-44 text-body -outline-offset-2 hover:bg-surface-hover disabled:text-text-disabled',

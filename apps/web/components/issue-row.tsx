@@ -186,7 +186,7 @@ export const IssueRow = memo(function IssueRow({
       {properties.created && <DateDetail at={issue.created_at} label="Created" className={DATE_COLUMN} />}
       {properties.updated && <DateDetail at={issue.updated_at} label="Updated" className={DATE_COLUMN} />}
       {/* A key opens a picker whether or not the row shows its cell. */}
-      {picker !== null && !properties[picker] && (
+      {picker !== null && (!properties[picker] || (picker === 'estimate' && !estimates)) && (
         <AnchoredPicker issueId={issueId} name={picker} picker={cellPicker(picker, picker, change, row, targets)} />
       )}
     </div>

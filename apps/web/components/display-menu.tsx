@@ -199,7 +199,8 @@ function DisplayPanel({ display, kind, layout, onLayoutChange }: Props) {
 export function DisplayButton({ display, kind, layout, onLayoutChange }: Props) {
   const [open, setOpen] = useState(false);
   // `⇧V` and the command menu open the panel too (#775).
-  useShortcut('view.display', () => setOpen((current) => !current));
+  // Only opens: the open panel is an overlay, so the key never reaches the page to close it (`Esc` does).
+  useShortcut('view.display', () => setOpen(true));
   const source = useMemo<CommandSource>(
     () => ({
       id: 'display-options',

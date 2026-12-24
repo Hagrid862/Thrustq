@@ -87,7 +87,7 @@ afterEach(() => {
 });
 
 describe('display options of a list (#694)', () => {
-  it('opens and closes the panel with ⇧V (#775)', async () => {
+  it('opens the panel with ⇧V, and Escape closes it (#775)', async () => {
     const user = userEvent.setup();
     show();
     await user.keyboard('{Shift>}V{/Shift}');

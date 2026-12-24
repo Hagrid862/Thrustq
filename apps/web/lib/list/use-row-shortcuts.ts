@@ -7,7 +7,7 @@ import { assigneeRequests, bulkAnnouncement } from '../issue/bulk';
 import { assigneeChangeText } from '../issue/change-announcement';
 import { useEditableIssueIds, useIssueArchived } from '../issue/use-archived';
 import { useBulkChange } from '../issue/use-bulk-change';
-import { useEstimateScale } from '../issue/use-estimate-scale';
+import { useAnyEstimates } from '../issue/use-estimate-scale';
 import { useIssueMutation } from '../issue/use-issue-mutation';
 import { type SelectionColumns, sameThing } from '../selection';
 import { useShortcut } from '../shortcuts/hooks';
@@ -84,11 +84,9 @@ export function useRowShortcuts({
   const selected = useIssue(selectedIssueId);
   // Who can be assigned is the selected issue's project: a list of My issues or a team spans several.
   const viewers = useProjectViewers(selected?.project_id ?? '');
-  // `⇧E` only where the issue's team estimates: there is no cell and no scale to pick from otherwise.
-  const anchorIssue = useIssue(selectedIssueId ?? markedIssueIds[0] ?? null);
-  const estimates = useEstimateScale(anchorIssue?.project_id) !== 'none';
-
   const bulkMode = markedIds.length > 0;
+  // `⇧E` only where a team estimates, of the selected issue or of a marked one: there is no scale to pick from else.
+  const estimates = useAnyEstimates(bulkMode ? markedIssueIds : selectedIssueId ? [selectedIssueId] : []);
   // With marked issues the picker hangs from the selected row (or the first marked one) and changes them all.
   const anchorId = selectedId ?? markedIds[0] ?? null;
   // Nothing the keys would act on can be changed: they say why.

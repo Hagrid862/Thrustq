@@ -36,7 +36,15 @@ export const WORKSPACE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
  * First path segments the web app uses for itself (`apps/web/lib/routes.ts`). A workspace with one of these
  * slugs could not be reached, so a new workspace can't take them.
  */
-export const RESERVED_WORKSPACE_SLUGS: readonly string[] = ['api', 'dev', 'invite', 'sign-in', 'unsubscribe', '_next'];
+export const RESERVED_WORKSPACE_SLUGS: readonly string[] = [
+  'api',
+  'create-workspace',
+  'dev',
+  'invite',
+  'sign-in',
+  'unsubscribe',
+  '_next',
+];
 
 export const workspaceSlugSchema = z
   .string()

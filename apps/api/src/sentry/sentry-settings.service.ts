@@ -12,8 +12,8 @@ import { encryptSentrySecret } from './sentry-signature.js';
 type IntegrationRow = typeof sentryIntegration.$inferSelect;
 
 /**
- * The settings of the Sentry integration (#707). Owners only, of the signed-in person's current workspace (D13): someone
- * in no workspace gets 404, a member 403. The client secret is written and never read back.
+ * The settings of the Sentry integration (#707). Owners only, of the workspace named (`workspace_id`, #716): a workspace
+ * the person is not in is 404, a member 403. The client secret is written and never read back.
  */
 @Injectable()
 export class SentrySettings {
@@ -29,8 +29,8 @@ export class SentrySettings {
     this.appUrl = config.PUBLIC_APP_URL;
   }
 
-  async get(userId: string): Promise<SentryIntegrationState> {
-    const actor = await this.ownerActor(this.database.db, userId);
+  async get(userId: string, workspaceId?: string): Promise<SentryIntegrationState> {
+    const actor = await this.ownerActor(this.database.db, userId, workspaceId);
     const [row] = await this.database.db
       .select()
       .from(sentryIntegration)
@@ -39,9 +39,13 @@ export class SentrySettings {
   }
 
   /** Connects, or changes the project or the secret. Whoever enters the secret answers for the integration. */
-  async save(userId: string, input: SaveSentryIntegration): Promise<SentryIntegrationState> {
+  async save(
+    userId: string,
+    workspaceId: string | undefined,
+    input: SaveSentryIntegration,
+  ): Promise<SentryIntegrationState> {
     return this.database.transaction(async (tx) => {
-      const actor = await this.ownerActor(tx, userId);
+      const actor = await this.ownerActor(tx, userId, workspaceId);
       const project = await this.permissions.assertCanSeeProject(tx, actor, input.projectId);
       if (project.archivedAt) throw new ConflictException('This project is archived');
       // The id is needed before the secret is encrypted: the secret is bound to it.
@@ -75,9 +79,9 @@ export class SentrySettings {
   }
 
   /** Disconnects. The issues already made stay. */
-  async remove(userId: string): Promise<SentryIntegrationState> {
+  async remove(userId: string, workspaceId?: string): Promise<SentryIntegrationState> {
     return this.database.transaction(async (tx) => {
-      const actor = await this.ownerActor(tx, userId);
+      const actor = await this.ownerActor(tx, userId, workspaceId);
       const [row] = await tx
         .delete(sentryIntegration)
         .where(eq(sentryIntegration.workspaceId, actor.workspaceId))
@@ -88,10 +92,8 @@ export class SentrySettings {
     });
   }
 
-  private async ownerActor(client: Client, userId: string): Promise<Actor> {
-    const workspace = await this.permissions.currentWorkspace(client, userId);
-    if (!workspace) throw new NotFoundException();
-    const actor = { userId, workspaceId: workspace.id };
+  private async ownerActor(client: Client, userId: string, workspaceId?: string): Promise<Actor> {
+    const actor = await this.permissions.actingWorkspace(client, userId, workspaceId);
     await this.permissions.assertOwner(client, actor);
     return actor;
   }

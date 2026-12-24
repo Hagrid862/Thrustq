@@ -115,7 +115,7 @@ Decided by the owner on 2026-12-22 ([#527](https://github.com/Hagrid862/Thrustq/
 - **Web push and native push:** see P11.
 - **A hosted remote MCP server, OAuth apps, more token scopes:** not needed while agents use the local server (#403).
 - **Unarchiving projects:** a product decision for Nikodem (below). Deleting issues was decided later and built in [#697](product/issue-lifecycle.md).
-- **Native apps, several workspaces per user, public sign-up, billing:** Later in the MVP scope and need Nikodem.
+- **Native apps, public sign-up, billing:** Later in the MVP scope and need Nikodem. (Several workspaces per user was built later, [#716](https://github.com/Hagrid862/Thrustq/issues/716).)
 
 ## Left for Nikodem
 

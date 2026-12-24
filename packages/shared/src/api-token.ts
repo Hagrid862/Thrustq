@@ -51,6 +51,8 @@ export const apiTokenSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   scope: apiTokenScopeSchema,
+  /** The one workspace the token reaches (#716). Null when its owner is not in it any more: it reaches nothing. */
+  workspace: z.object({ id: z.uuid(), name: z.string(), slug: z.string() }).nullable(),
   expiresAt: timestampSchema,
   /** Written at most once a minute. Null until the token is first used. */
   lastUsedAt: timestampSchema.nullable(),

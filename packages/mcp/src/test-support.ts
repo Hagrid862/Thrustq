@@ -73,6 +73,7 @@ export function comment(overrides: Record<string, unknown> = {}) {
 export const me = {
   user: { id: ids.user, email: 'ada@example.test', name: 'Ada Lovelace' },
   workspace: { id: ids.workspace, name: 'Acme', slug: 'acme', role: 'owner' },
+  workspaces: [{ id: ids.workspace, name: 'Acme', slug: 'acme', role: 'owner', logoId: null }],
   canCreateWorkspace: false,
 };
 

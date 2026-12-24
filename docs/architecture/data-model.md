@@ -785,7 +785,7 @@ Whether one person closed (`true`) or opened (`false`) the group of one issue st
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | `uuid` | PK. Made by the server |
-| `workspace_id` | `uuid` | FK `workspace`. Every change names a workspace, so the row is per workspace; with one workspace per person (D13) it is the account's setting |
+| `workspace_id` | `uuid` | FK `workspace`. Every change names a workspace, so the row is per workspace: a person in several workspaces (#716) sets it in each |
 | `user_id` | `uuid` | FK `user`, `ON DELETE RESTRICT` (the design note said cascade) |
 | `status` | `text` | A value of `issueStatusSchema`. Check |
 | `collapsed` | `boolean` | |
@@ -870,6 +870,7 @@ A personal access token (epic #403, #404): a credential of its own for a script,
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `user_id` | `uuid` | FK `user`, `ON DELETE CASCADE` |
+| `workspace_id` | `uuid` | FK `workspace`, `ON DELETE CASCADE`. The one workspace the token reaches (#716). Null: none, for good (made by a person in no workspace) |
 | `name` | `text` | 1 to 80 characters (check) |
 | `token_hash` | `bytea` | U. SHA-256 of the whole token, prefix included; exactly 32 bytes (check) |
 | `scope` | `text` | `read` or `read_write` (check) |
@@ -878,9 +879,9 @@ A personal access token (epic #403, #404): a credential of its own for a script,
 | `revoked_at` | `timestamptz` | Null |
 | `created_at` | `timestamptz` | |
 
-Indexes `(user_id)`, the unique `(token_hash)` (the lookup) and `(expires_at)` (the cleanup job's lookup). A token is valid when `revoked_at IS NULL AND expires_at > now()`. A person has at most 20 valid tokens (the API refuses the 21st with `409`). The cleanup job deletes a token 30 days after it expired or was revoked.
+Indexes `(user_id)`, `(workspace_id)`, the unique `(token_hash)` (the lookup) and `(expires_at)` (the cleanup job's lookup). A token is valid when `revoked_at IS NULL AND expires_at > now()`. A person has at most 20 valid tokens (the API refuses the 21st with `409`). The cleanup job deletes a token 30 days after it expired or was revoked.
 
-A token acts as its owner: membership, role and `visible_project` are read on every request, and nothing is cached per token, so access lost (D9) is lost for the token on its next request, exactly as for the cookie. A token is bound to the person, not to a workspace. There is no deactivated-user state and users are never deleted in the MVP; `ON DELETE CASCADE` covers a later deletion, and any later "deactivate" feature must revoke that person's tokens. Signing out does not revoke tokens.
+A token acts as its owner: membership, role and `visible_project` are read on every request, and nothing is cached per token, so access lost (D9) is lost for the token on its next request, exactly as for the cookie. A token belongs to one person and one of their workspaces (#716): the one it was made in. Its requests are held to that workspace, another is `404`, and `GET /api/auth/me` lists only that one. Tokens from before were given their owner's one workspace by the migration. There is no deactivated-user state and users are never deleted in the MVP; `ON DELETE CASCADE` covers a later deletion, and any later "deactivate" feature must revoke that person's tokens. Signing out does not revoke tokens.
 
 #### `webhook`
 
@@ -980,8 +981,8 @@ An offer to join a workspace, team or project (D18). It gives the workspace role
 - Index `(expires_at)` (the cleanup job's lookup). Checks: a link has a `token_hash`; the unique index treats a null team or project as a value, so the workspace scope is covered too (`NULLS NOT DISTINCT`, written with `coalesce`).
 - Creating, resending and revoking are plain endpoints for owners (`/api/invitations`). An email invitation is created without a token, and the job `invitation.send-email` is queued in the same transaction; the worker makes the token, stores its hash and sends. A resend clears `token_hash` and queues the job again. Only a pending email invitation without a token is sent, so a run of the job that repeats, or runs after a revoke, sends nothing.
 - Sign-in eligibility: an address with a pending email invitation may ask for a sign-in email, and so may a request that carries the token of a pending link invitation (`sign_in_request.invitation_id`).
-- Accepting is one conditional update (`WHERE accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()`), then the memberships in the same transaction: workspace, plus team, plus project (F2 step 3). Refused if the person is a current member of another workspace (D19), or, for `kind = email`, signed in with another address.
-- Looking up by token (`POST /api/invitations/lookup`, public) and accepting (`POST /api/invitations/accept`, signed in) are plain endpoints too. Answers: `pending`, `accepted`, `wrong_account`, `blocked`, `expired`, `revoked`, `used`. The conditional update runs first, then the workspace creation lock and the D19 check; a refusal rolls the update back, so a blocked person doesn't use the invitation up. A project invitation adds a `project_member` row only for a private project (D20).
+- Accepting is one conditional update (`WHERE accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()`), then the memberships in the same transaction: workspace, plus team, plus project (F2 step 3). Refused, for `kind = email`, if signed in with another address. Being in another workspace is no obstacle (#716).
+- Looking up by token (`POST /api/invitations/lookup`, public) and accepting (`POST /api/invitations/accept`, signed in) are plain endpoints too. Answers: `pending`, `accepted`, `wrong_account`, `expired`, `revoked`, `used`. The conditional update runs first; two accepts of one person into one workspace wait for each other, so they write one membership. A project invitation adds a `project_member` row only for a private project (D20).
 
 ### Sync
 
@@ -1044,7 +1045,7 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | --- | --- |
 | User, team, project | Not deleted on their own. Projects are archived. They go only with their workspace |
 | Issue | `deleted_at` set ([trash](../product/issue-lifecycle.md)). The row and every row under it are deleted 30 days later by the lifecycle job; the project's number counter keeps its ID from being given out again |
-| Workspace (#700) | `workspace.delete` sets `delete_after`, 14 days ahead (`WORKSPACE_DELETION_GRACE_DAYS`). Until then it works as before, every member sees the date, and any owner can take it back (`workspace.restore`). After it, the cleanup job deletes the workspace and every row in it in one transaction: issues and what hangs off them, projects, teams, cycles, labels, milestones, project updates, initiatives, reactions, memberships, invitations, webhooks, the GitHub integration with its settings and links, saved views, notifications, its change log and counter, its attached files and its logo. Accounts, sessions, avatars and API tokens stay. There is no way back after that |
+| Workspace (#700) | `workspace.delete` sets `delete_after`, 14 days ahead (`WORKSPACE_DELETION_GRACE_DAYS`). Until then it works as before, every member sees the date, and any owner can take it back (`workspace.restore`). After it, the cleanup job deletes the workspace and every row in it in one transaction: issues and what hangs off them, projects, teams, cycles, labels, milestones, project updates, initiatives, reactions, memberships, invitations, webhooks, the GitHub integration with its settings and links, saved views, notifications, its change log and counter, its attached files and its logo. Accounts, sessions and avatars stay; the workspace's API tokens are deleted with it. There is no way back after that |
 | Workspace member | `removed_at` set. Their `team_member` and `project_member` rows are deleted |
 | Team member, project member | Row deleted. A team removal also deletes the person's `project_member` rows in that team |
 | Milestone | Row deleted by `milestone.delete`, after its issues are taken out of it |
@@ -1381,7 +1382,7 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 | Confirm sign-in (link button or code) | Anyone | `sign_in_request`, `user` (first time), `session` |
 | Sign out | Signed in | `session.revoked_at` |
 | List one's sessions, end one, end all (#700) | Signed in, browser session only, one's own | `session.revoked_at` |
-| Create workspace (F1) | First user or allowlisted (D17), not in a workspace | `workspace`, `workspace_counter`, `workspace_member` (owner), first `team` with its Triage project, `team_member` |
+| Create workspace (F1, #716) | First user or allowlisted (D17); the first user also while they own a workspace | `workspace`, `workspace_counter`, `workspace_member` (owner), first `team` with its Triage project, `team_member` |
 | Create invitation, resend, revoke; list pending | Owners and admins, within what they see; only owners invite owners | `invitation`. Inviting someone already in the workspace adds them to the team or project directly (F2) |
 | Accept invitation | The invitee | `invitation`, memberships |
 | Impact of a team removal (F15 confirm, dry run of `team_member.remove`) | Owners and admins | Nothing: the removal runs in a transaction that is rolled back, and the same D9 rule counts what it would unassign |
@@ -1402,7 +1403,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 - **Triage project (D8, D21).** `team.default_project_id` is never null and points to a project of the same team (deferred foreign key). `project.set_access` and `project.archive` refuse it. Nothing deletes it.
 - **Fixed values (D12, D15).** No mutation changes `project.team_id`, `project.prefix` or `workspace.slug`.
 - **Archived projects** accept no issue or comment mutations, and can't be a move target. A relation changes both issues, so `issue_relation.add` and `.remove` need both projects open.
-- **One workspace per person (D13, D19).** Not a database constraint, so several workspaces stay possible later. Creating a workspace and accepting an invitation refuse when the person is a current member of another workspace.
+- **Several workspaces per person (#716).** `workspace_member` is unique on `(workspace_id, user_id)` only. `POST /api/workspaces` lets the same people create as before (D17), now as often as they like; everyone else gets into a workspace by invitation. A plain endpoint that isn't about one row names its workspace in `?workspace_id=`: it may be left out by a person in exactly one, several without it is `400`, and a workspace they are not in is `404`. One about a team, project, webhook or invitation takes the workspace of that row.
 - **Every change has Activity.** Every issue and comment mutation writes its `activity_event` rows in the same transaction (ADR 0002 invariant). Saved views, markers, notifications, subscriptions, switches and reactions are not issue data and have none.
 
 ## Decisions D1–D26 in the model
@@ -1421,13 +1422,13 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 | D10 Owners | `role = owner`, the at-least-one-owner rule |
 | D11 Offline | Client IDs, `change`, `workspace_counter`, `client_mutation_result`, `description_version`, the offline column above |
 | D12 Projects stay in their team | `project.team_id` has no mutation |
-| D13 Workspaces per user | `workspace_member` is many-to-many; the limit of one is application logic |
+| D13 Workspaces per user (replaced by #716) | `workspace_member` is many-to-many |
 | D14 Labels workspace-wide | `label.workspace_id`, workspace sync scope |
 | D15 Prefix fixed | `project.prefix` has no mutation |
 | D16 Sign-in method | `sign_in_request`: one row, `token_hash` and `code_hmac`, shared `expires_at` and `consumed_at` |
 | D17 Workspace creation | Allowlist in server configuration, no table. "First user" means no workspace exists yet and theirs is the oldest account (#700) |
 | D18 Invitation rules | `invitation.kind`, `email`, `expires_at`, `accepted_at` (single use), `revoked_at` |
-| D19 Second workspace | The one-workspace check on accept |
+| D19 Second workspace (replaced by #716) | Accepting adds a membership; nothing checks the others |
 | D20 Public project membership | No `project_member` rows for public projects; `project.set_access` takes who stays |
 | D21 Triage project | `team.default_project_id`, refused by `project.set_access` and `project.archive`, prefix set in `team.create` |
 | D22 Labels by anyone | `label.create` for any member |

@@ -400,6 +400,13 @@
       "when": 1798107675152,
       "tag": "0056_team-access-and-roles",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798111015028,
+      "tag": "0057_api-token-workspace",
+      "breakpoints": true
     }
   ]
 }

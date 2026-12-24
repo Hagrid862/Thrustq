@@ -253,7 +253,15 @@ describe.runIf(hasTestDatabase)('token reach, against the running API', () => {
         const self = await http().get('/api/tokens/self').set(withToken(viewer, scope));
         expect(self.status, `${viewer} ${scope} on /api/tokens/self`).toBe(200);
         expect(self.body).toMatchObject({ name: `${viewer} ${scope}`, scope });
-        expect(Object.keys(self.body).sort()).toEqual(['createdAt', 'expiresAt', 'id', 'lastUsedAt', 'name', 'scope']);
+        expect(Object.keys(self.body).sort()).toEqual([
+          'createdAt',
+          'expiresAt',
+          'id',
+          'lastUsedAt',
+          'name',
+          'scope',
+          'workspace',
+        ]);
         expect(self.text).not.toContain(secrets[viewer][scope]);
       }
     }

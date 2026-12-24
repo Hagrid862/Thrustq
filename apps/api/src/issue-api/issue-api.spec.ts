@@ -482,9 +482,15 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
         number: 1,
         title: 'Twin',
       });
-      const ambiguous = await get('/api/issues/API-1');
+      const browser = (path: string) => http().get(path).set(TEST_USER_HEADER, member);
+      const ambiguous = await browser('/api/issues/API-1');
       expect(ambiguous.status).toBe(400);
-      expect((await get(`/api/issues/API-1?workspace_id=${second.id}`)).body.id).toBe(twin.id);
+      expect((await browser(`/api/issues/API-1?workspace_id=${second.id}`)).body.id).toBe(twin.id);
+      expect((await browser(`/api/issues/API-1?workspace_id=${workspaceId}`)).body.title).toBe('First issue');
+    });
+
+    it('finds a key only in the workspace of the token, however many the person is in (#716)', async () => {
+      expect((await get('/api/issues/API-1')).body.title).toBe('First issue');
       expect((await get(`/api/issues/API-1?workspace_id=${workspaceId}`)).body.title).toBe('First issue');
     });
   });
@@ -1633,7 +1639,13 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
         post(`/api/workspaces/${workspace}/issues`, { title: 'Mine', project_id: project }, 'member', {
           'Idempotency-Key': key,
         });
-      expect((await send(second.id, elsewhere.id)).status).toBe(201);
+      // The person's browser: their token reaches only the first workspace (#716).
+      const first = await http()
+        .post(`/api/workspaces/${second.id}/issues`)
+        .set(TEST_USER_HEADER, member)
+        .set('Idempotency-Key', key)
+        .send({ title: 'Mine', project_id: elsewhere.id });
+      expect(first.status).toBe(201);
       await db.delete(clientMutationResult).where(eq(clientMutationResult.userId, member));
 
       const late = await send(workspaceId, projectId);

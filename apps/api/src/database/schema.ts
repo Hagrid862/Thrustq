@@ -1862,6 +1862,11 @@ export const apiToken = pgTable(
     userId: uuid()
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
+    /**
+     * The one workspace the token reaches (#716). Null on a token made before there could be several: it reaches the
+     * first workspace its owner was in when it was made (`auth/api-token.service.ts`).
+     */
+    workspaceId: uuid().references(() => workspace.id, { onDelete: 'cascade' }),
     name: text().notNull(),
     /** SHA-256 of the whole token, prefix included. */
     tokenHash: bytea().notNull(),
@@ -1875,6 +1880,7 @@ export const apiToken = pgTable(
   (t) => [
     unique('api_token_token_hash_unique').on(t.tokenHash),
     index('api_token_user_id_idx').on(t.userId),
+    index('api_token_workspace_id_idx').on(t.workspaceId),
     // The cleanup job's lookup (jobs/cleanup.ts).
     index('api_token_expires_at_idx').on(t.expiresAt),
     check('api_token_token_hash_check', sql`octet_length(${t.tokenHash}) = 32`),

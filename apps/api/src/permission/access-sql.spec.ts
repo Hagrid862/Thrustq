@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 // names the membership tables or the visibility views, in Drizzle or in SQL. Code that has to (the schema, the
 // factories, a mutation that adds or removes a member) is listed here, with the reason, and reviewed when added.
 const allowed: Record<string, string> = {
+  'leak-suite/workspaces.spec.ts': 'gives one person two workspaces of the leak fixture, then removes them from one',
   'database/schema.ts': 'defines the tables and the views',
   'database/migrate.spec.ts': 'lists the tables and views a migration creates',
   'database/schema.spec.ts': 'tests the constraints of the membership tables',
@@ -46,7 +47,7 @@ const allowed: Record<string, string> = {
     'adds team and project members, and names who gets which membership row, to test pull',
   'sync/pull-scopes.spec.ts': 'adds and removes members to test the scopes over HTTP',
   'invitation/invitation-accept.service.ts':
-    'accepting an invitation writes the workspace, team and project memberships, after the D19 check in `PermissionService`',
+    'accepting an invitation writes the workspace, team and project memberships of the invitation',
   'invitation/invitation-accept.spec.ts': 'checks the memberships accepting an invitation writes',
   'workspace/workspace.service.ts': "creating a workspace writes the owner's workspace and team memberships",
   'workspace/workspace.spec.ts': 'checks the memberships a new workspace gets',

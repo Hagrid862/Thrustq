@@ -218,18 +218,19 @@ async function takeOut({ tx, actor }: MutationContext, userId: string): Promise<
   const removed = await removeFromWorkspace(tx, actor.workspaceId, userId);
   await withdrawInvitations(tx, actor.workspaceId, userId, { alsoRevoke: sentBy(userId) });
   const leadless = await clearLostLeads(tx, projectsLedBy(actor.workspaceId, userId));
+  // Someone outside the workspace owns no initiative (#709). Initiatives of a demoted owner stay theirs. Before the
+  // first change: a write to one of these initiatives holds its row and then takes the change writer's counter.
+  const ownerless = await tx
+    .update(initiative)
+    .set({ ownerId: null })
+    .where(and(eq(initiative.workspaceId, actor.workspaceId), eq(initiative.ownerId, userId)))
+    .returning({ id: initiative.id });
   const lost = await unassignLostAccess(tx, actor.userId, issuesAssignedInWorkspace(actor.workspaceId, userId));
 
   await changes.upsert(tx, 'workspace_member', removed.member.id);
   if (removed.teamMembers.length > 0) await changes.delete(tx, 'team_member', [...removed.teamMembers]);
   if (removed.projectMembers.length > 0) await changes.delete(tx, 'project_member', [...removed.projectMembers]);
   if (leadless.length > 0) await changes.upsert(tx, 'project', leadless);
-  // Someone outside the workspace owns no initiative (#709). Initiatives of a demoted owner stay theirs.
-  const ownerless = await tx
-    .update(initiative)
-    .set({ ownerId: null })
-    .where(and(eq(initiative.workspaceId, actor.workspaceId), eq(initiative.ownerId, userId)))
-    .returning({ id: initiative.id });
   if (ownerless.length > 0) {
     await changes.upsert(
       tx,

@@ -17,7 +17,7 @@ An **initiative** is a goal of the workspace that groups projects: a name, a des
 | --- | --- |
 | Create, edit, post an update | Every member |
 | Add or remove a project | Who can see that project; an archived one too |
-| Delete the initiative | Its creator, its owner, or a workspace owner. Its projects stay; its updates go |
+| Delete the initiative | Its creator or a workspace owner. Its projects stay; its updates go |
 | Edit an update | Its author |
 | Delete an update | Its author or a workspace owner |
 

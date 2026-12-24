@@ -105,6 +105,7 @@ export async function summaries(
       assigneeId: issue.assigneeId,
       parentId: issue.parentId,
       dueDate: issue.dueDate,
+      estimate: issue.estimate,
       issueArchivedAt: issue.archivedAt,
       createdAt: issue.createdAt,
       updatedAt: issue.updatedAt,
@@ -198,6 +199,7 @@ export async function summaries(
             )
           : null,
       due_date: row.dueDate,
+      estimate: row.estimate,
       archived_at: row.issueArchivedAt?.toISOString() ?? null,
       created_at: row.createdAt.toISOString(),
       updated_at: row.updatedAt.toISOString(),

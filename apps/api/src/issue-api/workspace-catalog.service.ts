@@ -51,7 +51,13 @@ export class WorkspaceCatalog {
     return this.database.snapshot(async (tx) => {
       await this.permissions.assertMember(tx, { userId, workspaceId });
       const rows = await tx
-        .select({ id: team.id, name: team.name, defaultProjectId: team.defaultProjectId, createdAt: team.createdAt })
+        .select({
+          id: team.id,
+          name: team.name,
+          defaultProjectId: team.defaultProjectId,
+          estimateScale: team.estimateScale,
+          createdAt: team.createdAt,
+        })
         .from(team)
         .where(and(eq(team.workspaceId, workspaceId), teamVisibleTo(userId, team.id)))
         .orderBy(asc(team.name), asc(team.id));
@@ -60,6 +66,7 @@ export class WorkspaceCatalog {
           id: row.id,
           name: row.name,
           default_project_id: row.defaultProjectId,
+          estimate_scale: row.estimateScale,
           created_at: row.createdAt.toISOString(),
         })),
       };

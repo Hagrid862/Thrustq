@@ -17,6 +17,7 @@ import {
   issueLabel,
   issueRelation,
   issueSubscription,
+  issueTemplate,
   label,
   milestone,
   notification,
@@ -67,6 +68,7 @@ export const syncTables: Partial<Record<SyncEntity, PgTable>> = {
   favorite,
   issue_git_link: issueGitLink,
   git_settings: gitSettings,
+  issue_template: issueTemplate,
 };
 
 export function syncTableOf(entity: SyncEntity): PgTable {
@@ -143,6 +145,7 @@ function jsonValue(column: PgColumn, value: SQL): SQL {
       return sql`to_char(${value} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
     case 'uuid':
     case 'text':
+    case 'smallint':
     case 'integer':
     case 'boolean':
     case 'date':

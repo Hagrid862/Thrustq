@@ -25,6 +25,7 @@ export const DISPLAY_PROPERTIES = [
   'project',
   'cycle',
   'due_date',
+  'estimate',
   'sub_issues',
   'comments',
   'created',

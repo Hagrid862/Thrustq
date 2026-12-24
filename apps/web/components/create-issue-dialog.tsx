@@ -1,8 +1,24 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconCalendar, IconPlus, IconRefresh, IconSquareRounded, IconTag, IconUser } from '@tabler/icons-react';
-import { cycleLabel, ISSUE_TITLE_MAX_LENGTH, labelColorSchema, MARKDOWN_MAX_LENGTH, nameSchema } from '@thrustq/shared';
+import {
+  IconCalendar,
+  IconPlus,
+  IconRefresh,
+  IconSquareRounded,
+  IconTag,
+  IconTemplate,
+  IconTriangle,
+  IconUser,
+} from '@tabler/icons-react';
+import {
+  cycleLabel,
+  ISSUE_TITLE_MAX_LENGTH,
+  isEstimateOnScale,
+  labelColorSchema,
+  MARKDOWN_MAX_LENGTH,
+  nameSchema,
+} from '@thrustq/shared';
 import { type KeyboardEvent, type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { dueLabel } from '../lib/board/format-due';
 import { cx } from '../lib/cx';
@@ -20,8 +36,10 @@ import {
   titleProblem,
   writeLastProject,
 } from '../lib/issue/create-issue';
+import { estimateName } from '../lib/issue/estimate';
 import { pickedLabels } from '../lib/issue/label-groups';
 import { addRelationArgs } from '../lib/issue/relations';
+import { useEstimateScale } from '../lib/issue/use-estimate-scale';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { matchesShortcut } from '../lib/shortcuts/definitions';
@@ -32,6 +50,7 @@ import {
   useLabels,
   useMoveTargets,
   useProjectViewers,
+  useQuery,
   useRow,
   useStore,
   useUser,
@@ -40,6 +59,13 @@ import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useCannotEditText, useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { REFUSED_FIELD_TEXT } from '../lib/sync/use-not-ready';
 import { useRefusedChange } from '../lib/sync/use-refused-change';
+import {
+  applyTemplate,
+  removeTemplate,
+  selectUsableTemplates,
+  templateNote,
+  templateSubIssues,
+} from '../lib/template/apply';
 import { toast } from '../lib/toast';
 import { useKeptForm } from '../lib/use-kept-form';
 import { mentionPeopleOf } from '../lib/use-mention-people';
@@ -50,6 +76,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { ParentChip, RelationChips } from './create-issue-links';
 import { cycleSections, NO_CYCLE, useCycleChoices } from './cycle-picker';
 import { DueDateChoice } from './due-date-picker';
+import { EstimateChoice } from './estimate-picker';
 import { Icon } from './icon';
 import { LabelDot } from './label-chip';
 import { labelItems, nextLabelColor } from './labels-picker';
@@ -125,6 +152,10 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const labels = useLabels();
   const cycleChoices = useCycleChoices(draft.projectId, draft.cycleId);
   const targets = useMoveTargets(myId, '');
+  const templates = useQuery(`usable-templates:${myId}:${draft.projectId}`, (query) =>
+    myId ? selectUsableTemplates(query, myId, draft.projectId) : [],
+  );
+  const template = templates.find((entry) => entry.id === draft.templateId);
   const problem = titleProblem(draft.title);
   const inert = problem !== null || !canEdit;
 
@@ -139,8 +170,22 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     [cycleChoices.cycles, cycleChoices.today],
   );
   const chosenCycle = cycleChoices.cycles.find((cycle) => cycle.id === draft.cycleId);
+  const scale = useEstimateScale(draft.projectId);
   const created = useRef(new Set<string>());
   const chosenLabels = labels.filter((label) => draft.labelIds.includes(label.id));
+  const templateItems = useMemo(() => {
+    const teamName = (teamId: string | null) =>
+      teamId === null ? 'Workspace' : targets.find((target) => target.team.id === teamId)?.team.name;
+    // Two teams may name theirs alike, and picking the other one moves the issue to its team.
+    const twice = (name: string) => templates.filter((entry) => entry.name === name).length > 1;
+    return [
+      { value: NO_TEMPLATE, label: 'No template' },
+      ...templates.map((entry) => ({
+        value: entry.id,
+        label: twice(entry.name) ? `${entry.name} · ${teamName(entry.team_id)}` : entry.name,
+      })),
+    ];
+  }, [templates, targets]);
 
   // The page is about to load again: what is in the form waits in this tab and opens again. `CreateIssueProvider`
   // forgets it when the form closes.
@@ -183,7 +228,11 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     // A cycle belongs to one team (P2): going to a project of another team leaves the cycle behind, and says so.
     const cycleGone =
       draft.cycleId !== null && query.row('cycle', draft.cycleId)?.team_id !== query.row('project', next.id)?.team_id;
+    // An estimate the new team's scale doesn't offer is left behind too.
+    const nextScale = query.row('team', query.row('project', next.id)?.team_id ?? '')?.estimate_scale ?? 'none';
+    const estimate = draft.estimate !== null && isEstimateOnScale(nextScale, draft.estimate) ? draft.estimate : null;
     const notes = [
+      estimate === draft.estimate ? '' : `The estimate was removed: ${next.name} doesn't offer it.`,
       assigneeId === draft.assigneeId || !assignee
         ? ''
         : `${personLabel(assignee)} was unassigned: they can't see ${next.name}.`,
@@ -192,7 +241,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
       draft.parentId === null ? '' : 'The parent was removed: it is in another project.',
     ];
     setNote(notes.filter(Boolean).join(' '));
-    set({ projectId: next.id, assigneeId, cycleId: cycleGone ? null : draft.cycleId, parentId: null });
+    set({ projectId: next.id, assigneeId, cycleId: cycleGone ? null : draft.cycleId, estimate, parentId: null });
   };
 
   const pickAssignee = (value: string | null) => {
@@ -201,6 +250,17 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     if (next === undefined) return;
     setNote('');
     set({ assigneeId: next });
+  };
+
+  const pickTemplate = (value: string | null) => {
+    if (value === null || !myId) return;
+    const query = new Query(store);
+    const chosen = templates.find((entry) => entry.id === value);
+    const next = chosen ? applyTemplate(query, myId, draft, chosen) : removeTemplate(query, draft);
+    setNote(chosen ? templateNote(query, removeTemplate(query, draft), next) : '');
+    // What was filled in is shown, so the person sees it before it is made.
+    if (chosen) setExpanded(true);
+    setDraft(next);
   };
 
   const createLabel = async (name: string) => {
@@ -239,13 +299,26 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
       // be made without it, and a duplicate canceled with nothing saying of what.
       const parentGone = draft.parentId !== null && parentId === null;
       const relationGone = relations.length < draft.relations.length;
-      if (parentGone || relationGone) {
+      // The team may have changed its scale while the form was open: the server would refuse the whole issue. With
+      // estimates off the chip is gone, which says it.
+      const estimate = draft.estimate !== null && isEstimateOnScale(scale, draft.estimate) ? draft.estimate : null;
+      const estimateGone = scale !== 'none' && estimate !== draft.estimate;
+      if (parentGone || relationGone || estimateGone) {
         const notes = [
+          estimateGone ? 'The estimate was removed: the team’s scale changed.' : '',
           parentGone ? 'The parent was removed: a sub-issue can no longer go under it.' : '',
           relationGone ? 'A relation was removed: its issue can no longer be related.' : '',
         ];
         setNote(notes.filter(Boolean).join(' '));
-        set({ parentId, relations });
+        set({ parentId, relations, estimate });
+        return;
+      }
+      // The same for a template deleted or out of reach meanwhile: its sub-issues can't be made any more.
+      if (draft.templateId && !template && parentId === null) {
+        setNote(
+          'The template is gone, so its sub-issues won’t be made. Create the issue again to make it without them.',
+        );
+        set({ templateId: null, templateFill: null });
         return;
       }
       // A duplicate is canceled, as when the relation is added later (P15).
@@ -256,6 +329,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
           {
             ...draft,
             cycleId: chosenCycle ? draft.cycleId : null,
+            estimate,
             parentId,
             status: duplicate ? 'canceled' : draft.status,
             // A label deleted or merged while the form was open is left out, not a reason to refuse the issue.
@@ -272,6 +346,13 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
       // Queued after the issue, so the server has it by the time it reads them.
       for (const relation of relations) {
         await mutate('issue_relation.add', addRelationArgs(relation.action, id, relation.issueId));
+      }
+      // Queued after the parent, so the server has it by the time it reads them.
+      if (template && parentId === null) {
+        const parent = { id, projectId: draft.projectId };
+        for (const sub of templateSubIssues(new Query(store), template, parent, uuid7)) {
+          await mutate('issue.create', sub);
+        }
       }
       if (identity) writeLastProject(identity.workspaceId, draft.projectId);
       if (createMore && expanded) {
@@ -427,6 +508,25 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                 }}
                 returnFocusTo={() => (projectPicked.current && !expanded ? titleRef.current : null)}
               />
+              {templates.length > 0 && (
+                <Picker
+                  label="Use template"
+                  placeholder="Find a template…"
+                  items={templateItems}
+                  value={template?.id ?? NO_TEMPLATE}
+                  onValueChange={pickTemplate}
+                  trigger={
+                    <Button
+                      size="small"
+                      icon={IconTemplate}
+                      aria-label={chipName('Template', template?.name ?? 'none')}
+                    >
+                      <span className="max-w-160 truncate">{template?.name ?? 'Template'}</span>
+                    </Button>
+                  }
+                  {...picker('template')}
+                />
+              )}
               {expanded && (
                 <>
                   <Picker
@@ -550,6 +650,27 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                       {...picker('cycle')}
                     />
                   )}
+                  {scale !== 'none' && (
+                    <EstimateChoice
+                      label="Set estimate"
+                      scale={scale}
+                      value={draft.estimate}
+                      onPick={(estimate) => set({ estimate })}
+                      trigger={
+                        <Button
+                          size="small"
+                          aria-label={chipName(
+                            'Estimate',
+                            draft.estimate === null ? 'none' : estimateName(scale, draft.estimate),
+                          )}
+                        >
+                          <Icon as={IconTriangle} className="text-text-secondary" />
+                          {draft.estimate === null ? 'Estimate' : estimateName(scale, draft.estimate)}
+                        </Button>
+                      }
+                      {...picker('estimate')}
+                    />
+                  )}
                   <DueDateChoice
                     label="Set due date"
                     value={draft.dueDate}
@@ -599,6 +720,11 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                 </Button>
               </div>
             </div>
+            {template && template.sub_issues.length > 0 && (
+              <p className="text-small text-text-tertiary">
+                {templateExtras(template.sub_issues.length, draft.parentId !== null)}
+              </p>
+            )}
             {/* Why the form can't be sent. The shell announces a stop, so this is no live region. */}
             {!canEdit &&
               (refused && stopped === 'refused' ? (
@@ -633,7 +759,16 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   );
 }
 
-type PickerName = 'project' | 'status' | 'priority' | 'assignee' | 'labels' | 'cycle' | 'due';
+type PickerName = 'project' | 'status' | 'priority' | 'assignee' | 'labels' | 'cycle' | 'estimate' | 'due' | 'template';
+
+/** The template picker's row that takes the template off again. */
+const NO_TEMPLATE = 'none';
+
+/** What a template brings that no chip shows: its sub-issues. A sub-issue can't have any of its own. */
+function templateExtras(count: number, underParent: boolean) {
+  if (underParent) return 'The template’s sub-issues are left out: a sub-issue can’t have its own.';
+  return `Also creates ${count === 1 ? '1 sub-issue' : `${count} sub-issues`}.`;
+}
 
 /** The labels chip: "Labels" with a tag, one label with its dot and name, several as a count. */
 function LabelsChipContent({ labels }: { labels: readonly { name: string; color: string }[] }) {

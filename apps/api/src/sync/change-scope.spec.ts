@@ -30,6 +30,7 @@ import {
   createIssueLabel,
   createIssueRelation,
   createIssueSubscription,
+  createIssueTemplate,
   createLabel,
   createMilestone,
   createNotification,
@@ -141,6 +142,12 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const kept = await createFavorite(db, { userId: member.userId, workspaceId, targetId: theIssue.id });
       const gitLink = await createIssueGitLink(db, { issueId: theIssue.id });
       const gitSettings = await createGitSettings(db, { workspaceId });
+      const template = await createIssueTemplate(db, {
+        workspaceId,
+        createdBy: owner.userId,
+        teamId: team.id,
+        projectId: project.id,
+      });
       const [marker] = await db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, theIssue.id));
       if (!currentAlias || !marker) throw new Error('fixture: createIssue writes the alias and the marker');
       return {
@@ -171,6 +178,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         kept,
         gitLink,
         gitSettings,
+        template,
       };
     }
 
@@ -372,6 +380,21 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       git_settings: async () => {
         expect(await upserted('git_settings', f.gitSettings.id, f.workspaceId)).toMatchObject(scope());
       },
+      // The project it names, else its team, else the workspace (#703).
+      issue_template: async () => {
+        expect(await upserted('issue_template', f.template.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+        const createdBy = f.owner.userId;
+        const teams = await createIssueTemplate(database.db, {
+          workspaceId: f.workspaceId,
+          createdBy,
+          teamId: f.team.id,
+        });
+        expect(await upserted('issue_template', teams.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+        const everyones = await createIssueTemplate(database.db, { workspaceId: f.workspaceId, createdBy });
+        expect(await upserted('issue_template', everyones.id, f.workspaceId)).toMatchObject(scope());
+      },
     };
 
     for (const entity of syncEntities) {
@@ -432,6 +455,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       expect(byScope('workspace')).toEqual(['workspace', 'user', 'workspace_member', 'label', 'git_settings']);
       expect(byScope('team')).toEqual(['team', 'team_member', 'cycle']);
       expect(byScope('shared')).toEqual(['saved_view']);
+      expect(byScope('template')).toEqual(['issue_template']);
       expect(byScope('user')).toEqual([
         'assignment_marker',
         'notification',

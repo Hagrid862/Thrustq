@@ -20,6 +20,7 @@
     "@opentelemetry/api": "^1.10.0",
     "@sentry/node": "^11.28.0",
     "@thrustq/shared": "workspace:*",
+    "aws4fetch": "^1.0.20",
     "cron-parser": "5.10.7",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.23.0",

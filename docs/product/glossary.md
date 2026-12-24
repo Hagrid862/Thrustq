@@ -17,7 +17,7 @@
 
 | UI name | Definition | Not | Code name | Copy rule |
 | --- | --- | --- | --- | --- |
-| **Workspace** | The top level: one company or organization. Holds teams, people and labels. One per user in the MVP (D13). | Not a team, not a project. Never "org", "organization", "company" or "space" in the UI. | `workspace` | Sentence case: "workspace" in running text, "Workspace" only at the start of a label. |
+| **Workspace** | The top level: one company or organization. Holds teams, people and labels. A person can be in several (#716). | Not a team, not a project. Never "org", "organization", "company" or "space" in the UI. | `workspace` | Sentence case: "workspace" in running text, "Workspace" only at the start of a label. |
 | **Team** | A group of people inside a workspace. Owns projects. A person can be in several teams (D1). | Not a permission group: access is set per project. Not a "group" or "squad". | `team` | "team", plural "teams". Team names are written as the owner typed them. |
 | **Project** | A body of work inside one team, with its own prefix and issue numbers (D1, D4). Public or private. | Not a "space", "board" or "epic". Not a team. Can't move between teams (D12). | `project` | "project", plural "projects". |
 | **Milestone** | A named step of one project, with an optional target date. An issue is in at most one milestone of its own project; progress is the done issues out of those not canceled. | Not a cycle (a team's time box). Not a project. | `milestone` | "milestone", plural "milestones". |

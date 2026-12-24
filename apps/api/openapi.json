@@ -529,6 +529,48 @@
                       ],
                       "additionalProperties": false
                     },
+                    "workspaces": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "slug": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string",
+                            "enum": [
+                              "owner",
+                              "admin",
+                              "member",
+                              "guest"
+                            ]
+                          },
+                          "logoId": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "slug",
+                          "role",
+                          "logoId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "canCreateWorkspace": {
                       "type": "boolean"
                     }
@@ -536,6 +578,7 @@
                   "required": [
                     "user",
                     "workspace",
+                    "workspaces",
                     "canCreateWorkspace"
                   ],
                   "additionalProperties": false
@@ -676,6 +719,29 @@
                         "read_write"
                       ]
                     },
+                    "workspace": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "slug": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "slug"
+                      ],
+                      "additionalProperties": false
+                    },
                     "expiresAt": {
                       "type": "string",
                       "format": "date-time",
@@ -697,6 +763,7 @@
                     "id",
                     "name",
                     "scope",
+                    "workspace",
                     "expiresAt",
                     "lastUsedAt",
                     "createdAt"
@@ -781,7 +848,18 @@
     "/api/tokens": {
       "post": {
         "operationId": "ApiTokenController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -843,6 +921,29 @@
                             "read_write"
                           ]
                         },
+                        "workspace": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "slug": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "slug"
+                          ],
+                          "additionalProperties": false
+                        },
                         "expiresAt": {
                           "type": "string",
                           "format": "date-time",
@@ -864,6 +965,7 @@
                         "id",
                         "name",
                         "scope",
+                        "workspace",
                         "expiresAt",
                         "lastUsedAt",
                         "createdAt"
@@ -906,6 +1008,16 @@
           },
           "403": {
             "description": "The request used an API token: tokens are managed in the web app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, or the person is not a current member of it",
             "content": {
               "application/json": {
                 "schema": {
@@ -993,6 +1105,29 @@
                               "read_write"
                             ]
                           },
+                          "workspace": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "slug"
+                            ],
+                            "additionalProperties": false
+                          },
                           "expiresAt": {
                             "type": "string",
                             "format": "date-time",
@@ -1014,6 +1149,7 @@
                           "id",
                           "name",
                           "scope",
+                          "workspace",
                           "expiresAt",
                           "lastUsedAt",
                           "createdAt"
@@ -1127,6 +1263,29 @@
                         "read_write"
                       ]
                     },
+                    "workspace": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "slug": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "slug"
+                      ],
+                      "additionalProperties": false
+                    },
                     "expiresAt": {
                       "type": "string",
                       "format": "date-time",
@@ -1148,6 +1307,7 @@
                     "id",
                     "name",
                     "scope",
+                    "workspace",
                     "expiresAt",
                     "lastUsedAt",
                     "createdAt"
@@ -1568,7 +1728,18 @@
     "/api/invitations": {
       "post": {
         "operationId": "InvitationController_inviteByEmail",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1708,16 +1879,12 @@
                               "createdAt"
                             ],
                             "additionalProperties": false
-                          },
-                          "inOtherWorkspace": {
-                            "type": "boolean"
                           }
                         },
                         "required": [
                           "email",
                           "status",
-                          "invitation",
-                          "inOtherWorkspace"
+                          "invitation"
                         ],
                         "additionalProperties": false
                       }
@@ -1762,7 +1929,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or the team, project or invitation is not theirs",
+            "description": "No such workspace for this person, or the team, project or invitation is not theirs",
             "content": {
               "application/json": {
                 "schema": {
@@ -1824,6 +1991,16 @@
           },
           {
             "name": "projectId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "workspace_id",
             "required": false,
             "in": "query",
             "schema": {
@@ -1953,7 +2130,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or the team, project or invitation is not theirs",
+            "description": "No such workspace for this person, or the team, project or invitation is not theirs",
             "content": {
               "application/json": {
                 "schema": {
@@ -2004,7 +2181,18 @@
     "/api/invitations/link": {
       "post": {
         "operationId": "InvitationController_createLink",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2150,7 +2338,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or the team, project or invitation is not theirs",
+            "description": "No such workspace for this person, or the team, project or invitation is not theirs",
             "content": {
               "application/json": {
                 "schema": {
@@ -2321,7 +2509,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or the team, project or invitation is not theirs",
+            "description": "No such workspace for this person, or the team, project or invitation is not theirs",
             "content": {
               "application/json": {
                 "schema": {
@@ -2534,7 +2722,7 @@
             }
           },
           "409": {
-            "description": "The person is already in a workspace (D13), or the chosen slug is taken",
+            "description": "The chosen slug is taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -16042,6 +16230,99 @@
         ],
         "tags": [
           "NotificationApi"
+        ]
+      }
+    },
+    "/api/notifications/unread": {
+      "get": {
+        "operationId": "NotificationApiController_unread",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workspaces": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "workspace_id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "unread": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "workspace_id",
+                          "unread"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "workspaces"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is unknown, revoked or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "NotificationApi"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -68116,145 +68397,6 @@
                         "status": {
                           "type": "string",
                           "enum": [
-                            "blocked"
-                          ]
-                        },
-                        "invitation": {
-                          "type": "object",
-                          "properties": {
-                            "kind": {
-                              "type": "string",
-                              "enum": [
-                                "email",
-                                "link"
-                              ]
-                            },
-                            "workspace": {
-                              "type": "object",
-                              "properties": {
-                                "id": {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                },
-                                "name": {
-                                  "type": "string"
-                                },
-                                "slug": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "id",
-                                "name",
-                                "slug"
-                              ],
-                              "additionalProperties": false
-                            },
-                            "role": {
-                              "type": "string",
-                              "enum": [
-                                "owner",
-                                "admin",
-                                "member",
-                                "guest"
-                              ]
-                            },
-                            "team": {
-                              "nullable": true,
-                              "type": "object",
-                              "properties": {
-                                "id": {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                },
-                                "name": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "id",
-                                "name"
-                              ],
-                              "additionalProperties": false
-                            },
-                            "project": {
-                              "nullable": true,
-                              "type": "object",
-                              "properties": {
-                                "id": {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                },
-                                "name": {
-                                  "type": "string"
-                                },
-                                "prefix": {
-                                  "type": "string",
-                                  "pattern": "^[A-Z]{2,5}$"
-                                }
-                              },
-                              "required": [
-                                "id",
-                                "name",
-                                "prefix"
-                              ],
-                              "additionalProperties": false
-                            },
-                            "invitedBy": {
-                              "type": "object",
-                              "properties": {
-                                "name": {
-                                  "nullable": true,
-                                  "type": "string"
-                                },
-                                "email": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "name",
-                                "email"
-                              ],
-                              "additionalProperties": false
-                            },
-                            "emailHint": {
-                              "nullable": true,
-                              "type": "string"
-                            },
-                            "expiresAt": {
-                              "type": "string",
-                              "format": "date-time",
-                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
-                            }
-                          },
-                          "required": [
-                            "kind",
-                            "workspace",
-                            "role",
-                            "team",
-                            "project",
-                            "invitedBy",
-                            "emailHint",
-                            "expiresAt"
-                          ],
-                          "additionalProperties": false
-                        }
-                      },
-                      "required": [
-                        "status",
-                        "invitation"
-                      ],
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "status": {
-                          "type": "string",
-                          "enum": [
                             "expired"
                           ]
                         }
@@ -68444,21 +68586,6 @@
                           "type": "string",
                           "enum": [
                             "wrong_account"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "status"
-                      ],
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "status": {
-                          "type": "string",
-                          "enum": [
-                            "blocked"
                           ]
                         }
                       },
@@ -69387,7 +69514,18 @@
     "/api/webhooks": {
       "post": {
         "operationId": "WebhookController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -69591,7 +69729,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or the webhook or team is not theirs",
+            "description": "The person is not in the workspace, or the webhook or team is not of it",
             "content": {
               "application/json": {
                 "schema": {
@@ -69640,7 +69778,18 @@
       },
       "get": {
         "operationId": "WebhookController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -69756,6 +69905,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -69777,7 +69936,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or the webhook or team is not theirs",
+            "description": "The person is not in the workspace, or the webhook or team is not of it",
             "content": {
               "application/json": {
                 "schema": {
@@ -70023,7 +70182,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or the webhook or team is not theirs",
+            "description": "The person is not in the workspace, or the webhook or team is not of it",
             "content": {
               "application/json": {
                 "schema": {
@@ -70218,7 +70377,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or the webhook or team is not theirs",
+            "description": "The person is not in the workspace, or the webhook or team is not of it",
             "content": {
               "application/json": {
                 "schema": {
@@ -70429,7 +70588,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or the webhook or team is not theirs",
+            "description": "The person is not in the workspace, or the webhook or team is not of it",
             "content": {
               "application/json": {
                 "schema": {
@@ -70626,7 +70785,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or the webhook or team is not theirs",
+            "description": "The person is not in the workspace, or the webhook or team is not of it",
             "content": {
               "application/json": {
                 "schema": {
@@ -70837,7 +70996,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or the webhook or team is not theirs",
+            "description": "The person is not in the workspace, or the webhook or team is not of it",
             "content": {
               "application/json": {
                 "schema": {
@@ -71036,7 +71195,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or the webhook or team is not theirs",
+            "description": "The person is not in the workspace, or the webhook or team is not of it",
             "content": {
               "application/json": {
                 "schema": {
@@ -71255,7 +71414,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or the webhook or team is not theirs",
+            "description": "The person is not in the workspace, or the webhook or team is not of it",
             "content": {
               "application/json": {
                 "schema": {
@@ -71316,7 +71475,18 @@
     "/api/integrations/github": {
       "get": {
         "operationId": "GithubSettingsController_get",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -71378,6 +71548,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -71399,7 +71579,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or there is no such integration or team",
+            "description": "No such workspace for this person, or no such integration or team",
             "content": {
               "application/json": {
                 "schema": {
@@ -71448,7 +71628,18 @@
       },
       "post": {
         "operationId": "GithubSettingsController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "responses": {
           "201": {
             "description": "",
@@ -71517,6 +71708,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -71538,7 +71739,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or there is no such integration or team",
+            "description": "No such workspace for this person, or no such integration or team",
             "content": {
               "application/json": {
                 "schema": {
@@ -71597,7 +71798,18 @@
       },
       "patch": {
         "operationId": "GithubSettingsController_update",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -71699,7 +71911,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or there is no such integration or team",
+            "description": "No such workspace for this person, or no such integration or team",
             "content": {
               "application/json": {
                 "schema": {
@@ -71748,7 +71960,18 @@
       },
       "delete": {
         "operationId": "GithubSettingsController_remove",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -71810,6 +72033,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -71831,7 +72064,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or there is no such integration or team",
+            "description": "No such workspace for this person, or no such integration or team",
             "content": {
               "application/json": {
                 "schema": {
@@ -71882,7 +72115,18 @@
     "/api/integrations/github/rotate-secret": {
       "post": {
         "operationId": "GithubSettingsController_rotateSecret",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -71951,6 +72195,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -71972,7 +72226,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or there is no such integration or team",
+            "description": "No such workspace for this person, or no such integration or team",
             "content": {
               "application/json": {
                 "schema": {
@@ -72023,7 +72277,18 @@
     "/api/git/settings": {
       "put": {
         "operationId": "GithubSettingsController_setSettings",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -72096,7 +72361,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or there is no such integration or team",
+            "description": "No such workspace for this person, or no such integration or team",
             "content": {
               "application/json": {
                 "schema": {
@@ -72405,7 +72670,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or there is no such integration or team",
+            "description": "No such workspace for this person, or no such integration or team",
             "content": {
               "application/json": {
                 "schema": {
@@ -72926,7 +73191,7 @@
             }
           },
           "404": {
-            "description": "The person is in no workspace, or there is no such integration or team",
+            "description": "No such workspace for this person, or no such integration or team",
             "content": {
               "application/json": {
                 "schema": {
@@ -73147,7 +73412,18 @@
     "/api/integrations/sentry": {
       "get": {
         "operationId": "SentrySettingsController_get",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -73207,6 +73483,16 @@
                     "integration"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -73271,7 +73557,18 @@
       },
       "put": {
         "operationId": "SentrySettingsController_save",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -73451,7 +73748,18 @@
       },
       "delete": {
         "operationId": "SentrySettingsController_remove",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -73511,6 +73819,16 @@
                     "integration"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }

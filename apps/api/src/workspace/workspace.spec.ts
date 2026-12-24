@@ -13,7 +13,7 @@ import { change, project, team, teamMember, workspace, workspaceCounter, workspa
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createUser, createWorkspaceMember } from '../test/factories.js';
 
-// `POST /api/workspaces` (F1, D13, D17). The tests run in order on one database: the first creates the first
+// `POST /api/workspaces` (F1, D17, #716). The tests run in order on one database: the first creates the first
 // workspace, so "no workspace exists yet" holds only for it. The race of several first users is in
 // `workspace-race.spec.ts`, on a database of its own.
 
@@ -174,8 +174,10 @@ describe.runIf(hasTestDatabase)('POST /api/workspaces', () => {
     expect(counter?.lastSeq).toBe(14);
 
     const current = await me(first.id);
-    expect(current.workspace).toEqual(created.workspace);
-    expect(current.canCreateWorkspace).toBe(false);
+    expect(current.workspace).toMatchObject(created.workspace);
+    expect(current.workspaces).toEqual([{ ...current.workspace, logoId: null }]);
+    // The first account, and it owns a workspace: it may make more (#716).
+    expect(current.canCreateWorkspace).toBe(true);
   });
 
   it('refuses a second user who is not on the allowlist, and writes nothing', async () => {
@@ -197,18 +199,27 @@ describe.runIf(hasTestDatabase)('POST /api/workspaces', () => {
     expect(created.triageProject.prefix).toBe('ACM');
   });
 
-  it('refuses someone already in a workspace (D13), allowlisted or not', async () => {
+  it('lets an allowlisted member of one workspace create more, and no other member or owner (#716)', async () => {
     const allowedMember = await createUser(database.db, { email: ALLOWED[1] });
-    await createWorkspaceMember(database.db, { userId: allowedMember.id });
-    expect((await me(allowedMember.id)).canCreateWorkspace).toBe(false);
-    const member = await createWorkspaceMember(database.db, { role: 'owner' });
+    const joined = await createWorkspaceMember(database.db, { userId: allowedMember.id });
+    expect((await me(allowedMember.id)).canCreateWorkspace).toBe(true);
+    const created = createdWorkspaceSchema.parse(
+      (await create(allowedMember.id, { name: 'Another' }).expect(201)).body,
+    );
+    const current = await me(allowedMember.id);
+    expect(current.workspaces.map(({ id }) => id)).toEqual([joined.workspaceId, created.workspace.id]);
+    // The first one they joined stays the one `workspace` names.
+    expect(current.workspace?.id).toBe(joined.workspaceId);
+
+    // An owner who is neither the first account nor allowlisted stays at what they have.
+    const owner = await createWorkspaceMember(database.db, { role: 'owner' });
     const before = await workspaceCount();
-    expectError(await create(allowedMember.id, { name: 'Another' }), 409, 'conflict');
-    expectError(await create(member.userId, { name: 'Another' }), 409, 'conflict');
+    expect((await me(owner.userId)).canCreateWorkspace).toBe(false);
+    expectError(await create(owner.userId, { name: 'Another' }), 403, 'forbidden');
     expect(await workspaceCount()).toBe(before);
   });
 
-  it('treats a former member as not in a workspace: 403 when not allowed, not 409', async () => {
+  it('refuses a former member who is not allowed', async () => {
     const former = await createWorkspaceMember(database.db, { removedAt: new Date() });
     // Not the first user and not allowlisted.
     expectError(await create(former.userId, { name: 'Former' }), 403, 'forbidden');
@@ -227,11 +238,13 @@ describe.runIf(hasTestDatabase)('POST /api/workspaces', () => {
     expect(created.triageProject.prefix).toBe('BT');
   });
 
-  it('creates one workspace when the same person sends several creations at once', async () => {
+  it('gives each of several creations the same person sends at once an address of its own', async () => {
     const person = await createUser(database.db, { email: ALLOWED[3] });
     const responses = await Promise.all([1, 2, 3].map(() => create(person.id, { name: 'Twice' })));
-    expect(responses.map((response) => response.status).sort()).toEqual([201, 409, 409]);
+    expect(responses.map((response) => response.status)).toEqual([201, 201, 201]);
+    const slugs = responses.map((response) => createdWorkspaceSchema.parse(response.body).workspace.slug);
+    expect(slugs.sort()).toEqual(['twice', 'twice-2', 'twice-3']);
     const memberships = await database.db.select().from(workspaceMember).where(eq(workspaceMember.userId, person.id));
-    expect(memberships).toHaveLength(1);
+    expect(memberships).toHaveLength(3);
   });
 });

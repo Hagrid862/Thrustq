@@ -40,10 +40,7 @@ describe('lookupInvitation', () => {
     expect(JSON.parse(String(init?.body))).toEqual({ token });
   });
 
-  it.each([
-    ['wrong_account', 'wrong-account'],
-    ['blocked', 'blocked'],
-  ])('reads %s with its details', async (status, kind) => {
+  it.each([['wrong_account', 'wrong-account']])('reads %s with its details', async (status, kind) => {
     const { api } = client(json({ status, invitation }));
     expect(await lookupInvitation(token, api)).toEqual({ kind, invitation });
   });
@@ -75,7 +72,6 @@ describe('acceptInvitation', () => {
 
   it.each([
     ['wrong_account', 'wrong-account'],
-    ['blocked', 'blocked'],
     ['expired', 'expired'],
     ['revoked', 'revoked'],
     ['used', 'used'],
@@ -99,7 +95,7 @@ describe('whoIsLooking and the copies on this device', () => {
   const kept = () => Object.keys(localStorage).filter((key) => key.startsWith('thrustq:workspace:'));
   const remember = () =>
     localStorage.setItem('thrustq:workspace:acme', JSON.stringify({ userId: 'someone-else', workspaceId: id }));
-  const me = { user: { id, email: 'ana@example.com', name: null }, workspace: null };
+  const me = { user: { id, email: 'ana@example.com', name: null }, workspace: null, workspaces: [] };
 
   it('forgets who was here when someone is signed in', async () => {
     remember();
@@ -116,7 +112,7 @@ describe('whoIsLooking and the copies on this device', () => {
 });
 
 describe('whoIsLooking', () => {
-  const me = { user: { id, email: 'ana@example.com', name: null }, workspace: null };
+  const me = { user: { id, email: 'ana@example.com', name: null }, workspace: null, workspaces: [] };
 
   it('knows a signed-in person with and without a workspace', async () => {
     expect(await whoIsLooking(client(json(me)).api)).toEqual({

@@ -27,7 +27,7 @@ export function makeContext(api: ApiClient, appUrl: string): Context {
     const current = await api.get('/api/auth/me', currentUserSchema);
     if (!current.workspace) {
       throw new ThrustqError(
-        'This account has no workspace in Thrustq yet. Open Thrustq in a browser, create a workspace or accept an invitation, then try again.',
+        'This API token reaches no workspace in Thrustq: its account has none yet, or it was made for one the account is no longer in. Open Thrustq in a browser and make a new token in a workspace.',
       );
     }
     known = { userId: current.user.id, workspaceId: current.workspace.id, slug: current.workspace.slug };

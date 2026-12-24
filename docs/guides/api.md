@@ -18,7 +18,7 @@ export TOKEN=tq_pat_…        # never in a repository, a chat or a log
 curl -s "$TQ/api/auth/me" -H "Authorization: Bearer $TOKEN"     # who you are and your workspace id
 ```
 
-`GET /api/auth/me` gives the workspace id (`$WS` below). A token is not tied to a workspace: it reaches every workspace of its owner.
+`GET /api/auth/me` gives the workspace id (`$WS` below). A token reaches one workspace, the one it was made in (#716), so that is the one the answer lists.
 
 ### The shape of things
 

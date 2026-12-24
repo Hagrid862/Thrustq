@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoreProvider } from '../lib/store/hooks';
 import { ANA, BEN, sidebarRows, sidebarStore } from '../lib/store/sidebar-fixture';
 import type { SyncEngine } from '../lib/sync';
+import { rememberWorkspaces } from '../lib/sync/identity-hint';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { WorkspaceCommands } from './command-menu-navigation';
 import { CommandMenuProvider } from './command-menu-provider';
@@ -17,6 +18,12 @@ const createIssue = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => createIssue }));
 const signOut = vi.hoisted(() => ({ start: vi.fn(async () => {}) }));
 vi.mock('./use-sign-out', () => ({ useSignOut: () => ({ start: signOut.start, dialog: null }) }));
+
+const openWorkspacePage = vi.hoisted(() => vi.fn());
+vi.mock('../lib/workspace/use-workspaces', async (original) => ({
+  ...(await original<typeof import('../lib/workspace/use-workspaces')>()),
+  openWorkspacePage,
+}));
 
 const WORKSPACE = sidebarRows.workspace[0]?.id as string;
 
@@ -48,6 +55,26 @@ describe('WorkspaceCommands in the command menu', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it('switches to another workspace, and offers making one to who may (#716)', async () => {
+    rememberWorkspaces({
+      userId: BEN,
+      workspaces: [
+        { id: WORKSPACE, name: 'Acme', slug: 'acme' },
+        { id: 'w2', name: 'Globex', slug: 'globex' },
+      ],
+      canCreate: true,
+    });
+    const user = setup(BEN);
+    await open(user);
+    expect(titles()).toContain('Create workspace');
+    expect(titles()).toContain('Switch workspace…OW');
+    await user.keyboard('globex');
+    expect(titles()).toEqual(['Switch to Globex']);
+    await user.keyboard('{Enter}');
+    expect(openWorkspacePage).toHaveBeenCalledWith('/globex/my-issues');
   });
 
   it('opens with Create issue and the pages, Create issue showing the C of the shortcut table', async () => {

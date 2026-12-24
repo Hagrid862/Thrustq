@@ -33,6 +33,13 @@ export function teamVisibleTo(userId: UuidOperand, teamId: UuidOperand): SQL {
   return sql`${teamId} in (${visibleTeamIdsOf(userId)})`;
 }
 
+/** Whether the person is also a member of a workspace other than this one (#716). */
+export function inAnotherWorkspace(userId: UuidOperand, workspaceId: UuidOperand): SQL<boolean> {
+  return sql<boolean>`exists (select 1 from ${workspaceMember}
+    where ${workspaceMember.userId} = ${userId} and ${workspaceMember.removedAt} is null
+      and ${workspaceMember.workspaceId} <> ${workspaceId})`;
+}
+
 /** Aliased, so the columns of an outer query over the same tables stay the outer ones. */
 const theirs = alias(workspaceMember, 'guest_person');
 const mine = alias(teamMember, 'guest_team_member');

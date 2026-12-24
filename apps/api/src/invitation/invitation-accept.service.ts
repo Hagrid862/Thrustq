@@ -16,11 +16,9 @@ import {
   workspaceMember,
 } from '../database/schema.js';
 import { madeBeforeRemovalOf, senderMayInvite } from '../permission/invitation-sender.js';
-import { PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { changes } from '../sync/change-writer.js';
 import { resendHiddenFromGuests } from '../sync/handlers/workspace-member.js';
-import { WORKSPACE_CREATION_LOCK } from '../workspace/workspace.service.js';
 import { closeLinksMadeBeforeRemoval, lockForInvitationRevocation, lockForInvitationUse } from './invitation-access.js';
 import { hashInvitationToken } from './invitation-token.js';
 
@@ -31,10 +29,10 @@ import { hashInvitationToken } from './invitation-token.js';
 export const INVITATION_LOOKUP_LIMIT: RateLimit = { name: 'invitation_lookup:ip', limit: 60, windowSeconds: 600 };
 
 type Refusal = 'used' | 'revoked' | 'expired';
-type Declined = Refusal | 'wrong_account' | 'blocked';
+type Declined = Refusal | 'wrong_account';
 
 /** Why a pending invitation is not for this person: `revoked` is a link that a removal closed to them. */
-type DeclinedPerson = 'wrong_account' | 'blocked' | 'revoked';
+type DeclinedPerson = 'wrong_account' | 'revoked';
 
 /** Thrown inside the accept transaction to roll it back, the invitation's use included, with the answer to give. */
 class Declination extends Error {
@@ -100,19 +98,18 @@ function detailsOf(found: Found): InvitationDetails {
 }
 
 /**
- * Looking up and accepting an invitation by its token (F3, D18, D19). Plain endpoints: the person has no local copy
+ * Looking up and accepting an invitation by its token (F3, D18). Plain endpoints: the person has no local copy
  * of the workspace yet, and invitations don't sync.
  *
  * Accepting uses the invitation up with one conditional update (`accepted_at is null and revoked_at is null and
  * expires_at > now()`), so of any number of parallel accepts of one link exactly one gets the membership; the others
- * find nothing to update and answer `used`. The update comes first and the checks that may still refuse (D19) after
- * it: a refusal rolls the transaction back, and the invitation stays pending for the person it is meant for.
+ * find nothing to update and answer `used`. A refusal rolls the transaction back, and the invitation stays pending for
+ * the person it is meant for.
  *
  * Lock order: the workspace's invitation lock (`invitation-access.ts`): shared, so no removal or demotion runs
  * meanwhile, and exclusive for a former member, who closes other links as they join. Then the invitation row (the
- * update), the project row, the workspace creation lock, the membership rows,
- * then the change counter. Creating a workspace takes the same creation lock, so "in no workspace yet" (D13) holds
- * for one of them at a time.
+ * update), the project row, the person's lock in this workspace (two invitations of one person accepted at once must
+ * not both insert the membership), the membership rows, then the change counter.
  */
 @Injectable()
 export class InvitationAcceptService {
@@ -120,13 +117,12 @@ export class InvitationAcceptService {
 
   constructor(
     private readonly database: Database,
-    private readonly permissions: PermissionService,
     private readonly rateLimiter: RateLimiter,
   ) {}
 
   /**
    * `POST /api/invitations/lookup`: what the token's invitation is and what could be done with it. Public. With a
-   * signed-in person it also says `wrong_account` and `blocked`, so the page can show them before Accept.
+   * signed-in person it also says `wrong_account`, so the page can show it before Accept.
    */
   async lookup(
     token: string,
@@ -146,7 +142,6 @@ export class InvitationAcceptService {
     if (context.userId) {
       const declined = await this.declinedFor(this.database.db, found, context.userId);
       if (declined === 'wrong_account') return { status: 'wrong_account', invitation: invitationDetails };
-      if (declined === 'blocked') return { status: 'blocked', invitation: invitationDetails };
       if (declined === 'revoked') return { status: 'revoked' };
     }
     return { status: 'pending', invitation: invitationDetails };
@@ -217,9 +212,9 @@ export class InvitationAcceptService {
     if (used.projectId) {
       await tx.select({ id: project.id }).from(project).where(eq(project.id, used.projectId)).for('no key update');
     }
-    await tx.execute(WORKSPACE_CREATION_LOCK);
-    // Read after the lock: a membership or a workspace of a transaction that held it before is visible now.
-    if (await this.permissions.isInOtherWorkspace(tx, used.workspaceId, userId)) throw new Declination('blocked');
+    // `join` reads the membership after this, so it sees one a parallel accept has just committed.
+    const membership = `membership:${used.workspaceId}:${userId}`;
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${membership}, 0))`);
 
     const landing = await this.join(tx, userId, used);
     return {
@@ -243,8 +238,6 @@ export class InvitationAcceptService {
       const closed = found.row.excludedUserIds.includes(userId);
       if (closed || (await this.madeBeforeRemoval(client, found.row.id, userId))) return 'revoked';
     }
-    // D19: one workspace per person (D13); leave it first.
-    if (await this.permissions.isInOtherWorkspace(client, found.row.workspaceId, userId)) return 'blocked';
     return null;
   }
 

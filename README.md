@@ -64,6 +64,7 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `O` then `T`           | Open team…                                            | Anywhere                      |
 | `O` then `V`           | Open view…                                            | Anywhere                      |
 | `O` then `F`           | Open favorite…                                        | Anywhere                      |
+| `O` then `W`           | Switch workspace…                                     | Anywhere                      |
 | `Esc`                  | Close / go back                                       | Anywhere                      |
 | `J` / `↓`              | Move down                                             | In a list                     |
 | `K` / `↑`              | Move up                                               | In a list                     |

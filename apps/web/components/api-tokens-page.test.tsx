@@ -21,6 +21,7 @@ const token = (overrides: Partial<ApiToken>): ApiToken => ({
   id: '0193f300-0000-7000-8000-000000000001',
   name: 'Claude on my laptop',
   scope: 'read',
+  workspace: { id: '0193f300-0000-7000-8000-000000000009', name: 'Acme', slug: 'acme' },
   expiresAt: new Date(Date.now() + 30 * DAY).toISOString(),
   lastUsedAt: null,
   createdAt: new Date(Date.now() - DAY).toISOString(),
@@ -90,11 +91,11 @@ describe('ApiTokensPage', () => {
     vi.clearAllMocks();
   });
 
-  it('has the page title and the line that tokens act as you in every workspace', async () => {
+  it('has the page title and the line that a token acts as you in one workspace', async () => {
     setup();
     expect(screen.getByRole('heading', { level: 1, name: 'API tokens' })).toBeDefined();
     expect(
-      screen.getByText('Tokens act as you, in every workspace you’re in. Treat them like a password.'),
+      screen.getByText('A token acts as you, in the workspace you make it in. Treat tokens like passwords.'),
     ).toBeDefined();
     await loaded();
   });
@@ -134,7 +135,7 @@ describe('ApiTokensPage', () => {
         within(screen.getByRole('table'))
           .getAllByRole('columnheader')
           .map((cell) => cell.textContent),
-      ).toEqual(['Name', 'Access', 'Created', 'Last used', 'Expires', 'Actions']);
+      ).toEqual(['Name', 'Workspace', 'Access', 'Created', 'Last used', 'Expires', 'Actions']);
       expect(rows[0]?.textContent).toContain('Deploy script');
       expect(rows[0]?.textContent).toContain('Read and write');
       expect(rows[0]?.textContent).toContain('3 hours ago');

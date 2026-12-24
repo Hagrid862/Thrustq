@@ -2,25 +2,27 @@
 
 import { type ReactNode, useState } from 'react';
 import { prepareSignOut, signOut } from '../lib/auth/sign-out';
+import { unsentElsewhere, unsentElsewhereText } from '../lib/auth/unsent-elsewhere';
 import { countUnsentDrafts } from '../lib/local-db';
 import { safeReportError } from '../lib/report-error';
-import { useSyncEngine } from '../lib/sync/provider';
+import { useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { ConfirmDialog } from './confirm-dialog';
 
 /** What would be lost, in words. A description draft is not a change waiting to be sent, so it is named apart. */
-function unsentText({ total, drafts }: Unsent): string {
+function unsentText({ total, drafts, elsewhere }: Unsent): string {
   const changes = total - drafts;
   const parts: string[] = [];
   if (changes > 0)
     parts.push(`${changes === 1 ? '1 change has' : `${changes} changes have`} not reached the server yet`);
   if (drafts > 0)
     parts.push(`${drafts === 1 ? '1 description draft has' : `${drafts} description drafts have`} not been saved`);
-  return parts.join(', and ');
+  const where = unsentElsewhereText(elsewhere);
+  return `${parts.join(', and ')}.${where && ` ${where}`}`;
 }
 
-/** `total` changes would be lost, `drafts` of them description drafts. */
-type Unsent = { total: number; drafts: number };
+/** `total` changes would be lost, `drafts` of them description drafts; `elsewhere` names other workspaces with some. */
+type Unsent = { total: number; drafts: number; elsewhere: readonly string[] };
 
 /**
  * "Sign out" (F21). Online, the queue is sent first. When nothing would be lost, the person is signed out at once:
@@ -36,6 +38,8 @@ type Options = {
   prepare?: typeof prepareSignOut;
   /** For tests. Counts the description drafts among those (`countUnsentDrafts`). */
   countDrafts?: typeof countUnsentDrafts;
+  /** For tests. Names the other workspaces that hold some of those (`unsentElsewhere`). */
+  elsewhere?: typeof unsentElsewhere;
   /** For tests. Deletes the local copy, ends the session and opens sign-in (`signOut`). */
   perform?: typeof signOut;
 };
@@ -43,12 +47,14 @@ type Options = {
 export function useSignOut({
   prepare = prepareSignOut,
   countDrafts = countUnsentDrafts,
+  elsewhere = unsentElsewhere,
   perform = signOut,
 }: Options = {}): {
   start: () => Promise<void>;
   dialog: ReactNode;
 } {
   const engine = useSyncEngine();
+  const open = useSyncIdentity()?.workspaceId ?? null;
   const [unsent, setUnsent] = useState<Unsent | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -81,8 +87,10 @@ export function useSignOut({
     }
     try {
       // Drafts that can't be told apart are counted with the changes: the person is still warned.
-      if (count > 0) setUnsent({ total: count, drafts: await countDrafts().catch(() => 0) });
-      else await run();
+      if (count > 0) {
+        const drafts = await countDrafts().catch(() => 0);
+        setUnsent({ total: count, drafts, elsewhere: await elsewhere(open).catch(() => []) });
+      } else await run();
     } catch {
       // `run` told the person.
     } finally {
@@ -103,7 +111,7 @@ export function useSignOut({
     >
       {unsent !== null && (
         <>
-          {unsentText(unsent)}. Signing out deletes them together with the local copies on this browser, and they can’t
+          {unsentText(unsent)} Signing out deletes them together with the local copies on this browser, and they can’t
           be recovered.
         </>
       )}

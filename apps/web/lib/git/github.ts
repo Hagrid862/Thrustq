@@ -8,6 +8,7 @@ import type {
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
 import { NEEDS_CONNECTION_TEXT } from '../sync/connection-guard';
+import { inWorkspace } from '../workspace/acting';
 
 /**
  * The owner's side of the GitHub integration (#693): what the "GitHub" page and the pull request automations of team
@@ -32,28 +33,33 @@ export const githubTrouble = (answer: { offline: boolean }, what: string): strin
   answer.offline ? NEEDS_CONNECTION_TEXT : `Couldn’t ${what}. Try again.`;
 
 export function readGithub(signal?: AbortSignal): Promise<GithubAttempt<GithubIntegrationState>> {
-  return attempt(() => api('get', '/api/integrations/github', signal ? { signal } : {}));
+  return attempt(async () => {
+    const options = { ...(signal ? { signal } : {}), ...(await inWorkspace()) };
+    return api('get', '/api/integrations/github', options);
+  });
 }
 
 /** The secret is in the answer, once. */
 export function connectGithub(): Promise<GithubAttempt<GithubIntegrationWithSecret>> {
-  return attempt(() => api('post', '/api/integrations/github'));
+  return attempt(async () => api('post', '/api/integrations/github', await inWorkspace()));
 }
 
 export function setLinkCommits(linkCommits: boolean): Promise<GithubAttempt<GithubIntegration>> {
-  return attempt(() => api('patch', '/api/integrations/github', { body: { linkCommits } }));
+  return attempt(async () =>
+    api('patch', '/api/integrations/github', { body: { linkCommits }, ...(await inWorkspace()) }),
+  );
 }
 
 export function rotateGithubSecret(): Promise<GithubAttempt<GithubIntegrationWithSecret>> {
-  return attempt(() => api('post', '/api/integrations/github/rotate-secret'));
+  return attempt(async () => api('post', '/api/integrations/github/rotate-secret', await inWorkspace()));
 }
 
 export function disconnectGithub(): Promise<GithubAttempt<GithubIntegrationState>> {
-  return attempt(() => api('delete', '/api/integrations/github'));
+  return attempt(async () => api('delete', '/api/integrations/github', await inWorkspace()));
 }
 
 export function saveBranchFormat(branchFormat: string): Promise<GithubAttempt<GitSettings>> {
-  return attempt(() => api('put', '/api/git/settings', { body: { branchFormat } }));
+  return attempt(async () => api('put', '/api/git/settings', { body: { branchFormat }, ...(await inWorkspace()) }));
 }
 
 export function readGitAutomation(teamId: string, signal?: AbortSignal): Promise<GithubAttempt<GitAutomation>> {

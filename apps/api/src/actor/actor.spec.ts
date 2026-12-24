@@ -231,6 +231,7 @@ describe.runIf(hasTestDatabase)('sessions on the API', () => {
     expect(currentUserSchema.parse((await me(token).expect(200)).body)).toEqual({
       user: { id: person.id, email: 'nobody-yet@example.test', name: person.name },
       workspace: null,
+      workspaces: [],
       // Other tests of this file made workspaces, so this person is not the first user.
       canCreateWorkspace: false,
     });

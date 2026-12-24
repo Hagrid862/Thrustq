@@ -102,6 +102,7 @@ function stubMe(userId: string, workspace: { id: string; slug: string } | null) 
   const me = {
     user: { id: userId, email: 'ana@example.com', name: null },
     workspace: workspace && { ...workspace, name: 'Acme', role: 'member' },
+    workspaces: workspace ? [{ ...workspace, name: 'Acme', role: 'member', logoId: null }] : [],
     canCreateWorkspace: false,
   };
   vi.stubGlobal(
@@ -188,6 +189,23 @@ describe('once a person is confirmed', () => {
     expect(readKeptCreateDraft(ana)).toBeNull();
   });
 
+  it('keeps the copy, hint and draft of every workspace the person is in (#716)', async () => {
+    await seed(ANA);
+    await seed(ANA, OTHER_WORKSPACE);
+    await seed(ANA, id('998'));
+    writeIdentityHint('acme', ana);
+    writeIdentityHint('second', { userId: ANA, workspaceId: OTHER_WORKSPACE });
+    writeIdentityHint('left', { userId: ANA, workspaceId: id('998') });
+    const draft = { userId: ANA, workspaceId: OTHER_WORKSPACE, issueId: id('d1') };
+    writeCommentDraft(draft, 'Kept');
+
+    await forgetOthers({ userId: ANA, workspaceIds: [WORKSPACE, OTHER_WORKSPACE] });
+
+    expect(await databases()).toEqual([`${ANA}:${WORKSPACE}`, `${ANA}:${OTHER_WORKSPACE}`].sort());
+    expect([hint('acme'), hint('second'), hint('left')].map(Boolean)).toEqual([true, true, false]);
+    expect(readCommentDraft(draft)).toBe('Kept');
+  });
+
   it("keeps the person's own current workspace when another address is asked about", async () => {
     await seed(ANA);
     await seed(ANA, OTHER_WORKSPACE);
@@ -232,6 +250,7 @@ describe('once a person is confirmed', () => {
         return Response.json({
           user: { id: asked, email: 'ana@example.com', name: null },
           workspace: { id: WORKSPACE, slug: 'acme', name: 'Acme', role: 'member' },
+          workspaces: [{ id: WORKSPACE, slug: 'acme', name: 'Acme', role: 'member', logoId: null }],
           canCreateWorkspace: false,
         });
       }),
@@ -264,12 +283,13 @@ describe('once a person is confirmed', () => {
         return Response.json({
           user: { id: asked, email: 'ana@example.com', name: null },
           workspace: { id: WORKSPACE, slug: 'acme', name: 'Acme', role: 'member' },
+          workspaces: [{ id: WORKSPACE, slug: 'acme', name: 'Acme', role: 'member', logoId: null }],
           canCreateWorkspace: false,
         });
       }),
     );
 
-    await expect(whoIsSignedIn('acme')).resolves.toEqual(ben);
+    await expect(whoIsSignedIn('acme')).resolves.toMatchObject(ben);
 
     expect(await databases()).toEqual([`${BEN}:${WORKSPACE}`]);
   });
@@ -278,7 +298,7 @@ describe('once a person is confirmed', () => {
     await seed(BEN);
     let asked = 0;
 
-    await forgetOthers({ userId: ANA, workspaceId: WORKSPACE }, () => asked++ > 0);
+    await forgetOthers({ userId: ANA, workspaceIds: [WORKSPACE] }, () => asked++ > 0);
 
     expect(await databases()).toEqual([`${BEN}:${WORKSPACE}`]);
     expect(asked).toBeGreaterThan(1);

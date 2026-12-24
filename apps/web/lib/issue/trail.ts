@@ -30,13 +30,13 @@ export function issueTrail(workspaceId: string, userId: string): readonly string
   }
 }
 
-/** Forgets everyone's, or everyone's but the person `keep` names in their workspace. */
-export function clearTrails(keep?: { workspaceId: string; userId: string }) {
-  const kept = keep && keyOf(keep.workspaceId, keep.userId);
-  for (const key of memory.keys()) if (key !== kept) memory.delete(key);
+/** Forgets every list but those of the people and workspaces `keep` names. */
+export function clearTrails(keep: readonly { workspaceId: string; userId: string }[] = []) {
+  const kept = new Set(keep.map(({ workspaceId, userId }) => keyOf(workspaceId, userId)));
+  for (const key of memory.keys()) if (!kept.has(key)) memory.delete(key);
   try {
     for (const key of Object.keys(window.sessionStorage)) {
-      if (key.startsWith(PREFIX) && key !== kept) window.sessionStorage.removeItem(key);
+      if (key.startsWith(PREFIX) && !kept.has(key)) window.sessionStorage.removeItem(key);
     }
   } catch {
     // No storage: nothing was kept.

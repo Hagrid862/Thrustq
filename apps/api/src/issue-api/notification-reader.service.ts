@@ -4,6 +4,7 @@ import {
   ISSUE_API_PAGE_DEFAULT,
   type NotificationListQuery,
   type NotificationPage,
+  type NotificationUnread,
   notificationTypeSchema,
 } from '@thrustq/shared';
 import { and, eq, isNull, type SQL, sql } from 'drizzle-orm';
@@ -174,6 +175,17 @@ export class NotificationReader {
       .select({ id: notification.id, workspaceId: notification.workspaceId })
       .from(notification)
       .where(and(eq(notification.userId, userId), isNull(notification.readAt), isAnyUuid(notification.id, ids)));
+  }
+
+  /** The unread Inbox items of each workspace the person is in (#716), counted as `countMarkAll` counts them. */
+  unreadByWorkspace(userId: string): Promise<NotificationUnread> {
+    return this.database.snapshot(async (tx) => {
+      const workspaces: NotificationUnread['workspaces'] = [];
+      for (const workspaceId of await this.permissions.currentWorkspaceIds(tx, userId)) {
+        workspaces.push({ workspace_id: workspaceId, unread: await this.countMarkAll(tx, userId, workspaceId) });
+      }
+      return { workspaces };
+    });
   }
 
   /**

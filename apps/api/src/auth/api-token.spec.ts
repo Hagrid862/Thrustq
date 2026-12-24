@@ -184,7 +184,7 @@ describe.runIf(hasTestDatabase)('API tokens on the API', () => {
       }
       expect(apiTokenListSchema.parse(list.body).tokens).toEqual([token]);
       expect(Object.keys(list.body.tokens[0]).sort()).toEqual(
-        ['createdAt', 'expiresAt', 'id', 'lastUsedAt', 'name', 'scope'].sort(),
+        ['createdAt', 'expiresAt', 'id', 'lastUsedAt', 'name', 'scope', 'workspace'].sort(),
       );
     });
 

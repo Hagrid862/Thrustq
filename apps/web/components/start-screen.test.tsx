@@ -14,9 +14,9 @@ vi.mock('../lib/auth/redirect', () => ({ redirectToSignIn: vi.fn() }));
 
 const user = { id: '0193f100-0000-7000-8000-000000000001', email: 'ana@example.com', name: null };
 const workspace = { id: '0193f100-0000-7000-8000-000000000002', name: 'Acme', slug: 'acme', role: 'owner' as const };
-const newcomer = { user, workspace: null, canCreateWorkspace: true };
-const refused = { user, workspace: null, canCreateWorkspace: false };
-const member = { user, workspace, canCreateWorkspace: false };
+const newcomer = { user, workspace: null, workspaces: [], canCreateWorkspace: true };
+const refused = { user, workspace: null, workspaces: [], canCreateWorkspace: false };
+const member = { user, workspace, workspaces: [{ ...workspace, logoId: null }], canCreateWorkspace: false };
 
 const created = {
   workspace,
@@ -46,8 +46,39 @@ describe('StartScreen', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.mocked(redirectToSignIn).mockClear();
+    window.history.replaceState(null, '', '/');
     localStorage.clear();
     sessionStorage.clear();
+  });
+
+  describe('another workspace (#716)', () => {
+    beforeEach(() => window.history.replaceState(null, '', '/?new-workspace'));
+
+    it('shows the form to someone who has one and may make another, and opens the new one', async () => {
+      const fetch = stubApi({ ...member, canCreateWorkspace: true });
+      const navigate = vi.fn();
+      render(<StartScreen navigate={navigate} />);
+      await heading('Create a workspace');
+      expect(screen.getByRole('link', { name: 'Cancel' }).getAttribute('href')).toBe('/');
+      expect(screen.queryByRole('button', { name: 'Use a different email' })).toBeNull();
+      await userEvent.setup().keyboard('Acme{Enter}');
+      await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/acme/project/ACM?first-run'));
+      expect(requests(fetch)).toContain('/api/workspaces');
+    });
+
+    it('sends someone who may not create one on to their workspace', async () => {
+      stubApi(member);
+      const navigate = vi.fn();
+      render(<StartScreen navigate={navigate} />);
+      await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/acme/my-issues'));
+      expect(screen.queryByRole('textbox')).toBeNull();
+    });
+
+    it('is the first run for someone in no workspace', async () => {
+      stubApi(newcomer);
+      render(<StartScreen navigate={vi.fn()} />);
+      await heading('Name your workspace');
+    });
   });
 
   it('takes a new allowlisted user from the name to the app in one pass', async () => {
@@ -102,15 +133,13 @@ describe('StartScreen', () => {
     await heading('Thrustq is invite-only for now');
   });
 
-  it('takes someone who already has a workspace back through the start page', async () => {
-    stubApi(newcomer, () => Response.json({ code: 'conflict', message: 'm', requestId: 'r' }, { status: 409 }));
+  it('opens the workspace opened last, when the person has several', async () => {
+    const other = { id: '0193f100-0000-7000-8000-000000000005', name: 'Beta', slug: 'beta', role: 'member' as const };
+    stubApi({ ...member, workspaces: [...member.workspaces, { ...other, logoId: null }] });
+    localStorage.setItem('thrustq:last-workspace', JSON.stringify({ userId: user.id, workspaceId: other.id }));
     const navigate = vi.fn();
     render(<StartScreen navigate={navigate} />);
-    await heading('Name your workspace');
-    const person = userEvent.setup();
-    await person.keyboard('Acme{Enter}');
-    await person.click(await screen.findByRole('button', { name: 'Go to My issues' }));
-    expect(navigate).toHaveBeenCalledExactlyOnceWith('/');
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/beta/my-issues'));
   });
 
   it('lets someone on the wrong address sign out before creating anything, leaving nothing behind', async () => {

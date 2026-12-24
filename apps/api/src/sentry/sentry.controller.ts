@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Post, Put, Query, Req } from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiForbiddenResponse,
@@ -6,6 +6,7 @@ import {
   ApiOkResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { type ActingWorkspaceQuery, actingWorkspaceQuerySchema } from '@thrustq/shared';
 import {
   type SaveSentryIntegration,
   type SentryIntegrationState,
@@ -25,7 +26,7 @@ import { SentrySettings } from './sentry-settings.service.js';
 import { SENTRY_SIGNATURE_HEADER } from './sentry-signature.js';
 import { SentryWebhookService } from './sentry-webhook.service.js';
 
-/** The Sentry integration of the signed-in owner's workspace. Browser session only; online only. */
+/** The Sentry integration of a workspace the signed-in person owns. Browser session only; online only. */
 @Controller('integrations/sentry')
 export class SentrySettingsController {
   constructor(private readonly settings: SentrySettings) {}
@@ -36,8 +37,11 @@ export class SentrySettingsController {
   @ApiOkResponse({ standardSchema: sentryIntegrationStateSchema })
   @ApiUnauthorizedResponse({ description: 'Not signed in' })
   @ApiForbiddenResponse({ description: 'The person is a member, not an owner (D3), or the request used an API token' })
-  get(@SignedIn() signedIn: RequestUser): Promise<SentryIntegrationState> {
-    return this.settings.get(signedIn.userId);
+  get(
+    @SignedIn() signedIn: RequestUser,
+    @Query({ schema: actingWorkspaceQuerySchema }) query: ActingWorkspaceQuery,
+  ): Promise<SentryIntegrationState> {
+    return this.settings.get(signedIn.userId, query.workspace_id);
   }
 
   /** Connects, or changes the project or Sentry's client secret. */
@@ -50,9 +54,10 @@ export class SentrySettingsController {
   @ApiConflictResponse({ description: 'The project is archived' })
   save(
     @SignedIn() signedIn: RequestUser,
+    @Query({ schema: actingWorkspaceQuerySchema }) query: ActingWorkspaceQuery,
     @Body({ schema: saveSentryIntegrationSchema }) body: SaveSentryIntegration,
   ): Promise<SentryIntegrationState> {
-    return this.settings.save(signedIn.userId, body);
+    return this.settings.save(signedIn.userId, query.workspace_id, body);
   }
 
   /** Disconnects. The issues already made stay. */
@@ -62,8 +67,11 @@ export class SentrySettingsController {
   @ApiUnauthorizedResponse({ description: 'Not signed in' })
   @ApiForbiddenResponse({ description: 'The person is a member, not an owner (D3), or the request used an API token' })
   @ApiNotFoundResponse({ description: 'The workspace has no Sentry integration' })
-  remove(@SignedIn() signedIn: RequestUser): Promise<SentryIntegrationState> {
-    return this.settings.remove(signedIn.userId);
+  remove(
+    @SignedIn() signedIn: RequestUser,
+    @Query({ schema: actingWorkspaceQuerySchema }) query: ActingWorkspaceQuery,
+  ): Promise<SentryIntegrationState> {
+    return this.settings.remove(signedIn.userId, query.workspace_id);
   }
 }
 

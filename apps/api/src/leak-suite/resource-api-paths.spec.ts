@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
 import { rateLimitCounter, workspaceCounter } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
+import { createWorkspaceMember } from '../test/factories.js';
 import {
   as,
   createWorld,
@@ -21,12 +22,15 @@ import {
 // The resource API (#713: everything around issues) and the file, history and trash routes opened with it, with API
 // tokens, as the people of the leak world. Each route below names one thing that `teamMember` must not reach: what is
 // in the private project S, the other team's, or somebody's own. For them, and for everyone outside the workspace,
-// the answer is that of a row that does not exist. A read token writes nothing. The titles name the routes, and
-// `coverage.spec.ts` checks that.
+// the answer is that of a row that does not exist. A read token writes nothing. A token reaches one workspace (#716):
+// one made for another finds none of these, though its person can. The titles name the routes, and `coverage.spec.ts`
+// checks that.
 
 const OUTSIDE = ['former', 'outsider', 'stranger'] as const;
 const CURRENT: readonly Viewer[] = ['owner', 'teamMember', 'projectMember', 'nonMember', 'otherTeamMember'];
 const MISSING = '0193f500-0000-7000-8000-00000000dead';
+/** Between them they may reach everything the routes below name: the private project S, and the other team's rows. */
+const IN_BOTH = ['projectMember', 'otherTeamMember'] as const;
 
 /** The ids the routes below are asked for. */
 interface Targets {
@@ -402,6 +406,8 @@ describe.runIf(hasTestDatabase)('leak suite: the resource API, with API tokens',
   let world: World;
   let targets: Targets;
   const secrets = {} as Record<Viewer, Record<ApiTokenScope, string>>;
+  /** Tokens of the people who are in both workspaces, made for the other one, X. */
+  const elsewhere = {} as Record<(typeof IN_BOTH)[number], string>;
 
   beforeAll(async () => {
     app = await startApp(database.url);
@@ -414,6 +420,12 @@ describe.runIf(hasTestDatabase)('leak suite: the resource API, with API tokens',
         made[scope] = (await tokens.create(world.people[viewer], { name, scope, expiresInDays: 30 })).secret;
       }
       secrets[viewer] = made;
+    }
+    for (const viewer of IN_BOTH) {
+      const userId = world.people[viewer];
+      await createWorkspaceMember(database.db, { workspaceId: world.otherWorkspaceId, userId, role: 'owner' });
+      const input = { name: `${viewer} elsewhere`, scope: 'read_write' as const, expiresInDays: 30 };
+      elsewhere[viewer] = (await tokens.create(userId, input, world.otherWorkspaceId)).secret;
     }
     const row = (entity: string, name: string) => {
       const found = world.rows.find((each) => each.entity === entity && each.name === name);
@@ -459,11 +471,13 @@ describe.runIf(hasTestDatabase)('leak suite: the resource API, with API tokens',
 
   const label = (viewer: Viewer) => `${viewer} (${viewerKinds[viewer]})`;
 
-  const send = (viewer: Viewer, scope: ApiTokenScope, each: Case) => {
+  const send = (viewer: Viewer, scope: ApiTokenScope, each: Case) => sendWith(secrets[viewer][scope], each);
+
+  const sendWith = (token: string, each: Case) => {
     const [method] = each.route.split(' ') as [string];
     const http = request(app.getHttpServer());
     const verb = method.toLowerCase() as 'get' | 'post' | 'put' | 'patch' | 'delete';
-    const call = http[verb](each.path(targets)).set('Authorization', `Bearer ${secrets[viewer][scope]}`);
+    const call = http[verb](each.path(targets)).set('Authorization', `Bearer ${token}`);
     if (method === 'GET') return call;
     // A file's body is its bytes.
     if (each.route.startsWith('POST') && each.route.endsWith('/attachments')) {
@@ -531,6 +545,81 @@ describe.runIf(hasTestDatabase)('leak suite: the resource API, with API tokens',
       expect(response.status, response.text).toBe(200);
     },
   );
+
+  /** Nothing of W in an answer, whoever the person is: the token is not for W. */
+  const expectNothingOfW = (answer: string, where: string) => {
+    for (const row of world.rows.filter((each) => each.workspace === 'W')) {
+      for (const needle of row.needles) expectAbsent(answer, needle, where);
+    }
+  };
+
+  it.each(CASES)('$route: is 404 to a token of another workspace, and writes nothing', async (each) => {
+    const before = await lastSeq();
+    for (const viewer of IN_BOTH) {
+      const response = await sendWith(elsewhere[viewer], each);
+      expect(response.status, `${viewer} ${response.text}`).toBe(404);
+      expectNothingOfW(response.text, each.route);
+    }
+    expect(await lastSeq()).toBe(before);
+  });
+
+  // In X itself, a row of W can still be named in a body or a query.
+  it('takes no row of W for a reference in X', async () => {
+    const token = elsewhere.projectMember;
+    const x = `/api/workspaces/${world.otherWorkspaceId}`;
+    const own = (name: string) => {
+      const found = world.rows.find((each) => each.name === name);
+      if (!found) throw new Error(`The world has no ${name}`);
+      return found.id;
+    };
+    const call = (method: 'get' | 'post' | 'put' | 'patch', path: string, body?: object) => {
+      const sent = request(app.getHttpServer())[method](path).set('Authorization', `Bearer ${token}`);
+      return body ? sent.send(body) : sent;
+    };
+    const made = async (path: string, body: object) => {
+      const response = await call('post', `${x}${path}`, body);
+      expect(response.status, `${path} ${response.text}`).toBe(201);
+      return response.body.id as string;
+    };
+    const page = await made('/documents', { title: 'In X' });
+    const filters = { version: 2, match: 'all', conditions: [] };
+    const view = await made('/views', { name: 'In X', scope: 'my_issues', filters });
+    const before = await lastSeq();
+    const writes: [string, 'post' | 'put' | 'patch', string, object][] = [
+      ['a document in a team of W', 'post', `${x}/documents`, { title: 'x', team_id: world.ids.teamB }],
+      ['a document in a project of W', 'post', `${x}/documents`, { title: 'x', project_id: world.ids.projectS }],
+      ['a document under one of W', 'post', `${x}/documents`, { title: 'x', parent_id: world.ids.documentS }],
+      ['a move under a document of W', 'put', `/api/documents/${page}/location`, { parent_id: world.ids.documentS }],
+      ['a move to a project of W', 'put', `/api/documents/${page}/location`, { project_id: world.ids.projectS }],
+      ['a template of a team of W', 'post', `${x}/templates`, { name: 'x', team_id: world.ids.teamB }],
+      ['a view of a team of W', 'post', `${x}/views`, { name: 'x', scope: 'team', team_id: world.ids.teamB, filters }],
+      ['a view shared with a team of W', 'patch', `/api/views/${view}`, { shared_with_team_id: world.ids.teamB }],
+      [
+        'a project of W in an initiative of X',
+        'put',
+        `/api/initiatives/${own('initiative of workspace X')}/projects/${world.ids.projectS}`,
+        {},
+      ],
+      [
+        'a duplicate of an issue of W',
+        'put',
+        `/api/issues/${own('issue of workspace X')}/duplicate-of`,
+        { issue: world.ids.issueS },
+      ],
+    ];
+    for (const [what, method, path, body] of writes) {
+      const response = await call(method, path, body);
+      expect(response.status, `${what} ${response.text}`).toBeGreaterThanOrEqual(400);
+      expect(response.status, `${what} ${response.text}`).toBeLessThan(500);
+      expectNothingOfW(response.text, what);
+    }
+    for (const query of [`team_id=${world.ids.teamB}`, `project_id=${world.ids.projectS}`]) {
+      const listed = await call('get', `${x}/documents?${query}`);
+      expect(listed.body.items ?? [], query).toEqual([]);
+      expectNothingOfW(listed.text, query);
+    }
+    expect(await lastSeq()).toBe(before);
+  });
 
   describe('the lists of a workspace', () => {
     const lists = [

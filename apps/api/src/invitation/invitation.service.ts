@@ -78,8 +78,8 @@ const pending = [isNull(invitation.acceptedAt), isNull(invitation.revokedAt), gt
 /**
  * Invitations of a workspace (F2, D18). Owners and admins: someone who isn't a member of the workspace gets 404, a
  * member or guest gets 403. An admin never invites or revokes an owner, and sees and sends only invitations to scopes
- * they see (docs/architecture/permissions.md). Every method runs as the signed-in person in their current workspace
- * (D13).
+ * they see (docs/architecture/permissions.md). Every method runs as the signed-in person in one workspace: the one named
+ * (`workspace_id`, which may be left out by someone in just one), or the invitation's own for `revoke`.
  *
  * An email invitation and its queued email are one transaction: the job exists only if the invitation committed. The
  * worker (`InvitationEmailWorker`) makes the token and sends. A link invitation gets its token at creation and shows
@@ -100,8 +100,12 @@ export class InvitationService {
   }
 
   /** `POST /api/invitations`: one invitation per address, each answered on its own (F2). */
-  async inviteByEmail(userId: string, input: CreateEmailInvitations): Promise<CreateEmailInvitationsResult> {
-    const actor = await this.adminActor(userId);
+  async inviteByEmail(
+    userId: string,
+    workspaceId: string | undefined,
+    input: CreateEmailInvitations,
+  ): Promise<CreateEmailInvitationsResult> {
+    const actor = await this.adminActor(userId, workspaceId);
     const { emails, role, ...scope } = input;
     const distinct = new Set(emails.flatMap((email) => emailSchema.safeParse(email).data ?? []));
     // After the role check, so that a member can't use up the workspace's limit.
@@ -147,7 +151,7 @@ export class InvitationService {
     const seen = new Set<string>();
     for (const { raw, result } of parsed) {
       if (!result.success) {
-        results.push({ email: raw, status: 'invalid_email', invitation: null, inOtherWorkspace: false });
+        results.push({ email: raw, status: 'invalid_email', invitation: null });
         continue;
       }
       if (seen.has(result.data)) continue;
@@ -162,8 +166,12 @@ export class InvitationService {
    * (`InvitationAcceptService`) uses it up with one conditional update; before that, sign-in only checks that it is
    * pending, so a second person can still create an account with it, but only the first one gets the membership.
    */
-  async createLink(userId: string, input: CreateLinkInvitation): Promise<CreateLinkInvitationResult> {
-    const actor = await this.adminActor(userId);
+  async createLink(
+    userId: string,
+    workspaceId: string | undefined,
+    input: CreateLinkInvitation,
+  ): Promise<CreateLinkInvitationResult> {
+    const actor = await this.adminActor(userId, workspaceId);
     await this.rateLimiter.enforce(INVITATION_LIMIT, actor.workspaceId);
     const token = createInvitationToken();
     const row = await this.database.transaction(async (tx) => {
@@ -194,7 +202,7 @@ export class InvitationService {
 
   /** `GET /api/invitations`: the pending invitations, of a team or project when asked, newest first. */
   async listPending(userId: string, query: ListInvitationsQuery): Promise<InvitationList> {
-    const actor = await this.adminActor(userId);
+    const actor = await this.adminActor(userId, query.workspace_id);
     const rows = await this.database.transaction(async (tx) => {
       const { role } = await this.permissions.assertAdmin(tx, actor);
       // Not found for a team or project of another workspace, like every other endpoint.
@@ -225,7 +233,8 @@ export class InvitationService {
    * can't see, is not found; an admin can't revoke an owner invitation (403).
    */
   async revoke(userId: string, invitationId: string): Promise<Invitation> {
-    const actor = await this.adminActor(userId);
+    const actor = await this.permissions.actorOfRow(this.database.db, userId, 'invitation', invitationId);
+    await this.permissions.assertAdmin(this.database.db, actor);
     return this.database.transaction(async (tx) => {
       const sender = await this.permissions.assertAdmin(tx, actor);
       const [row] = await tx
@@ -265,11 +274,9 @@ export class InvitationService {
     if (!canManageRole(sender, role)) throw new ForbiddenException('Only an owner can invite an owner');
   }
 
-  /** The person's current workspace, if they are an owner or admin of it. Not a member: 404. Otherwise 403. */
-  private async adminActor(userId: string): Promise<Actor> {
-    const workspace = await this.permissions.currentWorkspace(this.database.db, userId);
-    if (!workspace) throw new NotFoundException();
-    const actor = { userId, workspaceId: workspace.id };
+  /** The person in the workspace named, if they are an owner or admin of it. Not a member: 404. Otherwise 403. */
+  private async adminActor(userId: string, workspaceId: string | undefined): Promise<Actor> {
+    const actor = await this.permissions.actingWorkspace(this.database.db, userId, workspaceId);
     await this.permissions.assertAdmin(this.database.db, actor);
     return actor;
   }
@@ -294,19 +301,12 @@ export class InvitationService {
     email: string,
     role: WorkspaceRole | undefined,
   ): Promise<CreateEmailInvitationsResult['results'][number]> {
-    const none = (status: InvitationEmailStatus, inOtherWorkspace = false) => ({
-      email,
-      status,
-      invitation: null,
-      inOtherWorkspace,
-    });
+    const none = (status: InvitationEmailStatus) => ({ email, status, invitation: null });
     const [person] = await tx.select({ id: user.id }).from(user).where(eq(user.email, email));
-    let inOtherWorkspace = false;
     if (person) {
       const placement = await this.permissions.placementIn(tx, actor.workspaceId, person.id, scope);
       if (placement === 'in_scope') return none('already_in_scope');
       if (placement === 'in_workspace') return none('in_workspace');
-      inOtherWorkspace = await this.permissions.isInOtherWorkspace(tx, actor.workspaceId, person.id);
     }
 
     const sameScope = and(
@@ -345,7 +345,7 @@ export class InvitationService {
         .returning();
       if (!resent) throw new Error('The invitation was not resent');
       await this.jobs.enqueue(tx, sendInvitationEmailJob, { invitationId: resent.id });
-      return { email, status: 'resent', invitation: toInvitation(resent), inOtherWorkspace };
+      return { email, status: 'resent', invitation: toInvitation(resent) };
     }
 
     const [created] = await tx
@@ -364,6 +364,6 @@ export class InvitationService {
       .returning();
     if (!created) throw new Error('The invitation was not created');
     await this.jobs.enqueue(tx, sendInvitationEmailJob, { invitationId: created.id });
-    return { email, status: 'invited', invitation: toInvitation(created), inOtherWorkspace };
+    return { email, status: 'invited', invitation: toInvitation(created) };
   }
 }

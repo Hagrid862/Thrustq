@@ -14,7 +14,7 @@ const quietApi = createApiClient({ onUnauthorized: () => clearIdentityHints() })
 
 type Send = typeof quietApi;
 
-/** Who is looking at the invitation: nobody signed in, or someone, with the workspace they are in (D13). */
+/** Who is looking at the invitation: nobody signed in, or someone, with the first workspace they are in. */
 export type Visitor =
   | { signedIn: false }
   | { signedIn: true; email: string; workspace: { name: string; slug: string } | null };
@@ -44,11 +44,11 @@ function troubleOf(error: unknown): Trouble {
 
 /** What a lookup says: the same states as the API's, with the details where there are any. */
 export type LookupOutcome =
-  | { kind: 'pending' | 'wrong-account' | 'blocked'; invitation: InvitationDetails }
+  | { kind: 'pending' | 'wrong-account'; invitation: InvitationDetails }
   | { kind: 'expired' | 'revoked' | 'used' }
   | Trouble;
 
-/** `POST /api/invitations/lookup`. Public; with a session it also says `wrong_account` and `blocked`. Never throws. */
+/** `POST /api/invitations/lookup`. Public; with a session it also says `wrong_account`. Never throws. */
 export async function lookupInvitation(token: string, send: Send = quietApi): Promise<LookupOutcome> {
   try {
     const result = await send('post', '/api/invitations/lookup', { body: { token } });
@@ -57,8 +57,6 @@ export async function lookupInvitation(token: string, send: Send = quietApi): Pr
         return { kind: 'pending', invitation: result.invitation };
       case 'wrong_account':
         return { kind: 'wrong-account', invitation: result.invitation };
-      case 'blocked':
-        return { kind: 'blocked', invitation: result.invitation };
       default:
         return { kind: result.status };
     }
@@ -70,7 +68,7 @@ export async function lookupInvitation(token: string, send: Send = quietApi): Pr
 /** What accepting says. `accepted` carries where to go; `signed-out` means the session ended meanwhile. */
 export type AcceptOutcome =
   | { kind: 'accepted'; workspaceSlug: string; teamId: string | null }
-  | { kind: 'wrong-account' | 'blocked' }
+  | { kind: 'wrong-account' }
   | { kind: 'expired' | 'revoked' | 'used' }
   | { kind: 'signed-out' }
   | Trouble;

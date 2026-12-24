@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { ApiData } from '../lib/api/client';
 import { ApiRequestError } from '../lib/api/error';
@@ -7,7 +8,8 @@ import { discardedText, takeDiscarded } from '../lib/auth/forget-others';
 import { checkSession } from '../lib/auth/session-gate';
 import { prepareSignOut, signOut as signOutAndForget } from '../lib/auth/sign-out';
 import { safeReportError } from '../lib/report-error';
-import { routes } from '../lib/routes';
+import { createWorkspacePath, routes } from '../lib/routes';
+import { lastWorkspaceId } from '../lib/sync/identity-hint';
 import type { createWorkspace } from '../lib/workspace/create-workspace';
 import { AuthHeading } from './auth-heading';
 import { Button } from './button';
@@ -25,7 +27,8 @@ type State =
   | { kind: 'checking' }
   /** No usable answer: offline or a server error. */
   | { kind: 'unreachable'; offline: boolean }
-  | { kind: 'create'; email: string }
+  /** `another`: they are in a workspace already, and asked for one more (#716). */
+  | { kind: 'create'; email: string; another: boolean }
   | { kind: 'invite-only'; email: string };
 
 type Props = {
@@ -44,8 +47,9 @@ type Props = {
 const replace = (path: string) => window.location.replace(path);
 
 /**
- * The start page, `/` (F1 steps 3 to 7). `GET /api/auth/me` decides: someone in a workspace goes on to My issues and
- * never sees anything else here; someone who may create one gets `[WS-CREATE]`; everyone else the invite-only state.
+ * The start page, `/` (F1 steps 3 to 7). `GET /api/auth/me` decides: someone in a workspace goes on to My issues (of the
+ * one opened last, #716); someone in none who may create one gets `[WS-CREATE]`; everyone else the invite-only state.
+ * At `createWorkspacePath`, someone who has a workspace and may make another gets the form too.
  * Signed out, the API client sends them to sign-in. Nothing is drawn until the answer is there, so no screen flashes.
  */
 export function StartScreen({
@@ -68,15 +72,20 @@ export function StartScreen({
   useEffect(() => {
     let active = true;
     load().then(
-      ({ user, workspace, canCreateWorkspace }) => {
+      ({ user, workspace, workspaces, canCreateWorkspace }) => {
         if (!active) return;
-        if (workspace) {
-          navigate(routes.myIssues(workspace.slug));
+        // The workspace opened last on this device (#716), else the one joined first.
+        const last = lastWorkspaceId(user.id);
+        const open = workspaces.find(({ id }) => id === last) ?? workspace;
+        const asked = createWorkspacePath === `/${window.location.search}`;
+        if (open && !(asked && canCreateWorkspace)) {
+          navigate(routes.myIssues(open.slug));
           return;
         }
         const count = takeDiscarded();
         if (count > 0) setDiscarded(count);
-        setState({ kind: canCreateWorkspace ? 'create' : 'invite-only', email: user.email });
+        if (!canCreateWorkspace) setState({ kind: 'invite-only', email: user.email });
+        else setState({ kind: 'create', email: user.email, another: Boolean(open) });
       },
       (error: unknown) => {
         if (!active) return;
@@ -104,20 +113,36 @@ export function StartScreen({
       return (
         <FirstRunLayout email={state.email}>
           <div className="flex flex-col gap-24">
-            <AuthHeading body="It starts with a team of the same name and its Triage project. You can rename the workspace later.">
-              Name your workspace
+            <AuthHeading
+              body={
+                state.another
+                  ? 'It gets a team of the same name and its Triage project. Its people, issues and settings are separate from your other workspaces.'
+                  : 'It starts with a team of the same name and its Triage project. You can rename the workspace later.'
+              }
+            >
+              {state.another ? 'Create a workspace' : 'Name your workspace'}
             </AuthHeading>
             <WorkspaceCreateForm
               create={create}
               onCreated={navigate}
-              onOpenWorkspace={() => navigate('/')}
-              onInviteOnly={() => setState({ kind: 'invite-only', email: state.email })}
+              onInviteOnly={() =>
+                state.another ? navigate('/') : setState({ kind: 'invite-only', email: state.email })
+              }
             />
             <div className="flex flex-col gap-8">
-              {/* Pulled out by the text button's padding, so its label lines up with the column. */}
-              <Button variant="text" onClick={changeEmail} className="-ml-8 self-start max-lg:h-44">
-                Use a different email
-              </Button>
+              {state.another ? (
+                <Link
+                  href="/"
+                  className="self-start rounded-4 text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-lg:flex max-lg:h-44 max-lg:items-center"
+                >
+                  Cancel
+                </Link>
+              ) : (
+                // Pulled out by the text button's padding, so its label lines up with the column.
+                <Button variant="text" onClick={changeEmail} className="-ml-8 self-start max-lg:h-44">
+                  Use a different email
+                </Button>
+              )}
               {lost}
             </div>
           </div>

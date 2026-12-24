@@ -76,7 +76,7 @@ export class WebhookManual {
 
   /** `GET /api/webhooks/{webhookId}/deliveries`: the newest `WEBHOOK_DELIVERY_LOG_SIZE` entries, newest first. */
   async list(userId: string, webhookId: string): Promise<WebhookDeliveryList> {
-    const actor = await this.webhooks.ownerActor(this.database.db, userId);
+    const actor = await this.webhooks.ownerOfWebhook(this.database.db, userId, webhookId);
     await this.webhooks.find(this.database.db, actor, webhookId);
     const rows = await this.database.db
       .select()
@@ -155,7 +155,7 @@ export class WebhookManual {
     >,
   ): Promise<WebhookDelivery> {
     return this.database.transaction(async (tx) => {
-      const actor = await this.webhooks.ownerActor(tx, userId);
+      const actor = await this.webhooks.ownerOfWebhook(tx, userId, webhookId);
       const hook = await this.webhooks.lock(tx, actor, webhookId);
       const entry = await plan(tx);
       await this.assertSendable(tx, hook);

@@ -46,7 +46,9 @@ export async function preflight(client: ThrustqClient, mapping: Mapping, options
     ]);
   } catch (error) {
     if (apiStatus(error) !== 404 && apiStatus(error) !== 400) throw error;
-    throw new PreflightError([`no workspace ${workspaceId} that the token’s person is in (check --workspace)`]);
+    throw new PreflightError([
+      `no workspace ${workspaceId} that the token reaches: a token is for the workspace it was made in (check --workspace)`,
+    ]);
   }
   if (options.mode !== 'verify') resolveTargets(mapping, targets[0].teams, targets[1].projects);
 }

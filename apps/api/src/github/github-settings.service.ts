@@ -24,7 +24,7 @@ type IntegrationRow = typeof githubIntegration.$inferSelect;
 
 /**
  * The settings of the integration (docs/guides/github.md). Owners only: someone in no workspace gets 404, a member 403,
- * and everything is of the signed-in person's current workspace (D13).
+ * and everything is of the workspace named (`PermissionService.actingWorkspace`, #716).
  */
 @Injectable()
 export class GithubSettings {
@@ -40,8 +40,8 @@ export class GithubSettings {
     this.appUrl = config.PUBLIC_APP_URL;
   }
 
-  async get(userId: string): Promise<GithubIntegrationState> {
-    const actor = await this.ownerActor(this.database.db, userId);
+  async get(userId: string, workspaceId?: string): Promise<GithubIntegrationState> {
+    const actor = await this.ownerActor(this.database.db, userId, workspaceId);
     const [row] = await this.database.db
       .select()
       .from(githubIntegration)
@@ -50,9 +50,9 @@ export class GithubSettings {
     return { integration: this.toIntegration(row, await isPaused(this.permissions, this.database.db, row)) };
   }
 
-  async create(userId: string): Promise<GithubIntegrationWithSecret> {
+  async create(userId: string, workspaceId?: string): Promise<GithubIntegrationWithSecret> {
     return this.database.transaction(async (tx) => {
-      const actor = await this.ownerActor(tx, userId);
+      const actor = await this.ownerActor(tx, userId, workspaceId);
       // The id is needed before the row: the secret is bound to it.
       const { rows } = await tx.execute<{ id: string }>(sql`select uuidv7() as id`);
       const id = rows[0]?.id ?? '';
@@ -73,9 +73,13 @@ export class GithubSettings {
     });
   }
 
-  async update(userId: string, input: UpdateGithubIntegration): Promise<GithubIntegration> {
+  async update(
+    userId: string,
+    workspaceId: string | undefined,
+    input: UpdateGithubIntegration,
+  ): Promise<GithubIntegration> {
     return this.database.transaction(async (tx) => {
-      const actor = await this.ownerActor(tx, userId);
+      const actor = await this.ownerActor(tx, userId, workspaceId);
       const [row] = await tx
         .update(githubIntegration)
         .set({ linkCommits: input.linkCommits })
@@ -87,9 +91,9 @@ export class GithubSettings {
   }
 
   /** A new secret, shown once. The old one stops working at once. The owner now answers for the integration. */
-  async rotateSecret(userId: string): Promise<GithubIntegrationWithSecret> {
+  async rotateSecret(userId: string, workspaceId?: string): Promise<GithubIntegrationWithSecret> {
     return this.database.transaction(async (tx) => {
-      const actor = await this.ownerActor(tx, userId);
+      const actor = await this.ownerActor(tx, userId, workspaceId);
       const [current] = await tx
         .select({ id: githubIntegration.id })
         .from(githubIntegration)
@@ -109,9 +113,9 @@ export class GithubSettings {
   }
 
   /** Disconnects. The links already made stay on their issues. */
-  async remove(userId: string): Promise<GithubIntegrationState> {
+  async remove(userId: string, workspaceId?: string): Promise<GithubIntegrationState> {
     return this.database.transaction(async (tx) => {
-      const actor = await this.ownerActor(tx, userId);
+      const actor = await this.ownerActor(tx, userId, workspaceId);
       const [row] = await tx
         .delete(githubIntegration)
         .where(eq(githubIntegration.workspaceId, actor.workspaceId))
@@ -123,9 +127,13 @@ export class GithubSettings {
   }
 
   /** The workspace's branch name format. It syncs, so every member's "Copy git branch name" uses it. */
-  async setBranchFormat(userId: string, input: UpdateGitSettings): Promise<GitSettings> {
+  async setBranchFormat(
+    userId: string,
+    workspaceId: string | undefined,
+    input: UpdateGitSettings,
+  ): Promise<GitSettings> {
     return this.database.transaction(async (tx) => {
-      const actor = await this.ownerActor(tx, userId);
+      const actor = await this.ownerActor(tx, userId, workspaceId);
       const { branchFormat } = input;
       const [row] = await tx
         .insert(gitSettings)
@@ -143,7 +151,7 @@ export class GithubSettings {
   }
 
   async automation(userId: string, teamId: string): Promise<GitAutomation> {
-    const actor = await this.ownerActor(this.database.db, userId);
+    const actor = await this.ownerOfTeam(this.database.db, userId, teamId);
     await this.permissions.assertCanSeeTeam(this.database.db, actor, teamId);
     const [row] = await this.database.db
       .select({ rules: teamGitAutomation.rules })
@@ -154,7 +162,7 @@ export class GithubSettings {
 
   async setAutomation(userId: string, teamId: string, rules: GitAutomation): Promise<GitAutomation> {
     return this.database.transaction(async (tx: Transaction) => {
-      const actor = await this.ownerActor(tx, userId);
+      const actor = await this.ownerOfTeam(tx, userId, teamId);
       await this.permissions.assertCanSeeTeam(tx, actor, teamId);
       await tx
         .insert(teamGitAutomation)
@@ -164,10 +172,15 @@ export class GithubSettings {
     });
   }
 
-  private async ownerActor(client: Client, userId: string): Promise<Actor> {
-    const workspace = await this.permissions.currentWorkspace(client, userId);
-    if (!workspace) throw new NotFoundException();
-    const actor = { userId, workspaceId: workspace.id };
+  private async ownerActor(client: Client, userId: string, workspaceId?: string): Promise<Actor> {
+    const actor = await this.permissions.actingWorkspace(client, userId, workspaceId);
+    await this.permissions.assertOwner(client, actor);
+    return actor;
+  }
+
+  /** `ownerActor` in the workspace of the team named: 404 for one that doesn't exist. */
+  private async ownerOfTeam(client: Client, userId: string, teamId: string): Promise<Actor> {
+    const actor = await this.permissions.actorOfRow(client, userId, 'team', teamId);
     await this.permissions.assertOwner(client, actor);
     return actor;
   }

@@ -55,6 +55,17 @@ describe('useSignOut', () => {
     expect(perform).not.toHaveBeenCalled();
   });
 
+  it('names the other workspaces that hold some of them (#716)', async () => {
+    const prepare = vi.fn(async () => 2);
+    const elsewhere = vi.fn(async () => ['Globex']);
+    const user = userEvent.setup();
+    render(<SignOutButton prepare={prepare} countDrafts={async () => 0} elsewhere={elsewhere} />);
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect((await screen.findByRole('alertdialog')).textContent).toContain(
+      'not reached the server yet. Some of it is in Globex: to keep it, open that workspace while online before signing out. Signing out',
+    );
+  });
+
   it('says "1 change has" for one', async () => {
     const { user } = setup({ unsent: 1 });
     await user.click(screen.getByRole('button', { name: 'Sign out' }));

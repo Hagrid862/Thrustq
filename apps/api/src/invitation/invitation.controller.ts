@@ -10,6 +10,8 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
+  type ActingWorkspaceQuery,
+  actingWorkspaceQuerySchema,
   type CreateEmailInvitations,
   type CreateEmailInvitationsResult,
   type CreateLinkInvitation,
@@ -37,7 +39,9 @@ import { InvitationService } from './invitation.service.js';
 @ApiForbiddenResponse({
   description: 'The person is a member or guest, or an admin acting on an owner invitation or role',
 })
-@ApiNotFoundResponse({ description: 'The person is in no workspace, or the team, project or invitation is not theirs' })
+@ApiNotFoundResponse({
+  description: 'No such workspace for this person, or the team, project or invitation is not theirs',
+})
 export class InvitationController {
   constructor(private readonly invitations: InvitationService) {}
 
@@ -54,9 +58,10 @@ export class InvitationController {
   @ApiTooManyRequestsResponse({ description: 'Too many invitations from this workspace. `Retry-After` says when.' })
   inviteByEmail(
     @SignedIn() signedIn: RequestUser,
+    @Query({ schema: actingWorkspaceQuerySchema }) query: ActingWorkspaceQuery,
     @Body({ schema: createEmailInvitationsSchema }) body: CreateEmailInvitations,
   ): Promise<CreateEmailInvitationsResult> {
-    return this.invitations.inviteByEmail(signedIn.userId, body);
+    return this.invitations.inviteByEmail(signedIn.userId, query.workspace_id, body);
   }
 
   /** A single-use invitation link for the workspace, team or project. The link is in the answer and shown once. */
@@ -67,9 +72,10 @@ export class InvitationController {
   @ApiTooManyRequestsResponse({ description: 'Too many invitations from this workspace. `Retry-After` says when.' })
   createLink(
     @SignedIn() signedIn: RequestUser,
+    @Query({ schema: actingWorkspaceQuerySchema }) query: ActingWorkspaceQuery,
     @Body({ schema: createLinkInvitationSchema }) body: CreateLinkInvitation,
   ): Promise<CreateLinkInvitationResult> {
-    return this.invitations.createLink(signedIn.userId, body);
+    return this.invitations.createLink(signedIn.userId, query.workspace_id, body);
   }
 
   /** The pending invitations (not accepted, revoked or expired), of a team or project when `teamId` or `projectId` is given. */

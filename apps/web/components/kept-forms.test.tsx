@@ -133,9 +133,9 @@ describe('forms across a load the app makes', () => {
     expect(readKeptCreateDraft(owner)).toBeNull();
 
     earlier();
-    clearKeptForms(owner);
+    clearKeptForms([owner]);
     expect(readKeptCreateDraft(owner)?.title).toBe('Ship');
-    clearKeptForms(ben);
+    clearKeptForms([ben]);
     expect(window.sessionStorage.getItem(key)).toBeNull();
 
     earlier();
@@ -146,7 +146,7 @@ describe('forms across a load the app makes', () => {
   it('clears the forms of everyone but the person kept', () => {
     window.sessionStorage.setItem(`thrustq:kept:${ANA}:${WORKSPACE}:team`, '{"since":null,"value":{}}');
     window.sessionStorage.setItem(`thrustq:kept:${BEN}:${WORKSPACE}:team`, '{"since":null,"value":{}}');
-    clearKeptForms(ben);
+    clearKeptForms([ben]);
     expect(readKeptForm(ana, 'team')).toBeNull();
     expect(readKeptForm(ben, 'team')).not.toBeNull();
   });

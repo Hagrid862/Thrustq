@@ -25,8 +25,8 @@ In the workspace menu, and in `⌘K` as **Go to Labels** (`/{workspace}/labels`)
 
 Every change here needs a connection.
 
-- **Merge into…** puts the chosen label on every issue that has this one, then deletes this one. An issue that already has the chosen label, or another label of its group, keeps what it has.
-- **Delete…** of a label takes it off every issue. Deleting a group keeps its labels, on their issues, in no group.
+- **Merge into…** puts the chosen label on every issue and [issue template](../architecture/data-model.md#issue_template) that has this one, then deletes this one. An issue that already has the chosen label, or another label of its group, keeps what it has.
+- **Delete…** of a label takes it off every issue and template. Deleting a group keeps its labels, on their issues, in no group.
 
 Neither can be undone. Neither writes Activity on the issues: it is a change of the workspace's labels, not something done to one issue. So it sends no webhook event per issue and doesn't reset the [auto-close](issue-lifecycle.md) clock.
 

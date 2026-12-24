@@ -17,6 +17,7 @@ import {
   issueLabel,
   issueRelation,
   issueSubscription,
+  issueTemplate,
   label,
   milestone,
   notification,
@@ -67,6 +68,7 @@ export const syncTables: Partial<Record<SyncEntity, PgTable>> = {
   favorite,
   issue_git_link: issueGitLink,
   git_settings: gitSettings,
+  issue_template: issueTemplate,
 };
 
 export function syncTableOf(entity: SyncEntity): PgTable {

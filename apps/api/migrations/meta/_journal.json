@@ -337,6 +337,13 @@
       "when": 1798077871492,
       "tag": "0047_add-estimates",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798079740129,
+      "tag": "0048_issue-templates",
+      "breakpoints": true
     }
   ]
 }

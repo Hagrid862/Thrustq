@@ -772,6 +772,10 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'reaction.remove',
       'label.create',
       'label.update',
+      // Of a team; the workspace's own templates are the owners' (`issue-template.spec.ts`).
+      'issue_template.create',
+      'issue_template.update',
+      'issue_template.delete',
       'saved_view.create',
       'saved_view.update',
       'saved_view.delete',

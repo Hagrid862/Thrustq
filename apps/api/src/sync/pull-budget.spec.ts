@@ -53,7 +53,7 @@ const MAX_STATEMENTS = 29;
  * 2,000 rows each instead of one select, and one statement to plan the cursors. At 5,000 issues, three of them (issues,
  * aliases, Activity) take three fetches.
  */
-const MAX_FIRST_SYNC_STATEMENTS = MAX_STATEMENTS + 17;
+const MAX_FIRST_SYNC_STATEMENTS = MAX_STATEMENTS + 18;
 /** Bind parameters of the largest statement of a pull, whatever the size of the workspace or of the held lists. */
 const MAX_PARAMETERS = 12;
 

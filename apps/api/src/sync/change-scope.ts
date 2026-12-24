@@ -17,6 +17,7 @@ import {
   issueLabel,
   issueRelation,
   issueSubscription,
+  issueTemplate,
   label,
   milestone,
   notification,
@@ -60,9 +61,10 @@ export interface ChangeTarget extends ChangeScope {
  * team's members and the owners. `project`: who can see the project, and with a reference, the named project too.
  * `user`: that person only, and for a row under an issue, only while they can see its project. `shared`: a saved view
  * (P5, #444), in the user scope while it is personal and in the team scope (with its project, when it is a view of
- * one) while it is shared with a team.
+ * one) while it is shared with a team. `template`: an issue template (#703), in the project scope when it names a
+ * project, else in the team scope when it is a team's, else in the workspace scope.
  */
-export type SyncScope = 'workspace' | 'team' | 'project' | 'user' | 'shared';
+export type SyncScope = 'workspace' | 'team' | 'project' | 'user' | 'shared' | 'template';
 
 type ColumnRule = 'always' | 'maybe' | 'never';
 
@@ -75,6 +77,8 @@ export const scopeColumnRules: { readonly [S in SyncScope]: { readonly [C in key
   // Either the person's own (`userId` alone), or a team's (`teamId`, and `projectId` for a view of a project), never both:
   // `scopeViolations` checks that pair, the table can only say each column may be set.
   shared: { projectId: 'maybe', refProjectId: 'never', teamId: 'maybe', userId: 'maybe' },
+  // At most one of `projectId` and `teamId`: `scopeViolations` checks that.
+  template: { projectId: 'maybe', refProjectId: 'never', teamId: 'maybe', userId: 'never' },
 };
 
 /**
@@ -115,6 +119,7 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   favorite: 'user',
   issue_git_link: 'project',
   git_settings: 'workspace',
+  issue_template: 'template',
 };
 
 /**
@@ -140,6 +145,7 @@ export function scopeViolations(entity: SyncEntity, scope: ChangeScope): (keyof 
   }
   return (Object.keys(rules) as (keyof ChangeScope)[]).filter((column) => {
     const set = scope[column] !== null;
+    if (kind === 'template' && column === 'teamId' && set && scope.projectId !== null) return true;
     return (rules[column] === 'never' && set) || (rules[column] === 'always' && !set);
   });
 }
@@ -206,6 +212,7 @@ export interface ScopeRows {
   favorite: { id: string; workspaceId: string; userId: string };
   issue_git_link: { id: string; issueId: string };
   git_settings: { id: string; workspaceId: string };
+  issue_template: { id: string; workspaceId: string; teamId: string | null; projectId: string | null };
 }
 
 // Every synced entity has a scope rule: this fails to compile when the shared list gains one.
@@ -653,6 +660,23 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         .where(isAnyUuid(favorite.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { userId: row.userId })),
   },
+  // An issue template: who sees its project, else who sees its team, else the workspace.
+  issue_template: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: issueTemplate.id,
+          workspaceId: issueTemplate.workspaceId,
+          teamId: issueTemplate.teamId,
+          projectId: issueTemplate.projectId,
+        })
+        .from(issueTemplate)
+        .where(isAnyUuid(issueTemplate.id, ids)),
+    targets: async (_client, rows) =>
+      rows.map((row) =>
+        target(row.id, row.workspaceId, row.projectId !== null ? { projectId: row.projectId } : { teamId: row.teamId }),
+      ),
+  },
 };
 
 /**
@@ -816,6 +840,11 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
   issue_git_link: (also) =>
     sql`${scopeColumns(issueGitLink.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} ${fromUnderIssue(issueGitLink, issueGitLink.issueId)}`,
   git_settings: () => sql`${scopeColumns(gitSettings.id, gitSettings.workspaceId)} from ${gitSettings}`,
+  issue_template: () =>
+    sql`${scopeColumns(issueTemplate.id, issueTemplate.workspaceId, {
+      projectId: issueTemplate.projectId,
+      teamId: sql`case when ${issueTemplate.projectId} is null then ${issueTemplate.teamId} end`,
+    })} from ${issueTemplate}`,
 };
 
 /**

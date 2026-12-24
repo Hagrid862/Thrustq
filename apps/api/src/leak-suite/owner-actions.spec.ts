@@ -461,6 +461,20 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
     // Anything that names the private project's issue, comment or saved view is `not_found` to someone who can't see
     // it: the same answer as for an id that does not exist, so a write confirms nothing. (The pull's `inconsistent` and
     // purge paths are in `pull-paths.spec.ts`.)
+    const template = (w: World) => ({
+      name: 'zq-planted template',
+      title: '',
+      description: '',
+      status: null,
+      priority: null,
+      assignee_id: null,
+      label_ids: [],
+      project_id: w.ids.projectS,
+      due_in_days: null,
+      estimate: null,
+      sub_issues: [],
+      repeat: null,
+    });
     const writes: readonly { name: string; args: (w: World, viewer: Viewer) => Record<string, unknown> }[] = [
       { name: 'issue.create', args: (w) => ({ id: uuid7(), project_id: w.ids.projectS, title: 'zq-planted issue' }) },
       { name: 'issue.set_title', args: (w) => ({ issue_id: w.ids.issueS, title: 'zq-planted title' }) },
@@ -489,6 +503,12 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       },
       { name: 'project_update.edit', args: (w) => ({ project_update_id: w.ids.updateS, body: 'zq-planted edit' }) },
       { name: 'project_update.delete', args: (w) => ({ project_update_id: w.ids.updateS }) },
+      {
+        name: 'issue_template.create',
+        args: (w) => ({ ...template(w), id: uuid7(), team_id: w.ids.teamT }),
+      },
+      { name: 'issue_template.update', args: (w) => ({ ...template(w), template_id: w.ids.templateS }) },
+      { name: 'issue_template.delete', args: (w) => ({ template_id: w.ids.templateS }) },
       { name: 'issue.move', args: (w) => ({ issue_id: w.ids.issueS, project_id: w.ids.projectP }) },
       { name: 'issue.delete', args: (w) => ({ issue_id: w.ids.issueS }) },
       { name: 'issue.restore', args: (w) => ({ issue_id: w.ids.issueS }) },

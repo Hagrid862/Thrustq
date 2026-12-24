@@ -19,6 +19,7 @@ import {
   createIssueGitLink,
   createIssueLabel,
   createIssueSubscription,
+  createIssueTemplate,
   createLabel,
   createMilestone,
   createNotification,
@@ -102,6 +103,8 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
     const inTeam = [...rng.subset(members, 0.55), ...rng.subset(owners, 0.3)];
     for (const userId of inTeam) await createTeamMember(db, { teamId: team.id, userId });
     const projects = [team.defaultProjectId];
+    // A template of each team (#703), so the runs have some to edit, delete and lose. Not drawn from `rng`.
+    await createIssueTemplate(db, { workspaceId, teamId: team.id, createdBy: owners[0] as string });
     for (let p = rng.between(1, 2); p > 0; p--) {
       const access = rng.chance(0.5) ? 'private' : 'public';
       const created = await createProject(db, { teamId: team.id, access });
@@ -883,7 +886,54 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       return target ? { name: 'project_update.delete', args: { project_update_id: target.id } } : null;
     },
   ],
+  // Issue templates (#703): one's scope follows the project it names, so updates move rows between scopes.
+  [
+    4,
+    (p, userId) => {
+      const project = p.rng.chance(0.4) ? p.projectFor(userId) : undefined;
+      const team = project ? project.team_id : p.rng.chance(0.5) ? p.rng.maybePick(p.teams())?.id : undefined;
+      return {
+        name: 'issue_template.create',
+        args: { id: p.rng.uuid7(), team_id: team ?? null, ...templateFields(p, project?.id ?? null) },
+      };
+    },
+  ],
+  [
+    4,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.world.rows.issue_template);
+      if (!target) return null;
+      const project = p.rng.chance(0.5) ? p.projectFor(userId) : undefined;
+      const projectId = project && project.team_id === target.team_id ? project.id : null;
+      return { name: 'issue_template.update', args: { template_id: target.id, ...templateFields(p, projectId) } };
+    },
+  ],
+  [
+    1,
+    (p) => {
+      const target = p.rng.maybePick(p.world.rows.issue_template);
+      return target ? { name: 'issue_template.delete', args: { template_id: target.id } } : null;
+    },
+  ],
 ];
+
+/** Everything a person edits of a template; a schedule only with a project. */
+function templateFields(p: Planner, projectId: string | null) {
+  return {
+    name: `Template ${p.rng.hex(4)}`,
+    title: '',
+    description: '',
+    status: null,
+    priority: null,
+    assignee_id: null,
+    label_ids: [],
+    project_id: projectId,
+    due_in_days: null,
+    estimate: null,
+    sub_issues: [],
+    repeat: projectId !== null && p.rng.chance(0.3) ? { unit: 'week', every: 1, from: '2030-01-01' } : null,
+  };
+}
 
 /** Owner-only mutations: planned for an owner nine times in ten. */
 const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [

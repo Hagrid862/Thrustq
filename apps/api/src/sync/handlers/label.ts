@@ -4,6 +4,7 @@ import { isAnyUuid, type Transaction } from '../../database/database.js';
 import { issue, issueLabel, label } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
+import { lockTemplatesWith, replaceTemplateLabel } from './issue-template.js';
 
 // The workspace's labels and their groups (docs/product/labels.md). A group is a label with `is_group`: it holds labels,
 // is never on an issue, and an issue has at most one label of it.
@@ -205,6 +206,7 @@ export const labelDelete: MutationHandler<'label.delete'> = async ({ label_id },
   const { tx } = context;
   await assertOwnerOf(context, label_id);
   await lockIssuesWith(tx, label_id);
+  await lockTemplatesWith(context, label_id);
   // Children before their group, the order an add takes the two in.
   await tx.select({ id: label.id }).from(label).where(eq(label.parentId, label_id)).orderBy(label.id).for('update');
   if (!(await lockLabel(context, label_id, 'update'))) throw notFound();
@@ -217,6 +219,7 @@ export const labelDelete: MutationHandler<'label.delete'> = async ({ label_id },
     .set({ parentId: null })
     .where(eq(label.parentId, label_id))
     .returning({ id: label.id });
+  await replaceTemplateLabel(context, label_id, null);
   const removed = await tx.delete(label).where(eq(label.id, label_id)).returning();
 
   if (links.length > 0) await changes.delete(tx, 'issue_label', links);
@@ -238,6 +241,7 @@ export const labelMerge: MutationHandler<'label.merge'> = async ({ label_id, int
   await assertOwnerOf(context, label_id, into_label_id);
   if (label_id === into_label_id) throw invalidLabel('A label can’t be merged into itself');
   await lockIssuesWith(tx, label_id);
+  await lockTemplatesWith(context, label_id);
   // Both in id order, so two merges of the same pair can't wait for each other.
   const locked = new Map<string, LabelRow>();
   for (const id of [label_id, into_label_id].sort()) {
@@ -274,6 +278,7 @@ export const labelMerge: MutationHandler<'label.merge'> = async ({ label_id, int
       .returning({ id: issueLabel.id });
     added.push(...rows.map((row) => row.id));
   }
+  await replaceTemplateLabel(context, label_id, target);
   const removed = await tx.delete(label).where(eq(label.id, label_id)).returning();
 
   if (links.length > 0) await changes.delete(tx, 'issue_label', links);

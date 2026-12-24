@@ -340,11 +340,14 @@ function columnsOf(
 ): { key: string; value: string; status?: GroupRef['status']; issueIds: readonly string[] }[] {
   const inCategory = teamStatuses.filter((status) => status.category === category);
   if (inCategory.length === 0) return [{ key: groupKey('status', category), value: category, issueIds }];
+  // `statusOfIssue` without its sort for every issue: an issue with no status of this category is in the first one.
+  const first = statusOfIssue(inCategory, { status: category })?.id;
+  const known = new Set(inCategory.map((status) => status.id));
   const shown = new Map(
     inCategory.length > 1
       ? issueIds.map((id) => {
-          const issue = query.row('issue', id);
-          return [id, issue && statusOfIssue(inCategory, issue)?.id];
+          const statusId = query.row('issue', id)?.status_id;
+          return [id, statusId && known.has(statusId) ? statusId : first];
         })
       : [],
   );

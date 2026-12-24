@@ -5,6 +5,7 @@ import {
   type FilterableIssue,
   ISSUE_FILTER_NESTED_VERSION,
   ISSUE_FILTER_RELATION_VALUES,
+  ISSUE_FILTER_SLA_VALUES,
   ISSUE_FILTER_VERSION,
   type IssueFilter,
   type IssueFilterCondition,
@@ -173,6 +174,29 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
         .set({ completedAt: hours(ageHours[(index * 9) % ageHours.length] as number) })
         .where(and(eq(issue.id, issueId), eq(issue.status, 'done')));
     }
+    // SLAs (#810), away from every edge of a state: none, running on track, at risk (by the day and by the quarter),
+    // breached, met and missed. `[started hours ago, due in hours, finished hours ago]`.
+    const clocks = [
+      null,
+      [1, 100, null],
+      [100, 2, null],
+      [9, 1, null],
+      [1, 9, null],
+      [50, -5, null],
+      [50, -5, 10],
+      [50, -10, 5],
+    ] as const;
+    for (const [index, issueId] of made90.entries()) {
+      const sla = clocks[(index * 3) % clocks.length];
+      await db
+        .update(issue)
+        .set({
+          slaStartedAt: sla ? hours(sla[0]) : null,
+          slaBreachesAt: sla ? hours(-sla[1]) : null,
+          slaCompletedAt: sla && sla[2] !== null ? hours(sla[2]) : null,
+        })
+        .where(eq(issue.id, issueId));
+    }
     statusIds = (await db.select({ id: teamStatus.id }).from(teamStatus).where(eq(teamStatus.teamId, team.id))).map(
       (row) => row.id,
     );
@@ -196,6 +220,9 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
           estimate: issue.estimate,
           description: issue.description,
           completed_at: issue.completedAt,
+          sla_started_at: issue.slaStartedAt,
+          sla_breaches_at: issue.slaBreachesAt,
+          sla_completed_at: issue.slaCompletedAt,
         })
         .from(issue)
         .innerJoin(project, eq(project.id, issue.projectId))
@@ -207,6 +234,9 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
       created_at: row.created_at.toISOString(),
       updated_at: row.updated_at.toISOString(),
       completed_at: row.completed_at?.toISOString() ?? null,
+      sla_started_at: row.sla_started_at?.toISOString() ?? null,
+      sla_breaches_at: row.sla_breaches_at?.toISOString() ?? null,
+      sla_completed_at: row.sla_completed_at?.toISOString() ?? null,
     }));
     // The rule of the Subscribe button (`lib/notification/subscription.ts` in the web app), over the rows made here.
     const choices = await db.select().from(issueSubscription).where(eq(issueSubscription.userId, owner));
@@ -315,6 +345,7 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
       subscriber: ['me'],
       content: ['zolw', 'ŻÓŁW', '50%', 'a_b', '\\ path', 'filtered 1', 'GAMMA', '%', '_', 'nothing-here'],
       completed: ['last_24h', 'last_7d', 'last_30d', `..${day(-7)}`, `${day(-1)}..`],
+      sla: ISSUE_FILTER_SLA_VALUES,
     };
     const fields = Object.keys(pools) as IssueFilterField[];
     const operators: IssueFilterOperator[] = ['is_any_of', 'is_none_of', 'is_empty', 'is_not_empty'];
@@ -455,6 +486,15 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
           { field: 'completed', op: 'is_any_of', values: [`${day(-9)}..${day(-2)}`] },
           { field: 'completed', op: 'is_empty' },
           { field: 'completed', op: 'is_not_empty' },
+          // #810: the states of the SLA.
+          ...ISSUE_FILTER_SLA_VALUES.map((value) => ({
+            field: 'sla' as const,
+            op: 'is_any_of' as const,
+            values: [value],
+          })),
+          { field: 'sla', op: 'is_none_of', values: ['breached', 'missed'] },
+          { field: 'sla', op: 'is_empty' },
+          { field: 'sla', op: 'is_not_empty' },
         ] satisfies IssueFilterCondition[]
       ).map(
         (condition): IssueFilter => ({ version: ISSUE_FILTER_NESTED_VERSION, match: 'all', conditions: [condition] }),

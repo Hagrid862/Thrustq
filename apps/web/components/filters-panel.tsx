@@ -17,6 +17,7 @@ import {
   NO_MILESTONE_NAME,
   NO_PARENT_NAME,
   NO_RELATION_NAME,
+  NO_SLA_NAME,
   NOT_COMPLETED_NAME,
   rangeName,
 } from '../lib/filters/chips';
@@ -115,6 +116,7 @@ const EXCLUSIVE_NONE: Partial<Record<FilterField, { value: string; name: string;
   relation: { value: NO_RELATION, name: NO_RELATION_NAME, others: 'relations' },
   estimate: { value: 'none', name: NO_ESTIMATE_NAME, others: 'estimates' },
   completed: { value: 'none', name: NOT_COMPLETED_NAME, others: 'dates' },
+  sla: { value: 'none', name: NO_SLA_NAME, others: 'SLA states' },
 };
 
 function announceExclusive(field: FilterField, current: readonly string[], value: string) {

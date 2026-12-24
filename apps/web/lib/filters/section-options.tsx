@@ -6,7 +6,9 @@ import {
   ISSUE_FILTER_CYCLE_KEYWORDS,
   ISSUE_FILTER_DUE_VALUES,
   ISSUE_FILTER_RELATION_VALUES,
+  ISSUE_FILTER_SLA_VALUES,
   issuePrioritySchema,
+  slaHoursOf,
 } from '@thrustq/shared';
 import { Avatar } from '../../components/avatar';
 import { filterValueName } from '../../components/filter-bar';
@@ -29,8 +31,10 @@ import {
   NO_MILESTONE_NAME,
   NO_PARENT_NAME,
   NO_RELATION_NAME,
+  NO_SLA_NAME,
   NOT_COMPLETED_NAME,
   RELATION_NAMES,
+  SLA_STATE_NAMES,
   SUBSCRIBER_ME_NAME,
 } from './chips';
 import { type FilterField, isRange, NO_ASSIGNEE, NO_CYCLE, NO_DUE_DATE, NO_LABEL } from './model';
@@ -43,6 +47,7 @@ export type Selected = { field: FilterField; value: string };
 export type FieldOption = Omit<FilterSectionOption, 'checked'>;
 
 const priorityOrder = issuePrioritySchema.options;
+const SLA_PRIORITIES = priorityOrder.filter((priority) => priority !== 'none');
 
 /**
  * What the panel and the groups dialog offer for each field: the "none" row first where the field has one (left out with
@@ -62,6 +67,7 @@ export function useFieldOptions(scope: FilterScope, selected: readonly Selected[
       case 'updated':
       case 'completed':
       case 'subscriber':
+      case 'sla':
         return true;
       // The texts the person typed are their own options.
       case 'content':
@@ -97,6 +103,9 @@ export function useFieldOptions(scope: FilterScope, selected: readonly Selected[
 
   // Triage is offered where a queue is on, or while it is picked: nothing is in it otherwise (#708).
   const triage = useQuery('any-triage-queue', (query) => query.rows('team').some((team) => team.triage_enabled));
+  const slaRules = useQuery('any-sla-rules', (query) =>
+    query.rows('team').some((team) => SLA_PRIORITIES.some((priority) => slaHoursOf(team, priority) !== null)),
+  );
   const listed = (field: FilterField): FieldOption[] => {
     switch (field) {
       case 'status':
@@ -159,6 +168,8 @@ export function useFieldOptions(scope: FilterScope, selected: readonly Selected[
         return options.estimate.map((option) => ({ value: option.value, label: option.name }));
       case 'subscriber':
         return [{ value: 'me', label: SUBSCRIBER_ME_NAME }];
+      case 'sla':
+        return ISSUE_FILTER_SLA_VALUES.map((value) => ({ value, label: SLA_STATE_NAMES[value] }));
       case 'content':
         return [];
     }
@@ -184,6 +195,8 @@ export function useFieldOptions(scope: FilterScope, selected: readonly Selected[
         return { value: 'none', label: NO_ESTIMATE_NAME };
       case 'completed':
         return { value: 'none', label: NOT_COMPLETED_NAME };
+      case 'sla':
+        return { value: 'none', label: NO_SLA_NAME };
       default:
         return undefined;
     }
@@ -210,6 +223,9 @@ export function useFieldOptions(scope: FilterScope, selected: readonly Selected[
       case 'team_status':
       case 'estimate':
         return options[field].length > 0;
+      // Only where a team has SLA rules: nothing has one otherwise.
+      case 'sla':
+        return slaRules;
       default:
         return true;
     }

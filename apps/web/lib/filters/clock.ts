@@ -95,7 +95,12 @@ export function filterContext(
   };
 }
 
-/** Whether a condition reads the clock: the dates and the cycle's `current` and `upcoming`. */
+/** Whether a condition reads the state of an SLA, which turns at a minute of its own, not on the hour. */
+function readsTheMinute(filters: IssueFilters): boolean {
+  return issueFilterConditions(filters).some((condition) => condition.field === 'sla' && 'values' in condition);
+}
+
+/** Whether a condition reads the clock: the dates, the cycle's `current` and `upcoming`, and the SLA's state. */
 function readsTheClock(filters: IssueFilters): boolean {
   return issueFilterConditions(filters).some(
     (condition) =>
@@ -103,6 +108,7 @@ function readsTheClock(filters: IssueFilters): boolean {
       condition.field === 'created' ||
       condition.field === 'updated' ||
       condition.field === 'completed' ||
+      (condition.field === 'sla' && 'values' in condition) ||
       (condition.field === 'cycle' &&
         'values' in condition &&
         condition.values.some((value) => value === 'current' || value === 'upcoming')),
@@ -114,9 +120,10 @@ const listeners = new Set<() => void>();
 let ticker: ReturnType<typeof setInterval> | undefined;
 
 /** The text that changes when the answer to "overdue", "last 24 hours" or "current" can: the date, and the hour. */
-function clockText(): string {
+function clockText(toTheMinute: boolean): string {
   const now = new Date();
-  return `${localDate(now, browserTimeZone())}T${now.getUTCHours()}`;
+  const hour = `${localDate(now, browserTimeZone())}T${now.getUTCHours()}`;
+  return toTheMinute ? `${hour}:${now.getUTCMinutes()}` : hour;
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -136,14 +143,15 @@ function subscribe(onChange: () => void): () => void {
 
 /**
  * Part of the key of a filtered selection: empty while the filters don't read the clock, so those lists never wake up,
- * and otherwise the date and the hour, so a list left open past midnight (or past the 24-hour mark of an issue) is
+ * and otherwise the date and the hour (the minute too for an SLA filter), so a list left open past midnight (or past the 24-hour mark of an issue) is
  * selected again. The windows drift by at most an hour, which is what "last 24 hours" means to a person reading a list.
  */
 export function useFilterClockKey(filters: IssueFilters | undefined): string {
   const reads = filters !== undefined && readsTheClock(filters);
+  const toTheMinute = filters !== undefined && readsTheMinute(filters);
   return useSyncExternalStore(
     subscribe,
-    () => (reads ? clockText() : ''),
+    () => (reads ? clockText(toTheMinute) : ''),
     () => '',
   );
 }

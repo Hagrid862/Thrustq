@@ -25,6 +25,7 @@ export const DEFAULT_COLLAPSED: readonly FilterField[] = [
   'subscriber',
   'content',
   'completed',
+  'sla',
 ];
 
 /**
@@ -41,6 +42,7 @@ const ADDED_LATER: readonly FilterField[] = [
   'subscriber',
   'content',
   'completed',
+  'sla',
 ];
 
 /** The sections there were before #433, whose choice a person may have stored as a plain list of collapsed fields. */

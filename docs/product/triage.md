@@ -76,8 +76,9 @@ Only a person who can see the issue at that moment is told. The switches of Remi
 
 Lists and boards can be **ordered by SLA** (display options): the nearest running deadline first, issues without one last.
 
+They can also be **filtered by SLA** ([#810](https://github.com/Hagrid862/Thrustq/issues/810)): On track, At risk, Breached, Met, Missed or No SLA. A saved view keeps the filter, and a list that shows a running state is worked out again every minute. In the [issue API](../guides/api.md#filters-v2-the-filter-parameter) it is the `sla` field of `filter`, and `sort=sla` orders by the deadline; an issue there carries `sla_started_at`, `sla_breaches_at` and `sla_completed_at`. The MCP server reads the same, and a [CSV export](../guides/csv.md) has an "SLA due" column.
+
 ## Not done
 
 - Business hours or business days in SLA rules.
-- SLA filters, and sorting by SLA or SLA fields in the issue API and MCP.
 - A triage responsibility (who is on duty) and automatic routing rules.

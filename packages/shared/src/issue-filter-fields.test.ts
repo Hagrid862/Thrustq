@@ -352,3 +352,41 @@ describe('the new fields in a filter', () => {
     ).toBe(issueFilterKey(filter('all', { field: 'due_date', op: 'is_any_of', values: ['overdue', 'due_this_week'] })));
   });
 });
+
+describe('the SLA', () => {
+  // NOW is 10:30 on 16 December. A state is the one `slaStateOf` gives (#810).
+  const sla = (started: string | null, breaches: string | null, completed: string | null = null) =>
+    issue({ sla_started_at: started, sla_breaches_at: breaches, sla_completed_at: completed });
+  const rows = {
+    on_track: sla('2026-12-16T09:00:00.000Z', '2026-12-20T09:00:00.000Z'),
+    at_risk: sla('2026-12-10T09:00:00.000Z', '2026-12-16T12:00:00.000Z'),
+    breached: sla('2026-12-10T09:00:00.000Z', '2026-12-16T10:30:00.000Z'),
+    met: sla('2026-12-10T09:00:00.000Z', '2026-12-12T09:00:00.000Z', '2026-12-11T09:00:00.000Z'),
+    missed: sla('2026-12-10T09:00:00.000Z', '2026-12-12T09:00:00.000Z', '2026-12-13T09:00:00.000Z'),
+    none: sla(null, null),
+  };
+  const kept = (condition: IssueFilterCondition) =>
+    Object.entries(rows)
+      .filter(([, row]) => passes(condition, row))
+      .map(([name]) => name);
+
+  it('keeps the issues in a state, and "No SLA" as the empty one', () => {
+    for (const state of ['on_track', 'at_risk', 'breached', 'met', 'missed'] as const) {
+      expect(kept({ field: 'sla', op: 'is_any_of', values: [state] })).toEqual([state]);
+    }
+    expect(kept({ field: 'sla', op: 'is_none_of', values: ['breached', 'missed'] })).toEqual([
+      'on_track',
+      'at_risk',
+      'met',
+      'none',
+    ]);
+    expect(kept({ field: 'sla', op: 'is_empty' })).toEqual(['none']);
+    expect(kept({ field: 'sla', op: 'is_not_empty' })).toEqual(['on_track', 'at_risk', 'breached', 'met', 'missed']);
+  });
+
+  it('needs version 3, which is what a filter with it is written as', () => {
+    const conditions: IssueFilterCondition[] = [{ field: 'sla', op: 'is_any_of', values: ['breached'] }];
+    expect(issueFilterSchema.safeParse({ version: 2, match: 'all', conditions }).success).toBe(false);
+    expect(normalizeIssueFilter({ match: 'all', conditions }).version).toBe(3);
+  });
+});

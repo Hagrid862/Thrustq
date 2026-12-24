@@ -255,7 +255,7 @@ describe.runIf(hasTestDatabase)('notification producers', () => {
           type: 'status_changed',
           by: dave,
           comment: false,
-          data: { from: 'backlog', to: 'in_progress' },
+          data: { from: 'backlog', to: 'in_progress', from_id: expect.any(String), to_id: expect.any(String) },
           unread: true,
         })),
       );

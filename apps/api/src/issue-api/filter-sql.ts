@@ -8,7 +8,7 @@ import {
   issueFilterInstants,
   parseIssueFilterDateRange,
 } from '@thrustq/shared';
-import { type SQL, sql } from 'drizzle-orm';
+import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { isAnyUuid } from '../database/database.js';
 import {
@@ -219,6 +219,28 @@ function operatorSql(condition: IssueFilterCondition, holds: (values: readonly s
   }
 }
 
+/**
+ * "The SLA is in one of these states", as a plain true or false (never null): the rule of `slaStateOf` in
+ * `packages/shared/src/sla.ts`, at the clock's instant. The columns are read to the millisecond, as a client has them.
+ */
+function slaHolds(values: readonly string[], clock: IssueFilterClock): SQL {
+  const ms = (column: SQLWrapper) => sql`date_trunc('milliseconds', ${column})`;
+  const now = sql`${clock.now}::timestamptz`;
+  const deadline = ms(issue.slaBreachesAt);
+  // At risk once less than a quarter of the time is left, and never longer than a day before the deadline.
+  const riskFrom = sql`${deadline} - least(interval '24 hours', (${deadline} - ${ms(issue.slaStartedAt)}) / 4)`;
+  const running = sql`${issue.slaCompletedAt} is null`;
+  const states: Record<string, SQL> = {
+    on_track: sql`(${running} and ${deadline} > ${now} and ${now} < ${riskFrom})`,
+    at_risk: sql`(${running} and ${deadline} > ${now} and ${now} >= ${riskFrom})`,
+    breached: sql`(${running} and ${deadline} <= ${now})`,
+    met: sql`(${ms(issue.slaCompletedAt)} <= ${deadline})`,
+    missed: sql`(${ms(issue.slaCompletedAt)} > ${deadline})`,
+  };
+  const alternatives = values.flatMap((value) => states[value] ?? []);
+  return sql`coalesce(${issue.slaStartedAt} is not null and (${sql.join(alternatives, sql` or `)}), false)`;
+}
+
 function conditionSql(condition: IssueFilterCondition, { clock, userId }: FilterSqlContext): SQL {
   if (condition.field === 'due_date' || condition.field === 'created' || condition.field === 'updated') {
     return datedSql(condition, clock);
@@ -228,6 +250,13 @@ function conditionSql(condition: IssueFilterCondition, { clock, userId }: Filter
       condition,
       (values) => sql`coalesce(${ageHolds(sql`${issue.completedAt}`, values, clock)}, false)`,
       sql`(${issue.completedAt} is null)`,
+    );
+  }
+  if (condition.field === 'sla') {
+    return operatorSql(
+      condition,
+      (values) => slaHolds(values, clock),
+      sql`(${issue.slaStartedAt} is null or ${issue.slaBreachesAt} is null)`,
     );
   }
   if (condition.field === 'estimate') {

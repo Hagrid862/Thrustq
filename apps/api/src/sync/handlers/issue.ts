@@ -25,7 +25,7 @@ import { unassignLostAccess } from './lost-access.js';
 import { notifyMentions, recordMentions } from './mention.js';
 import { createNotifications, recordNotifications } from './notify.js';
 import { recordReferences, relateReferences } from './references.js';
-import { chosenStatus, forgetStatusNames, statusChangeNames } from './status.js';
+import { chosenStatus, forgetStatusNames, statusChangeDetails } from './status.js';
 import { createdStatus, slaClock } from './triage.js';
 
 /** Locks the issue row, then checks visibility (step 3) and `archived` (step 5). Returns the issue as it is now. */
@@ -383,8 +383,8 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async (args, 
     .where(eq(issue.id, issue_id))
     .returning({ statusId: issue.statusId });
   if (!updated) throw new Error(`Issue ${issue_id} does not exist`);
-  const names = await statusChangeNames(context.tx, current, { status, statusId: updated.statusId });
-  const change = { from: current.status, to: status, ...names };
+  const details = await statusChangeDetails(context.tx, current, { status, statusId: updated.statusId });
+  const change = { from: current.status, to: status, ...details };
   const eventId = await writeActivity(context, issue_id, 'status_changed', change);
   const unarchivedId = reopened ? await writeActivity(context, issue_id, 'unarchived', {}) : null;
   const joinedId = joins ? await writeActivity(context, issue_id, 'cycle_changed', { from: null, to: joins }) : null;

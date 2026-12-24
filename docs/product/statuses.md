@@ -38,8 +38,8 @@ Categories are what everything outside a team's own pages works with, so these b
 
 `issue.status` stays the category. `issue.status_id` names the team's status inside it. The issue endpoints answer `status`, `status_id` and `status_name`, and take `status_id` in place of `status` when an issue is created or changed. `GET /api/workspaces/{id}/statuses` answers the categories (`statuses`) and the statuses of each team the caller can see (`team_statuses`).
 
-## Not done
+## Filters, templates and imports
 
-- Statuses in filters: a filter names categories.
-- Templates and recurring issues preset a category, not a team's status.
+- A filter can name a team's status (the `team_status` field), beside or in place of the category.
+- An issue template, and a recurring one, can preset a team's status.
 - The importers match a source's status names with the team's statuses and, run by an owner or admin, make the missing ones (#776; [Linear](../guides/import-linear.md), [Jira](../guides/import-jira.md)).

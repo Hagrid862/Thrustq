@@ -522,6 +522,19 @@ In Chromium and WebKit 27, driven by Playwright: the browser's `find` reaches a 
 
 Two limits while rows are still arriving. The room kept for rows still to come is left out of scroll anchoring, so that the browser holds a row on screen below it; a screen that shows only that room has no row to hold, stays as far from the top, and ends further from the newest rows than where the person scrolled to (about 15,000 px in the thread above), as rows are taller than the room they were given. In WebKit 27, fast scrolling with the wheel can still overshoot by thousands of px, or lose turns and leave the page short of where it was sent.
 
+## Two statuses in a category
+
+A team can have several statuses of one type ([statuses](../product/statuses.md)). With one, the list and the board group by the store's index and read no issue. With two or more, they also read the `status_id` of every issue of the category, so their grouping grows with the issues ([#810](https://github.com/Hagrid862/Thrustq/issues/810)).
+
+Measured on 2026-12-24 with `apps/web/lib/display/team-status-budget.test.ts` (the grouping alone, in Node on an Apple M3 Ultra, the fastest of 15 runs, two statuses in every category, ordered by priority):
+
+| Grouping | 1,000 issues | 10,000 issues | 10,000 issues, one status |
+| --- | --- | --- | --- |
+| List | 0.32 ms | 3.45 ms | 0.03 ms |
+| Board | 0.33 ms | 3.32 ms | 0.03 ms |
+
+At 10,000 issues it is a few milliseconds each time the groups are worked out, far under the 100 ms of criterion 7, so nothing is cached for it. Only the selector was measured: the drawing of the rows is the same with one status or two, as the page draws only the rows in view. The test fails when the time grows faster than the issues do.
+
 ## Bundle budget
 
 The web app is a client for a local database, so the JavaScript people download is most of its start-up cost. CI checks it on every pull request and fails when it grows past the budget, so growth is seen when it happens and not at the end.

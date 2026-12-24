@@ -184,7 +184,7 @@ describe('the filters panel beside the list', () => {
     expect(header('Status').getAttribute('aria-expanded')).toBe('false');
     expect(header('Priority').getAttribute('aria-expanded')).toBe('true');
     expect(window.localStorage.getItem('thrustq:filter-sections')).toBe(
-      '{"collapsed":["status","assignee","creator","project","cycle","due_date","created","updated","team","milestone","parent","relation","team_status","estimate","subscriber","content","completed"]}',
+      '{"collapsed":["status","assignee","creator","project","cycle","due_date","created","updated","team","milestone","parent","relation","team_status","estimate","subscriber","content","completed","sla"]}',
     );
     // A new page load reads it from storage.
     cleanup();

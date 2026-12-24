@@ -21,11 +21,13 @@ import {
   project,
   reaction,
   team,
+  teamStatus,
   writeTime,
 } from '../database/schema.js';
 import { purgeDocuments } from '../document/document-purge.js';
 import { changes } from '../sync/change-writer.js';
 import { dropFavoritesOf } from '../sync/handlers/favorite.js';
+import { statusDetailsOf } from '../sync/handlers/status.js';
 import { defineJob } from './job.js';
 import { Jobs } from './jobs.js';
 
@@ -91,7 +93,7 @@ const noOpenPullRequest = sql`not exists (select 1 from ${issueGitLink}
 /** The issues of the team an automation may take, locked. One that a person is changing is left for the next run. */
 function candidates(tx: Transaction, teamId: string, batchSize: number, where: SQL | undefined) {
   return tx
-    .select({ id: issue.id, status: issue.status })
+    .select({ id: issue.id, status: issue.status, statusId: issue.statusId })
     .from(issue)
     .innerJoin(project, eq(project.id, issue.projectId))
     .where(
@@ -141,10 +143,26 @@ async function automateBatch(
     if (found.length === 0) return 0;
     const ids = found.map((taken) => taken.id);
 
-    await tx
+    const updated = await tx
       .update(issue)
       .set(automation === 'close' ? { status: 'canceled' } : { archivedAt: now })
-      .where(isAnyUuid(issue.id, ids));
+      .where(isAnyUuid(issue.id, ids))
+      .returning({ id: issue.id, statusId: issue.statusId });
+    const after = new Map(updated.map((entry) => [entry.id, entry.statusId]));
+    // The team's statuses, read once: a close says which status the issue left and got.
+    const statuses =
+      automation === 'close'
+        ? await tx
+            .select({ id: teamStatus.id, name: teamStatus.name })
+            .from(teamStatus)
+            .where(eq(teamStatus.teamId, teamId))
+        : [];
+    const closed = (taken: (typeof found)[number]) => ({
+      from: taken.status,
+      to: 'canceled',
+      ...statusDetailsOf(statuses, taken, { status: 'canceled', statusId: after.get(taken.id) ?? null }),
+      reason: 'auto',
+    });
     // Read once and bound to every row, as the cycle job does.
     const { rows: clock } = await tx.execute<{ at: string }>(sql`select ${writeTime}::text as at`);
     const createdAt = sql`${clock[0]?.at}`;
@@ -156,7 +174,7 @@ async function automateBatch(
           issueId: taken.id,
           actorId,
           kind: automation === 'close' ? ('status_changed' as const) : ('archived' as const),
-          data: automation === 'close' ? { from: taken.status, to: 'canceled', reason: 'auto' } : { reason: 'auto' },
+          data: automation === 'close' ? closed(taken) : { reason: 'auto' },
         })),
       )
       .returning({ id: activityEvent.id });

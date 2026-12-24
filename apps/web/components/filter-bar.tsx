@@ -12,6 +12,7 @@ import {
   NO_ASSIGNEE_NAME,
   RELATION_NAMES,
   rangeName,
+  SLA_STATE_NAMES,
   SUBSCRIBER_ME_NAME,
 } from '../lib/filters/chips';
 import { type FilterField, filtersKey, NO_ASSIGNEE } from '../lib/filters/model';
@@ -87,6 +88,8 @@ export function filterValueName(
     }
     case 'relation':
       return RELATION_NAMES[value as keyof typeof RELATION_NAMES];
+    case 'sla':
+      return SLA_STATE_NAMES[value as keyof typeof SLA_STATE_NAMES];
   }
 }
 

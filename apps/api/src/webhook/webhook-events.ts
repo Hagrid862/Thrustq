@@ -1,4 +1,9 @@
-import type { ActivityEventKind, WebhookEvent } from '@thrustq/shared';
+import {
+  type ActivityEventKind,
+  DEFAULT_TEAM_STATUS_NAMES,
+  issueStatusSchema,
+  type WebhookEvent,
+} from '@thrustq/shared';
 
 // How an Activity entry (the row the change log points at) becomes a webhook event (#443, P12, P13). The events of
 // issues and their comments come from the Activity because it says what happened: the change log alone says only that a
@@ -39,6 +44,16 @@ export function eventOfKind(kind: ActivityEventKind): WebhookEvent | null {
  */
 export type ChangedField =
   | { field: 'title' | 'status' | 'priority' | 'due_date' | 'estimate' | 'parent'; from: unknown; to: unknown }
+  /** `from` and `to` are the categories; the rest names the team's status on each side (#810). */
+  | {
+      field: 'status';
+      from: unknown;
+      to: unknown;
+      from_status_id?: string;
+      from_status_name?: string;
+      to_status_id?: string;
+      to_status_name?: string;
+    }
   | { field: 'description'; version: unknown }
   | { field: 'assignee'; from: unknown; to: unknown; reason: unknown }
   | { field: 'cycle'; from: unknown; to: unknown; reason: unknown }
@@ -49,6 +64,22 @@ export type ChangedField =
 
 const scalar = (value: unknown): string | number | boolean | null =>
   typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? value : null;
+
+/**
+ * The team's status on one side of a status change. The Activity names it only where it says more than the category, so
+ * without a name it is the category's default one. Nothing for an entry without the id: one from before ids were kept,
+ * or of an issue that has since moved to another team.
+ */
+function teamStatusOf(side: 'from' | 'to', data: Record<string, unknown>): Record<string, string> {
+  const id = data[`${side}_id`];
+  const category = issueStatusSchema.safeParse(data[side]);
+  if (typeof id !== 'string' || !category.success) return {};
+  const name = data[`${side}_name`];
+  return {
+    [`${side}_status_id`]: id,
+    [`${side}_status_name`]: typeof name === 'string' ? name : DEFAULT_TEAM_STATUS_NAMES[category.data],
+  };
+}
 
 /** The field an Activity entry of an `issue.updated` kind says changed, read from its `data`. */
 export function changedFieldOf(kind: ActivityEventKind, data: Record<string, unknown>): ChangedField | null {
@@ -61,7 +92,7 @@ export function changedFieldOf(kind: ActivityEventKind, data: Record<string, unk
     case 'title_changed':
       return change('title');
     case 'status_changed':
-      return change('status');
+      return { ...change('status'), ...teamStatusOf('from', data), ...teamStatusOf('to', data) } as ChangedField;
     case 'priority_changed':
       return change('priority');
     case 'due_date_changed':

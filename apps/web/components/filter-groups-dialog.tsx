@@ -95,6 +95,7 @@ const MAY_BE_EMPTY: readonly FilterField[] = [
   'estimate',
   'content',
   'completed',
+  'sla',
 ];
 
 const MATCHES = [

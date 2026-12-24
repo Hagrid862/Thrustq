@@ -1,0 +1,70 @@
+# Triage and SLA
+
+> Issue: [#708](https://github.com/Hagrid862/Thrustq/issues/708), Linear parity. Tables: [data model](../architecture/data-model.md#issue). Mutations: [sync protocol](../architecture/sync-protocol.md#mutations). Statuses: [statuses per team](statuses.md).
+
+A team's **triage queue** holds incoming issues until somebody in the team decides about them. **SLA rules** give an issue a deadline by its priority.
+
+The queue is not the team's **Triage project** (the default project every team starts with). An issue in the queue has the status Triage and can be in any project of the team.
+
+## The queue
+
+Each team has a Triage status and a Duplicate status, always: they can be renamed and colored, not deleted or added to. The queue is **off** until an owner turns it on in team settings.
+
+With the queue on, a new issue that names **no status** goes to Triage when:
+
+- its creator is not a member of the team (a workspace owner need not be one, also over the API or MCP), or
+- an integration makes it (a Sentry alert).
+
+Otherwise it goes to Backlog, as before:
+
+- a member of the team creates it;
+- a recurring issue is made by the job;
+- a status is named: the person picked one, a board column's "+" set one, or an import or API call passed one.
+
+The same rule holds for sub-issues. A queued change from a client that was offline is decided by the server when it arrives.
+
+Turning the queue off moves nothing: issues already in Triage stay, and the sidebar keeps the queue while it holds any. Moving an issue to another team keeps its status category.
+
+## Actions
+
+| Action | What it does | Key on the queue page |
+| --- | --- | --- |
+| **Accept** | Status Backlog (`issue.set_status`). To accept into another status, pick it with the status picker | `1` |
+| **Duplicate** | Status Duplicate and a `duplicate of` relation (`issue.mark_duplicate`) | `2` |
+| **Decline** | Status Canceled, with an optional reason posted as a comment | `3` |
+| **Snooze** | Hidden from the queue and its count until a time (`issue.snooze`). A new comment brings it back, and so does leaving Triage | `H` |
+
+`J` / `K` or the arrows move along the rows. All actions work offline, for any member who can see the issue. They are also on the issue page of an issue in Triage.
+
+The queue page is at `/{workspace}/team/{team}/triage`, with its link and count in the sidebar. It lists the nearest SLA deadline first, then the longest waiting. Snoozed issues are hidden unless "Show snoozed" is on. Team, project and cycle lists and boards leave Triage issues out, and progress does not count them. My issues keeps them.
+
+GitHub automation may move a Triage issue (a pull request opened for it accepts it). Auto-close leaves Triage alone.
+
+## Duplicate
+
+Duplicate is a closed status beside Canceled: a duplicate blocks nothing, is left out of progress and cycle rollover, and is archived by auto-archive. An empty Triage or Duplicate group or column is not drawn. Marking a duplicate works on any issue, in triage or not (`⌘K` → "Mark as duplicate of…").
+
+## SLA rules
+
+An owner sets, per team and per priority (Urgent, High, Medium, Low), how many hours an issue has: 1 to 8,760, or none. An issue with no priority has no SLA. Hours are clock hours: weekends count.
+
+| When | The SLA |
+| --- | --- |
+| An issue is created with a priority that has a rule | starts then; the deadline is the start plus the rule's hours |
+| Its priority or team changes | keeps its start and takes the new rule's deadline; goes away where there is no rule |
+| It is marked Done | keeps the deadline and records when, so it is **met** or **missed** |
+| It is reopened | runs again from the old start, with the rule of now |
+| It is marked Canceled or Duplicate | goes away; reopening it starts a new one |
+
+**Changing a team's rules does not rewrite issues that exist.** They apply to issues created or changed afterwards. An import of open prioritized issues into a team with rules starts their clocks: set the rules after importing.
+
+A running SLA is **on track**, **at risk** (no more than a quarter of the time left, and no more than a day) or **breached**. Rows, cards, the queue and the issue's properties show it.
+
+The clock of a change made offline is the time it was made, not the time it reached the server, so the client and the server show the same deadline. The database writes the times (the `issue_triage_sla` trigger) for every writer; the offline client works out the same with `slaAfter` of `@thrustq/shared`.
+
+## Not done
+
+- Business hours or business days in SLA rules.
+- Notifications when an SLA is at risk or breached, or when a snooze ends.
+- SLA filters, sorting and SLA fields in the issue API and MCP.
+- A triage responsibility (who is on duty) and automatic routing rules.

@@ -81,7 +81,9 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         team_id: uuidSchema.optional(),
         parent: issueRef.optional().describe('Make this a sub-issue of this issue (key or id)'),
         description: textSchema.optional().describe('Markdown'),
-        status: issueStatusSchema.optional().describe('Default: the project’s default (backlog or todo)'),
+        status: issueStatusSchema
+          .optional()
+          .describe('Default: backlog, or triage where the team’s queue is on and you are not in the team'),
         status_id: uuidSchema
           .optional()
           .describe('A status of the project’s team (list_statuses: team_statuses), in place of status'),

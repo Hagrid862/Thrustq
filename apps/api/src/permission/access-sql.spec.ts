@@ -61,6 +61,8 @@ const allowed: Record<string, string> = {
     "names the leak fixture's people (`teamMember`, …) for who may delete, restore and archive",
   'sync/handlers/issue-create.spec.ts':
     "removes a project member to test the re-check of a queued create, and names the leak fixture's people",
+  'sync/handlers/triage.spec.ts':
+    "names the leak fixture's people (`teamMember`) as who files, snoozes and marks duplicates and is refused settings",
   'sync/handlers/label.spec.ts': "names the leak fixture's people (`teamMember`, …) for who sees what",
   'sync/handlers/thread.spec.ts':
     "names the leak fixture's people (`teamMember`, `projectMember`) as who replies, resolves and reacts, and who is told",

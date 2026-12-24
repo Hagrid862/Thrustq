@@ -87,6 +87,8 @@ Everyone who has been in the workspace, in the order they joined, former members
 | `cycleCooldownWeeks` | integer | 0 to 4: weeks without a cycle after each one |
 | `cycleAutoAdd` | boolean | Issues that get an active status join the running cycle |
 | `estimateScale` | string | `none`, `exponential`, `fibonacci`, `linear` or `tshirt` ([estimates](../product/estimates.md)). A file without it was written before estimates: `none` |
+| `triageEnabled` | boolean | The team's [triage queue](../product/triage.md) is on. A file without it: `false` |
+| `slaRules` | object | `urgent`, `high`, `medium`, `low`: the hours an issue of that priority has, or `null`. A file without it: no rules |
 
 ### `projects`
 
@@ -145,7 +147,7 @@ Grouped by project in the order of `projects`, then by number.
 | `previousIdentifiers` | string[] | Every ID the issue had before a move. The current one is not repeated |
 | `title` | string | |
 | `description` | string | Markdown, empty when there is none |
-| `status` | string | `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled` |
+| `status` | string | `triage`, `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled`, `duplicate` |
 | `priority` | string | `urgent`, `high`, `medium`, `low`, `none` |
 | `assigneeId`, `creatorId` | uuid or null, uuid | `userId`s |
 | `parentId` | uuid or null | The parent issue's `id`, in the same project |
@@ -156,6 +158,7 @@ Grouped by project in the order of `projects`, then by number.
 | `milestoneId` | uuid or null | The `id` of an entry of `milestones` |
 | `reactions` | array | The reactions on the description, `{ "userId", "emoji" }` |
 | `archivedAt` | timestamp or null | When the issue was [archived](../product/issue-lifecycle.md). Issues in the trash are not in the file |
+| `slaStartedAt`, `slaBreachesAt`, `slaCompletedAt` | timestamp or null | The issue's [SLA](../product/triage.md#sla-rules): when its clock started, its deadline and when it was done. `null` without one |
 | `createdAt`, `updatedAt` | timestamp | |
 | `comments` | array | Oldest first, below |
 | `activity` | array | Oldest first, below |

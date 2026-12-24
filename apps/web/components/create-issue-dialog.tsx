@@ -52,6 +52,7 @@ import { useTeamStatuses } from '../lib/status/use-statuses';
 import {
   personLabel,
   Query,
+  selectStartsInTriage,
   useLabels,
   useMoveTargets,
   useProjectViewers,
@@ -183,14 +184,19 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const scale = useEstimateScale(draft.projectId);
   const teamStatuses = useTeamStatuses(project?.team_id);
   const statuses = statusPicker(teamStatuses);
+  // With no status chosen, an outsider's issue goes to the team's triage queue (#708): the chip says so.
+  const triaged = useQuery(`starts-in-triage:${draft.projectId}`, (query) =>
+    identity ? selectStartsInTriage(query, draft.projectId, identity.userId) : false,
+  );
+  const shownStatus = triaged && !draft.statusPicked && draft.status === 'backlog' ? 'triage' : draft.status;
   // Picked for another team, or for another category since: the category's first status stands.
-  const statusRow = statusOfIssue(teamStatuses, { status: draft.status, status_id: draft.statusId });
+  const statusRow = statusOfIssue(teamStatuses, { status: shownStatus, status_id: draft.statusId });
   // No status picked and the category's first one picked are the same choice: going back to it is no change to discard.
   const resolved = (of: typeof draft) => ({
     ...of,
     statusId: statusOfIssue(teamStatuses, { status: of.status, status_id: of.statusId })?.id ?? null,
   });
-  const statusName = statusRow?.name ?? statusNames[draft.status];
+  const statusName = statusRow?.name ?? statusNames[shownStatus];
   const created = useRef(new Set<string>());
   const chosenLabels = labels.filter((label) => draft.labelIds.includes(label.id));
   const templateItems = useMemo(() => {
@@ -345,7 +351,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
         set({ templateId: null, templateFill: null });
         return;
       }
-      // A duplicate is canceled, as when the relation is added later (P15).
+      // A duplicate gets the Duplicate status, as when the relation is added later (P15, #708).
       const duplicate = relations.some((relation) => relation.action === 'duplicate_of');
       const handle = await mutate(
         'issue.create',
@@ -355,7 +361,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
             cycleId: chosenCycle ? draft.cycleId : null,
             estimate,
             parentId,
-            status: duplicate ? 'canceled' : draft.status,
+            status: duplicate ? 'duplicate' : draft.status,
             statusId: !duplicate && draft.statusId && draft.statusId === statusRow?.id ? draft.statusId : null,
             // A label deleted or merged while the form was open is left out, not a reason to refuse the issue.
             labelIds: draft.labelIds.filter(
@@ -563,15 +569,15 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                     label="Set status"
                     placeholder="Set status…"
                     items={statuses.items}
-                    value={statusRow?.id ?? draft.status}
+                    value={statusRow?.id ?? shownStatus}
                     onValueChange={(value) => {
                       const choice = statuses.choiceOf(value);
                       if (choice && !isCurrentStatus(choice, draft, statusRow))
-                        set({ status: choice.category, statusId: choice.id ?? null });
+                        set({ status: choice.category, statusId: choice.id ?? null, statusPicked: true });
                     }}
                     trigger={
                       <Button ref={chipRef('status')} size="small" aria-label={chipName('Status', statusName)}>
-                        <StatusIcon status={draft.status} name={statusRow?.name} color={statusRow?.color} />
+                        <StatusIcon status={shownStatus} name={statusRow?.name} color={statusRow?.color} />
                         {statusName}
                       </Button>
                     }

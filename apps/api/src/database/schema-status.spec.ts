@@ -48,7 +48,7 @@ describe.runIf(hasTestDatabase)('schema: team statuses', () => {
     const team = await createTeam(db);
     const rows = await db.select().from(teamStatus).where(eq(teamStatus.teamId, team.id));
     expect(rows.map((row) => row.name).sort()).toEqual(
-      ['Backlog', 'Canceled', 'Done', 'In Progress', 'In Review', 'Todo'].sort(),
+      ['Backlog', 'Canceled', 'Done', 'Duplicate', 'In Progress', 'In Review', 'Todo', 'Triage'].sort(),
     );
     const project = await createProject(db, { teamId: team.id });
     const made = await createIssue(db, { projectId: project.id, status: 'todo' });

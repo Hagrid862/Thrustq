@@ -74,7 +74,7 @@ export const teamCreate: MutationHandler<'team.create'> = async (
 
   // Parents before the rows that name them, as workspace creation does.
   await changes.upsert(tx, 'team', id);
-  // The six the database gave the new team (`team_default_statuses`).
+  // The ones the database gave the new team (`team_default_statuses`).
   const statuses = await tx.select({ id: teamStatus.id }).from(teamStatus).where(eq(teamStatus.teamId, id));
   await changes.upsert(
     tx,
@@ -106,6 +106,36 @@ export const teamSetEstimateScale: MutationHandler<'team.set_estimate_scale'> = 
   const current = await lockVisibleTeam(context, team_id);
   if (current.estimateScale === scale) return {};
   await context.tx.update(team).set({ estimateScale: scale }).where(eq(team.id, team_id));
+  await changes.upsert(context.tx, 'team', team_id);
+  return {};
+};
+
+/** `team.set_triage`. Issues already in triage stay there, whichever way it goes. The same setting is a no-op. */
+export const teamSetTriage: MutationHandler<'team.set_triage'> = async ({ team_id, enabled }, context) => {
+  const current = await lockVisibleTeam(context, team_id);
+  if (current.triageEnabled === enabled) return {};
+  await context.tx.update(team).set({ triageEnabled: enabled }).where(eq(team.id, team_id));
+  await changes.upsert(context.tx, 'team', team_id);
+  return {};
+};
+
+/**
+ * `team.set_sla_rules`. A key left out keeps its value. The rules apply to issues created, given another priority or
+ * moved to the team from now on: no issue is rewritten.
+ */
+export const teamSetSlaRules: MutationHandler<'team.set_sla_rules'> = async (
+  { team_id, urgent, high, medium, low },
+  context,
+) => {
+  const current = await lockVisibleTeam(context, team_id);
+  const next = {
+    slaUrgentHours: urgent === undefined ? current.slaUrgentHours : urgent,
+    slaHighHours: high === undefined ? current.slaHighHours : high,
+    slaMediumHours: medium === undefined ? current.slaMediumHours : medium,
+    slaLowHours: low === undefined ? current.slaLowHours : low,
+  };
+  if (Object.entries(next).every(([key, value]) => current[key as keyof typeof next] === value)) return {};
+  await context.tx.update(team).set(next).where(eq(team.id, team_id));
   await changes.upsert(context.tx, 'team', team_id);
   return {};
 };

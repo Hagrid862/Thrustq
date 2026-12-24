@@ -169,7 +169,7 @@ export function burnupDays(issues: readonly TimedIssue[], from: string | null, t
   const add = (status: string, first: number, end: number) => {
     const a = Math.max(0, first);
     const b = Math.min(length, end);
-    if (a >= b || status === 'canceled') return;
+    if (a >= b || status === 'canceled' || status === 'duplicate') return;
     const also = status === 'done' ? completed : isStarted(status) ? started : null;
     for (const counts of also ? [scope, also] : [scope]) {
       counts[a] = (counts[a] as number) + 1;

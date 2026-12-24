@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import { activityEvent, type Comment, comment, issue, reaction } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
@@ -131,6 +131,14 @@ export const commentCreate: MutationHandler<'comment.create'> = async (
     after: body,
     commentId: id,
   });
+  // A new comment brings a snoozed issue back to its triage queue.
+  if (current.snoozedUntil !== null) {
+    await tx
+      .update(issue)
+      .set({ snoozedUntil: null, updatedAt: sql`${issue.updatedAt}` })
+      .where(eq(issue.id, issueId));
+    await changes.upsert(tx, 'issue', issueId);
+  }
   await changes.upsert(tx, 'comment', id);
   await changes.upsert(tx, 'activity_event', eventId);
   await recordNotifications(tx, notified);

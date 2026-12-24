@@ -207,6 +207,8 @@ Who is in a workspace, and their role (D3).
 | `auto_close_months`, `auto_archive_months` | `integer` | Null (off). 1, 3, 6, 9 or 12 (checks). The team's [automations](../product/issue-lifecycle.md#auto-close-and-auto-archive) |
 | `lifecycle_settings_by` | `uuid` | Null until first set. FK `user`. The owner named by the automations' Activity entries |
 | `estimate_scale` | `text` | Default `none` (estimates off), else `exponential`, `fibonacci`, `linear` or `tshirt` (check). Set by `team.set_estimate_scale` ([estimates](../product/estimates.md), [#702](https://github.com/Hagrid862/Thrustq/issues/702)) |
+| `triage_enabled` | `boolean` | Default `false`. The team's [triage queue](../product/triage.md) is on. Set by `team.set_triage` (#708) |
+| `sla_urgent_hours`, `sla_high_hours`, `sla_medium_hours`, `sla_low_hours` | `integer` | Null (no rule). 1 to 8760 (check). Set by `team.set_sla_rules` |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 - U `(id, workspace_id)`, the target of the composite foreign key from `project` and from `cycle`.
@@ -225,7 +227,7 @@ U `(team_id, user_id)`. Index `(user_id)`. Removing someone deletes the row. Onl
 
 #### `team_status`
 
-A team's workflow statuses ([statuses](../product/statuses.md), [#714](https://github.com/Hagrid862/Thrustq/issues/714)). The team's rows are made by the `team_default_statuses` trigger when the team is, one per category, and changed by the `team_status.*` mutations.
+A team's workflow statuses ([statuses](../product/statuses.md), [#714](https://github.com/Hagrid862/Thrustq/issues/714)). The team's rows are made by the `team_default_statuses` trigger when the team is, one per category (eight, with Triage and Duplicate), and changed by the `team_status.*` mutations.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -341,7 +343,7 @@ Index `(project_id)`. A project's health is the health of its newest update.
 | `title` | `text` | |
 | `description` | `text` | Default `''`. Markdown |
 | `description_version` | `integer` | Default `0`. +1 on every description change. `issue.set_description` carries the version it was based on (ADR 0002 conflicts) |
-| `status` | `text` | Default `backlog`. `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled` |
+| `status` | `text` | Default `backlog`. `triage`, `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled`, `duplicate` |
 | `status_id` | `uuid` | FK `team_status`, `ON DELETE RESTRICT`. The team's status inside the category `status` ([#714](https://github.com/Hagrid862/Thrustq/issues/714)). The `issue_status_assign` trigger keeps it fitting for every writer: a write of the category alone, or a move to another team, gets the status of the same name, else the category's first. Index `(status_id) WHERE status_id IS NOT NULL` |
 | `priority` | `text` | Default `none`. `urgent`, `high`, `medium`, `low`, `none` |
 | `assignee_id` | `uuid` | Null. FK `user`. Must be able to see the project (D9) |
@@ -352,6 +354,8 @@ Index `(project_id)`. A project's health is the health of its newest update.
 | `estimate` | `smallint` | Null. 1 to 100 (check). Checked against the team's scale when it is set; a scale change or a move keeps it ([estimates](../product/estimates.md)) |
 | `milestone_id` | `uuid` | Null. A milestone of the issue's own project: FK `(milestone_id, project_id)` → `milestone (id, project_id)`, `ON DELETE RESTRICT`. Index `(milestone_id) WHERE milestone_id IS NOT NULL` |
 | `archived_at` | `timestamptz` | Null. Set while the issue is archived ([issue lifecycle](../product/issue-lifecycle.md), #697) |
+| `sla_started_at`, `sla_breaches_at`, `sla_completed_at` | `timestamptz` | Null. The issue's [SLA](../product/triage.md#sla-rules), written by the `issue_triage_sla` trigger from the rules of the team that owns it (#708) |
+| `snoozed_until` | `timestamptz` | Null. Set while an issue in triage is snoozed; the same trigger clears it outside triage |
 | `deleted_at`, `deleted_by` | `timestamptz`, `uuid` | Null. Set while the issue is in the trash; FK `user`. Not sent to clients |
 | `detached_parent_id` | `uuid` | Null. The parent a sub-issue had before that parent was deleted, so a restore can link them again. No foreign key; the purge clears it. Not sent to clients |
 | `created_at`, `updated_at` | `timestamptz` | |
@@ -1187,6 +1191,8 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `issue.set_title` | `issue_id`, `title` | yes | Last write wins |
 | `issue.set_description` | `issue_id`, `description`, `base_version` | yes | Rejected if `base_version` ≠ `description_version`; the client keeps a draft |
 | `issue.set_status` | `issue_id`, `status`, and optional `status_id` | yes | A `status_id` of the issue's team wins over `status`; one it doesn't have falls back to `status` |
+| `issue.snooze` | `issue_id`, `until` | yes | Only an issue in [triage](../product/triage.md) is changed. No Activity |
+| `issue.mark_duplicate` | `issue_id`, `duplicate_of_id` | yes | The status Duplicate and the `duplicate_of` relation |
 | `issue.set_priority` | `issue_id`, `priority` | yes | |
 | `issue.set_assignee` | `issue_id`, `assignee_id` or null | yes | Rejected if the assignee can't see the project. Updates `assignment_marker` |
 | `issue.add_label` | `issue_id`, `label_id` | yes | No-op if present. A second label of a group replaces the first; a group is refused |
@@ -1289,6 +1295,8 @@ All are `archived` in an archived project.
 | `team_member.remove` | `team_id`, `user_id` | Also removes their project memberships in the team. Revokes the pending invitations to their address for the team and its projects, and closes the pending links for them to the person. Applies D9 |
 | `team.set_cycle_settings` | `team_id`, and at least one of `cycles_enabled`, `cycle_length_weeks` (1 to 8), `cycle_start_weekday` (0 to 6) | A key left out keeps its value; no change, no write. Records the actor in `team.cycle_settings_by`. Turning on creates the current cycle and the next two; a new length or start day applies from the next cycle that has not started (except on a day between two cycles: the planned cycles keep their dates and only missing upcoming ones are added); turning off deletes the cycles that have not started and have no issue ([cycles](../product/cycles.md)). Takes the team row's lock |
 | `team.set_estimate_scale` | `team_id`, `scale` | Keeps the estimates already set. The same scale is a no-op. No Activity |
+| `team.set_triage` | `team_id`, `enabled` | Owners, online. Moves no issue. No Activity |
+| `team.set_sla_rules` | `team_id`, and at least one of `urgent`, `high`, `medium`, `low` | Owners, online. Existing issues keep their deadlines. No Activity |
 | `team_status.create` | `id`, `team_id`, `category`, `name`, `color?` | Owners, online. A name the team has is `status_name_taken`; at most 30 per team. No Activity |
 | `team_status.update` | `id`, `name?`, `color?` | Owners, online |
 | `team_status.delete` | `id`, `move_to_id?` | Owners, online. Its issues move to another status of the category; the last one stays (`last_status`) |

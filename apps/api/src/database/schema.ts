@@ -67,6 +67,7 @@ import {
   type SavedViewFilters,
   type SavedViewLayout,
   type SavedViewScope,
+  SLA_HOURS_MAX,
   type SyncChangeOp,
   type SyncEntity,
   savedViewLayoutSchema,
@@ -90,6 +91,7 @@ import {
   webhookDeliveryOriginSchema,
   webhookEventSchema,
   webhookFormatSchema,
+  workflowStatusSchema,
   workspaceRoleSchema,
 } from '@thrustq/shared';
 import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
@@ -283,6 +285,13 @@ export const team = pgTable(
     cycleSettingsBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
     /** Which estimates the team's issues take; `none` is off: `team.set_estimate_scale`. */
     estimateScale: text().$type<EstimateScale>().notNull().default('none'),
+    /** Issues from people outside the team and from integrations wait in triage (`team.set_triage`). */
+    triageEnabled: boolean().notNull().default(false),
+    /** The SLA rules, hours by priority; null is none (`team.set_sla_rules`). */
+    slaUrgentHours: integer(),
+    slaHighHours: integer(),
+    slaMediumHours: integer(),
+    slaLowHours: integer(),
     /** Close open issues after this many months without activity; null is off (`team.set_lifecycle_settings`). */
     autoCloseMonths: smallint().$type<LifecycleMonths>(),
     /** Archive closed issues after this many months without activity; null is off. */
@@ -316,6 +325,10 @@ export const team = pgTable(
     index('team_workspace_id_idx').on(t.workspaceId),
     check('team_name_check', isName(t.name)),
     check('team_estimate_scale_check', isOneOf(t.estimateScale, estimateScaleSchema.options)),
+    check(
+      'team_sla_hours_check',
+      sql`least(${t.slaUrgentHours}, ${t.slaHighHours}, ${t.slaMediumHours}, ${t.slaLowHours}) >= 1 and greatest(${t.slaUrgentHours}, ${t.slaHighHours}, ${t.slaMediumHours}, ${t.slaLowHours}) <= ${number(SLA_HOURS_MAX)}`,
+    ),
   ],
 );
 
@@ -659,6 +672,14 @@ export const issue = pgTable(
     cycleId: uuid().references(() => cycle.id, { onDelete: 'restrict' }),
     /** One of the project's milestones: `issue_milestone_fk`. */
     milestoneId: uuid(),
+    /**
+     * The SLA of the issue (#708), all null without one, and when it leaves the snooze of the triage queue. The
+     * `issue_triage_sla` trigger keeps them, from the team's rules: a writer names none of the SLA ones.
+     */
+    slaStartedAt: timestamp({ withTimezone: true }),
+    slaBreachesAt: timestamp({ withTimezone: true }),
+    slaCompletedAt: timestamp({ withTimezone: true }),
+    snoozedUntil: timestamp({ withTimezone: true }),
     /** Set while the issue is archived: it leaves the lists and boards, and stays readable. */
     archivedAt: timestamp({ withTimezone: true }),
     /**
@@ -1317,7 +1338,7 @@ export const issueTemplate = pgTable(
     check('issue_template_name_check', isName(t.name)),
     check('issue_template_title_check', isAtMost(t.title, ISSUE_TITLE_MAX_LENGTH)),
     check('issue_template_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
-    check('issue_template_status_check', isOneOf(t.status, issueStatusSchema.options)),
+    check('issue_template_status_check', isOneOf(t.status, workflowStatusSchema.options)),
     check('issue_template_priority_check', isOneOf(t.priority, issuePrioritySchema.options)),
     check('issue_template_due_in_days_check', sql`${t.dueInDays} between 0 and ${number(TEMPLATE_DUE_IN_DAYS_MAX)}`),
     check('issue_template_estimate_check', sql`${t.estimate} between 1 and ${number(ESTIMATE_MAX)}`),

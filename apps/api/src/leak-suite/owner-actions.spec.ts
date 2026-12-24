@@ -513,6 +513,9 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'issue.set_estimate', args: (w) => ({ issue_id: w.ids.issueS, estimate: 3 }) },
       { name: 'issue.set_cycle', args: (w) => ({ issue_id: w.ids.issueS, cycle_id: w.ids.cycleT }) },
       { name: 'issue.set_milestone', args: (w) => ({ issue_id: w.ids.issueS, milestone_id: w.ids.milestoneS }) },
+      { name: 'issue.snooze', args: (w) => ({ issue_id: w.ids.issueS, until: '2099-01-01T09:00:00.000Z' }) },
+      { name: 'issue.mark_duplicate', args: (w) => ({ issue_id: w.ids.issueS, duplicate_of_id: w.ids.issueP }) },
+      { name: 'issue.mark_duplicate', args: (w) => ({ issue_id: w.ids.issueP, duplicate_of_id: w.ids.issueS }) },
       { name: 'project.set_overview', args: (w) => ({ project_id: w.ids.projectS, description: 'zq-planted' }) },
       {
         name: 'milestone.create',

@@ -55,6 +55,16 @@ export const exportedTeamSchema = z.object({
   cycleAutoAdd: z.boolean().default(false),
   /** The team's estimate scale; `none` is off. A file made before estimates reads as off. */
   estimateScale: estimateScaleSchema.default('none'),
+  /** Triage and the SLA rules in hours by priority (#708). A file made before them reads as off. */
+  triageEnabled: z.boolean().default(false),
+  slaRules: z
+    .object({
+      urgent: z.number().int().nullable(),
+      high: z.number().int().nullable(),
+      medium: z.number().int().nullable(),
+      low: z.number().int().nullable(),
+    })
+    .default({ urgent: null, high: null, medium: null, low: null }),
   /** The team's workflow statuses, in workflow order. A file made before them has none. */
   statuses: z
     .array(
@@ -202,6 +212,10 @@ export const exportedIssueSchema = z.object({
   milestoneId: z.uuid().nullable().default(null),
   /** The issue's size, on its team's `estimateScale`. */
   estimate: z.number().int().nullable().default(null),
+  /** The SLA's times (#708). A file made before them has none. */
+  slaStartedAt: timestamp.nullable().default(null),
+  slaBreachesAt: timestamp.nullable().default(null),
+  slaCompletedAt: timestamp.nullable().default(null),
   /** When the issue was archived. A file made before archiving has none: null. Issues in the trash are not exported. */
   archivedAt: timestamp.nullable().default(null),
   createdAt: timestamp,

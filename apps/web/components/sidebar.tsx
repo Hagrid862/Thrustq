@@ -2,6 +2,7 @@
 
 import {
   IconArchive,
+  IconArrowsSplit,
   IconBell,
   IconBellCog,
   IconBrandGithub,
@@ -42,8 +43,10 @@ import { useInviteScope } from '../lib/invitation/scope';
 import { useNow } from '../lib/issue/use-now';
 import { routes } from '../lib/routes';
 import {
+  selectTriageIssues,
   useCyclesOf,
   useNewAssignmentCount,
+  useQuery,
   useSavedViews,
   useSidebarProjects,
   useSidebarTeams,
@@ -55,6 +58,7 @@ import { useConnectionGuard, useSyncIdentity, useSyncStatus } from '../lib/sync/
 import { needsReload } from '../lib/sync/status';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { useRefusedChange } from '../lib/sync/use-refused-change';
+import { isSnoozed } from '../lib/triage/model';
 import { AppearanceDialog } from './appearance-dialog';
 import { Avatar } from './avatar';
 import { useOpenIssueSearch } from './command-menu-provider';
@@ -362,6 +366,30 @@ function ProjectRow({
 }
 
 /**
+ * "Triage queue" under a team with the queue on (#708), with how many issues wait, snoozed ones left out. It stays
+ * while issues are in triage after the queue was turned off, so none is out of reach.
+ */
+function TeamTriageLink({ workspace, team, userId }: { workspace: string; team: SyncRow<'team'>; userId: string }) {
+  const pathname = usePathname();
+  const issues = useQuery(`triage:${team.id}:${userId}`, (query) => selectTriageIssues(query, team.id, userId));
+  const now = useNow();
+  if (!team.triage_enabled && issues.length === 0) return null;
+  const href = routes.triage(workspace, team.id);
+  return (
+    <li className="flex flex-col">
+      <SidebarItem
+        icon={IconArrowsSplit}
+        label="Triage queue"
+        indent
+        href={href}
+        selected={pathname === href}
+        trailing={<CountBadge count={issues.filter((issue) => !isSnoozed(issue, now)).length} label="to triage" />}
+      />
+    </li>
+  );
+}
+
+/**
  * "Current cycle" and "Cycles" under a team that has cycles turned on (#427). "Current cycle" is the running cycle's page,
  * and is left out on a day no cycle runs (days can sit between two cycles, cycles.md open point 1): a row that opened
  * the list under that name would say something else than it does. A past cycle's page keeps "Cycles" selected.
@@ -438,6 +466,7 @@ function TeamSection({
           </Link>
         )}
       </li>
+      <TeamTriageLink workspace={workspace} team={team} userId={userId} />
       <TeamCycleLinks workspace={workspace} team={team} />
       {projects.map((project) => (
         <li key={project.id} className="group/row relative flex flex-col">

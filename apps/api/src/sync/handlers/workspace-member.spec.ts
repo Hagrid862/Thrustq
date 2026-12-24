@@ -812,6 +812,8 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'project_update.create',
       'project_update.edit',
       'project_update.delete',
+      'issue.snooze',
+      'issue.mark_duplicate',
     ];
 
     it('lists every implemented mutation as owner-only or open to members', async () => {
@@ -833,6 +835,8 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
         'team.set_cycle_settings': { team_id: w.web.id, cycles_enabled: true },
         'team.set_estimate_scale': { team_id: w.web.id, scale: 'linear' },
         'team.set_lifecycle_settings': { team_id: w.web.id, auto_close_months: 3 },
+        'team.set_triage': { team_id: w.web.id, enabled: true },
+        'team.set_sla_rules': { team_id: w.web.id, urgent: 4 },
         'label.delete': { label_id: w.labelId },
         'label.merge': { label_id: w.labelId, into_label_id: w.labelId },
         'cycle.rename': { cycle_id: w.cycle.id, name: 'Renamed' },

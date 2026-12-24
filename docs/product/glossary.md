@@ -72,7 +72,7 @@
 
 ### Statuses
 
-The six categories, which are also what every team's statuses are called to start with ([statuses per team](statuses.md)). The table is the **workflow order**, used in pickers, filters, menus and the board. **Issue list groups are the one exception:** they show active work first: In Progress, In Review, Todo, Backlog, Done, Canceled (owner decision, #19). Status names are fixed names, capitalized like proper nouns ("In Progress", not "In progress"), even inside sentences (N5).
+The categories, which are also what every team's statuses are called to start with ([statuses per team](statuses.md)). The table lists the six steps of the work; **Triage** (waiting in the team's [triage queue](triage.md), before Backlog) and **Duplicate** (closed as a copy of another issue, after Canceled) stand beside them. The table is the **workflow order**, used in pickers, filters, menus and the board. **Issue list groups are the one exception:** they show active work first: In Progress, In Review, Todo, Backlog, Done, Canceled (owner decision, #19). Status names are fixed names, capitalized like proper nouns ("In Progress", not "In progress"), even inside sentences (N5).
 
 | UI name | Meaning | Code |
 | --- | --- | --- |
@@ -83,7 +83,7 @@ The six categories, which are also what every team's statuses are called to star
 | **Done** | Finished. | `done` |
 | **Canceled** | Won't be done. The issue stays in the record; [deleting](issue-lifecycle.md) is for what should not be there at all. | `canceled` |
 
-"Todo" is one word. "Canceled" uses US spelling, one "l". "Open" means any status before Done or Canceled; "closed" means Done or Canceled. These two are filter words, not statuses.
+"Todo" is one word. "Canceled" uses US spelling, one "l". "Open" means any status before Done, Canceled or Duplicate; "closed" means one of those three. These two are filter words, not statuses.
 
 ### Priorities
 

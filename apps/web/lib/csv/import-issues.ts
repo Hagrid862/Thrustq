@@ -110,7 +110,9 @@ const guessStatus = lookup<IssueStatus>([
   ['in_progress', 'in progress|doing|started|in development|wip|active'],
   ['in_review', 'in review|review|code review|qa|testing'],
   ['done', 'done|complete|completed|closed|resolved|shipped|finished'],
-  ['canceled', 'canceled|cancelled|wont do|wont fix|duplicate'],
+  ['canceled', 'canceled|cancelled|wont do|wont fix'],
+  ['duplicate', 'duplicate'],
+  ['triage', 'triage'],
 ]);
 
 const guessPriority = lookup<IssuePriority>([

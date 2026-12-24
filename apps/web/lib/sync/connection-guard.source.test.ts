@@ -56,6 +56,8 @@ const ONLINE_ONLY = [
   'team.set_cycle_settings',
   'team.set_estimate_scale',
   'team.set_lifecycle_settings',
+  'team.set_sla_rules',
+  'team.set_triage',
   'team_member.add',
   'team_member.remove',
   'team_status.create',

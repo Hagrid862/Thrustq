@@ -3276,12 +3276,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -3652,12 +3654,14 @@
                   "status": {
                     "type": "string",
                     "enum": [
+                      "triage",
                       "backlog",
                       "todo",
                       "in_progress",
                       "in_review",
                       "done",
-                      "canceled"
+                      "canceled",
+                      "duplicate"
                     ]
                   },
                   "status_id": {
@@ -3751,12 +3755,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     },
                     "status_id": {
@@ -4013,12 +4019,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -4280,12 +4288,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -4987,12 +4997,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     },
                     "status_id": {
@@ -5249,12 +5261,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -5516,12 +5530,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -6089,12 +6105,14 @@
                   "status": {
                     "type": "string",
                     "enum": [
+                      "triage",
                       "backlog",
                       "todo",
                       "in_progress",
                       "in_review",
                       "done",
-                      "canceled"
+                      "canceled",
+                      "duplicate"
                     ]
                   },
                   "status_id": {
@@ -6177,12 +6195,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     },
                     "status_id": {
@@ -6439,12 +6459,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -6706,12 +6728,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -7965,12 +7989,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     },
                     "status_id": {
@@ -8227,12 +8253,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -8494,12 +8522,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -8818,12 +8848,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     },
                     "status_id": {
@@ -9080,12 +9112,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -9347,12 +9381,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -9693,12 +9729,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     },
                     "status_id": {
@@ -9955,12 +9993,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -10222,12 +10262,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -10546,12 +10588,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     },
                     "status_id": {
@@ -10808,12 +10852,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -11075,12 +11121,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -12579,12 +12627,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -13588,12 +13638,14 @@
                           "id": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "name": {
@@ -13652,12 +13704,14 @@
                           "category": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "name": {
@@ -13843,12 +13897,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               },
                               "status_id": {
@@ -14301,12 +14357,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -21595,12 +21653,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     }
                   },
@@ -21692,12 +21752,14 @@
                   "status": {
                     "type": "string",
                     "enum": [
+                      "triage",
                       "backlog",
                       "todo",
                       "in_progress",
                       "in_review",
                       "done",
-                      "canceled"
+                      "canceled",
+                      "duplicate"
                     ]
                   }
                 },
@@ -21730,12 +21792,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     }
                   },
@@ -22463,6 +22527,42 @@
                                     "tshirt"
                                   ]
                                 },
+                                "triage_enabled": {
+                                  "default": false,
+                                  "type": "boolean"
+                                },
+                                "sla_urgent_hours": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "exclusiveMinimum": true,
+                                  "maximum": 9007199254740991
+                                },
+                                "sla_high_hours": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "exclusiveMinimum": true,
+                                  "maximum": 9007199254740991
+                                },
+                                "sla_medium_hours": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "exclusiveMinimum": true,
+                                  "maximum": 9007199254740991
+                                },
+                                "sla_low_hours": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "exclusiveMinimum": true,
+                                  "maximum": 9007199254740991
+                                },
                                 "auto_close_months": {
                                   "default": null,
                                   "nullable": true,
@@ -22564,6 +22664,11 @@
                                 "cycle_cooldown_weeks",
                                 "cycle_auto_add",
                                 "estimate_scale",
+                                "triage_enabled",
+                                "sla_urgent_hours",
+                                "sla_high_hours",
+                                "sla_medium_hours",
+                                "sla_low_hours",
                                 "auto_close_months",
                                 "auto_archive_months",
                                 "lifecycle_settings_by",
@@ -22675,12 +22780,14 @@
                                 "category": {
                                   "type": "string",
                                   "enum": [
+                                    "triage",
                                     "backlog",
                                     "todo",
                                     "in_progress",
                                     "in_review",
                                     "done",
-                                    "canceled"
+                                    "canceled",
+                                    "duplicate"
                                   ]
                                 },
                                 "name": {
@@ -23242,12 +23349,14 @@
                                 "status": {
                                   "type": "string",
                                   "enum": [
+                                    "triage",
                                     "backlog",
                                     "todo",
                                     "in_progress",
                                     "in_review",
                                     "done",
-                                    "canceled"
+                                    "canceled",
+                                    "duplicate"
                                   ]
                                 },
                                 "status_id": {
@@ -23305,6 +23414,34 @@
                                   "exclusiveMinimum": true,
                                   "maximum": 9007199254740991
                                 },
+                                "sla_started_at": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "sla_breaches_at": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "sla_completed_at": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "snoozed_until": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
                                 "archived_at": {
                                   "default": null,
                                   "nullable": true,
@@ -23340,6 +23477,10 @@
                                 "cycle_id",
                                 "milestone_id",
                                 "estimate",
+                                "sla_started_at",
+                                "sla_breaches_at",
+                                "sla_completed_at",
+                                "snoozed_until",
                                 "archived_at",
                                 "created_at",
                                 "updated_at"
@@ -24049,12 +24190,14 @@
                                                         "items": {
                                                           "type": "string",
                                                           "enum": [
+                                                            "triage",
                                                             "backlog",
                                                             "todo",
                                                             "in_progress",
                                                             "in_review",
                                                             "done",
-                                                            "canceled"
+                                                            "canceled",
+                                                            "duplicate"
                                                           ]
                                                         }
                                                       }
@@ -24677,12 +24820,14 @@
                                                         "items": {
                                                           "type": "string",
                                                           "enum": [
+                                                            "triage",
                                                             "backlog",
                                                             "todo",
                                                             "in_progress",
                                                             "in_review",
                                                             "done",
-                                                            "canceled"
+                                                            "canceled",
+                                                            "duplicate"
                                                           ]
                                                         }
                                                       }
@@ -25548,12 +25693,14 @@
                                                               "items": {
                                                                 "type": "string",
                                                                 "enum": [
+                                                                  "triage",
                                                                   "backlog",
                                                                   "todo",
                                                                   "in_progress",
                                                                   "in_review",
                                                                   "done",
-                                                                  "canceled"
+                                                                  "canceled",
+                                                                  "duplicate"
                                                                 ]
                                                               }
                                                             }
@@ -26419,12 +26566,14 @@
                                                                     "items": {
                                                                       "type": "string",
                                                                       "enum": [
+                                                                        "triage",
                                                                         "backlog",
                                                                         "todo",
                                                                         "in_progress",
                                                                         "in_review",
                                                                         "done",
-                                                                        "canceled"
+                                                                        "canceled",
+                                                                        "duplicate"
                                                                       ]
                                                                     }
                                                                   }
@@ -27284,12 +27433,14 @@
                                           "items": {
                                             "type": "string",
                                             "enum": [
+                                              "triage",
                                               "backlog",
                                               "todo",
                                               "in_progress",
                                               "in_review",
                                               "done",
-                                              "canceled"
+                                              "canceled",
+                                              "duplicate"
                                             ]
                                           }
                                         },
@@ -27794,12 +27945,14 @@
                                 "status": {
                                   "type": "string",
                                   "enum": [
+                                    "triage",
                                     "backlog",
                                     "todo",
                                     "in_progress",
                                     "in_review",
                                     "done",
-                                    "canceled"
+                                    "canceled",
+                                    "duplicate"
                                   ]
                                 },
                                 "collapsed": {
@@ -28121,12 +28274,14 @@
                                   "nullable": true,
                                   "type": "string",
                                   "enum": [
+                                    "triage",
                                     "backlog",
                                     "todo",
                                     "in_progress",
                                     "in_review",
                                     "done",
-                                    "canceled"
+                                    "canceled",
+                                    "duplicate"
                                   ]
                                 },
                                 "priority": {
@@ -28184,12 +28339,14 @@
                                         "nullable": true,
                                         "type": "string",
                                         "enum": [
+                                          "triage",
                                           "backlog",
                                           "todo",
                                           "in_progress",
                                           "in_review",
                                           "done",
-                                          "canceled"
+                                          "canceled",
+                                          "duplicate"
                                         ]
                                       },
                                       "priority": {
@@ -28661,12 +28818,14 @@
           "status": {
             "type": "string",
             "enum": [
+              "triage",
               "backlog",
               "todo",
               "in_progress",
               "in_review",
               "done",
-              "canceled"
+              "canceled",
+              "duplicate"
             ]
           },
           "status_id": {
@@ -28820,12 +28979,14 @@
           "status": {
             "type": "string",
             "enum": [
+              "triage",
               "backlog",
               "todo",
               "in_progress",
               "in_review",
               "done",
-              "canceled"
+              "canceled",
+              "duplicate"
             ]
           },
           "status_id": {
@@ -29061,6 +29222,54 @@
         "additionalProperties": false
       },
       "SyncMutationResult.issue.set_estimate": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.issue.snooze": {
+        "type": "object",
+        "properties": {
+          "issue_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "until": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+          }
+        },
+        "required": [
+          "issue_id",
+          "until"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.issue.snooze": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.issue.mark_duplicate": {
+        "type": "object",
+        "properties": {
+          "issue_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "duplicate_of_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "issue_id",
+          "duplicate_of_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.issue.mark_duplicate": {
         "type": "object",
         "properties": {},
         "additionalProperties": false
@@ -29613,12 +29822,14 @@
                                       "items": {
                                         "type": "string",
                                         "enum": [
+                                          "triage",
                                           "backlog",
                                           "todo",
                                           "in_progress",
                                           "in_review",
                                           "done",
-                                          "canceled"
+                                          "canceled",
+                                          "duplicate"
                                         ]
                                       }
                                     }
@@ -30241,12 +30452,14 @@
                                       "items": {
                                         "type": "string",
                                         "enum": [
+                                          "triage",
                                           "backlog",
                                           "todo",
                                           "in_progress",
                                           "in_review",
                                           "done",
-                                          "canceled"
+                                          "canceled",
+                                          "duplicate"
                                         ]
                                       }
                                     }
@@ -31112,12 +31325,14 @@
                                             "items": {
                                               "type": "string",
                                               "enum": [
+                                                "triage",
                                                 "backlog",
                                                 "todo",
                                                 "in_progress",
                                                 "in_review",
                                                 "done",
-                                                "canceled"
+                                                "canceled",
+                                                "duplicate"
                                               ]
                                             }
                                           }
@@ -31983,12 +32198,14 @@
                                                   "items": {
                                                     "type": "string",
                                                     "enum": [
+                                                      "triage",
                                                       "backlog",
                                                       "todo",
                                                       "in_progress",
                                                       "in_review",
                                                       "done",
-                                                      "canceled"
+                                                      "canceled",
+                                                      "duplicate"
                                                     ]
                                                   }
                                                 }
@@ -32848,12 +33065,14 @@
                         "items": {
                           "type": "string",
                           "enum": [
+                            "triage",
                             "backlog",
                             "todo",
                             "in_progress",
                             "in_review",
                             "done",
-                            "canceled"
+                            "canceled",
+                            "duplicate"
                           ]
                         }
                       },
@@ -32989,12 +33208,14 @@
                                       "items": {
                                         "type": "string",
                                         "enum": [
+                                          "triage",
                                           "backlog",
                                           "todo",
                                           "in_progress",
                                           "in_review",
                                           "done",
-                                          "canceled"
+                                          "canceled",
+                                          "duplicate"
                                         ]
                                       }
                                     }
@@ -33617,12 +33838,14 @@
                                       "items": {
                                         "type": "string",
                                         "enum": [
+                                          "triage",
                                           "backlog",
                                           "todo",
                                           "in_progress",
                                           "in_review",
                                           "done",
-                                          "canceled"
+                                          "canceled",
+                                          "duplicate"
                                         ]
                                       }
                                     }
@@ -34488,12 +34711,14 @@
                                             "items": {
                                               "type": "string",
                                               "enum": [
+                                                "triage",
                                                 "backlog",
                                                 "todo",
                                                 "in_progress",
                                                 "in_review",
                                                 "done",
-                                                "canceled"
+                                                "canceled",
+                                                "duplicate"
                                               ]
                                             }
                                           }
@@ -35359,12 +35584,14 @@
                                                   "items": {
                                                     "type": "string",
                                                     "enum": [
+                                                      "triage",
                                                       "backlog",
                                                       "todo",
                                                       "in_progress",
                                                       "in_review",
                                                       "done",
-                                                      "canceled"
+                                                      "canceled",
+                                                      "duplicate"
                                                     ]
                                                   }
                                                 }
@@ -36224,12 +36451,14 @@
                         "items": {
                           "type": "string",
                           "enum": [
+                            "triage",
                             "backlog",
                             "todo",
                             "in_progress",
                             "in_review",
                             "done",
-                            "canceled"
+                            "canceled",
+                            "duplicate"
                           ]
                         }
                       },
@@ -36365,12 +36594,14 @@
                                       "items": {
                                         "type": "string",
                                         "enum": [
+                                          "triage",
                                           "backlog",
                                           "todo",
                                           "in_progress",
                                           "in_review",
                                           "done",
-                                          "canceled"
+                                          "canceled",
+                                          "duplicate"
                                         ]
                                       }
                                     }
@@ -36993,12 +37224,14 @@
                                       "items": {
                                         "type": "string",
                                         "enum": [
+                                          "triage",
                                           "backlog",
                                           "todo",
                                           "in_progress",
                                           "in_review",
                                           "done",
-                                          "canceled"
+                                          "canceled",
+                                          "duplicate"
                                         ]
                                       }
                                     }
@@ -37864,12 +38097,14 @@
                                             "items": {
                                               "type": "string",
                                               "enum": [
+                                                "triage",
                                                 "backlog",
                                                 "todo",
                                                 "in_progress",
                                                 "in_review",
                                                 "done",
-                                                "canceled"
+                                                "canceled",
+                                                "duplicate"
                                               ]
                                             }
                                           }
@@ -38735,12 +38970,14 @@
                                                   "items": {
                                                     "type": "string",
                                                     "enum": [
+                                                      "triage",
                                                       "backlog",
                                                       "todo",
                                                       "in_progress",
                                                       "in_review",
                                                       "done",
-                                                      "canceled"
+                                                      "canceled",
+                                                      "duplicate"
                                                     ]
                                                   }
                                                 }
@@ -39600,12 +39837,14 @@
                         "items": {
                           "type": "string",
                           "enum": [
+                            "triage",
                             "backlog",
                             "todo",
                             "in_progress",
                             "in_review",
                             "done",
-                            "canceled"
+                            "canceled",
+                            "duplicate"
                           ]
                         }
                       },
@@ -39743,12 +39982,14 @@
                                   "items": {
                                     "type": "string",
                                     "enum": [
+                                      "triage",
                                       "backlog",
                                       "todo",
                                       "in_progress",
                                       "in_review",
                                       "done",
-                                      "canceled"
+                                      "canceled",
+                                      "duplicate"
                                     ]
                                   }
                                 }
@@ -40371,12 +40612,14 @@
                                   "items": {
                                     "type": "string",
                                     "enum": [
+                                      "triage",
                                       "backlog",
                                       "todo",
                                       "in_progress",
                                       "in_review",
                                       "done",
-                                      "canceled"
+                                      "canceled",
+                                      "duplicate"
                                     ]
                                   }
                                 }
@@ -41242,12 +41485,14 @@
                                         "items": {
                                           "type": "string",
                                           "enum": [
+                                            "triage",
                                             "backlog",
                                             "todo",
                                             "in_progress",
                                             "in_review",
                                             "done",
-                                            "canceled"
+                                            "canceled",
+                                            "duplicate"
                                           ]
                                         }
                                       }
@@ -42113,12 +42358,14 @@
                                               "items": {
                                                 "type": "string",
                                                 "enum": [
+                                                  "triage",
                                                   "backlog",
                                                   "todo",
                                                   "in_progress",
                                                   "in_review",
                                                   "done",
-                                                  "canceled"
+                                                  "canceled",
+                                                  "duplicate"
                                                 ]
                                               }
                                             }
@@ -42978,12 +43225,14 @@
                     "items": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     }
                   },
@@ -43390,12 +43639,14 @@
           "status": {
             "type": "string",
             "enum": [
+              "triage",
               "backlog",
               "todo",
               "in_progress",
               "in_review",
               "done",
-              "canceled"
+              "canceled",
+              "duplicate"
             ]
           },
           "collapsed": {
@@ -43894,12 +44145,14 @@
           "category": {
             "type": "string",
             "enum": [
+              "triage",
               "backlog",
               "todo",
               "in_progress",
               "in_review",
               "done",
-              "canceled"
+              "canceled",
+              "duplicate"
             ]
           },
           "ids": {
@@ -43948,6 +44201,70 @@
         "additionalProperties": false
       },
       "SyncMutationResult.team.set_estimate_scale": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.set_triage": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "team_id",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.set_triage": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.set_sla_rules": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "urgent": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8760
+          },
+          "high": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8760
+          },
+          "medium": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8760
+          },
+          "low": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8760
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.set_sla_rules": {
         "type": "object",
         "properties": {},
         "additionalProperties": false

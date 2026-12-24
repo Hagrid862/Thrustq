@@ -5,6 +5,8 @@
 import {
   type IssueRelationSide,
   type IssueStatus,
+  isClosedStatus,
+  isDroppedStatus,
   issueRelationSide,
   issueStatusSchema,
   otherIssueOfRelation,
@@ -26,6 +28,7 @@ import { issueKey } from '../issue/issue-key';
 import type { IssueRefs } from '../markdown/issue-refs';
 import { routes } from '../routes';
 import { selectIssueStatusRow } from '../status/team-statuses';
+import { compareTriage } from '../triage/model';
 import {
   compareIssues,
   entityTopic,
@@ -173,13 +176,25 @@ export class Selection<T> {
 
 /** Issue list groups: active work first (glossary, Statuses). */
 export const LIST_STATUS_ORDER = [
+  'triage',
   'in_progress',
   'in_review',
   'todo',
   'backlog',
   'done',
   'canceled',
+  'duplicate',
 ] as const satisfies readonly IssueStatus[];
+
+/** What a team's, a project's and a cycle's list and board show: an issue in triage waits in the team's triage queue. */
+const TEAM_STATUS_ORDER = LIST_STATUS_ORDER.filter((status) => status !== 'triage');
+
+/** What progress counts: not what nobody will do (Canceled, Duplicate), nor what the team hasn't accepted (Triage). */
+const countsInProgress = (status: IssueStatus) => status !== 'triage' && !isDroppedStatus(status);
+
+/** The statuses of a list of `scope`: a person's own issues keep the ones in triage. */
+export const listOrderOf = (scope: IssueScope): readonly IssueStatus[] =>
+  'assigneeId' in scope || 'tab' in scope ? LIST_STATUS_ORDER : TEAM_STATUS_ORDER;
 
 /** Board columns, pickers and filters: workflow order. */
 export const WORKFLOW_STATUS_ORDER: readonly IssueStatus[] = issueStatusSchema.options;
@@ -286,7 +301,7 @@ export function issueFilterTest(query: Query, filters: IssueFilters): (issue: Sy
 export function selectIssueGroups(
   query: Query,
   scope: IssueScope,
-  order: readonly IssueStatus[] = LIST_STATUS_ORDER,
+  order: readonly IssueStatus[] = listOrderOf(scope),
   filters?: IssueFilters,
 ): IssueGroup[] {
   return unfilteredGroups(query, scope, order).map((group) => {
@@ -297,7 +312,7 @@ export function selectIssueGroups(
 
 /** How many issues of a scope pass the filters, in every status: whether the filters hide them all (F11, no results). */
 export function selectScopeMatchCount(query: Query, scope: IssueScope, filters: IssueFilters): number {
-  return selectIssueGroups(query, scope, LIST_STATUS_ORDER, filters).reduce(
+  return selectIssueGroups(query, scope, listOrderOf(scope), filters).reduce(
     (sum, group) => sum + group.issueIds.length,
     0,
   );
@@ -764,7 +779,7 @@ export function selectMilestonesOf(query: Query, projectId: string): SyncRow<'mi
 export function selectMilestoneProgress(query: Query, milestoneId: string): { done: number; total: number } {
   const count = (status: IssueStatus) => query.ids('issuesByMilestoneStatus', `${milestoneId}:${status}`).length;
   let total = 0;
-  for (const status of LIST_STATUS_ORDER) if (status !== 'canceled') total += count(status);
+  for (const status of LIST_STATUS_ORDER) if (countsInProgress(status)) total += count(status);
   return { done: count('done'), total };
 }
 
@@ -818,13 +833,13 @@ export function selectProjectProgress(query: Query, projectId: string): { done: 
     query.ids('issuesByProjectStatus', `${projectId}:${status}`).length +
     query.ids('archivedByProjectStatus', `${projectId}:${status}`).length;
   let total = 0;
-  for (const status of LIST_STATUS_ORDER) if (status !== 'canceled') total += count(status);
+  for (const status of LIST_STATUS_ORDER) if (countsInProgress(status)) total += count(status);
   return { done: count('done'), total };
 }
 
 /** How many issues a project holds, in every status: the list is empty or not (F9). */
 export function selectProjectIssueCount(query: Query, projectId: string): number {
-  return LIST_STATUS_ORDER.reduce(
+  return TEAM_STATUS_ORDER.reduce(
     (sum, status) => sum + query.ids('issuesByProjectStatus', `${projectId}:${status}`).length,
     0,
   );
@@ -839,7 +854,8 @@ export function selectScopeIssueCount(query: Query, scope: IssueScope): number {
     return personGroups(query, scope, LIST_STATUS_ORDER).reduce((sum, group) => sum + group.issueIds.length, 0);
   }
   if ('projectId' in scope) return selectProjectIssueCount(query, scope.projectId);
-  const keys = (prefix: string) => LIST_STATUS_ORDER.map((status) => `${prefix}:${status}`);
+  const order = listOrderOf(scope);
+  const keys = (prefix: string) => order.map((status) => `${prefix}:${status}`);
   if ('assigneeId' in scope) {
     return keys(scope.assigneeId).reduce((sum, key) => sum + query.ids('issuesByAssigneeStatus', key).length, 0);
   }
@@ -874,6 +890,31 @@ export function selectArchivedIssueIds(query: Query): string[] {
   }
   rows.sort((a, b) => (b.archived_at ?? '').localeCompare(a.archived_at ?? '') || b.id.localeCompare(a.id));
   return rows.map((row) => row.id);
+}
+
+/**
+ * The issues in triage of a team's projects that `viewerId` can see, snoozed ones too, the nearest SLA deadline first and
+ * then the longest waiting (#708). Which are snoozed depends on the time: the reader decides.
+ */
+export function selectTriageIssues(query: Query, teamId: string, viewerId?: string): SyncRow<'issue'>[] {
+  const issues: SyncRow<'issue'>[] = [];
+  for (const projectId of teamProjectIds(query, { teamId, viewerId })) {
+    for (const id of query.ids('issuesByProjectStatus', `${projectId}:triage`)) {
+      const issue = query.row('issue', id);
+      if (issue) issues.push(issue);
+    }
+  }
+  return issues.sort(compareTriage);
+}
+
+/**
+ * Whether an issue `userId` creates in the project without naming a status goes to triage, as the server decides it
+ * (#708): the team's queue is on and the person is not in the team.
+ */
+export function selectStartsInTriage(query: Query, projectId: string, userId: string): boolean {
+  const teamId = query.row('project', projectId)?.team_id;
+  if (!teamId || !query.row('team', teamId)?.triage_enabled) return false;
+  return !query.ids('teamMembersByTeam', teamId).some((id) => query.row('team_member', id)?.user_id === userId);
 }
 
 /** New assignments not seen yet: the count next to My issues. */
@@ -932,7 +973,7 @@ export function selectCycleProgress(query: Query, cycleId: string, viewerId?: st
     visible(query.ids('issuesByCycleStatus', `${cycleId}:${status}`)).length +
     visible(query.ids('archivedByCycleStatus', `${cycleId}:${status}`)).length;
   const done = count('done');
-  const total = LIST_STATUS_ORDER.reduce((sum, status) => (status === 'canceled' ? sum : sum + count(status)), 0);
+  const total = LIST_STATUS_ORDER.reduce((sum, status) => (countsInProgress(status) ? sum + count(status) : sum), 0);
   return { done, total };
 }
 
@@ -1010,8 +1051,8 @@ export type IssueRelationEntry = {
   project: SyncRow<'project'>;
 };
 
-/** Whether an issue is still open: not Done and not Canceled (the status that stops it blocking, P15). */
-export const isOpenStatus = (status: IssueStatus): boolean => status !== 'done' && status !== 'canceled';
+/** Whether an issue is still open: not Done, Canceled or Duplicate (which stop it blocking, P15). */
+export const isOpenStatus = (status: IssueStatus): boolean => !isClosedStatus(status);
 
 /**
  * The relations of an issue that the person may read (P15: a relation shows only to people who can see both issues).

@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, Module, type OnModuleInit } from '@nestjs/common';
-import { utcDate } from '@thrustq/shared';
+import { isClosedStatus, utcDate } from '@thrustq/shared';
 import { and, asc, eq, gt, inArray, isNull, lte, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { CLOCK, type Clock, ClockModule } from '../common/clock.js';
@@ -126,7 +126,7 @@ function dueIssues(db: Db, today: string, afterId: string) {
     .where(
       and(
         sql`${key} between ${addDays(today, -OVERDUE_WINDOW_DAYS)}::date and ${addDays(today, 1)}::date`,
-        notInArray(issue.status, ['done', 'canceled']),
+        notInArray(issue.status, ['done', 'canceled', 'duplicate']),
         isNull(project.archivedAt),
         isNull(issue.archivedAt),
         isNull(issue.deletedAt),
@@ -152,7 +152,7 @@ async function noticeIssue(db: Db, issueId: string, today: string): Promise<numb
       .where(and(eq(issue.id, issueId), isNull(issue.archivedAt), isNull(issue.deletedAt)))
       .for('share', { of: issue });
     // The date or the status may have changed since the list was read.
-    if (!row?.dueDate || row.status === 'done' || row.status === 'canceled') return 0;
+    if (!row?.dueDate || isClosedStatus(row.status)) return 0;
     if (row.dueDate < addDays(today, -OVERDUE_WINDOW_DAYS) || row.dueDate > addDays(today, 1)) return 0;
     const overdue = row.dueDate < today;
     const noticed = await tx.execute<{ user_id: string }>(sql`

@@ -1,11 +1,11 @@
-// A team's own workflow statuses (#714, docs/product/statuses.md). Every status has one of the six fixed categories
+// A team's own workflow statuses (#714, docs/product/statuses.md). Every status has one of the fixed categories
 // of `issueStatusSchema`: `issue.status` stays the category, so filters, automations, tokens and older clients keep
 // working, and `issue.status_id` names the status of the team inside it.
 import { z } from 'zod';
 import { type IssueStatus, issueStatusSchema } from './issue-status.js';
 
 export const TEAM_STATUS_NAME_MAX = 40;
-/** Per team, all categories together. */
+/** Per team, all categories together, without the one `triage` and the one `duplicate` status every team has. */
 export const TEAM_STATUSES_MAX = 30;
 
 export const teamStatusNameSchema = z.string().trim().min(1).max(TEAM_STATUS_NAME_MAX);
@@ -15,12 +15,14 @@ export const teamStatusNameSchema = z.string().trim().min(1).max(TEAM_STATUS_NAM
  * (the `team_default_statuses` trigger), so this and the migration say the same.
  */
 export const DEFAULT_TEAM_STATUS_NAMES: Record<IssueStatus, string> = {
+  triage: 'Triage',
   backlog: 'Backlog',
   todo: 'Todo',
   in_progress: 'In Progress',
   in_review: 'In Review',
   done: 'Done',
   canceled: 'Canceled',
+  duplicate: 'Duplicate',
 };
 
 const categoryOrder = issueStatusSchema.options;

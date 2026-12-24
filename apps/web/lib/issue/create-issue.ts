@@ -29,6 +29,8 @@ export type Draft = {
   description: string;
   projectId: string;
   status: IssueStatus;
+  /** The status was chosen, by the person or the opener, and is sent even when it is the default (#708). */
+  statusPicked?: boolean;
   /** A status of the project's team inside `status` (#714), or `null` for the category's first. */
   statusId?: string | null;
   priority: IssuePriority;
@@ -72,12 +74,13 @@ export type DraftRelation = { action: RelationAction; issueId: string };
  * A draft with only what the opener decided: the project, a status when a board column's "+" set one and a cycle when
  * the button is on a cycle's page (#427).
  */
-export function emptyDraft(projectId: string, status: IssueStatus = 'backlog', cycleId: string | null = null): Draft {
+export function emptyDraft(projectId: string, status?: IssueStatus, cycleId: string | null = null): Draft {
   return {
     title: '',
     description: '',
     projectId,
-    status,
+    status: status ?? 'backlog',
+    ...(status === undefined ? {} : { statusPicked: true }),
     priority: 'none',
     assigneeId: null,
     labelIds: [],
@@ -140,7 +143,7 @@ export function createArgs(draft: Draft, id: string): MutationArgs<'issue.create
     project_id: draft.projectId,
     title: draft.title.trim(),
     ...(description === undefined ? {} : { description }),
-    ...(draft.status === 'backlog' ? {} : { status: draft.status }),
+    ...(draft.status === 'backlog' && !draft.statusPicked ? {} : { status: draft.status }),
     ...(draft.statusId ? { status_id: draft.statusId } : {}),
     ...(draft.priority === 'none' ? {} : { priority: draft.priority }),
     ...(draft.assigneeId === null ? {} : { assignee_id: draft.assigneeId }),

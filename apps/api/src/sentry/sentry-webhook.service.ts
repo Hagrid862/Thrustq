@@ -95,7 +95,7 @@ export class SentryWebhookService {
       await issueCreate(
         // The project as it was when the delivery came: the one that is locked.
         { id, project_id: integration.projectId, title: found.title, description: found.description },
-        { tx, actor, permissions: this.permissions, now: this.clock.now() },
+        { tx, actor, permissions: this.permissions, now: this.clock.now(), origin: 'integration' },
       );
       await tx
         .insert(sentryIssueLink)

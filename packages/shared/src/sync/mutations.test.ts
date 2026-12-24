@@ -21,7 +21,7 @@ describe('the mutation registry', () => {
 
   it('has the named mutations of the data model, with the online ones marked', () => {
     const online = mutationRegistry.definitions.filter((definition) => definition.online).map((d) => d.name);
-    expect(mutationRegistry.names).toHaveLength(91);
+    expect(mutationRegistry.names).toHaveLength(95);
     expect(online).toEqual([
       'issue.move',
       'issue.restore',
@@ -46,6 +46,8 @@ describe('the mutation registry', () => {
       'team_status.delete',
       'team_status.reorder',
       'team.set_estimate_scale',
+      'team.set_triage',
+      'team.set_sla_rules',
       'team.set_lifecycle_settings',
       'cycle.rename',
       'team.set_cycle_options',

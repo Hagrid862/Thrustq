@@ -25,10 +25,11 @@ import {
   issueSetPriority,
   issueSetStatus,
   issueSetTitle,
+  issueSnooze,
 } from './issue.js';
 import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
 import { issueArchive, issueDelete, issueRestore, issueUnarchive } from './issue-lifecycle.js';
-import { issueRelationAdd, issueRelationRemove } from './issue-relation.js';
+import { issueMarkDuplicate, issueRelationAdd, issueRelationRemove } from './issue-relation.js';
 import { issueTemplateCreate, issueTemplateDelete, issueTemplateUpdate } from './issue-template.js';
 import { labelCreate, labelDelete, labelMerge, labelUpdate } from './label.js';
 import { milestoneCreate, milestoneDelete, milestoneUpdate } from './milestone.js';
@@ -63,6 +64,8 @@ import {
   teamRename,
   teamSetEstimateScale,
   teamSetLifecycleSettings,
+  teamSetSlaRules,
+  teamSetTriage,
 } from './team.js';
 import { teamStatusCreate, teamStatusDelete, teamStatusReorder, teamStatusUpdate } from './team-status.js';
 import { userSetName } from './user.js';
@@ -93,6 +96,8 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.set_cycle': issueSetCycle,
   'issue.set_milestone': issueSetMilestone,
   'issue.set_estimate': issueSetEstimate,
+  'issue.snooze': issueSnooze,
+  'issue.mark_duplicate': issueMarkDuplicate,
   'issue.move': issueMove,
   'issue.delete': issueDelete,
   'issue.restore': issueRestore,
@@ -154,6 +159,8 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'team_status.delete': teamStatusDelete,
   'team_status.reorder': teamStatusReorder,
   'team.set_estimate_scale': teamSetEstimateScale,
+  'team.set_triage': teamSetTriage,
+  'team.set_sla_rules': teamSetSlaRules,
   'team.set_lifecycle_settings': teamSetLifecycleSettings,
   'cycle.rename': cycleRename,
   'team.set_cycle_options': teamSetCycleOptions,

@@ -69,6 +69,10 @@ const issue = (overrides: Partial<SyncRow<'issue'>> = {}): SyncRow<'issue'> => (
   milestone_id: null,
   status_id: null,
   estimate: null,
+  sla_started_at: null,
+  sla_breaches_at: null,
+  sla_completed_at: null,
+  snoozed_until: null,
   archived_at: null,
   created_at: EARLIER,
   updated_at: EARLIER,
@@ -142,6 +146,83 @@ describe('optimistic mutators', () => {
         updated_at: AT,
       }),
     );
+  });
+
+  describe('triage and SLA (#708)', () => {
+    const TEAM = id('b1');
+    const project = { id: WEB, team_id: TEAM } as SyncRow<'project'>;
+    const team = {
+      id: TEAM,
+      triage_enabled: true,
+      sla_urgent_hours: 24,
+      sla_high_hours: 48,
+      sla_medium_hours: null,
+      sla_low_hours: null,
+    } as SyncRow<'team'>;
+    const member = { id: id('b2'), team_id: TEAM, user_id: ANA } as SyncRow<'team_member'>;
+    const NEW = '01a254e1-9680-7000-8000-000000000a01';
+    const create = (view: SyncView, args: Record<string, unknown> = {}) => {
+      run(view, 'issue.create', { id: NEW, project_id: WEB, title: 'New', ...args });
+      return view.get('issue', NEW);
+    };
+
+    it('starts an issue of someone outside the team in triage, and counts its SLA from when it was made', () => {
+      const outside = mapView({ project: [project], team: [team] });
+      expect(create(outside, { priority: 'urgent' })).toMatchObject({
+        status: 'triage',
+        sla_started_at: AT,
+        sla_breaches_at: '2026-12-09T09:00:00.000Z',
+        sla_completed_at: null,
+      });
+      expect(create(mapView({ project: [project], team: [team], team_member: [member] }))).toMatchObject({
+        status: 'backlog',
+        sla_breaches_at: null,
+      });
+      expect(create(mapView({ project: [project], team: [{ ...team, triage_enabled: false }] }))?.status).toBe(
+        'backlog',
+      );
+      expect(create(mapView({ project: [project], team: [team] }), { status: 'todo' })?.status).toBe('todo');
+    });
+
+    it('moves the deadline with the priority, keeps it when done and drops it when canceled', () => {
+      const view = mapView({
+        project: [project],
+        team: [team],
+        issue: [issue({ priority: 'urgent', sla_started_at: EARLIER, sla_breaches_at: AT })],
+      });
+      const now = () => view.get('issue', ISSUE);
+      run(view, 'issue.set_priority', { issue_id: ISSUE, priority: 'high' });
+      expect(now()).toMatchObject({ sla_started_at: EARLIER, sla_breaches_at: '2026-12-03T09:00:00.000Z' });
+      run(view, 'issue.set_status', { issue_id: ISSUE, status: 'done' });
+      expect(now()?.sla_completed_at).toBe(AT);
+      run(view, 'issue.set_status', { issue_id: ISSUE, status: 'canceled' });
+      expect(now()).toMatchObject({ sla_started_at: null, sla_breaches_at: null, sla_completed_at: null });
+    });
+
+    it('snoozes only an issue in triage, until a comment or another status ends it', () => {
+      const until = '2027-01-05T09:00:00.000Z';
+      const view = mapView({ project: [project], team: [team], issue: [issue({ status: 'triage' })] });
+      const snoozed = () => view.get('issue', ISSUE)?.snoozed_until;
+      run(view, 'issue.snooze', { issue_id: ISSUE, until });
+      expect(snoozed()).toBe(until);
+      run(view, 'comment.create', { id: NEW, issue_id: ISSUE, body: 'More news' });
+      expect(snoozed()).toBeNull();
+      run(view, 'issue.snooze', { issue_id: ISSUE, until });
+      run(view, 'issue.set_status', { issue_id: ISSUE, status: 'backlog' });
+      expect(snoozed()).toBeNull();
+      run(view, 'issue.snooze', { issue_id: ISSUE, until });
+      expect(snoozed()).toBeNull();
+    });
+
+    it('marks a duplicate with the status and the relation', () => {
+      const other = id('d2');
+      const view = mapView({ issue: [issue(), issue({ id: other, number: 2 })] });
+      run(view, 'issue.mark_duplicate', { issue_id: ISSUE, duplicate_of_id: other });
+      expect(view.get('issue', ISSUE)?.status).toBe('duplicate');
+      expect([...view.rows('issue_relation')]).toEqual([
+        expect.objectContaining({ issue_id: ISSUE, related_issue_id: other, type: 'duplicate_of' }),
+      ]);
+    });
   });
 
   it('gives an issue the status of its team, as the server does (#714)', () => {

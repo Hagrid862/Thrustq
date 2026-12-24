@@ -220,6 +220,20 @@ export const ownerCases: readonly OwnerCase[] = [
     namesRow: true,
   },
   {
+    name: 'team.set_triage',
+    denied: (world) => ({ team_id: world.ids.teamT, enabled: true }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, enabled: true }),
+    namesRow: true,
+  },
+  {
+    name: 'team.set_sla_rules',
+    denied: (world) => ({ team_id: world.ids.teamT, urgent: 1 }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, urgent: 24 }),
+    namesRow: true,
+  },
+  {
     name: 'team.set_lifecycle_settings',
     denied: (world) => ({ team_id: world.ids.teamT, auto_close_months: 1 }),
     sees: () => inTeamT,

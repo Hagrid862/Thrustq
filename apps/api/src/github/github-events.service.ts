@@ -9,6 +9,7 @@ import {
   gitStatusFor,
   type IssueStatus,
   isClosedStatus,
+  isDroppedStatus,
 } from '@thrustq/shared';
 import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -431,7 +432,7 @@ export class GithubEvents {
     status: GitStatusRule,
     written: Written,
   ): Promise<void> {
-    if (status === 'none' || status === target.status || target.status === 'canceled') return;
+    if (status === 'none' || status === target.status || isDroppedStatus(target.status)) return;
     // An open status unarchives the issue, as `issue.set_status` does.
     const reopened = target.archivedAt !== null && !isClosedStatus(status);
     const now = this.clock.now();

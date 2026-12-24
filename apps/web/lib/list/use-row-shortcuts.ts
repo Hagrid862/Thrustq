@@ -17,7 +17,7 @@ import { toast } from '../toast';
 const NO_IDS: readonly string[] = [];
 
 /** The pickers a row opens (F8): status `S`, priority `P`, assignee `A`, labels `L`, and the due date by its cell (#702). */
-export type RowPicker = 'status' | 'priority' | 'assignee' | 'labels' | 'due_date';
+export type RowPicker = 'status' | 'priority' | 'assignee' | 'labels' | 'estimate' | 'due_date';
 
 type Options = {
   /** The keyboard-selected row (its item key: the issue's ID, but under label grouping), which the keys act on. */

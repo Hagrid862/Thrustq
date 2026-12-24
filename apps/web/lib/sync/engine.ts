@@ -1686,6 +1686,12 @@ export class SyncEngine {
         ...dangling.map(({ entry, reason }) => this.rollbackOf(entry, reason)),
       ];
       this.applyRecorded(recorded, dangling);
+      // After the results are in the store, so the notice names the issue by its number. Last, so a refusal of the
+      // same issue is what its one notice tells.
+      for (const entry of recorded.applied) {
+        if (entry.result?.estimate_dropped === true)
+          rollbacks.push(this.rollbackOf(entry, { kind: 'estimate_dropped' }));
+      }
       if (rollbacks.length > 0) this.notify(this.options.onRollback, rollbacks);
       try {
         this.options.onResults?.(recorded);

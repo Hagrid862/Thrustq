@@ -22,10 +22,12 @@ import {
   IconSquareRounded,
   IconTag,
   IconTrash,
+  IconTriangle,
   IconUser,
   IconUserPlus,
 } from '@tabler/icons-react';
 import {
+  type EstimateScale,
   hasIssueNumber,
   issuePrioritySchema,
   issueStatusSchema,
@@ -51,9 +53,11 @@ import {
   statusChangeText,
 } from '../lib/issue/change-announcement';
 import { dueDateChangeText } from '../lib/issue/due-date';
+import { estimateChangeText } from '../lib/issue/estimate';
 import { issueKey } from '../lib/issue/issue-key';
 import { withLabel } from '../lib/issue/label-groups';
 import { useIssueArchived } from '../lib/issue/use-archived';
+import { useEstimateScale } from '../lib/issue/use-estimate-scale';
 import { type IssueCopy, useIssueCopy } from '../lib/issue/use-issue-copy';
 import { type IssueLifecycle, useIssueLifecycle } from '../lib/issue/use-issue-lifecycle';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
@@ -76,6 +80,7 @@ import { useRegisterCommands } from './command-menu-provider';
 import { useCycleChoices } from './cycle-picker';
 import { DeleteIssueDialog } from './delete-issue-dialog';
 import { dueDateStep, useToday } from './due-date-picker';
+import { estimateStep } from './estimate-picker';
 import { Icon } from './icon';
 import { parentCommands, useParentSteps } from './issue-parent-commands';
 import { relationCommands, useRelationSteps } from './issue-relation-commands';
@@ -118,6 +123,8 @@ type Options = {
   cycleChoices?: { cycles: readonly SyncRow<'cycle'>[]; today: string };
   /** The person's day (`useToday`), for the dates "Set due date…" offers. Without it the command isn't listed. */
   today?: string;
+  /** The team's estimate scale. While it is `none` there is no "Set estimate…". */
+  scale?: EstimateScale;
   /**
    * Move to project (F14, #116): the projects the issue can go to, by team, whether the server is reachable (the new
    * number comes from it, so the command is disabled offline) and what picking a project does (open the confirmation).
@@ -161,6 +168,7 @@ export function issueCommands({
   reminder,
   cycleChoices,
   today,
+  scale = 'none',
   move,
 }: Options): Command[] {
   const stepOf = (
@@ -347,6 +355,26 @@ export function issueCommands({
             },
           })),
         ),
+    });
+  }
+
+  if (scale !== 'none') {
+    result.push({
+      id: 'issue-actions:set-estimate',
+      title: 'Set estimate…',
+      group: 'issue',
+      icon: IconTriangle,
+      reference: displayId,
+      keywords: ['points', 'size'],
+      opensStep: true,
+      run: () =>
+        estimateStep({
+          id: 'issue-actions:estimate',
+          scale,
+          current: issue.estimate,
+          pick: (estimate) =>
+            send('issue.set_estimate', { issue_id: issue.id, estimate }, estimateChangeText(scale, estimate)),
+        }),
     });
   }
 
@@ -644,6 +672,7 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
   const [deleting, setDeleting] = useState<{ id: string; key: string } | null>(null);
   const choices = useCycleChoices(issue?.project_id, issue?.cycle_id ?? null);
   const today = useToday();
+  const scale = useEstimateScale(issue?.project_id);
 
   const copy = useIssueCopy(issueId, workspace);
   const relationSteps = useRelationSteps(issueId);
@@ -677,6 +706,7 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
             reminder: remind && { set: reminderSet, request: remind },
             cycleChoices: choices,
             today,
+            scale,
             move,
           }),
           ...(relationSteps ? relationCommands({ displayId, steps: relationSteps }) : []),
@@ -704,6 +734,7 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
     subscribed,
     choices,
     today,
+    scale,
     copy,
     moving.targets,
     moving.online,

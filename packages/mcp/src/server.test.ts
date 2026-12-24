@@ -216,6 +216,7 @@ describe('read tools', () => {
           parent: 'WEB-1',
           cycle: null,
           due_date: null,
+          estimate: null,
           updated_at: '2026-12-14T09:00:00.000Z',
           url: `${fake.url}/acme/issue/WEB-42`,
         },
@@ -619,7 +620,13 @@ describe('read tools', () => {
           return {
             body: {
               teams: [
-                { id: ids.team, name: 'Web', default_project_id: ids.project, created_at: '2026-12-14T09:00:00.000Z' },
+                {
+                  id: ids.team,
+                  name: 'Web',
+                  default_project_id: ids.project,
+                  estimate_scale: 'fibonacci',
+                  created_at: '2026-12-14T09:00:00.000Z',
+                },
               ],
             },
           };
@@ -655,7 +662,7 @@ describe('read tools', () => {
       }),
     );
     expect(dataOf(await client.callTool({ name: 'list_teams', arguments: {} })).items).toEqual([
-      { id: ids.team, name: 'Web', triage_project_id: ids.project },
+      { id: ids.team, name: 'Web', triage_project_id: ids.project, estimate_scale: 'fibonacci' },
     ]);
     expect(dataOf(await client.callTool({ name: 'list_projects', arguments: {} })).items[0]).toMatchObject({
       prefix: 'WEB',

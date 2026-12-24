@@ -1,5 +1,5 @@
 {
-  "id": "c1a233da-8f30-4fbd-9f7e-f066ab0fd8bc",
+  "id": "16e4a669-8bc1-4e2e-81b6-325b1821e0b7",
   "prevId": "91d30085-b8c3-44dd-96c0-215a96b7a9a0",
   "version": "7",
   "dialect": "postgresql",
@@ -126,7 +126,7 @@
       "checkConstraints": {
         "activity_event_kind_check": {
           "name": "activity_event_kind_check",
-          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'comment_resolved', 'comment_unresolved', 'relation_added', 'relation_removed', 'milestone_changed', 'archived', 'unarchived', 'deleted', 'restored')"
+          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'comment_resolved', 'comment_unresolved', 'relation_added', 'relation_removed', 'milestone_changed', 'estimate_changed', 'archived', 'unarchived', 'deleted', 'restored')"
         }
       },
       "isRLSEnabled": false
@@ -601,7 +601,7 @@
         },
         "change_entity_check": {
           "name": "change_entity_check",
-          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_reminder', 'issue_subscription', 'notification_preference', 'group_collapse', 'favorite', 'issue_git_link', 'git_settings')"
+          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse', 'favorite', 'issue_git_link', 'git_settings')"
         },
         "change_op_check": {
           "name": "change_op_check",
@@ -1102,116 +1102,6 @@
         "cycle_description_check": {
           "name": "cycle_description_check",
           "value": "char_length(\"cycle\".\"description\") <= 100000"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.due_notice": {
-      "name": "due_notice",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "issue_id": {
-          "name": "issue_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "due_date": {
-          "name": "due_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "due_notice_created_at_idx": {
-          "name": "due_notice_created_at_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "due_notice_user_id_user_id_fk": {
-          "name": "due_notice_user_id_user_id_fk",
-          "tableFrom": "due_notice",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "due_notice_issue_id_issue_id_fk": {
-          "name": "due_notice_issue_id_issue_id_fk",
-          "tableFrom": "due_notice",
-          "tableTo": "issue",
-          "columnsFrom": [
-            "issue_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "due_notice_issue_id_user_id_due_date_kind_unique": {
-          "name": "due_notice_issue_id_user_id_due_date_kind_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "issue_id",
-            "user_id",
-            "due_date",
-            "kind"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "due_notice_kind_check": {
-          "name": "due_notice_kind_check",
-          "value": "\"due_notice\".\"kind\" in ('soon', 'overdue')"
         }
       },
       "isRLSEnabled": false
@@ -2006,6 +1896,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "estimate": {
+          "name": "estimate",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "cycle_id": {
           "name": "cycle_id",
           "type": "uuid",
@@ -2420,6 +2316,10 @@
         "issue_priority_check": {
           "name": "issue_priority_check",
           "value": "\"issue\".\"priority\" in ('urgent', 'high', 'medium', 'low', 'none')"
+        },
+        "issue_estimate_check": {
+          "name": "issue_estimate_check",
+          "value": "\"issue\".\"estimate\" between 1 and 100"
         }
       },
       "isRLSEnabled": false
@@ -2958,137 +2858,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.issue_reminder": {
-      "name": "issue_reminder",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "issue_id": {
-          "name": "issue_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "remind_at": {
-          "name": "remind_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "issue_reminder_issue_id_idx": {
-          "name": "issue_reminder_issue_id_idx",
-          "columns": [
-            {
-              "expression": "issue_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "issue_reminder_remind_at_idx": {
-          "name": "issue_reminder_remind_at_idx",
-          "columns": [
-            {
-              "expression": "remind_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "issue_reminder_workspace_id_workspace_id_fk": {
-          "name": "issue_reminder_workspace_id_workspace_id_fk",
-          "tableFrom": "issue_reminder",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "issue_reminder_user_id_user_id_fk": {
-          "name": "issue_reminder_user_id_user_id_fk",
-          "tableFrom": "issue_reminder",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "issue_reminder_issue_id_issue_id_fk": {
-          "name": "issue_reminder_issue_id_issue_id_fk",
-          "tableFrom": "issue_reminder",
-          "tableTo": "issue",
-          "columnsFrom": [
-            "issue_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "issue_reminder_user_id_issue_id_unique": {
-          "name": "issue_reminder_user_id_issue_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "user_id",
-            "issue_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.issue_search": {
       "name": "issue_search",
       "schema": "",
@@ -3597,12 +3366,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "snoozed_until": {
-          "name": "snoozed_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "emailed_at": {
           "name": "emailed_at",
           "type": "timestamp with time zone",
@@ -3791,7 +3554,7 @@
       "checkConstraints": {
         "notification_type_check": {
           "name": "notification_type_check",
-          "value": "\"notification\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed', 'reacted', 'reminder', 'due_soon')"
+          "value": "\"notification\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed', 'reacted')"
         },
         "notification_data_check": {
           "name": "notification_data_check",
@@ -3887,7 +3650,7 @@
       "checkConstraints": {
         "notification_preference_type_check": {
           "name": "notification_preference_type_check",
-          "value": "\"notification_preference\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed', 'reacted', 'reminder', 'due_soon')"
+          "value": "\"notification_preference\".\"type\" in ('assigned', 'mentioned', 'commented', 'status_changed', 'reacted')"
         }
       },
       "isRLSEnabled": false
@@ -5153,6 +4916,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "estimate_scale": {
+          "name": "estimate_scale",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'none'"
+        },
         "auto_close_months": {
           "name": "auto_close_months",
           "type": "smallint",
@@ -5302,6 +5072,10 @@
         "team_name_check": {
           "name": "team_name_check",
           "value": "char_length(btrim(\"team\".\"name\", E' \\t\\n\\r')) between 1 and 80"
+        },
+        "team_estimate_scale_check": {
+          "name": "team_estimate_scale_check",
+          "value": "\"team\".\"estimate_scale\" in ('none', 'exponential', 'fibonacci', 'linear', 'tshirt')"
         }
       },
       "isRLSEnabled": false

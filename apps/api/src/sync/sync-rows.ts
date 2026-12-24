@@ -145,6 +145,7 @@ function jsonValue(column: PgColumn, value: SQL): SQL {
       return sql`to_char(${value} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
     case 'uuid':
     case 'text':
+    case 'smallint':
     case 'integer':
     case 'boolean':
     case 'date':

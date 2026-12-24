@@ -394,7 +394,7 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
     {
       title: 'List teams',
       description:
-        'List the teams you can see. triage_project_id is the team’s Triage project, where create_issue puts an issue when you give only team_id.',
+        'List the teams you can see. triage_project_id is the team’s Triage project, where create_issue puts an issue when you give only team_id. estimate_scale says which estimates its issues take (none means no estimates).',
       inputSchema: { limit: listLimit, cursor },
       annotations: READ_ONLY,
     },
@@ -402,7 +402,12 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
       const { workspaceId } = await ctx.me();
       const { teams } = await ctx.api.get(`/api/workspaces/${workspaceId}/teams`, teamListSchema);
       return pageOf(
-        teams.map((t) => ({ id: t.id, name: t.name, triage_project_id: t.default_project_id })),
+        teams.map((t) => ({
+          id: t.id,
+          name: t.name,
+          triage_project_id: t.default_project_id,
+          estimate_scale: t.estimate_scale,
+        })),
         args.limit,
         args.cursor,
       );

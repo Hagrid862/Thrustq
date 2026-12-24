@@ -73,6 +73,8 @@ const allowed: Record<string, string> = {
     "names the leak fixture's people (`teamMember`) as who comments and who is assigned",
   'sync/handlers/assignment.spec.ts':
     "names the leak fixture's people (`teamMember`, `projectMember`) as the assignees and the viewers who see one project or both",
+  'sync/handlers/estimate.spec.ts':
+    "names the leak fixture's people (`teamMember`) as who sets estimates and is refused a change of the team's scale",
   'sync/handlers/issue-set-cycle.spec.ts':
     "names the leak fixture's people (`teamMember`) as the viewer who sees the team's public project and its cycles",
   'sync/handlers/issue-set-parent.spec.ts':

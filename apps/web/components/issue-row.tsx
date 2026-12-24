@@ -6,6 +6,7 @@ import { memo, useCallback } from 'react';
 import { cx } from '../lib/cx';
 import { type VisibleProperties, visibleProperties } from '../lib/display/options';
 import { issueKey } from '../lib/issue/issue-key';
+import { useEstimateScale } from '../lib/issue/use-estimate-scale';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
 import { routes } from '../lib/routes';
 import { personLabel, useIsBlocked, useIssue, useRow, useUser } from '../lib/store';
@@ -17,6 +18,7 @@ import {
   AssigneeCell,
   cellPicker,
   DueDateCell,
+  EstimateCell,
   LabelsCell,
   PriorityCell,
   StatusCell,
@@ -83,6 +85,7 @@ export const IssueRow = memo(function IssueRow({
   const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
   const blocked = useIsBlocked(issueId, useSyncIdentity()?.userId);
+  const estimates = useEstimateScale(issue?.project_id) !== 'none';
   const change = useCallback((name: RowPicker, open: boolean) => onPicker(itemKey, name, open), [itemKey, onPicker]);
   // Closing a picker puts focus back on the row (not the cell), so `Enter` opens the issue and `J` / `K` go on.
   const row = useCallback(
@@ -159,6 +162,10 @@ export const IssueRow = memo(function IssueRow({
         </span>
       )}
       {properties.labels && <LabelsCell issue={issue} picker={cellPicker(picker, 'labels', change, row, targets)} />}
+      {/* As the date: only on a row that has one, while the team uses estimates. */}
+      {properties.estimate && estimates && (issue.estimate !== null || picker === 'estimate') && (
+        <EstimateCell issue={issue} picker={cellPicker(picker, 'estimate', change, row, targets)} />
+      )}
       {/* Only on a row that has a date, left of the columns of a fixed width, so those stay in line (#702). */}
       {properties.due_date && (issue.due_date !== null || picker === 'due_date') && (
         <DueDateCell issue={issue} picker={cellPicker(picker, 'due_date', change, row, targets)} />

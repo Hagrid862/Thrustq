@@ -329,14 +329,14 @@ A preset of an issue and its sub-issues (#703), of the workspace or of one team.
 | `project_id` | `uuid` | Null. FK `project`. A project of the team; only a team template has one |
 | `due_in_days` | `integer` | Null. The issue is due this many days after it is made (0–365) |
 | `sub_issues` | `jsonb` | At most 20 of `{ title, description, status, priority, assignee_id, label_ids }` |
-| `repeat_unit`, `repeat_every`, `repeat_from` | `text`, `integer`, `date` | The schedule, or all null: every 1–99 days, weeks, months or years from a day. Needs `project_id` |
+| `repeat_unit`, `repeat_every`, `repeat_from` | `text`, `integer`, `date` | The schedule, or all null: every 1–99 days, weeks, months or years from a day, 1970 or later. Needs `project_id` |
 | `repeat_next` | `date` | The day of the next issue (UTC). Set with the schedule |
 | `repeat_last` | `date` | Null. The day the job last made one |
 | `repeat_by` | `uuid` | FK `user`. Who saved the schedule: the job makes the issues as them |
 | `created_by` | `uuid` | FK `user` |
 | `created_at`, `updated_at` | `timestamptz` | |
 
-**Recurring issues.** A job (`template.recur`, every 15 minutes) takes each template whose `repeat_next` is today or earlier and, in one transaction, locks the project and the template, makes the issue and its sub-issues as `repeat_by` with the `issue.create` handler, and moves `repeat_next` past today. The issues and the new date commit together, so running twice never makes a date's issue twice. After downtime **one** issue is made, of the latest date missed, not one for each. Labels that are gone and assignees who can't see the project are left out. A date is passed over, with no issue, while the project is archived or `repeat_by` can't see it (saving the template takes it over). A workspace scheduled for deletion is left alone. At most 200 templates a workspace.
+**Recurring issues.** A job (`template.recur`, every 15 minutes) takes each template whose `repeat_next` is today or earlier and, in one transaction, locks the project and the template, makes the issue and its sub-issues as `repeat_by` with the `issue.create` handler, and moves `repeat_next` past today. The issues and the new date commit together, so running twice never makes a date's issue twice. After downtime **one** issue is made, of the latest date missed, not one for each. Labels that are gone and assignees who can't see the project are left out. A date is passed over, with no issue, while the project is archived or `repeat_by` can't see it (for the second, someone who sees the project takes the schedule over by saving the template). A workspace scheduled for deletion is left alone. At most 200 templates a workspace.
 
 #### `issue_alias`
 

@@ -33,6 +33,13 @@ import { type LaneCandidate, WebhookLanes } from './webhook-lanes.js';
 import { formerOwners } from './webhook-owners.js';
 import { type WebhookEventSource, type WebhookPayload, WebhookPayloads } from './webhook-payload.js';
 import {
+  type ResourcePayload,
+  resourceChat,
+  resourceEvents,
+  resourceOfEvent,
+  resourcePayload,
+} from './webhook-resources.js';
+import {
   holdSeconds,
   nextAttemptAt,
   WEBHOOK_FAILURE_LIMIT,
@@ -277,7 +284,8 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
    * nothing and reads nothing twice. A change row counts as the creation of its Activity entry only when it was written
    * in the same transaction (`change.created_at = activity_event.created_at`, both the write time of that transaction,
    * `writeTime` in `schema.ts`): the move of an issue writes its old entries again for the clients that see its new project, and
-   * those must not be sent again as events.
+   * those must not be sent again as events. What has no Activity is read from its own change rows
+   * (`webhook-resources.ts`).
    */
   private async fanOutStep(webhookId: string, within?: Transaction): Promise<{ queued: number; more: boolean }> {
     const step = async (tx: Transaction) => {
@@ -322,7 +330,8 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
           and(
             eq(change.workspaceId, hook.workspaceId),
             eq(change.entity, 'activity_event'),
-            eq(change.op, 'upsert'),
+            // An entry of an issue in the trash is recorded as deleted: only the one that says so is read then.
+            or(eq(change.op, 'upsert'), and(eq(change.op, 'delete'), eq(activityEvent.kind, 'deleted'))),
             gt(change.seq, from),
             lte(change.seq, to),
             sql`${change.createdAt} = ${activityEvent.createdAt}`,
@@ -334,7 +343,12 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
         const type = eventOfKind(row.kind);
         return type && hook.events.includes(type) ? [{ ...row, type }] : [];
       });
-      const inScope = hook.teamId ? await eventsOfTeam(tx, hook.teamId, wanted) : wanted;
+      const ofIssues = hook.teamId ? await eventsOfTeam(tx, hook.teamId, wanted) : wanted;
+      const others = await resourceEvents(tx, hook.workspaceId, from, to, hook.events);
+      const inScope = [
+        ...ofIssues,
+        ...(hook.teamId ? others.filter((event) => event.teamId === hook.teamId) : others),
+      ].sort((a, b) => a.seq - b.seq);
       if (inScope.length > 0) {
         const now = this.clock.now();
         await tx
@@ -576,16 +590,30 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
   private async chatMessageOf(
     hook: WebhookRow,
     payload: Exclude<Awaited<ReturnType<WebhookDelivery['payloadOf']>>, { skipped: string }>,
-  ): Promise<{ body: string } | { skipped: 'left_team' | 'private_project' }> {
+  ): Promise<{ body: string } | { skipped: 'left_team' | 'private_project' | 'gone' }> {
     const format = hook.format as Exclude<WebhookRow['format'], 'json'>;
     if (payload.type === 'ping') return { body: chatBody(format, { type: 'ping', actor: null, issue: null }) };
+    if (resourceOfEvent(payload.type)) {
+      const about = await resourceChat(this.database.db, this.appUrl, hook, payload as ResourcePayload);
+      if ('skipped' in about) return about;
+      return {
+        body: chatBody(format, {
+          type: payload.type,
+          actor: payload.actor?.name ?? null,
+          issue: null,
+          resource: about.resource,
+          comment: about.excerpt,
+        }),
+      };
+    }
     const data = payload.data as {
       issue: { id: string; key: string; title?: string };
       changes?: readonly { field: string; to?: unknown }[];
       comment?: { body?: string };
     };
     const { id, key, title } = data.issue;
-    if (title === undefined) return { skipped: 'left_team' };
+    const deleted = payload.type === 'issue.deleted';
+    if (title === undefined && !deleted) return { skipped: 'left_team' };
     const [found] = await this.database.db
       .select({ access: project.access, slug: workspace.slug })
       .from(issue)
@@ -607,7 +635,8 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
         type: payload.type,
         thread,
         actor: payload.actor?.name ?? null,
-        issue: { key, title, url: `${this.appUrl}/${found.slug}/issue/${key}` },
+        // The title of a deleted issue is not repeated to a channel.
+        issue: { key, title: title ?? '', url: `${this.appUrl}/${found.slug}/issue/${key}` },
         changes: data.changes,
         comment: data.comment?.body,
       }),
@@ -633,6 +662,12 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
         workspace_id: hook.workspaceId,
         data: { webhook_id: hook.id },
       };
+    }
+    if (resourceOfEvent(delivery.eventType)) {
+      const receiver = { creatorId: hook.createdBy, workspaceId: hook.workspaceId, teamId: hook.teamId };
+      const event = { ...delivery, eventType: delivery.eventType };
+      const built = await resourcePayload(this.database, this.permissions, receiver, event);
+      return 'skipped' in built ? built : built.payload;
     }
     const source = await this.eventOf(delivery.eventId, delivery.eventType, delivery.eventSeq);
     if (!source) return { skipped: 'gone' };

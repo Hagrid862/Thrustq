@@ -19,18 +19,63 @@ import { inWorkspace } from '../workspace/acting';
  */
 
 /** What a webhook can ask for, in the words of the page and in the order of the form. */
-export const EVENT_CHOICES: readonly { value: WebhookEvent; label: string; hint: string }[] = [
-  { value: 'issue.created', label: 'Issue created', hint: 'An issue is made.' },
+export const EVENT_CHOICES: readonly { value: WebhookEvent; group: string; label: string; hint?: string }[] = [
+  { value: 'issue.created', group: 'Issues', label: 'Issue created', hint: 'An issue is made.' },
   {
     value: 'issue.updated',
+    group: 'Issues',
     label: 'Issue updated',
     hint: 'A field changes: title, description, status, priority, assignee, due date, parent, cycle or labels.',
   },
-  { value: 'issue.moved', label: 'Issue moved', hint: 'An issue moves to another project.' },
-  { value: 'comment.created', label: 'Comment created', hint: 'A comment is written.' },
-  { value: 'comment.updated', label: 'Comment edited', hint: 'A comment is edited.' },
-  { value: 'comment.deleted', label: 'Comment deleted', hint: 'A comment is deleted.' },
+  { value: 'issue.moved', group: 'Issues', label: 'Issue moved', hint: 'An issue moves to another project.' },
+  { value: 'issue.deleted', group: 'Issues', label: 'Issue deleted', hint: 'An issue goes to the trash.' },
+  { value: 'comment.created', group: 'Comments', label: 'Comment created', hint: 'A comment is written.' },
+  { value: 'comment.updated', group: 'Comments', label: 'Comment edited', hint: 'A comment is edited.' },
+  { value: 'comment.deleted', group: 'Comments', label: 'Comment deleted', hint: 'A comment is deleted.' },
+  {
+    value: 'project.updated',
+    group: 'Projects',
+    label: 'Project updated',
+    hint: 'Its name, overview, access or archive changes.',
+  },
+  { value: 'milestone.created', group: 'Projects', label: 'Milestone created' },
+  { value: 'milestone.updated', group: 'Projects', label: 'Milestone edited' },
+  { value: 'milestone.deleted', group: 'Projects', label: 'Milestone deleted' },
+  { value: 'project_update.created', group: 'Projects', label: 'Project update posted' },
+  { value: 'project_update.updated', group: 'Projects', label: 'Project update edited' },
+  { value: 'project_update.deleted', group: 'Projects', label: 'Project update deleted' },
+  { value: 'project_update_comment.created', group: 'Projects', label: 'Update comment created' },
+  { value: 'project_update_comment.updated', group: 'Projects', label: 'Update comment edited' },
+  { value: 'project_update_comment.deleted', group: 'Projects', label: 'Update comment deleted' },
+  { value: 'initiative.created', group: 'Initiatives', label: 'Initiative created' },
+  { value: 'initiative.updated', group: 'Initiatives', label: 'Initiative edited' },
+  { value: 'initiative.deleted', group: 'Initiatives', label: 'Initiative deleted' },
+  { value: 'initiative_update.created', group: 'Initiatives', label: 'Initiative update posted' },
+  { value: 'initiative_update.updated', group: 'Initiatives', label: 'Initiative update edited' },
+  { value: 'initiative_update.deleted', group: 'Initiatives', label: 'Initiative update deleted' },
+  { value: 'document.created', group: 'Documents', label: 'Document created' },
+  {
+    value: 'document.updated',
+    group: 'Documents',
+    label: 'Document edited',
+    hint: 'Its title or text changes, it moves, or it is restored.',
+  },
+  { value: 'document.deleted', group: 'Documents', label: 'Document deleted', hint: 'A document goes to the trash.' },
+  { value: 'document_comment.created', group: 'Documents', label: 'Document comment created' },
+  {
+    value: 'document_comment.updated',
+    group: 'Documents',
+    label: 'Document comment changed',
+    hint: 'It is edited, resolved, reopened or reacted to.',
+  },
+  { value: 'document_comment.deleted', group: 'Documents', label: 'Document comment deleted' },
+  { value: 'cycle.created', group: 'Cycles', label: 'Cycle created' },
+  { value: 'cycle.updated', group: 'Cycles', label: 'Cycle changed' },
+  { value: 'cycle.deleted', group: 'Cycles', label: 'Cycle deleted' },
 ];
+
+/** The headings of the form, in order. */
+export const EVENT_GROUPS: readonly string[] = [...new Set(EVENT_CHOICES.map((choice) => choice.group))];
 
 /** What a webhook can send, in the order of the form. */
 export const FORMAT_CHOICES: readonly { value: WebhookFormat; label: string }[] = [
@@ -50,7 +95,7 @@ export const CHAT_URL_HINTS: Record<Exclude<WebhookFormat, 'json'>, string> = {
 export const formatLabel = (format: WebhookFormat) =>
   FORMAT_CHOICES.find((choice) => choice.value === format)?.label ?? format;
 
-/** The name of an event in the log: the six events, and the test event. */
+/** The name of an event in the log: the events of the form, and the test event. */
 export function eventLabel(type: WebhookDeliveryEvent): string {
   if (type === 'ping') return 'Test event';
   return EVENT_CHOICES.find((choice) => choice.value === type)?.label ?? type;
@@ -170,11 +215,14 @@ export function redeliver(webhookId: string, deliveryId: string): Promise<Attemp
   );
 }
 
+/** How many events a webhook's row names before it counts the rest. */
+const EVENTS_NAMED = 6;
+
 /** "Issue created, Comment edited": what a webhook is told about, in the order of the form. */
 export function eventsText(events: readonly WebhookEvent[]): string {
-  return EVENT_CHOICES.filter((choice) => events.includes(choice.value))
-    .map((choice) => choice.label)
-    .join(', ');
+  const labels = EVENT_CHOICES.filter((choice) => events.includes(choice.value)).map((choice) => choice.label);
+  if (labels.length <= EVENTS_NAMED) return labels.join(', ');
+  return `${labels.slice(0, EVENTS_NAMED - 1).join(', ')} and ${labels.length - EVENTS_NAMED + 1} more`;
 }
 
 /** The host of an address, for a name in a sentence (the whole address can hold a path that is a secret). */

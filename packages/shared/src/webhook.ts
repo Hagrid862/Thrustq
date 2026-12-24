@@ -6,14 +6,43 @@ import { timestampSchema } from './sync/types.js';
 // settings page #446 (the delivery log, the test event, the redelivery and the takeover). Webhooks don't sync: like API
 // tokens they are settings data, read through these endpoints only.
 
-/** What a webhook can ask to be told about (P12). */
+/**
+ * What a webhook can ask to be told about (P12). The issue and comment events come from the Activity; the others (#713)
+ * from the change log. A project has `updated` only: `project.created` and a deletion of one don't exist.
+ */
 export const webhookEventSchema = z.enum([
   'issue.created',
   'issue.updated',
   'issue.moved',
+  'issue.deleted',
   'comment.created',
   'comment.updated',
   'comment.deleted',
+  'project.updated',
+  'milestone.created',
+  'milestone.updated',
+  'milestone.deleted',
+  'project_update.created',
+  'project_update.updated',
+  'project_update.deleted',
+  'project_update_comment.created',
+  'project_update_comment.updated',
+  'project_update_comment.deleted',
+  'initiative.created',
+  'initiative.updated',
+  'initiative.deleted',
+  'initiative_update.created',
+  'initiative_update.updated',
+  'initiative_update.deleted',
+  'document.created',
+  'document.updated',
+  'document.deleted',
+  'document_comment.created',
+  'document_comment.updated',
+  'document_comment.deleted',
+  'cycle.created',
+  'cycle.updated',
+  'cycle.deleted',
 ]);
 
 export type WebhookEvent = z.infer<typeof webhookEventSchema>;

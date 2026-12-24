@@ -29,6 +29,7 @@ import { HealthBadge } from './health-badge';
 import { priorityNames } from './priority-icon';
 import { ProjectActions, ProjectBreadcrumb, ProjectTabs } from './project-header';
 import { projectIcons } from './project-icon';
+import { ProjectInitiatives } from './project-initiatives';
 import { ProjectMilestones } from './project-milestones';
 import { ProjectUpdates } from './project-updates';
 import { DateField, DescriptionSection, useSent } from './property-fields';
@@ -49,7 +50,7 @@ type Props = {
 
 /**
  * A project's overview (#696), `/{workspace}/project/ACM/overview`: its description and properties (status, priority,
- * lead, dates, icon and color), its milestones and its updates. Anyone who sees the project changes them, with a
+ * lead, dates, icon and color), its initiatives, milestones and updates. Anyone who sees the project changes them, with a
  * connection; an archived project is read-only. A project the person can't see is Not found like one that doesn't exist
  * (D3), once the copy has had its first pull.
  */
@@ -103,6 +104,7 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
           </div>
           <Properties project={project} readOnly={archived} />
           <Description project={project} readOnly={archived} />
+          <ProjectInitiatives workspace={workspace} projectId={project.id} readOnly={archived} />
           <ProjectMilestones projectId={project.id} readOnly={archived} />
           <ProjectUpdates projectId={project.id} readOnly={archived} owner={owner} />
         </div>

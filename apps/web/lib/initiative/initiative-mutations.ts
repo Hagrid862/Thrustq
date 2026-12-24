@@ -26,7 +26,7 @@ export function initiativeFailureText(outcome: MutationOutcome, name: Initiative
         return 'This no longer exists, or you can no longer see it.';
       case 'forbidden':
         return name === 'initiative.delete'
-          ? 'Only its creator, its owner or a workspace owner can delete an initiative.'
+          ? 'Only its creator or a workspace owner can delete an initiative.'
           : 'You can’t change this.';
       case 'membership_invalid':
         return 'That person is no longer a member of the workspace.';

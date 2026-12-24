@@ -73,6 +73,18 @@ export function selectInitiativeProjects(query: Query, initiativeId: string, use
   }));
 }
 
+/** The initiatives a project is in, and the ones it could join: every person sees every initiative. */
+export function selectProjectInitiatives(query: Query, projectId: string) {
+  const linked = new Set(
+    query.ids('linksByProject', projectId).map((id) => query.row('initiative_project', id)?.initiative_id),
+  );
+  const all = initiativesInOrder(query);
+  return {
+    joined: all.filter((initiative) => linked.has(initiative.id)),
+    others: all.filter((initiative) => !linked.has(initiative.id)),
+  };
+}
+
 /** An initiative's updates, newest first. */
 export function selectInitiativeUpdates(query: Query, initiativeId: string): SyncRow<'initiative_update'>[] {
   return query.ids('updatesByInitiative', initiativeId).flatMap((id) => query.row('initiative_update', id) ?? []);

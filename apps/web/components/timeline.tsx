@@ -129,7 +129,7 @@ function Row({ workspace, project, milestones, axis }: TimelineProject & { works
           <span
             data-mark={single ? 'point' : 'bar'}
             title={datesSentence(project)}
-            className={cx('absolute top-1/2 h-8 -translate-y-1/2 rounded-full', color, single && 'w-8')}
+            className={cx('absolute top-1/2 h-8 min-w-8 -translate-y-1/2 rounded-full', color, single && 'w-8')}
             style={{
               left: at(dayNumber(from)),
               // The target day is the last day of the bar, not the first one after it.

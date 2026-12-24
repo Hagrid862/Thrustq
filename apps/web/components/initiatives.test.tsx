@@ -14,6 +14,7 @@ import { toast } from '../lib/toast';
 import { InitiativePage } from './initiative-page';
 import { InitiativesPage } from './initiatives-page';
 import { fakeEngine } from './issue-picker-testing';
+import { ProjectInitiatives } from './project-initiatives';
 import { TimelinePage } from './timeline-page';
 
 // #709: the initiatives list, an initiative's page and the timeline.
@@ -145,6 +146,20 @@ describe('InitiativesPage', () => {
     const created = mutate.mock.calls[0]?.[1].id;
     expect(navigation.push).toHaveBeenCalledWith(`/acme/initiative/${String(created)}`);
   });
+
+  it('holds the dialog while the initiative is being created', async () => {
+    const { user, mutate } = setup(list);
+    mutate.mockResolvedValue({ mutationId: id('f9'), settled: new Promise<MutationOutcome>(() => {}) });
+    await user.click(screen.getByRole('button', { name: 'New initiative' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New initiative' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Expand');
+    await user.click(within(dialog).getByRole('button', { name: 'Create initiative' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'New initiative' })).toBeDefined();
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
 });
 
 describe('InitiativePage', () => {
@@ -220,8 +235,9 @@ describe('InitiativePage', () => {
     expect(navigation.replace).toHaveBeenCalledWith('/acme/initiatives');
   });
 
-  it('offers no delete to someone who is not its creator, its owner or a workspace owner', () => {
-    setup(page, CAL);
+  // BEN owns it, which anyone can make themselves: it gives no right to delete.
+  it.each([BEN, CAL])('offers no delete to someone who is not its creator or a workspace owner', (userId) => {
+    setup(page, userId);
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
   });
 
@@ -234,6 +250,31 @@ describe('InitiativePage', () => {
   it('is Not found for an initiative that is not there', () => {
     setup(<InitiativePage workspace="acme" initiativeId={id('d9')} />);
     expect(screen.queryByRole('heading', { name: 'Projects' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Not found' })).toBeDefined();
+  });
+});
+
+describe('ProjectInitiatives', () => {
+  const section = (projectId: string, readOnly = false) => (
+    <ProjectInitiatives workspace="acme" projectId={projectId} readOnly={readOnly} />
+  );
+
+  it('lists the initiatives of the project, takes it out and adds it to another', async () => {
+    const { user, mutate } = setup(section(WEBSITE), BEN);
+    const list = within(screen.getByRole('list', { name: 'Initiatives of the project' }));
+    expect(list.getAllByRole('link').map((entry) => entry.textContent)).toEqual(['Grow']);
+    await user.click(screen.getByRole('button', { name: 'Remove from Grow' }));
+    expect(mutate).toHaveBeenLastCalledWith('initiative.remove_project', { initiative_id: GROW, project_id: WEBSITE });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Add to an initiative' }), LATER);
+    await user.click(screen.getByRole('button', { name: 'Add to initiative' }));
+    expect(mutate).toHaveBeenLastCalledWith('initiative.add_project', { initiative_id: LATER, project_id: WEBSITE });
+  });
+
+  it('only lists them on an archived project', () => {
+    setup(section(WEBSITE, true));
+    expect(screen.getByRole('link', { name: 'Grow' })).toBeDefined();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
   });
 });
 

@@ -2,12 +2,14 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { type InitiativeStatus, nameSchema } from '@thrustq/shared';
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
-import { sendInitiativeMutation } from '../lib/initiative/initiative-mutations';
+import { initiativeFailureText } from '../lib/initiative/initiative-mutations';
 import { INITIATIVE_STATUSES, initiativeStatusNames } from '../lib/initiative/status';
 import { uuid7 } from '../lib/local-db/uuid7';
+import { mutationOutcome } from '../lib/project/overview';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
@@ -19,14 +21,27 @@ import { TextInput } from './text-input';
 export type CreateInitiativeDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The server took it, and the pull brought the row. */
+  /** The server took it. The row arrives with the next pull. */
   onCreated: (initiativeId: string) => void;
 };
 
-/** The form of a new initiative (#709): its name, status, owner and target date. It needs a connection. */
+/**
+ * The form of a new initiative (#709): its name, status, owner and target date. It needs a connection. As the project's
+ * form: `Esc` and Cancel wait while the mutation runs; if the connection drops meanwhile the person may close the dialog,
+ * the queued mutation still runs, and nothing opens by itself then.
+ */
 export function CreateInitiativeDialog({ open, onOpenChange, onCreated }: CreateInitiativeDialogProps) {
+  // Set by the form while a running mutation holds the dialog open.
+  const locked = useRef(false);
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange} disablePointerDismissal>
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next, details) => {
+        if (!next && locked.current) details.cancel();
+        else onOpenChange(next);
+      }}
+      disablePointerDismissal
+    >
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
         <Dialog.Popup
@@ -34,20 +49,30 @@ export function CreateInitiativeDialog({ open, onOpenChange, onCreated }: Create
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
           )}
         >
-          <Form onClose={() => onOpenChange(false)} onCreated={onCreated} />
+          <Form locked={locked} onClose={() => onOpenChange(false)} onCreated={onCreated} />
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-function Form({ onClose, onCreated }: { onClose: () => void; onCreated: (initiativeId: string) => void }) {
+function Form({
+  locked,
+  onClose,
+  onCreated,
+}: {
+  locked: RefObject<boolean>;
+  onClose: () => void;
+  onCreated: (initiativeId: string) => void;
+}) {
   const engine = useSyncEngine();
   const me = useSyncIdentity()?.userId ?? null;
-  const { unavailable } = useConnectionGuard();
+  const { online } = useConnectionGuard();
+  const needsConnection = useNeedsConnectionText();
+  const lostNote = useNeedsConnectionText("Connection lost. The initiative is created when you're back online.");
   const [name, setName] = useState('');
   const [status, setStatus] = useState<InitiativeStatus>('planned');
   const [ownerId, setOwner] = useState(me);
@@ -57,6 +82,25 @@ function Form({ onClose, onCreated }: { onClose: () => void; onCreated: (initiat
   // The state updates after the render; the ref stops a second submit in the same tick.
   const sending = useRef(false);
 
+  const lostConnection = pending && !online;
+  const unavailable = !online && !pending;
+  const note = lostConnection ? lostNote : unavailable && needsConnection;
+  const held = pending && !lostConnection;
+  useEffect(() => {
+    locked.current = held;
+    return () => {
+      locked.current = false;
+    };
+  }, [locked, held]);
+  // Closed before the answer came: nothing navigates then.
+  const dismissed = useRef(false);
+  useEffect(() => {
+    dismissed.current = false;
+    return () => {
+      dismissed.current = true;
+    };
+  }, []);
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (sending.current || unavailable) return;
@@ -64,10 +108,15 @@ function Form({ onClose, onCreated }: { onClose: () => void; onCreated: (initiat
       setError(name.trim() === '' ? 'Enter a name.' : 'Use 80 characters or fewer.');
       return;
     }
+    // A year still being typed reads as `0027`.
+    if (targetDate !== '' && Number(targetDate.slice(0, 4)) < 1000) {
+      toast('Enter a full year for the target date.');
+      return;
+    }
     sending.current = true;
     setPending(true);
     const id = uuid7();
-    const failure = await sendInitiativeMutation(engine, 'initiative.create', {
+    const outcome = await mutationOutcome(engine, 'initiative.create', {
       id,
       name: name.trim(),
       status,
@@ -76,12 +125,15 @@ function Form({ onClose, onCreated }: { onClose: () => void; onCreated: (initiat
     });
     sending.current = false;
     setPending(false);
+    const failure = initiativeFailureText(outcome, 'initiative.create');
     if (failure) {
       toast(failure);
       return;
     }
+    if (dismissed.current) return;
     onClose();
-    onCreated(id);
+    // Another tab sent it; its effect, if any, arrives with the pull. Nothing to open yet.
+    if (outcome.status !== 'elsewhere') onCreated(id);
   };
 
   return (
@@ -120,9 +172,22 @@ function Form({ onClose, onCreated }: { onClose: () => void; onCreated: (initiat
           <TextInput type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} />
         </Field>
       </div>
-      {unavailable && <p className="mt-16 text-small text-text-tertiary">{unavailable}</p>}
-      <div className="mt-24 flex justify-end gap-8">
-        <Button onClick={onClose}>Cancel</Button>
+      <div className="mt-24 flex items-center justify-end gap-8">
+        {note && (
+          <p role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
+            {note}
+          </p>
+        )}
+        <Button
+          aria-disabled={held ? true : undefined}
+          onClick={() => {
+            if (held) return;
+            dismissed.current = true;
+            onClose();
+          }}
+        >
+          {lostConnection ? 'Close' : 'Cancel'}
+        </Button>
         <Button type="submit" variant="primary" aria-disabled={pending || unavailable ? true : undefined}>
           Create initiative
         </Button>

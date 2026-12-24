@@ -135,6 +135,8 @@ export function sameFilters(a: IssueFilters, b: IssueFilters): boolean {
 const statusOrder = issueStatusSchema.options as readonly IssueStatus[];
 const priorityOrder = issuePrioritySchema.options as readonly IssuePriority[];
 
+export type DateFilterField = 'due_date' | 'created' | 'updated' | 'completed';
+
 const dueValues: readonly string[] = ISSUE_FILTER_DUE_VALUES;
 const ageValues: readonly string[] = ISSUE_FILTER_AGE_VALUES;
 const cycleKeywords: readonly string[] = ISSUE_FILTER_CYCLE_KEYWORDS;
@@ -403,6 +405,8 @@ const NONE_FIELDS: readonly FilterField[] = [
   'milestone',
   'parent',
   'relation',
+  'estimate',
+  'completed',
 ];
 const hasNoneValue = (field: FilterField) => NONE_FIELDS.includes(field);
 /** The one value that is "none" in every field that has such a row. */
@@ -413,8 +417,13 @@ const noneValue = (_field: FilterField) => 'none';
  * them: Unassigned is the value `null`, and "Ana or unassigned" is one `is any of`.
  */
 const hasExclusiveNone = (field: FilterField) => field !== 'assignee' && hasNoneValue(field);
-/** Created and updated take one window or range: "last 7 days" and "last 24 hours" together would only be the wider one. */
-const isSingleChoice = (field: FilterField) => field === 'created' || field === 'updated';
+/** A time field takes one window or range: "last 7 days" and "last 24 hours" together would only be the wider one. */
+export const isSingleChoice = (field: FilterField) =>
+  field === 'created' || field === 'updated' || field === 'completed';
+
+/** The fields that take a custom range. */
+export const isDateField = (field: FilterField): field is DateFilterField =>
+  field === 'due_date' || isSingleChoice(field);
 
 /** What a condition is in the panel's terms, or `undefined` for one the panel shows no checkmarks for. */
 function sectionOf(
@@ -540,7 +549,7 @@ export function filterRange(filters: IssueFilters, field: FilterField): IssueFil
  */
 export function setFilterRange(
   filters: IssueFilters,
-  field: 'due_date' | 'created' | 'updated',
+  field: DateFilterField,
   range: IssueFilterDateRange | undefined,
   operator: SectionOperator = 'is',
 ): IssueFilters {

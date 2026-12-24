@@ -24,11 +24,14 @@ import {
   NO_ASSIGNEE_NAME,
   NO_CYCLE_NAME,
   NO_DUE_DATE_NAME,
+  NO_ESTIMATE_NAME,
   NO_LABEL_NAME,
   NO_MILESTONE_NAME,
   NO_PARENT_NAME,
   NO_RELATION_NAME,
+  NOT_COMPLETED_NAME,
   RELATION_NAMES,
+  SUBSCRIBER_ME_NAME,
 } from './chips';
 import { type FilterField, isRange, NO_ASSIGNEE, NO_CYCLE, NO_DUE_DATE, NO_LABEL } from './model';
 import { type FilterScope, useFilterOptions } from './options';
@@ -61,8 +64,10 @@ export function useFieldOptions(scope: FilterScope, selected: readonly Selected[
       case 'team_status':
       case 'estimate':
       case 'subscriber':
-      case 'content':
         return true;
+      // The texts the person typed are their own options.
+      case 'content':
+        return false;
       case 'due_date':
         return true;
       case 'assignee':
@@ -138,8 +143,15 @@ export function useFieldOptions(scope: FilterScope, selected: readonly Selected[
       case 'completed':
         return ISSUE_FILTER_AGE_VALUES.map((value) => ({ value, label: AGE_NAMES[value] }));
       case 'team_status':
+        return options.team_status.map((status) => ({
+          value: status.value,
+          label: status.name,
+          leading: <StatusIcon status={status.category} color={status.color} />,
+        }));
       case 'estimate':
+        return options.estimate.map((option) => ({ value: option.value, label: option.name }));
       case 'subscriber':
+        return [{ value: 'me', label: SUBSCRIBER_ME_NAME }];
       case 'content':
         return [];
     }
@@ -161,6 +173,10 @@ export function useFieldOptions(scope: FilterScope, selected: readonly Selected[
         return { value: 'none', label: NO_PARENT_NAME };
       case 'relation':
         return { value: 'none', label: NO_RELATION_NAME, leading: <Icon as={IconLinkOff} /> };
+      case 'estimate':
+        return { value: 'none', label: NO_ESTIMATE_NAME };
+      case 'completed':
+        return { value: 'none', label: NOT_COMPLETED_NAME };
       default:
         return undefined;
     }
@@ -184,6 +200,8 @@ export function useFieldOptions(scope: FilterScope, selected: readonly Selected[
         return options[field].length > 1;
       case 'milestone':
       case 'parent':
+      case 'team_status':
+      case 'estimate':
         return options[field].length > 0;
       default:
         return true;

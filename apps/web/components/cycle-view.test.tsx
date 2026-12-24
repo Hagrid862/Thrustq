@@ -225,6 +225,9 @@ describe('CycleView filters', () => {
       'Created',
       'Updated',
       'Relation',
+      'Subscriber',
+      'Content',
+      'Completed',
     ]);
   });
 

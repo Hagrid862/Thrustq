@@ -1,6 +1,9 @@
-import { cycleLabel, type SyncRow } from '@thrustq/shared';
+import { cycleLabel, ESTIMATE_SCALE_VALUES, type SyncRow } from '@thrustq/shared';
+import { statusNames } from '../../components/status-icon';
+import { sharedEstimateName } from '../issue/estimate';
 import { issueKey } from '../issue/issue-key';
 import { applicableLabels } from '../issue/label-groups';
+import { selectTeamStatuses } from '../status/team-statuses';
 import {
   type IssueScope,
   personLabel,
@@ -24,6 +27,8 @@ export type FilterOption = {
 
 export type LabelOption = FilterOption & { color: SyncRow<'label'>['color'] };
 
+export type StatusOption = FilterOption & Pick<SyncRow<'team_status'>, 'category' | 'color'>;
+
 /** The rows the panel lists besides the fixed Status and Priority ones. */
 export type FilterOptions = {
   label: readonly LabelOption[];
@@ -44,6 +49,13 @@ export type FilterOptions = {
   milestone: readonly FilterOption[];
   /** The issues that are the parent of an issue in the scope, as "WEB-1 Title". */
   parent: readonly FilterOption[];
+  /**
+   * The statuses of the scope's teams, named with their team when there are several. Empty while no team renamed,
+   * colored or added one: then they would only repeat the Status section.
+   */
+  team_status: readonly StatusOption[];
+  /** The numbers the estimate scales of the scope's teams offer. Empty while none of them estimates. */
+  estimate: readonly FilterOption[];
 };
 
 /** Whose issues the panel offers values for: a list's scope, or every issue the person sees (the search page, #706). */
@@ -69,6 +81,29 @@ function parentOptions(query: Query, scope: FilterScope, projects: SyncRow<'proj
     }
   }
   return [...parents.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+/** Whether the team made any of its statuses its own. */
+const ownStatuses = (rows: readonly SyncRow<'team_status'>[]) =>
+  rows.some((row) => row.color !== null || row.name !== statusNames[row.category]);
+
+function statusOptions(query: Query, teams: readonly SyncRow<'team'>[]): StatusOption[] {
+  const byTeam = teams.map((team) => ({ team, rows: selectTeamStatuses(query, team.id) }));
+  if (!byTeam.some(({ rows }) => ownStatuses(rows))) return [];
+  return byTeam.flatMap(({ team, rows }) =>
+    rows.map(({ id, name, category, color }) => ({
+      value: id,
+      name: teams.length > 1 ? `${name} · ${team.name}` : name,
+      category,
+      color,
+    })),
+  );
+}
+
+function estimateOptions(teams: readonly SyncRow<'team'>[]): FilterOption[] {
+  const scales = teams.map((team) => team.estimate_scale ?? 'none');
+  const values = [...new Set(scales.flatMap((scale) => ESTIMATE_SCALE_VALUES[scale]))].sort((a, b) => a - b);
+  return values.map((value) => ({ value: String(value), name: sharedEstimateName(scales, value) }));
 }
 
 /** The projects whose issues a scope shows, and that the person can see. A project's own list is the project. */
@@ -110,12 +145,13 @@ export function selectFilterOptions(query: Query, scope: FilterScope, userId: st
   }
   const sortedPeople = [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
   const teamId = scopeTeamId(query, scope);
-  const teams = [...new Set(projects.map((project) => project.team_id))].flatMap((id) => {
-    const team = query.row('team', id);
-    return team ? [{ value: team.id, name: team.name }] : [];
-  });
+  const teams = [...new Set(projects.map((project) => project.team_id))]
+    .flatMap((id) => query.row('team', id) ?? [])
+    .sort((a, b) => a.name.localeCompare(b.name));
   return {
-    team: teams.sort(byOptionName),
+    team: teams.map((team) => ({ value: team.id, name: team.name })),
+    team_status: statusOptions(query, teams),
+    estimate: estimateOptions(teams),
     milestone: projects
       .flatMap((project) =>
         selectMilestonesOf(query, project.id).map((milestone) => ({

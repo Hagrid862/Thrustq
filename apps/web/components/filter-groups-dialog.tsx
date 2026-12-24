@@ -11,11 +11,20 @@ import {
 import { useState } from 'react';
 import { cx } from '../lib/cx';
 import { FIELD_NAMES, rangeName } from '../lib/filters/chips';
-import { conditionValues, type FilterField, type IssueFilterGroup, isRange, makeCondition } from '../lib/filters/model';
+import {
+  conditionValues,
+  type FilterField,
+  type IssueFilterGroup,
+  isDateField,
+  isRange,
+  isSingleChoice,
+  makeCondition,
+} from '../lib/filters/model';
 import type { FilterScope } from '../lib/filters/options';
 import { useFieldOptions } from '../lib/filters/section-options';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
 import { Button } from './button';
+import { ContentFilterField } from './content-filter-field';
 import { DateRangeFields } from './date-range-fields';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
@@ -83,10 +92,10 @@ const MAY_BE_EMPTY: readonly FilterField[] = [
   'milestone',
   'parent',
   'relation',
+  'estimate',
+  'content',
+  'completed',
 ];
-const isDateField = (field: FilterField): field is 'due_date' | 'created' | 'updated' =>
-  field === 'due_date' || field === 'created' || field === 'updated';
-const isSingleChoice = (field: FilterField) => field === 'created' || field === 'updated';
 
 const MATCHES = [
   { value: 'all', label: 'Match all' },
@@ -105,7 +114,11 @@ function RowValues({
   options: FieldOptions;
   onChange: (values: readonly string[]) => void;
 }) {
-  const listed = options.optionsOf(row.field, { withNone: false });
+  // The content texts are typed, so what the condition holds is what there is to choose.
+  const listed =
+    row.field === 'content'
+      ? row.values.map((value) => ({ value, label: value, leading: undefined }))
+      : options.optionsOf(row.field, { withNone: false });
   const nameOf = (value: string) => rangeName(value) ?? listed.find((o) => o.value === value)?.label ?? 'Unknown';
   const chosen = row.values.map(nameOf).join(', ');
   const fieldName = FIELD_NAMES[row.field];
@@ -151,7 +164,10 @@ function RowValues({
           </label>
         );
       })}
-      {listed.length === 0 && <p className="m-0 px-8 py-4 text-small text-text-tertiary">Nothing to choose.</p>}
+      {listed.length === 0 && row.field !== 'content' && (
+        <p className="m-0 px-8 py-4 text-small text-text-tertiary">Nothing to choose.</p>
+      )}
+      {row.field === 'content' && <ContentFilterField onAdd={(text) => !row.values.includes(text) && toggle(text)} />}
       {isDateField(row.field) && (
         <DateRangeFields
           name={fieldName}

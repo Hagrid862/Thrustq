@@ -12,6 +12,7 @@ import {
   NO_ASSIGNEE_NAME,
   RELATION_NAMES,
   rangeName,
+  SUBSCRIBER_ME_NAME,
 } from '../lib/filters/chips';
 import { type FilterField, filtersKey, NO_ASSIGNEE } from '../lib/filters/model';
 import { useChipOverflow } from '../lib/filters/use-chip-overflow';
@@ -67,7 +68,7 @@ export function filterValueName(query: Query, field: FilterField, value: string)
         Number(value),
       );
     case 'subscriber':
-      return 'Me';
+      return SUBSCRIBER_ME_NAME;
     case 'content':
       return value;
     case 'team':

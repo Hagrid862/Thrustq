@@ -33,6 +33,7 @@ export const FIELD_NAMES: Record<FilterField, string> = {
 };
 
 /** What the filters say for the issues that have no assignee, no label, no cycle and no due date. */
+export const SUBSCRIBER_ME_NAME = 'Me';
 export const NO_ASSIGNEE_NAME = 'No assignee';
 export const NO_LABEL_NAME = 'No label';
 export const NO_CYCLE_NAME = 'No cycle';
@@ -40,6 +41,10 @@ export const NO_DUE_DATE_NAME = 'No due date';
 export const NO_MILESTONE_NAME = 'No milestone';
 export const NO_PARENT_NAME = 'No parent issue';
 export const NO_RELATION_NAME = 'No relations';
+export const NO_ESTIMATE_NAME = 'No estimate';
+export const NOT_COMPLETED_NAME = 'Not completed';
+export const NO_DESCRIPTION_NAME = 'No description';
+export const NO_TEAM_STATUS_NAME = 'No team status';
 
 export const RELATION_NAMES: Record<IssueFilterRelationValue, string> = {
   blocked: 'Blocked',
@@ -177,6 +182,10 @@ const EMPTY_NAMES: Partial<Record<FilterField, string>> = {
   milestone: NO_MILESTONE_NAME,
   parent: NO_PARENT_NAME,
   relation: NO_RELATION_NAME,
+  estimate: NO_ESTIMATE_NAME,
+  completed: NOT_COMPLETED_NAME,
+  content: NO_DESCRIPTION_NAME,
+  team_status: NO_TEAM_STATUS_NAME,
 };
 
 function hasNamedEmpty(field: FilterField): boolean {

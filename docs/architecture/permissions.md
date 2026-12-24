@@ -48,6 +48,7 @@ So that an admin can't shut themself out: a team they create has them as a membe
 | Delete another person's shared view (its creator lost access), project update or attachment, where they see it | yes | yes | no | no |
 | Invite people | yes, any role | yes, not `owner` | no | no |
 | Change a role, remove a person | yes | yes, never an owner and never to `owner` | no | no |
+| Remove deleted issues for good before their 30 days are over (empty the trash) | yes | no | no | no |
 | Schedule the workspace's deletion, or keep it | yes | no | no | no |
 | Webhooks, GitHub and GitLab, Sentry, git settings, export | yes | no | no | no |
 | Personal API tokens, leave the workspace, own profile and notifications | yes | yes | yes | yes |

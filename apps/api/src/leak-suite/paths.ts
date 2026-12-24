@@ -64,6 +64,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'POST /api/sync/pull': { reach: 'cookie', kind: 'read', testedIn: 'pull-paths.spec.ts' },
   'POST /api/sync/push': { reach: 'cookie', kind: 'write', testedIn: 'owner-actions.spec.ts' },
   'GET /api/workspaces/{workspaceId}/trash': { reach: 'cookie', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
+  // Emptying the trash early (#776): owners only.
+  'POST /api/workspaces/{workspaceId}/trash/purge': {
+    reach: 'cookie',
+    kind: 'owner',
+    testedIn: 'owner-actions.spec.ts',
+  },
   // Avatars and workspace logos (#700).
   'PUT /api/me/avatar': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
   'DELETE /api/me/avatar': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },

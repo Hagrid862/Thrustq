@@ -16,12 +16,15 @@ type Props = {
   href?: string;
   /** The one thing to do with it: unarchive, restore. */
   action: ReactNode;
+  /** A box that marks the row, where rows can be acted on together. */
+  select?: ReactNode;
 };
 
 /** A row of the Archive and of the Trash (#697): status, ID, title, a note and one action. */
-export function KeptIssueRow({ issueKey, title, issue, note, href, action }: Props) {
+export function KeptIssueRow({ issueKey, title, issue, note, href, action, select }: Props) {
   return (
     <li className="relative flex min-h-row items-center gap-12 rounded-6 px-16 hover:bg-surface-hover max-md:flex-wrap max-md:py-8">
+      {select && <span className="relative flex shrink-0">{select}</span>}
       <IssueStatusIcon issue={issue} />
       <span className="w-72 shrink-0 text-small text-text-tertiary">{issueKey}</span>
       <span className="min-w-0 flex-1 truncate text-body text-text-primary">

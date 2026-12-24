@@ -11,6 +11,7 @@ import { useIssuePage } from '../lib/issue/use-issue-page';
 import { routes } from '../lib/routes';
 import { useRow } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { ArchivedIssueBanner } from './archived-issue-banner';
 import { Delayed } from './delayed';
 import { FavoriteButton } from './favorite-button';
 import { IssueCommands } from './issue-commands';
@@ -114,6 +115,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
         <div className={grid}>
           <div className="flex flex-col gap-16 lg:col-start-1">
             <IssueHeaderRow issueId={issue.id} issueKey={key} workspace={workspace} />
+            <ArchivedIssueBanner issue={issue} />
             <IssueParentLink issue={issue} workspace={workspace} />
             <IssueTitle issueId={issue.id} title={issue.title} />
           </div>

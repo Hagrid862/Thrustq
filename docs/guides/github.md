@@ -72,7 +72,7 @@ How the status moves:
 - A pull request closed without a merge doesn't count. A related one never does.
 - A merge finishes the issue only if one of its merged pull requests is closing.
 - The status changes only when the pull requests reach a new moment. A status a person set by hand stays until then.
-- A **canceled** issue is never moved. Issues of **archived** projects are never touched.
+- A **canceled** issue is never moved. Issues of **archived** projects and issues in the [trash](../product/issue-lifecycle.md) are never touched. A move to an open status unarchives an archived issue.
 - The change shows in Activity as made by GitHub. It notifies nobody.
 
 ## Commits

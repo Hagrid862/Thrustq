@@ -1,5 +1,6 @@
 import { cycleLabel, type SyncRow } from '@thrustq/shared';
 import { issueKey } from '../issue/issue-key';
+import { applicableLabels } from '../issue/label-groups';
 import {
   type IssueScope,
   personLabel,
@@ -124,7 +125,11 @@ export function selectFilterOptions(query: Query, scope: FilterScope, userId: st
       )
       .sort(byOptionName),
     parent: parentOptions(query, scope, projects),
-    label: selectLabels(query).map((label) => ({ value: label.id, name: label.name, color: label.color })),
+    label: applicableLabels(selectLabels(query)).map(({ label, name }) => ({
+      value: label.id,
+      name,
+      color: label.color,
+    })),
     assignee: sortedPeople,
     creator: sortedPeople,
     project: projects.map((project) => ({ value: project.id, name: project.name })),

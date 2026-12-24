@@ -93,11 +93,12 @@ const otherIssue = alias(issue, OTHER);
 const isOpen = (status: SQL) => sql`${status} not in ('done', 'canceled')`;
 
 /**
- * An issue on the other end of a relation, or a sub-issue: only one the caller sees counts, like in their own copy. (A
+ * An issue on the other end of a relation, or a sub-issue: only one the caller sees counts, like in their own copy, and
+ * none in the trash. (A
  * sub-issue is always in its parent's project today; the check keeps the rule if that ever changes.)
  */
 function otherWhere(userId: string, condition: SQL): SQL {
-  return sql`exists (select 1 from ${issue} as ${sql.identifier(OTHER)} where ${condition} and ${projectVisibleTo(userId, otherIssue.projectId)})`;
+  return sql`exists (select 1 from ${issue} as ${sql.identifier(OTHER)} where ${condition} and ${otherIssue.deletedAt} is null and ${projectVisibleTo(userId, otherIssue.projectId)})`;
 }
 
 function relationHolds(value: IssueFilterRelationValue, userId: string): SQL {

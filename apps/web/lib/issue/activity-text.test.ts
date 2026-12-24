@@ -209,6 +209,10 @@ describe('the Activity wording and the mutation registry', () => {
     comment_created: {},
     comment_edited: {},
     comment_deleted: {},
+    archived: {},
+    unarchived: {},
+    deleted: {},
+    restored: {},
     comment_resolved: {},
     comment_unresolved: {},
   };

@@ -254,8 +254,16 @@ export class PermissionService {
     return row;
   }
 
-  /** The issue, if the actor can see its **current** project, in their workspace. */
-  async findVisibleIssue(client: Client, actor: Actor, issueId: string): Promise<Issue | null> {
+  /**
+   * The issue, if the actor can see its **current** project, in their workspace. An issue in the trash is not found,
+   * except for what deals with the trash itself (`includeDeleted`).
+   */
+  async findVisibleIssue(
+    client: Client,
+    actor: Actor,
+    issueId: string,
+    { includeDeleted = false }: { includeDeleted?: boolean } = {},
+  ): Promise<Issue | null> {
     if (!isUuid(issueId) || !isUuid(actor.userId) || !isUuid(actor.workspaceId)) return null;
     const [row] = await client
       .select({ issue })
@@ -266,6 +274,7 @@ export class PermissionService {
           eq(issue.id, issueId),
           eq(project.workspaceId, actor.workspaceId),
           projectVisibleTo(actor.userId, issue.projectId),
+          includeDeleted ? undefined : isNull(issue.deletedAt),
         ),
       );
     return row?.issue ?? null;
@@ -275,8 +284,13 @@ export class PermissionService {
     return (await this.findVisibleIssue(client, actor, issueId)) !== null;
   }
 
-  async assertCanSeeIssue(client: Client, actor: Actor, issueId: string): Promise<Issue> {
-    const row = await this.findVisibleIssue(client, actor, issueId);
+  async assertCanSeeIssue(
+    client: Client,
+    actor: Actor,
+    issueId: string,
+    options?: { includeDeleted?: boolean },
+  ): Promise<Issue> {
+    const row = await this.findVisibleIssue(client, actor, issueId, options);
     if (!row) throw new NotFoundException();
     return row;
   }

@@ -71,6 +71,7 @@ import {
   useIssue,
   useIssueLabels,
   useLabels,
+  useMilestonesOf,
   useProjectViewers,
   useRow,
 } from '../lib/store';
@@ -87,6 +88,7 @@ import { parentCommands, useParentSteps } from './issue-parent-commands';
 import { relationCommands, useRelationSteps } from './issue-relation-commands';
 import { labelItems } from './labels-picker';
 import { LazyTimeChoiceDialog } from './lazy-time-choice-dialog';
+import { milestoneChangeText, milestoneStep } from './milestone-picker';
 import { useMoveIssue } from './move-issue-dialog';
 import type { PickerItem, PickerSection } from './picker';
 import { priorityItems } from './priority-picker';
@@ -122,6 +124,8 @@ type Options = {
    * to add the issue to; "Remove from cycle" is listed whenever the issue is in one.
    */
   cycleChoices?: { cycles: readonly SyncRow<'cycle'>[]; today: string };
+  /** The milestones of the issue's project (#775). Without any there is no "Set milestone…". */
+  milestones?: readonly SyncRow<'milestone'>[];
   /** The person's day (`useToday`), for the dates "Set due date…" offers. Without it the command isn't listed. */
   today?: string;
   /** The team's estimate scale. While it is `none` there is no "Set estimate…". */
@@ -171,6 +175,7 @@ export function issueCommands({
   subscribed = null,
   reminder,
   cycleChoices,
+  milestones = [],
   today,
   scale = 'none',
   move,
@@ -366,6 +371,29 @@ export function issueCommands({
             },
           })),
         ),
+    });
+  }
+
+  if (milestones.length > 0) {
+    result.push({
+      id: 'issue-actions:set-milestone',
+      title: 'Set milestone…',
+      group: 'issue',
+      icon: IconFlag,
+      reference: displayId,
+      opensStep: true,
+      run: () =>
+        milestoneStep({
+          id: 'issue-actions:milestone',
+          milestones,
+          current: issue.milestone_id,
+          pick: (milestone) =>
+            send(
+              'issue.set_milestone',
+              { issue_id: issue.id, milestone_id: milestone?.id ?? null },
+              milestoneChangeText(milestone?.name ?? null),
+            ),
+        }),
     });
   }
 
@@ -682,6 +710,7 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
   // The issue the question was asked about, so a change of the selected row can't move it to another.
   const [deleting, setDeleting] = useState<{ id: string; key: string } | null>(null);
   const choices = useCycleChoices(issue?.project_id, issue?.cycle_id ?? null);
+  const milestones = useMilestonesOf(issue?.project_id);
   const today = useToday();
   const scale = useEstimateScale(issue?.project_id);
   const teamStatuses = useIssueTeamStatuses(issue);
@@ -722,6 +751,7 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
             subscribed,
             reminder: remind && { set: reminderSet, request: remind },
             cycleChoices: choices,
+            milestones,
             today,
             scale,
             move,
@@ -766,6 +796,7 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
     statusRow,
     remind,
     reminderSet,
+    milestones,
   ]);
 
   const dialog = (

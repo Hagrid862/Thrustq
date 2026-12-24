@@ -3,6 +3,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import {
   IconCalendar,
+  IconFlag,
   IconPaperclip,
   IconPlus,
   IconRefresh,
@@ -53,6 +54,7 @@ import {
   personLabel,
   Query,
   useLabels,
+  useMilestonesOf,
   useMoveTargets,
   useProjectViewers,
   useQuery,
@@ -87,6 +89,7 @@ import { IconButton } from './icon-button';
 import { LabelDot } from './label-chip';
 import { labelItems, nextLabelColor } from './labels-picker';
 import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
+import { milestoneSections, NO_MILESTONE } from './milestone-picker';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
@@ -180,6 +183,9 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     [cycleChoices.cycles, cycleChoices.today],
   );
   const chosenCycle = cycleChoices.cycles.find((cycle) => cycle.id === draft.cycleId);
+  const milestones = useMilestonesOf(draft.projectId);
+  const chosenMilestone = milestones.find((milestone) => milestone.id === draft.milestoneId);
+  const milestoneRows = useMemo(() => milestoneSections(milestones), [milestones]);
   const scale = useEstimateScale(draft.projectId);
   const teamStatuses = useTeamStatuses(project?.team_id);
   const statuses = statusPicker(teamStatuses);
@@ -257,11 +263,19 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
         ? ''
         : `${personLabel(assignee)} was unassigned: they can't see ${next.name}.`,
       cycleGone ? `The cycle was removed: it belongs to another team than ${next.name}.` : '',
+      draft.milestoneId === null ? '' : 'The milestone was removed: it is in another project.',
       // A sub-issue is in its parent's project.
       draft.parentId === null ? '' : 'The parent was removed: it is in another project.',
     ];
     setNote(notes.filter(Boolean).join(' '));
-    set({ projectId: next.id, assigneeId, cycleId: cycleGone ? null : draft.cycleId, estimate, parentId: null });
+    set({
+      projectId: next.id,
+      assigneeId,
+      cycleId: cycleGone ? null : draft.cycleId,
+      milestoneId: null,
+      estimate,
+      parentId: null,
+    });
   };
 
   const pickAssignee = (value: string | null) => {
@@ -353,6 +367,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
           {
             ...draft,
             cycleId: chosenCycle ? draft.cycleId : null,
+            milestoneId: chosenMilestone ? draft.milestoneId : null,
             estimate,
             parentId,
             status: duplicate ? 'canceled' : draft.status,
@@ -677,6 +692,28 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                       {...picker('cycle')}
                     />
                   )}
+                  {milestones.length > 0 && (
+                    <Picker
+                      label="Set milestone"
+                      placeholder="Set milestone…"
+                      items={milestoneRows}
+                      value={chosenMilestone?.id ?? NO_MILESTONE}
+                      onValueChange={(value) => {
+                        if (value !== null) set({ milestoneId: value === NO_MILESTONE ? null : value });
+                      }}
+                      trigger={
+                        <Button
+                          ref={chipRef('milestone')}
+                          size="small"
+                          aria-label={chipName('Milestone', chosenMilestone?.name ?? 'none')}
+                        >
+                          <Icon as={IconFlag} className="text-text-secondary" />
+                          <span className="truncate">{chosenMilestone?.name ?? 'Milestone'}</span>
+                        </Button>
+                      }
+                      {...picker('milestone')}
+                    />
+                  )}
                   {scale !== 'none' && (
                     <EstimateChoice
                       label="Set estimate"
@@ -794,7 +831,17 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   );
 }
 
-type PickerName = 'project' | 'status' | 'priority' | 'assignee' | 'labels' | 'cycle' | 'estimate' | 'due' | 'template';
+type PickerName =
+  | 'project'
+  | 'status'
+  | 'priority'
+  | 'assignee'
+  | 'labels'
+  | 'cycle'
+  | 'milestone'
+  | 'estimate'
+  | 'due'
+  | 'template';
 
 /** The template picker's row that takes the template off again. */
 const NO_TEMPLATE = 'none';

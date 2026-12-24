@@ -13,7 +13,7 @@
 | `icon/status/*` (6): backlog, todo, in-progress, in-review, done, canceled | — | 14 px, shape + `status/*` color |
 | `icon/priority/*` (5): urgent, high, medium, low, none | — | 16 px, bars or the urgent square |
 | `icon/*` | — | Tabler outline paths, 16 px, 1.5 px stroke. 16 in frame `1:89`, the rest elsewhere on the same page (`icon/x` `3:1794` and the icons added in #34–#39 and on 2026-12-07). Mapping in [icons.md](icons.md) |
-| `avatar` (component set, `16:20504`) | Variant `Color` (`01`–`16`); `Initials` (text) | 18 px circle, `avatar/text` on `avatar/01`…`avatar/16` ([palette](tokens.md#avatar-palette)), initials `type/micro` (11). The color is assigned stably per user id. Shown at 16 px in `picker/item`, where the initials use `type/avatar-sm` (9) |
+| `avatar` (component set, `16:20504`) | Variant `Color` (`01`–`16`); `Initials` (text) | 18 px circle, `avatar/text` on `avatar/01`…`avatar/16` ([palette](tokens.md#avatar-palette)), initials `type/micro` (11). The color is assigned stably per user id. Shown at 16 px in `picker/item`, where the initials use `type/avatar-sm` (9) A person with a picture ([#700](https://github.com/Hagrid862/Thrustq/issues/700), no Figma frame) shows it instead, over the initials, everywhere the avatar is drawn; the sidebar's workspace button shows the logo. Profile and workspace settings show it at 64 px with "Upload picture" / "Change picture" and "Remove". |
 | `chip/label` | `Label` (text) | 20 px pill (`radius/full`), 6 px dot + name, `border/strong` edge, `type/small`, padding 6 left / 8 right |
 | `chip/more` | `Count` (text, "+1") | Overflow chip after 2 labels: 20 px pill, `type/small`, padding 6 |
 | `kbd` | `Key` (text) | Keycap: `type/micro`, `border/strong`, `radius/4` |

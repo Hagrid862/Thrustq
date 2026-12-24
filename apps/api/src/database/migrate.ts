@@ -81,7 +81,11 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public."user"', 'share row exclusive'],
     ['public.change', 'access exclusive'],
   ],
-  '0040_add-estimates': [
+  '0041_add-pictures': [
+    ['public."user"', 'access exclusive'],
+    ['public.workspace', 'access exclusive'],
+  ],
+  '0043_add-estimates': [
     ['public.issue', 'access exclusive'],
     ['public.activity_event', 'access exclusive'],
     ['public.team', 'access exclusive'],

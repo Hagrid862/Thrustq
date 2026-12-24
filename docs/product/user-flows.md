@@ -81,6 +81,7 @@ On a phone, see [phone web](#phone-web).
    - **Workspace:** joins the workspace only, sees nothing until added to a team.
    - **Team:** joins the workspace and the team, sees the team's public projects.
    - **Project:** joins the workspace, the project's team and the project, sees that project (and the team's public projects).
+   An email invitation can make the person an **owner** of the workspace (#700); a link always invites a member. Someone already in the workspace keeps their role.
 4. Owner sends. The invitation appears as **Pending** in the member list of that scope, with Revoke, Resend and its expiry date.
 
 **Alternatives and errors**
@@ -584,5 +585,5 @@ Settled in [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md).
 
 - Deleting issues: not in the Must list. Canceled covers it. Delete can come later.
 - Due dates, sub-issues and Activity on the issue: Should, with no flow of their own. They are fields and blocks of the issue view ([components](../design/components.md#issue-view-blocks-38-page-components-21604)).
-- Leaving a workspace: no screen yet, although D19 asks people to leave before joining another one.
+- Leaving and deleting a workspace: not prototyped. Built since (#700): "Leave workspace" in the workspace menu, which D19 needs, and "Delete workspace" in workspace settings, with 14 days to take it back ([deletion](../architecture/data-model.md#deletion)).
 - Allowlist management (who maintains it, where): an operator setting, not a product flow in the MVP.

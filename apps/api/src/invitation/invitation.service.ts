@@ -12,6 +12,7 @@ import {
   type InvitationList,
   type InvitationScope,
   type ListInvitationsQuery,
+  type WorkspaceRole,
 } from '@thrustq/shared';
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { CONFIG, type Config } from '../config/config.js';
@@ -46,6 +47,7 @@ function toInvitation(row: InvitationRow): Invitation {
     id: row.id,
     kind: row.kind,
     email: row.email,
+    role: row.role,
     teamId: row.teamId,
     projectId: row.projectId,
     invitedById: row.invitedById,
@@ -82,12 +84,12 @@ export class InvitationService {
   /** `POST /api/invitations`: one invitation per address, each answered on its own (F2). */
   async inviteByEmail(userId: string, input: CreateEmailInvitations): Promise<CreateEmailInvitationsResult> {
     const actor = await this.ownerActor(userId);
-    const { emails, ...scope } = input;
+    const { emails, role, ...scope } = input;
     const distinct = new Set(emails.flatMap((email) => emailSchema.safeParse(email).data ?? []));
     // After the role check, so that a member can't use up the workspace's limit.
     for (let count = 0; count < distinct.size; count++)
       await this.rateLimiter.enforce(INVITATION_LIMIT, actor.workspaceId);
-    return this.database.transaction((tx) => this.inviteInTransaction(tx, actor, scope, emails));
+    return this.database.transaction((tx) => this.inviteInTransaction(tx, actor, scope, emails, role));
   }
 
   /**
@@ -99,6 +101,7 @@ export class InvitationService {
     actor: Actor,
     scope: InvitationScope,
     emails: readonly string[],
+    role?: WorkspaceRole,
   ): Promise<CreateEmailInvitationsResult> {
     // Before the owner check, so that it can't go stale: a demotion waits, or has committed.
     await lockForInvitationUse(tx, actor.workspaceId);
@@ -129,7 +132,7 @@ export class InvitationService {
       }
       if (seen.has(result.data)) continue;
       seen.add(result.data);
-      results.push(await this.inviteOne(tx, actor, resolved, result.data));
+      results.push(await this.inviteOne(tx, actor, resolved, result.data, role));
     }
     return { results };
   }
@@ -242,6 +245,7 @@ export class InvitationService {
     actor: Actor,
     scope: ResolvedScope,
     email: string,
+    role: WorkspaceRole | undefined,
   ): Promise<CreateEmailInvitationsResult['results'][number]> {
     const none = (status: InvitationEmailStatus, inOtherWorkspace = false) => ({
       email,
@@ -280,7 +284,7 @@ export class InvitationService {
       // Resent: seven more days, and no token until the worker makes the new one.
       const [resent] = await tx
         .update(invitation)
-        .set({ expiresAt: expiresIn, tokenHash: null, invitedById: actor.userId })
+        .set({ expiresAt: expiresIn, tokenHash: null, invitedById: actor.userId, role: role ?? open.row.role })
         .where(eq(invitation.id, open.row.id))
         .returning();
       if (!resent) throw new Error('The invitation was not resent');
@@ -296,6 +300,8 @@ export class InvitationService {
         projectId: scope.projectId,
         kind: 'email',
         email,
+        // An expired one that is sent again keeps its role too.
+        role: role ?? open?.row.role ?? 'member',
         invitedById: actor.userId,
         expiresAt: expiresIn,
       })

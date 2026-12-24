@@ -1,5 +1,5 @@
 {
-  "id": "7ea63e58-8ac1-42fb-92d5-ac5bf01c68e1",
+  "id": "85ca04ec-46ab-4a04-a7e6-6e69e81815d6",
   "prevId": "f7721793-1bf5-481b-97f5-dfd061639389",
   "version": "7",
   "dialect": "postgresql",
@@ -126,7 +126,7 @@
       "checkConstraints": {
         "activity_event_kind_check": {
           "name": "activity_event_kind_check",
-          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'comment_resolved', 'comment_unresolved', 'relation_added', 'relation_removed', 'milestone_changed', 'estimate_changed')"
+          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'cycle_rollover', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'comment_resolved', 'comment_unresolved', 'relation_added', 'relation_removed', 'milestone_changed')"
         }
       },
       "isRLSEnabled": false
@@ -1469,6 +1469,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'member'"
+        },
         "token_hash": {
           "name": "token_hash",
           "type": "bytea",
@@ -1674,6 +1681,14 @@
           "name": "invitation_kind_check",
           "value": "\"invitation\".\"kind\" in ('email', 'link')"
         },
+        "invitation_role_check": {
+          "name": "invitation_role_check",
+          "value": "\"invitation\".\"role\" in ('owner', 'member')"
+        },
+        "invitation_link_role_check": {
+          "name": "invitation_link_role_check",
+          "value": "\"invitation\".\"kind\" <> 'link' or \"invitation\".\"role\" = 'member'"
+        },
         "invitation_email_check": {
           "name": "invitation_email_check",
           "value": "(\"invitation\".\"kind\" = 'email' and \"invitation\".\"email\" is not null) or (\"invitation\".\"kind\" = 'link' and \"invitation\".\"email\" is null)"
@@ -1767,12 +1782,6 @@
         "due_date": {
           "name": "due_date",
           "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "estimate": {
-          "name": "estimate",
-          "type": "smallint",
           "primaryKey": false,
           "notNull": false
         },
@@ -2115,10 +2124,6 @@
         "issue_priority_check": {
           "name": "issue_priority_check",
           "value": "\"issue\".\"priority\" in ('urgent', 'high', 'medium', 'low', 'none')"
-        },
-        "issue_estimate_check": {
-          "name": "issue_estimate_check",
-          "value": "\"issue\".\"estimate\" between 1 and 100"
         }
       },
       "isRLSEnabled": false
@@ -4596,13 +4601,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "estimate_scale": {
-          "name": "estimate_scale",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'none'"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4709,10 +4707,6 @@
         "team_name_check": {
           "name": "team_name_check",
           "value": "char_length(btrim(\"team\".\"name\", E' \\t\\n\\r')) between 1 and 80"
-        },
-        "team_estimate_scale_check": {
-          "name": "team_estimate_scale_check",
-          "value": "\"team\".\"estimate_scale\" in ('none', 'exponential', 'fibonacci', 'linear', 'tshirt')"
         }
       },
       "isRLSEnabled": false

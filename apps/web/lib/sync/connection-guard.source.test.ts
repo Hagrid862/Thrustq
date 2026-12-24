@@ -47,7 +47,10 @@ const ONLINE_ONLY = [
   'team_member.add',
   'team_member.remove',
   'user.set_name',
+  'workspace.delete',
+  'workspace.leave',
   'workspace.rename',
+  'workspace.restore',
   'workspace_member.remove',
   'workspace_member.set_role',
 ];

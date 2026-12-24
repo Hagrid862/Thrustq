@@ -2,7 +2,7 @@
  * The members page's rules that need no React (F15, D10): who the last owner is, what the remove dialog says and what
  * a refused change tells the person. The people come from the synced rows; the impact from the API.
  */
-import type { WorkspaceMemberRemovalImpact } from '@thrustq/shared';
+import { fold, type WorkspaceMemberRemovalImpact } from '@thrustq/shared';
 import type { Person } from './store';
 import type { MutationOutcome } from './sync';
 
@@ -17,6 +17,16 @@ export const LAST_OWNER_TEXT = 'A workspace needs at least one owner';
 export function soleOwnerId(people: readonly Person[]): string | null {
   const owners = people.filter((person) => !person.former && person.membership.role === 'owner');
   return owners.length === 1 ? (owners[0]?.user.id ?? null) : null;
+}
+
+/**
+ * The people whose name or email has `query` in it, whatever the case or the accents (`fold`, as the issue search
+ * reads text). No query keeps everyone. The order stays.
+ */
+export function matchingPeople<T extends Pick<Person, 'user'>>(people: readonly T[], query: string): readonly T[] {
+  const wanted = fold(query.trim());
+  if (!wanted) return people;
+  return people.filter(({ user }) => fold(user.name ?? '').includes(wanted) || fold(user.email).includes(wanted));
 }
 
 const plural = (count: number, one: string, other: string) => `${count} ${count === 1 ? one : other}`;

@@ -179,6 +179,27 @@ describe('MembersPage', () => {
     });
   });
 
+  describe('search (#700)', () => {
+    const names = () =>
+      within(screen.getByRole('list', { name: 'Members' }))
+        .queryAllByRole('listitem')
+        .map((item) => item.getAttribute('data-row'));
+
+    it('narrows the list by name or email while typing, and Escape brings everyone back', async () => {
+      const { user } = renderPage();
+      const search = screen.getByRole('searchbox', { name: 'Search members' });
+      await user.type(search, 'BEN@');
+      expect(names()).toEqual([BEN]);
+      expect(screen.getByRole('status').textContent).toBe('1 member found');
+      await user.clear(search);
+      await user.type(search, 'zzz');
+      expect(names()).toEqual([]);
+      expect(screen.getByText('No members match “zzz”.')).toBeTruthy();
+      await user.keyboard('{Escape}');
+      expect(names()).toEqual([ANA, BEN, CAL]);
+    });
+  });
+
   describe('pending invitations', () => {
     const invitation = (email: string | null, extra: object = {}) => ({
       id: id(email ?? 'link'),

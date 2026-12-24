@@ -285,8 +285,29 @@
     {
       "idx": 40,
       "version": "7",
-      "when": 1798069134147,
-      "tag": "0040_add-estimates",
+      "when": 1798068916520,
+      "tag": "0040_add-invitation-role",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798069041160,
+      "tag": "0041_add-pictures",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798069168694,
+      "tag": "0042_add-workspace-deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798070364550,
+      "tag": "0043_add-estimates",
       "breakpoints": true
     }
   ]

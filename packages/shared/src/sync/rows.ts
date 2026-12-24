@@ -36,11 +36,15 @@ export const syncRowSchemas = {
     id,
     name: z.string(),
     slug: z.string(),
+    /** The workspace's logo (#700), read at `/api/pictures/{id}`. Missing in a copy from before it. */
+    logo_id: uuidSchema.nullable().optional(),
+    /** When the workspace will be deleted (#700), `null` while it is not scheduled. Missing in an older copy. */
+    delete_after: timestampSchema.nullable().optional(),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
-  /** Only `id`, `email`, `name`. */
-  user: z.object({ id, email: z.string(), name: z.string().nullable() }),
+  /** Only `id`, `email`, `name` and the picture (#700), which a copy from before it has not. */
+  user: z.object({ id, email: z.string(), name: z.string().nullable(), avatar_id: uuidSchema.nullable().optional() }),
   workspace_member: z.object({
     id,
     workspace_id: uuidSchema,

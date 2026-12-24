@@ -34,7 +34,9 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `26-saved-view-display.json`         | Saved view display options: set with a view while offline, delivered to its owner, cleared with null, nobody else's (#694)                          |
 | `27-project-overview.json`           | A project's overview, milestones and updates, an issue's milestone, and only an owner brings an archived project back (#696)                        |
 | `28-threads-and-reactions.json`      | Threads and reactions: one level of replies, resolve and reopen, reactions from two people, a deleted first comment (#695)                          |
-| `29-estimates.json`                  | A team turns estimates on and off; setting, creating with and clearing an estimate; turned off, estimates are kept (#702)                           |
+| `29-leave-workspace.json`            | A member leaves and their next pull is refused; the only owner can't leave (#700)                                                                   |
+| `30-delete-workspace.json`           | An owner schedules the deletion with the name typed, everyone gets the date, and takes it back; a member may not (#700)                             |
+| `31-estimates.json`                  | A team turns estimates on and off; setting, creating with and clearing an estimate; turned off, estimates are kept (#702)                           |
 
 ## Format
 

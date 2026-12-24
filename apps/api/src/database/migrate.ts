@@ -96,6 +96,11 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.activity_event', 'access exclusive'],
     ['public."user"', 'share row exclusive'],
   ],
+  '0046_add-attachments': [
+    ['public.issue', 'share row exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+  ],
 };
 
 /**

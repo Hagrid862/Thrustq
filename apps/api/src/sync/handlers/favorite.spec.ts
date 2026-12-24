@@ -9,7 +9,7 @@ import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
 import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
-import { activityEvent, change, cycle, favorite } from '../../database/schema.js';
+import { activityEvent, change, cycle, favorite, team } from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import {
   createCycle,
@@ -219,6 +219,40 @@ describe.runIf(hasTestDatabase)('favorites', () => {
       });
     });
     expect(await adding).toMatchObject({ status: 'rejected', code: 'not_found' });
+    expect(await rows(me.userId)).toHaveLength(0);
+  }, 20_000);
+
+  it('lets cycles be turned off while a cycle they remove is being kept', async () => {
+    const me = await newPerson();
+    const owner = fixture.viewers.owner.actor.userId;
+    await database.db.update(team).set({ cyclesEnabled: true, cycleSettingsBy: owner }).where(eq(team.id, me.team.id));
+    const upcoming = await createCycle(database.db, {
+      teamId: me.team.id,
+      workspaceId: fixture.workspace.id,
+      startsOn: '2999-01-07',
+      endsOn: '2999-01-13',
+    });
+    const waiting = (count: number) =>
+      vi.waitFor(async () => {
+        const { rows: found } = await database.db.execute(
+          sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        expect(found).toHaveLength(count);
+      });
+    let adding: Promise<MutationResultEntry> | undefined;
+    let turningOff: Promise<MutationResultEntry> | undefined;
+    await database.db.transaction(async (tx) => {
+      // Holds the add at the person's list, after it has locked the cycle.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`favorite:${me.userId}:${fixture.workspace.id}`}, 0))`,
+      );
+      adding = run(me.userId, 'favorite.add', { kind: 'cycle', target_id: upcoming.id });
+      await waiting(1);
+      turningOff = run(owner, 'team.set_cycle_settings', { team_id: me.team.id, cycles_enabled: false });
+      await waiting(2);
+    });
+    expect(await adding).toMatchObject(applied);
+    expect(await turningOff).toMatchObject(applied);
     expect(await rows(me.userId)).toHaveLength(0);
   }, 20_000);
 

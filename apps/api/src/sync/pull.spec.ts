@@ -252,7 +252,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull', () => {
   });
 
   // After a rollback the log still has the changes of entities that only the newer build knew.
-  it('passes over a change of an entity this build does not know', async () => {
+  it('passes over a change of an entity this build does not know, and keeps the cursor for it', async () => {
     const before = String(await lastSeq());
     const made = await createLabel(database.db, { workspaceId: workspaceId() });
     await database.db.transaction((tx) => changes.upsert(tx, 'label', made.id));
@@ -262,10 +262,15 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull', () => {
     try {
       const answer = await pullChanges(owner(), before);
       expect(answer.changes).toEqual([]);
-      expect(answer.cursor).toBe(String(await lastSeq()));
+      // A tab of the newer build, still open, has not had the change: its cursor must not pass it.
+      expect(answer.cursor).toBe(before);
     } finally {
       syncTables.label = known;
     }
+    // Rolled forward again.
+    const later = await pullChanges(owner(), before);
+    expect(later.changes).toMatchObject([{ entity: 'label', id: made.id, op: 'upsert' }]);
+    expect(later.cursor).toBe(String(await lastSeq()));
   });
 
   describe('visibility at pull time', () => {

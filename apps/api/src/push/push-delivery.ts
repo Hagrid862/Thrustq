@@ -5,21 +5,12 @@ import { stillValid } from '../auth/session.service.js';
 import { CLOCK, type Clock } from '../common/clock.js';
 import type { Config } from '../config/config.js';
 import { Database, isAnyUuid } from '../database/database.js';
-import {
-  issue,
-  notification,
-  project,
-  pushSubscription,
-  session,
-  user,
-  workspace,
-  workspaceMember,
-} from '../database/schema.js';
+import { issue, notification, project, pushSubscription, session, user, workspace } from '../database/schema.js';
 import { inAppNow } from '../issue-api/notification-reader.service.js';
 import { defineJob } from '../jobs/job.js';
 import { Jobs } from '../jobs/jobs.js';
 import { describeChange } from '../notification-digest/notification-digest.js';
-import { projectVisibleTo } from '../permission/visibility.js';
+import { inAnotherWorkspace, projectVisibleTo } from '../permission/visibility.js';
 import { systemResolver } from '../webhook/ssrf-guard.js';
 import { type SendRequest, type SendResult, send } from '../webhook/webhook-sender.js';
 import { VAPID_KEYS } from './push-keys.js';
@@ -225,9 +216,7 @@ export class PushDelivery implements OnModuleInit {
         slug: workspace.slug,
         workspaceName: workspace.name,
         // Someone in several workspaces (#716) is told which one.
-        several: sql<boolean>`exists (select 1 from ${workspaceMember}
-          where ${workspaceMember.userId} = ${notification.userId} and ${workspaceMember.removedAt} is null
-            and ${workspaceMember.workspaceId} <> ${notification.workspaceId})`,
+        several: inAnotherWorkspace(notification.userId, notification.workspaceId),
       })
       .from(notification)
       .innerJoin(issue, eq(issue.id, notification.issueId))

@@ -5,14 +5,14 @@ import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
 import { safeReportError } from '../report-error';
 
-/** Where the file goes: on an issue, or, for an issue that isn't made yet, in the workspace. */
-export type AttachmentTarget = { issueId: string } | { workspaceId: string };
+/** Where the file goes: on an issue or a document, or, for an issue that isn't made yet, in the workspace. */
+export type AttachmentTarget = { issueId: string } | { documentId: string } | { workspaceId: string };
 
 export type UploadOutcome = { kind: 'done'; markdown: string } | { kind: 'failed'; message: string };
 
 const MEGABYTES = ATTACHMENT_MAX_BYTES / 1024 / 1024;
 
-function reason(error: unknown): string {
+function reason(error: unknown, subject: 'issue' | 'document'): string {
   if (!(error instanceof ApiRequestError)) {
     safeReportError(error);
     return 'Try again.';
@@ -24,7 +24,7 @@ function reason(error: unknown): string {
       return 'Connect to the internet and try again.';
     case 'not_found':
       // Made offline and not sent yet, or no longer the person's to see.
-      return 'The issue isn’t on the server yet, or you can no longer see it.';
+      return `The ${subject} isn’t on the server yet, or you can no longer see it.`;
     case 'conflict':
       return 'The project is archived.';
     case 'rate_limited':
@@ -46,9 +46,11 @@ export function sendAttachment(target: AttachmentTarget, file: File): Promise<At
       [ATTACHMENT_NAME_HEADER]: encodeURIComponent(file.name.toWellFormed()),
     },
   };
-  return 'issueId' in target
-    ? api('post', '/api/issues/{issueId}/attachments', { ...options, path: target })
-    : api('post', '/api/workspaces/{workspaceId}/attachments', { ...options, path: target });
+  if ('issueId' in target) return api('post', '/api/issues/{issueId}/attachments', { ...options, path: target });
+  if ('documentId' in target) {
+    return api('post', '/api/documents/{documentId}/attachments', { ...options, path: target });
+  }
+  return api('post', '/api/workspaces/{workspaceId}/attachments', { ...options, path: target });
 }
 
 /** Sends the file and gives the Markdown that puts it into a text. Never throws. */
@@ -63,6 +65,6 @@ export async function uploadAttachment(target: AttachmentTarget, file: File): Pr
     const added = await sendAttachment(target, file);
     return { kind: 'done', markdown: attachmentMarkdown(added) };
   } catch (error) {
-    return failed(reason(error));
+    return failed(reason(error, 'documentId' in target ? 'document' : 'issue'));
   }
 }

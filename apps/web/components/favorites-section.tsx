@@ -4,7 +4,6 @@ import {
   IconChevronDown,
   IconChevronUp,
   IconDots,
-  IconFileText,
   IconFilter2,
   IconInbox,
   IconRefresh,
@@ -15,17 +14,19 @@ import { useId, useRef, useState } from 'react';
 import type { FavoriteEntry } from '../lib/favorite/select';
 import { useFavoriteActions, useFavorites } from '../lib/favorite/use-favorites';
 import { restoreLostFocus } from '../lib/focus';
+import { documentIconOf } from './document-glyph';
 import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItems } from './menu';
 import { projectIconColors, projectIconOf } from './project-icon';
 import { SidebarItem } from './sidebar-item';
 import { StatusIcon } from './status-icon';
 
-const icons = { view: IconFilter2, cycle: IconRefresh, document: IconFileText };
+const icons = { view: IconFilter2, cycle: IconRefresh };
 
 /** A row's icon: a project's own, as in "Your teams"; an issue has its status instead. */
 function iconOf({ kind, triage, look }: FavoriteEntry) {
   if (kind === 'issue') return undefined;
+  if (kind === 'document') return documentIconOf({ icon: look?.icon ?? null });
   if (kind !== 'project') return icons[kind];
   return triage && !look?.icon ? IconInbox : projectIconOf({ icon: look?.icon ?? null });
 }

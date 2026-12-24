@@ -222,7 +222,7 @@ describe.runIf(hasTestDatabase)('webhooks', { timeout: 30_000 }, () => {
         {},
         { url: URL_OK },
         { url: URL_OK, events: [] },
-        { url: URL_OK, events: ['issue.deleted'] },
+        { url: URL_OK, events: ['issue.archived'] },
         { url: URL_OK, events: ['issue.created', 'issue.created'] },
         { url: URL_OK, events: ['issue.created'], teamId: 'not-a-uuid' },
         { url: URL_OK, events: ['issue.created'], secret: 'whsec_mine' },

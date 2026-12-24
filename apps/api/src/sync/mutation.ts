@@ -12,6 +12,8 @@ export interface MutationContext {
   readonly permissions: PermissionService;
   /** When the push is handled, from the injected `Clock`: one instant for every mutation of the push. */
   readonly now: Date;
+  /** Made straight through the issue API (REST, MCP), not queued by a client that may have been offline. */
+  readonly direct?: boolean;
 }
 
 /** The handler of one mutation: its arguments are already validated by the registry's schema. */

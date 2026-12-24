@@ -17,6 +17,8 @@ export type RollbackReason =
   | { kind: 'rejected'; code: RejectionCode; details?: Rejected['details'] }
   /** Five `error` results in a row: never applied, given up. */
   | { kind: 'failed' }
+  /** Applied, but without the estimate it carried: the team's scale stopped having it (decision 72). */
+  | { kind: 'estimate_dropped' }
   /**
    * The dangling rule: a row it needs is gone (purged, deleted, or its create was rolled back). `purged`: the lost
    * row is a comment that went with its whole issue, so the person lost access (it was not deleted).
@@ -48,6 +50,7 @@ const REPORTED_CODES = new Set<RejectionCode>(['unknown_mutation', 'validation_f
 /** Why a change was refused, as a clause with no punctuation ("you can’t change this"), or `null` when there is nothing to say. */
 export function reasonClause(reason: RollbackReason): string | null {
   if (reason.kind === 'failed') return null;
+  if (reason.kind === 'estimate_dropped') return 'the team’s estimate scale changed';
   if (reason.kind === 'dangling') {
     return reason.anchor.entity === 'comment' && !reason.purged
       ? 'this comment was deleted'
@@ -78,12 +81,12 @@ export function reasonClause(reason: RollbackReason): string | null {
 }
 
 /**
- * A refused estimate: `validation_failed` without `details` (the arguments are fine) for a change that carries one. The
- * team's scale stopped having it before the push (sync-protocol.md, decision 69), so it is no bug.
+ * A refused `issue.set_estimate`: `validation_failed` without `details` (the arguments are fine). The team's scale
+ * stopped having the value before the push (sync-protocol.md, decision 72), so it is no bug.
  */
 function isScaleChange({ name, args, reason }: Rollback): boolean {
   return (
-    (name === 'issue.set_estimate' || name === 'issue.create') &&
+    name === 'issue.set_estimate' &&
     typeof args.estimate === 'number' &&
     reason.kind === 'rejected' &&
     reason.code === 'validation_failed' &&
@@ -125,6 +128,10 @@ export function rollbackNotices(rollbacks: readonly Rollback[]): string[] {
       continue;
     }
     const issueKey = lead.issue?.key ?? group.find((rollback) => rollback.issue?.key)?.issue?.key;
+    if (lead.reason.kind === 'estimate_dropped') {
+      texts.push(`Saved ${issueKey ?? 'the issue'} without its estimate${because(lead)}`);
+      continue;
+    }
     texts.push(issueKey ? `Couldn’t save ${issueKey}${because(lead)}` : `Couldn’t save${because(lead)}`);
   }
   if (other) texts.push(other);

@@ -567,7 +567,7 @@ export class IssueWriter {
       client_id: clientId,
       mutations: [{ mutation_id: mutationId, name, args }],
     };
-    const [entry] = await this.pushes.push(user.userId, request, claim);
+    const [entry] = await this.pushes.push(user.userId, request, claim, true);
     if (!entry || entry.status === 'error') throw new InternalServerErrorException('Something went wrong');
     return { entry, stored };
   }

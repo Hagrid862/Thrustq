@@ -2,7 +2,7 @@
  * Delete, archive and duplicate (#697): what each sends, and how it reads. No UI. Delete and archive work offline like
  * any change of an issue; a duplicate is made of ordinary `issue.create`s, so it works offline too.
  */
-import { ISSUE_TRASH_DAYS, type MutationArgs, type SyncRow } from '@thrustq/shared';
+import { ISSUE_TRASH_DAYS, isEstimateOnScale, type MutationArgs, type SyncRow } from '@thrustq/shared';
 import type { Query } from '../store';
 import { type BulkRequest, issuesText } from './bulk';
 
@@ -40,8 +40,11 @@ function copyArgs(query: Query, issue: Issue, id: string, parentId: string | nul
     if (link) labelIds.push(link.label_id);
   }
   const project = query.row('project', issue.project_id);
+  const team = query.row('team', project?.team_id ?? '');
   // A team that has turned cycles off takes no issue into one.
-  const cycles = query.row('team', project?.team_id ?? '')?.cycles_enabled === true;
+  const cycles = team?.cycles_enabled === true;
+  // An estimate the team's scale no longer has stays with the original: no new issue takes one.
+  const sized = issue.estimate !== null && team !== undefined && isEstimateOnScale(team.estimate_scale, issue.estimate);
   return {
     id,
     project_id: issue.project_id,
@@ -54,6 +57,7 @@ function copyArgs(query: Query, issue: Issue, id: string, parentId: string | nul
     ...(issue.due_date === null ? {} : { due_date: issue.due_date }),
     ...(parentId === null ? {} : { parent_id: parentId }),
     ...(issue.cycle_id === null || !cycles ? {} : { cycle_id: issue.cycle_id }),
+    ...(sized ? { estimate: issue.estimate } : {}),
   };
 }
 

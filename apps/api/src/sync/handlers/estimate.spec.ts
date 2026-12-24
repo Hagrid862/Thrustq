@@ -153,6 +153,17 @@ describe.runIf(hasTestDatabase)('estimates', () => {
       expect(await setEstimate(teamMember(), hidden.id, 3)).toMatchObject({ status: 'rejected', code: 'not_found' });
       expect(await estimateOf(hidden.id)).toBeNull();
     });
+
+    it('sizes an archived issue like any other, and answers not_found for one in the trash', async () => {
+      await giveScale('fibonacci');
+      const archived = await publicIssue({ archivedAt: new Date() });
+      expect(await setEstimate(teamMember(), archived.id, 3)).toMatchObject({ status: 'applied' });
+      expect(await estimateOf(archived.id)).toBe(3);
+
+      const trashed = await publicIssue({ estimate: 5, deletedAt: new Date() });
+      expect(await setEstimate(teamMember(), trashed.id, 8)).toMatchObject({ status: 'rejected', code: 'not_found' });
+      expect(await estimateOf(trashed.id)).toBe(5);
+    });
   });
 
   describe('issue.create with an estimate', () => {
@@ -177,11 +188,16 @@ describe.runIf(hasTestDatabase)('estimates', () => {
       expect(await eventsOf(id)).toHaveLength(0);
     });
 
-    it('rejects the whole create for a value off the scale', async () => {
+    it('keeps the issue and drops only an estimate the scale stopped having', async () => {
       await giveScale('tshirt');
-      const { id, result } = create(4);
-      expect(await result).toMatchObject({ status: 'rejected', code: 'validation_failed' });
-      expect(await estimateOf(id)).toBeUndefined();
+      const off = create(4);
+      expect(await off.result).toMatchObject({ status: 'applied', result: { estimate_dropped: true } });
+      expect(await estimateOf(off.id)).toBeNull();
+
+      await giveScale('none');
+      const unused = create(5);
+      expect(await unused.result).toMatchObject({ status: 'applied', result: { estimate_dropped: true } });
+      expect(await estimateOf(unused.id)).toBeNull();
     });
   });
 });

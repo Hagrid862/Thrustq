@@ -88,6 +88,25 @@ describe('rollback notices', () => {
     vi.unstubAllGlobals();
   });
 
+  it('says an issue was saved without the estimate the server left out, and reports nothing', () => {
+    const report = vi.fn();
+    vi.stubGlobal('reportError', report);
+    const raise = vi.fn(() => 'toast');
+    const dropped: Rollback = {
+      mutationId: 'm-create',
+      name: 'issue.create',
+      args: { estimate: 4 },
+      reason: { kind: 'estimate_dropped' },
+      issue: web42,
+    };
+    showRollbackNotices([dropped], raise);
+    expect(raise.mock.calls).toEqual([
+      ['Saved WEB-42 without its estimate: the team’s estimate scale changed.', { kind: 'rollback' }],
+    ]);
+    expect(report).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it('raises rollback toasts and reports rejections that mean a bug here', () => {
     const report = vi.fn();
     vi.stubGlobal('reportError', report);

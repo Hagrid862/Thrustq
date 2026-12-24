@@ -1,8 +1,9 @@
 // The optimistic mutators (sync-protocol.md, Optimistic changes): what a client shows for a queued mutation before
 // the server confirms it. One per offline mutation, replayed on top of the confirmed copy after every pull (rebase).
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
-import { isEstimateOnScale } from '../estimate.js';
+
 import { CYCLE_ACTIVE_STATUSES, utcDate } from '../cycle.js';
+import { isEstimateOnScale } from '../estimate.js';
 import { FAVORITE_LIMIT, reorderFavorites } from '../favorite.js';
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
 import { isClosedStatus } from '../issue-status.js';
@@ -354,7 +355,10 @@ export const optimisticMutators: OptimisticMutators = {
             ? autoCycleOf(view, args.project_id, at)
             : null,
       milestone_id: null,
-      estimate: args.estimate != null && canEstimate(view, args.project_id, args.estimate) ? args.estimate : null,
+      estimate:
+        args.estimate != null && !result?.estimate_dropped && canEstimate(view, args.project_id, args.estimate)
+          ? args.estimate
+          : null,
       archived_at: null,
       created_at: at,
       updated_at: at,

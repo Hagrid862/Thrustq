@@ -18,7 +18,7 @@ An **estimate** is how big an issue is, on the scale its team uses. It is a numb
 
 - **The scale belongs to a team.** An owner picks it in team settings, online (`team.set_estimate_scale`). Every project of the team uses it.
 - **An issue has at most one estimate.** Anyone who can see the issue sets or removes it (`issue.set_estimate`, offline; `issue.create` takes an `estimate` too). Zero is not a value: no estimate is `null`.
-- **Only values of the scale can be set.** Another value, or any value while the team has estimates off, is refused. Removing an estimate is always allowed.
+- **Only values of the scale can be set.** Another value, or any value while the team has estimates off, is refused. Removing an estimate is always allowed. One exception keeps an issue from being lost: if the scale changes while a new issue is waiting to be sent, the issue is created without its estimate and the person is told. The API and MCP refuse such a create instead.
 - **Nothing is lost by changing the scale.** Estimates already set stay, when the scale changes and when an issue moves to another team. A value the scale lacks shows as its number ("4 points"). While the team has estimates off, estimates are not shown.
 - **Activity** records who set, changed or removed an estimate. A change of the scale records nothing.
 

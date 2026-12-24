@@ -38,6 +38,8 @@ import {
 
 const empty = z.object({});
 const issueNumber = z.object({ number: z.int().positive() });
+/** `estimate_dropped`: the create's estimate was no longer on the team's scale, so the issue was made without it. */
+const createdIssue = issueNumber.extend({ estimate_dropped: z.literal(true).optional() });
 const memberIds = uniqueList(uuidSchema, 500);
 
 const issueField = <Shape extends z.ZodRawShape>(shape: Shape) => z.strictObject({ issue_id: uuidSchema, ...shape });
@@ -60,7 +62,7 @@ export const issueCreate = defineMutation({
     cycle_id: uuidSchema.nullable().optional(),
     estimate: estimateSchema.nullable().optional(),
   }),
-  result: issueNumber,
+  result: createdIssue,
   online: false,
 });
 

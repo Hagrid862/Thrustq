@@ -110,7 +110,7 @@ async function assertEstimateOnScale({ tx }: MutationContext, projectId: string,
  *
  * Order of checks: the project visible (step 3), the parent, the labels and the cycle in the workspace (step 3; a cycle
  * of a team the person can't see is `not_found`), the project not archived (step 5), then `id_conflict`,
- * `assignee_no_access`, `invalid_parent`, `invalid_cycle`, then an estimate off the team's scale. A rejection rolls the whole mutation back, the counter too,
+ * `assignee_no_access`, `invalid_parent`, `invalid_cycle`, then, for the issue API, an estimate off the team's scale (a queued create drops it instead). A rejection rolls the whole mutation back, the counter too,
  * so a rejected create takes no number.
  *
  * Lock order (data-model.md, "Rules that span tables"): the project's counter row first, `no key update` as in
@@ -153,7 +153,17 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   }
   if (cycleRow) assertCycleInTeam(cycleRow, inProject.teamId);
   const estimate = args.estimate ?? null;
-  if (estimate !== null) await assertEstimateOnScale(context, projectId, estimate);
+  // An estimate the scale stopped having while the create waited offline is left out and the issue is kept
+  // (sync-protocol.md, decision 72). The issue API makes no change offline, so there it refuses the request.
+  let estimateDropped = false;
+  if (estimate !== null) {
+    try {
+      await assertEstimateOnScale(context, projectId, estimate);
+    } catch (error) {
+      if (context.direct || !(error instanceof MutationRejection)) throw error;
+      estimateDropped = true;
+    }
+  }
   // Without a cycle of its own, an issue created as started joins the running one, where the team asks for that.
   const joins = cycleId ?? (await cycleToJoin(context, projectId, null, args.status ?? 'backlog'));
   const labelIds = oneOfEachGroup(wantedLabels);
@@ -184,7 +194,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
       parentId,
       dueDate: args.due_date ?? null,
       cycleId: joins,
-      estimate,
+      estimate: estimateDropped ? null : estimate,
     })
     .onConflictDoNothing()
     .returning({ id: issue.id });
@@ -247,7 +257,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   await changes.upsert(tx, 'activity_event', eventId);
   await recordNotifications(tx, notified);
   await recordMentions(tx, mentioned);
-  return { number };
+  return { number, ...(estimateDropped && { estimate_dropped: true as const }) };
 };
 
 /**

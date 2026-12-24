@@ -996,6 +996,9 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect((await patch(`/api/issues/${issue.id}`, { estimate: 4 })).status).toBe(400);
       expect((await patch(`/api/issues/${issue.id}`, { estimate: 0 })).status).toBe(400);
       expect((await get(`/api/issues/${issue.id}`)).body.estimate).toBeNull();
+      // Unlike a create queued offline, which drops the estimate and keeps the issue: a request is refused whole.
+      const sized = await post(`${base()}/issues`, { project_id: projectId, title: 'Off the scale', estimate: 4 });
+      expect(sized.status, JSON.stringify(sized.body)).toBe(400);
     });
   });
 

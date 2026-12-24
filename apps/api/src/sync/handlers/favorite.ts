@@ -49,7 +49,9 @@ async function assertTargetVisible(context: MutationContext, { kind, target_id }
   const [row] = await tx
     .select({ teamId: cycle.teamId })
     .from(cycle)
-    .where(and(eq(cycle.id, target_id), eq(cycle.workspaceId, actor.workspaceId)));
+    .where(and(eq(cycle.id, target_id), eq(cycle.workspaceId, actor.workspaceId)))
+    // As for an initiative: a removal of the cycle waits and then takes this favorite along, or is waited for here.
+    .for('key share');
   if (!row) throw new MutationRejection('not_found', 'Not found');
   await permissions.assertCanSeeTeam(tx, actor, row.teamId);
 }

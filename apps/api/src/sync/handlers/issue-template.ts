@@ -165,6 +165,8 @@ export const issueTemplateCreate: MutationHandler<'issue_template.create'> = asy
 
   const [taken] = await tx.select({ id: issueTemplate.id }).from(issueTemplate).where(eq(issueTemplate.id, id));
   if (taken) throw new MutationRejection('id_conflict', 'This id is already in use');
+  // Held until the commit, so two creates at once can't both pass the limit.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`issue-templates:${actor.workspaceId}`}, 0))`);
   const [held] = await tx
     .select({ count: sql<number>`count(*)::int` })
     .from(issueTemplate)

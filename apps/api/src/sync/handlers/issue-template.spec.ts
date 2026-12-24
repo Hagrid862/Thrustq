@@ -1,16 +1,21 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { type MutationEnvelope, type MutationResultEntry, pushResponseSchema } from '@thrustq/shared';
-import { eq } from 'drizzle-orm';
+import {
+  ISSUE_TEMPLATE_LIMIT,
+  type MutationEnvelope,
+  type MutationResultEntry,
+  pushResponseSchema,
+} from '@thrustq/shared';
+import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
 import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CLOCK } from '../../common/clock.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
-import { change, issueTemplate } from '../../database/schema.js';
+import { change, issueTemplate, workspaceCounter } from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import {
   createLabel,
@@ -117,6 +122,41 @@ describe.runIf(hasTestDatabase)('issue templates', () => {
     const result = await run(w, userId, 'issue_template.create', { id, team_id: teamId, ...fields(overrides) });
     return { id, result };
   };
+
+  it('keeps the limit for two creates at once', async () => {
+    const w = await world();
+    await database.db.insert(issueTemplate).values(
+      Array.from({ length: ISSUE_TEMPLATE_LIMIT - 1 }, (_, index) => ({
+        id: uuid7(),
+        workspaceId: w.workspaceId,
+        name: `Template ${index}`,
+        title: '',
+        description: '',
+        labelIds: [],
+        subIssues: [],
+        createdBy: w.owner,
+      })),
+    );
+    const create = () => run(w, w.owner, 'issue_template.create', { id: uuid7(), team_id: null, ...fields() });
+    const running: Promise<MutationResultEntry>[] = [];
+    // The counter is held, so neither has committed when the other counts.
+    await database.db.transaction(async (tx) => {
+      await tx.select().from(workspaceCounter).where(eq(workspaceCounter.workspaceId, w.workspaceId)).for('update');
+      for (const waiting of [1, 2]) {
+        running.push(create());
+        await vi.waitFor(async () => {
+          const { rows } = await database.db.execute(
+            sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+          );
+          expect(rows).toHaveLength(waiting);
+        });
+      }
+    });
+    const results = await Promise.all(running);
+    expect(results.map((result) => result.status).sort()).toEqual(['applied', 'rejected']);
+    const held = await database.db.select().from(issueTemplate).where(eq(issueTemplate.workspaceId, w.workspaceId));
+    expect(held).toHaveLength(ISSUE_TEMPLATE_LIMIT);
+  }, 30_000);
 
   it('lets only an owner keep a workspace template', async () => {
     const w = await world();

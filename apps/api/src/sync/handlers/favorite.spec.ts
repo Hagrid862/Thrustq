@@ -2,14 +2,14 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { FAVORITE_LIMIT, type MutationEnvelope, type MutationResultEntry, pushResponseSchema } from '@thrustq/shared';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
 import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
-import { activityEvent, change, favorite } from '../../database/schema.js';
+import { activityEvent, change, cycle, favorite } from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import {
   createCycle,
@@ -204,6 +204,23 @@ describe.runIf(hasTestDatabase)('favorites', () => {
       ['delete', colleague],
     ]);
   });
+
+  it('waits for a cycle that is being removed, and keeps no favorite of it', async () => {
+    const me = await newPerson();
+    let adding: Promise<MutationResultEntry> | undefined;
+    await database.db.transaction(async (tx) => {
+      await tx.delete(cycle).where(eq(cycle.id, me.cycle.id));
+      adding = run(me.userId, 'favorite.add', { kind: 'cycle', target_id: me.cycle.id });
+      await vi.waitFor(async () => {
+        const { rows: waiting } = await database.db.execute(
+          sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        expect(waiting).toHaveLength(1);
+      });
+    });
+    expect(await adding).toMatchObject({ status: 'rejected', code: 'not_found' });
+    expect(await rows(me.userId)).toHaveLength(0);
+  }, 20_000);
 
   it(`takes at most ${FAVORITE_LIMIT}`, async () => {
     const me = await newPerson();

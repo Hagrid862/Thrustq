@@ -32,6 +32,9 @@ Making and changing templates needs a connection.
 The create form (`C`) has a **Template** chip once there is a template to use. Picking one fills in the form; what the template leaves empty keeps what was there. **Create issue** then makes the issue and its sub-issues. This works offline.
 
 - The issue goes to the template's project, or else to a project of the template's team.
+- "Due in N days" fills in the due date, which can be changed before creating.
+- An issue made under a parent gets no sub-issues: a sub-issue can't have its own.
+- With **Create more** on, the next issue is made without the template.
 - An assignee who can't see the project is left out, and so is a label deleted since.
 
 ## Repeating

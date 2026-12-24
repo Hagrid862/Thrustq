@@ -80,6 +80,7 @@ describe('IssueCommands in the command menu', () => {
       'WEB-42Assign to…',
       'WEB-42Assign to me',
       'WEB-42Add labels…',
+      'WEB-42Set due date…',
       'WEB-42Move to project…',
       'WEB-42Unsubscribe',
       'WEB-42Mark as blocked by…',
@@ -103,6 +104,7 @@ describe('IssueCommands in the command menu', () => {
       'A',
       'I',
       'L',
+      null,
       null,
       null,
       null,
@@ -271,7 +273,7 @@ describe('IssueCommands in the command menu', () => {
     const { user } = setup({ store });
     await open(user);
     expect(titles().join(' ')).not.toContain('labels');
-    expect(titles()).toHaveLength(19);
+    expect(titles()).toHaveLength(20);
   });
 
   it('follows the issue in context: another issue gives its own ID and values', async () => {
@@ -287,7 +289,7 @@ describe('IssueCommands in the command menu', () => {
     await user.keyboard('status{Enter}');
     await user.keyboard('{Escape}');
     expect(chip()).toBeUndefined();
-    expect(titles()).toHaveLength(20);
+    expect(titles()).toHaveLength(21);
   });
 
   it('stops listing when the registering page goes away', async () => {

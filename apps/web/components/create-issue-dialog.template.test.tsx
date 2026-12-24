@@ -93,7 +93,8 @@ describe('the create form with a template', () => {
     expect(chip('Project: Website')).toBeTruthy();
     expect(chip('Priority: High')).toBeTruthy();
     expect(chip('Labels: Bug')).toBeTruthy();
-    expect(within(dialog()).getByText('Also creates 2 sub-issues. Due in 5 days.')).toBeTruthy();
+    expect(within(dialog()).getByText('Also creates 2 sub-issues.')).toBeTruthy();
+    expect(chip(/^Due date: (?!none)/)).toBeTruthy();
 
     await user.click(chip(/^Create issue/));
     expect(mutate).toHaveBeenCalledTimes(3);
@@ -128,5 +129,17 @@ describe('the create form with a template', () => {
       'issue.create',
       expect.objectContaining({ project_id: APPS, title: 'Crash' }),
     );
+  });
+
+  it('makes the sub-issues once: “Create more” takes the template off for the next issue', async () => {
+    const { user, mutate } = setup();
+    await pick(user, /Release/);
+    await user.click(within(dialog()).getByRole('switch', { name: 'Create more' }));
+    await user.click(chip(/^Create issue/));
+    expect(mutate).toHaveBeenCalledTimes(3);
+    expect(chip('Template: none')).toBeTruthy();
+    await user.type(screen.getByRole('textbox', { name: 'Issue title' }), 'Next one');
+    await user.click(chip(/^Create issue/));
+    expect(mutate).toHaveBeenCalledTimes(4);
   });
 });

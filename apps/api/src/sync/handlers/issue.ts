@@ -19,6 +19,7 @@ import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { writeActivity } from './activity.js';
 import { assertPersonCanSee, assertProjectNotArchived } from './checks.js';
+import { cycleToJoin } from './cycle-layout.js';
 import { unassignLostAccess } from './lost-access.js';
 import { notifyMentions, recordMentions } from './mention.js';
 import { createNotifications, recordNotifications } from './notify.js';
@@ -133,6 +134,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
     throw new MutationRejection('invalid_parent', "Can't make this a sub-issue");
   }
   if (cycleRow) assertCycleInTeam(cycleRow, inProject.teamId);
+  // Without a cycle of its own, an issue created as started joins the running one, where the team asks for that.
+  const joins = cycleId ?? (await cycleToJoin(context, projectId, null, args.status ?? 'backlog'));
   const labelIds = oneOfEachGroup(wantedLabels);
 
   // The counter is not synced data: `updated_at` stays, so the project's row on the wire doesn't change.
@@ -160,7 +163,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
       creatorId: actor.userId,
       parentId,
       dueDate: args.due_date ?? null,
-      cycleId,
+      cycleId: joins,
     })
     .onConflictDoNothing()
     .returning({ id: issue.id });
@@ -285,12 +288,14 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issu
 
   // Reopening an archived issue takes it out of the archive: open work doesn't hide.
   const reopened = current.archivedAt !== null && !isClosedStatus(status);
+  const joins = current.cycleId === null ? await cycleToJoin(context, current.projectId, current.status, status) : null;
   await context.tx
     .update(issue)
-    .set({ status, ...(reopened && { archivedAt: null }) })
+    .set({ status, ...(reopened && { archivedAt: null }), ...(joins && { cycleId: joins }) })
     .where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'status_changed', { from: current.status, to: status });
   const unarchivedId = reopened ? await writeActivity(context, issue_id, 'unarchived', {}) : null;
+  const joinedId = joins ? await writeActivity(context, issue_id, 'cycle_changed', { from: null, to: joins }) : null;
   const notified = await createNotifications(context, {
     issueId: issue_id,
     projectId: current.projectId,
@@ -298,8 +303,8 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issu
     data: { from: current.status, to: status },
   });
   await changes.upsert(context.tx, 'issue', issue_id);
-  await changes.upsert(context.tx, 'activity_event', eventId);
-  if (unarchivedId) await changes.upsert(context.tx, 'activity_event', unarchivedId);
+  const eventIds = [eventId, unarchivedId, joinedId].filter((id) => id !== null);
+  await changes.upsert(context.tx, 'activity_event', eventIds);
   await recordNotifications(context.tx, notified);
   return {};
 };

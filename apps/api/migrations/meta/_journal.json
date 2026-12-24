@@ -327,8 +327,15 @@
     {
       "idx": 46,
       "version": "7",
-      "when": 1798077011855,
-      "tag": "0046_issue-templates",
+      "when": 1798076582893,
+      "tag": "0046_cycle-parity",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798077739309,
+      "tag": "0047_issue-templates",
       "breakpoints": true
     }
   ]

@@ -20314,7 +20314,7 @@
                                 "cycle_length_weeks": {
                                   "type": "integer",
                                   "minimum": 1,
-                                  "maximum": 4
+                                  "maximum": 8
                                 },
                                 "cycle_start_weekday": {
                                   "type": "integer",
@@ -20325,6 +20325,16 @@
                                   "nullable": true,
                                   "type": "string",
                                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "cycle_cooldown_weeks": {
+                                  "default": 0,
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 4
+                                },
+                                "cycle_auto_add": {
+                                  "default": false,
+                                  "type": "boolean"
                                 },
                                 "auto_close_months": {
                                   "default": null,
@@ -20424,6 +20434,8 @@
                                 "cycle_length_weeks",
                                 "cycle_start_weekday",
                                 "cycle_settings_by",
+                                "cycle_cooldown_weeks",
+                                "cycle_auto_add",
                                 "auto_close_months",
                                 "auto_archive_months",
                                 "lifecycle_settings_by",
@@ -20552,6 +20564,10 @@
                                   "format": "date",
                                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
                                 },
+                                "description": {
+                                  "default": "",
+                                  "type": "string"
+                                },
                                 "created_at": {
                                   "type": "string",
                                   "format": "date-time",
@@ -20566,6 +20582,7 @@
                                 "name",
                                 "starts_on",
                                 "ends_on",
+                                "description",
                                 "created_at"
                               ],
                               "additionalProperties": false
@@ -41266,7 +41283,7 @@
           "cycle_length_weeks": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 4
+            "maximum": 8
           },
           "cycle_start_weekday": {
             "type": "integer",
@@ -41393,6 +41410,104 @@
         "additionalProperties": false
       },
       "SyncMutationResult.cycle.rename": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.set_cycle_options": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "cooldown_weeks": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "auto_add": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.set_cycle_options": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.cycle.set_description": {
+        "type": "object",
+        "properties": {
+          "cycle_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 100000
+          }
+        },
+        "required": [
+          "cycle_id",
+          "description"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.cycle.set_description": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.cycle.set_dates": {
+        "type": "object",
+        "properties": {
+          "cycle_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          }
+        },
+        "required": [
+          "cycle_id",
+          "starts_on",
+          "ends_on"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.cycle.set_dates": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.cycle.end": {
+        "type": "object",
+        "properties": {
+          "cycle_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "cycle_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.cycle.end": {
         "type": "object",
         "properties": {},
         "additionalProperties": false

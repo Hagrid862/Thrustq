@@ -69,6 +69,7 @@ describe('the project contract', () => {
     'project_update.edit',
     'team.create',
     'team.rename',
+    'team.set_cycle_options',
     'team.set_cycle_settings',
     'team.set_lifecycle_settings',
     'team_member.add',
@@ -89,10 +90,12 @@ describe('the project contract', () => {
   it('takes a prefix only to create, and a team only where no project changes team', () => {
     expect(takers('prefix')).toEqual(['project.create', 'team.create']);
     expect(takers('team_id')).toEqual([
+      'issue_template.create',
       'project.create',
       'saved_view.create',
       'saved_view.set_sharing',
       'team.rename',
+      'team.set_cycle_options',
       'team.set_cycle_settings',
       'team.set_lifecycle_settings',
       'team_member.add',

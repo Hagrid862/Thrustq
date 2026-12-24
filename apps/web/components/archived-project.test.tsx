@@ -96,6 +96,7 @@ describe('an archived project’s issue elsewhere', () => {
           name: null,
           starts_on: '2026-12-01',
           ends_on: '2026-12-14',
+          description: '',
           created_at: '2026-12-01T00:00:00.000Z',
         });
         const stored = store.row('issue', issueId(2));

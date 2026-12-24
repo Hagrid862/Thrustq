@@ -33,6 +33,9 @@ export function selectUsableTemplates(query: Query, userId: string, projectId: s
 const liveLabels = (query: Query, ids: readonly string[]) =>
   ids.filter((id) => query.row('label', id)?.is_group === false);
 
+/** The due date of an issue made today: the day in UTC, as the job of a schedule counts it. */
+export const templateDueDate = (days: number, now: number = Date.now()) => utcDate(new Date(now + days * 86_400_000));
+
 /** The draft with what the template presets. What it leaves empty keeps what the form had. */
 export function applyTemplate(query: Query, userId: string, draft: Draft, template: SyncRow<'issue_template'>): Draft {
   const projectId = templateProject(query, userId, template, draft.projectId) ?? draft.projectId;
@@ -50,11 +53,11 @@ export function applyTemplate(query: Query, userId: string, draft: Draft, templa
     assigneeId: assigneeAfterMove(query, projectId, template.assignee_id ?? draft.assigneeId),
     labelIds: labelIds.length > 0 ? labelIds : draft.labelIds,
     cycleId: sameTeam ? draft.cycleId : null,
+    dueDate: template.due_in_days === null ? draft.dueDate : templateDueDate(template.due_in_days),
+    // A parent is of the project, so another project leaves it behind.
+    parentId: projectId === draft.projectId ? draft.parentId : null,
   };
 }
-
-/** The due date of an issue made today: the day in UTC, as the job of a schedule counts it. */
-export const templateDueDate = (days: number, now: number = Date.now()) => utcDate(new Date(now + days * 86_400_000));
 
 /** The `issue.create` arguments of the template's sub-issues, under the issue the form just made. */
 export function templateSubIssues(

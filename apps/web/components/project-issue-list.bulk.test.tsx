@@ -326,7 +326,7 @@ describe('the command menu', () => {
     const rows = within(screen.getByRole('listbox'))
       .getAllByRole('option')
       .map((option) => option.textContent ?? '');
-    const titles = ['Set status…', 'Set priority…', 'Assign to…', 'Assign to me', 'Add labels…', 'Move to project…'];
+    const titles = ['Set status…', 'Set priority…', 'Assign to…', 'Assign to me', 'Add labels…', 'Set due date…'];
     // The reference says how many issues; the keycap of the command follows its title.
     expect(rows.slice(0, 6).map((row, index) => row.startsWith(`2 issues${titles[index]}`))).toEqual(
       Array(6).fill(true),

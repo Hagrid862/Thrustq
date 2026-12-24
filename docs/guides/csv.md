@@ -8,7 +8,7 @@ Both work in the web app, on the local copy. Offline they work once their code h
 
 - A project's header: the **⋯** menu → **Export as CSV**, or `⌘K` → "Export as CSV".
 - A saved view's header: the **⋯** menu → **Export as CSV**.
-- My issues (each of its tabs), a team's page and a cycle: the **⋯** menu → **Export as CSV**, or `⌘K`.
+- My issues (each of its tabs), a team's page and a cycle: the **⋯** menu → **Export as CSV**, or `⌘K`. On a phone narrower than 400 px the cycle page's header has no room for the menu: use `⌘K` from the search button.
 
 The file holds the issues the page lists at that moment: its filters and its display options (with "show completed" off, no Done and no Canceled issues), in the order of the list, closed groups included. An issue shown under two labels is one line. "Find in view" does not narrow it, and archived and deleted issues are not in it.
 

@@ -146,6 +146,8 @@ export function CycleView({ workspace, teamId, number }: Props) {
             {shown && <FavoriteButton kind="cycle" targetId={shown.id} />}
             {shown && (
               <ListCsvMenu
+                // Under 400 px the header has no room for a fifth button (e2e/sync-indicator).
+                className="max-[400px]:hidden"
                 name={`${team?.name ?? 'team'} cycle ${shown.number}`}
                 view={{ scope, options: display.options, filters: filterState.filters }}
               />

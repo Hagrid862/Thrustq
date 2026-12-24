@@ -5,6 +5,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { type ComponentType, useCallback, useMemo, useRef, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
 import { type CsvView, useExportCsv } from '../lib/csv/use-export-csv';
+import { cx } from '../lib/cx';
 import { safeReportError } from '../lib/report-error';
 import { toast } from '../lib/toast';
 import { useRegisterCommands } from './command-menu-provider';
@@ -27,8 +28,8 @@ export function ProjectCsvMenu({ project, view }: Props) {
 }
 
 /** The same menu on a list that is no one project's (#776): there is nothing to import into. */
-export function ListCsvMenu({ name, view }: { name: string; view: Props['view'] }) {
-  return <CsvMenu label="Page menu" name={name} view={view} />;
+export function ListCsvMenu({ name, view, className }: { name: string; view: Props['view']; className?: string }) {
+  return <CsvMenu label="Page menu" name={name} view={view} className={className} />;
 }
 
 function CsvMenu({
@@ -36,11 +37,13 @@ function CsvMenu({
   name,
   view,
   project,
+  className,
 }: {
   label: string;
   name: string;
   view: Props['view'];
   project?: Props['project'];
+  className?: string;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const [Dialog, setDialog] = useState<ComponentType<ImportCsvDialogProps> | null>(null);
@@ -101,7 +104,13 @@ function CsvMenu({
         align="end"
         items={items}
         trigger={
-          <IconButton ref={button} icon={IconDots} label={label} aria-haspopup="menu" className="max-md:size-44" />
+          <IconButton
+            ref={button}
+            icon={IconDots}
+            label={label}
+            aria-haspopup="menu"
+            className={cx('max-md:size-44', className)}
+          />
         }
       />
       {Dialog && project && <Dialog open={open} onOpenChange={setOpen} project={project} returnFocus={button} />}

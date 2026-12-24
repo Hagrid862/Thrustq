@@ -15,7 +15,7 @@ import {
   sentryIntegrationStateSchema,
   sentryWebhookAnswerSchema,
   sentryWebhookParamsSchema,
-} from '@thrustq/shared';
+} from '@thrustq/shared/sentry';
 import type { Request } from 'express';
 import { Public, SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';

@@ -6,9 +6,9 @@ import {
   currentPictureSchema,
   currentUserSchema,
   githubIntegrationWithSecretSchema,
-  sentryIntegrationStateSchema,
   userSessionListSchema,
 } from '@thrustq/shared';
+import { sentryIntegrationStateSchema } from '@thrustq/shared/sentry';
 import { eq, isNotNull, ne } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

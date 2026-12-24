@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import { sentryIntegrationStateSchema } from '@thrustq/shared';
+import { sentryIntegrationStateSchema } from '@thrustq/shared/sentry';
 import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';

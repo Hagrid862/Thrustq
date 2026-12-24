@@ -128,6 +128,8 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'document.create': (_, args) => `New document${named(text(args.title))}`,
   'document.set_title': (query, args) => `New title of ${documentName(query, args.document_id)}`,
   'document.set_content': (query, args) => `Text of ${documentName(query, args.document_id)}`,
+  'document.set_appearance': (query, args) => `Icon of ${documentName(query, args.document_id)}`,
+  'document.react': (query, args) => `Reaction ${text(args.emoji) ?? ''} on ${documentName(query, args.document_id)}`,
   'document.move': (query, args) => `Move of ${documentName(query, args.document_id)}`,
   'document.delete': (query, args) => `Deletion of ${documentName(query, args.document_id)}`,
   'document.restore': (query, args) => `Restoring of ${documentName(query, args.document_id)}`,

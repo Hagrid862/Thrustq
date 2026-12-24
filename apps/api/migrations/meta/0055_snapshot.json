@@ -1,5 +1,5 @@
 {
-  "id": "878bbb5d-03d3-472e-bfeb-05f63253bd51",
+  "id": "d7e5d242-aa3f-4538-b063-1cfc1ffc7f04",
   "prevId": "98812de6-cea8-4c84-935c-d62496c7d6f8",
   "version": "7",
   "dialect": "postgresql",
@@ -1440,6 +1440,25 @@
           "notNull": true,
           "default": 0
         },
+        "icon": {
+          "name": "icon",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "color": {
+          "name": "color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reactions": {
+          "name": "reactions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
         "creator_id": {
           "name": "creator_id",
           "type": "uuid",
@@ -1690,6 +1709,18 @@
         "document_place_check": {
           "name": "document_place_check",
           "value": "num_nonnulls(\"document\".\"team_id\", \"document\".\"project_id\") <= 1"
+        },
+        "document_icon_check": {
+          "name": "document_icon_check",
+          "value": "\"document\".\"icon\" in ('folder', 'rocket', 'target', 'flag', 'star', 'bolt', 'bulb', 'bug', 'code', 'database', 'globe', 'device-mobile', 'shield', 'tool', 'chart-bar', 'users')"
+        },
+        "document_color_check": {
+          "name": "document_color_check",
+          "value": "\"document\".\"color\" in ('red', 'blue', 'purple', 'orange', 'green')"
+        },
+        "document_reactions_check": {
+          "name": "document_reactions_check",
+          "value": "jsonb_typeof(\"document\".\"reactions\") = 'array'"
         }
       },
       "isRLSEnabled": false
@@ -1780,6 +1811,21 @@
           "columns": [
             {
               "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "document_comment_workspace_id_idx": {
+          "name": "document_comment_workspace_id_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

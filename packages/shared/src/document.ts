@@ -22,17 +22,45 @@ export const DOCUMENT_VERSION_SHRINK = 200;
 /** How long a deleted document can be restored. */
 export const DOCUMENT_TRASH_DAYS = 30;
 
-/** The most reactions one comment on a document holds. */
-export const DOCUMENT_COMMENT_REACTION_LIMIT = 500;
+/** The most reactions a document, or one comment on it, holds. */
+export const DOCUMENT_REACTION_LIMIT = 500;
 
-/** One person's one emoji on a comment of a document. */
-export type DocumentCommentReaction = { emoji: string; user_id: string };
+/** One person's one emoji on a document or on a comment of it. */
+export type DocumentReaction = { emoji: string; user_id: string };
 
 /** Where a document is: the workspace (both `null`), a team or a project. Never both. */
 export type DocumentPlace = { team_id: string | null; project_id: string | null };
 
 export const sameDocumentPlace = (a: DocumentPlace, b: DocumentPlace): boolean =>
   a.team_id === b.team_id && a.project_id === b.project_id;
+
+/** How many levels the document and those above it are, as far as `get` has them. */
+export function documentDepth(get: (id: string) => { parent_id: string | null } | undefined, id: string): number {
+  let depth = 0;
+  let next: string | null = id;
+  // One more than the limit is enough to know that it is over, and ends a loop.
+  while (next !== null && depth <= DOCUMENT_MAX_DEPTH) {
+    const row: { parent_id: string | null } | undefined = get(next);
+    if (!row) break;
+    depth += 1;
+    next = row.parent_id;
+  }
+  return depth;
+}
+
+/** The reactions with this person's emoji on or off; `null` when that changes nothing, or there is no room for it. */
+export function withReaction(
+  reactions: readonly DocumentReaction[],
+  userId: string,
+  emoji: string,
+  reacted: boolean,
+): DocumentReaction[] | null {
+  const mine = (entry: DocumentReaction) => entry.emoji === emoji && entry.user_id === userId;
+  if (reactions.some(mine) === reacted) return null;
+  if (!reacted) return reactions.filter((entry) => !mine(entry));
+  if (reactions.length >= DOCUMENT_REACTION_LIMIT) return null;
+  return [...reactions, { emoji, user_id: userId }];
+}
 
 /** The documents under `rootId`, parents before their children, without the root. A loop in the rows ends the walk. */
 export function documentDescendants<D extends { id: string; parent_id: string | null }>(

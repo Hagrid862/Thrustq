@@ -250,10 +250,14 @@ export const exportedDocumentSchema = z.object({
   title: z.string(),
   /** Markdown. */
   content: z.string(),
+  /** The icon chosen for it, and its colour; null draws the default. */
+  icon: z.string().nullable(),
+  color: labelColorSchema.nullable(),
   creatorId: z.uuid(),
   updatedById: z.uuid(),
   createdAt: timestamp,
   updatedAt: timestamp,
+  reactions: z.array(z.object({ userId: z.uuid(), emoji: z.string() })),
   comments: z.array(exportedDocumentCommentSchema),
 });
 

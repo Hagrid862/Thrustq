@@ -749,6 +749,9 @@
                 "content_version": 0,
                 "creator_id": "01939000-0000-7000-8000-0000000000a1",
                 "updated_by": "01939000-0000-7000-8000-0000000000a1",
+                "icon": null,
+                "color": null,
+                "reactions": [],
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -768,6 +771,9 @@
                 "content_version": 1,
                 "creator_id": "01939000-0000-7000-8000-0000000000a1",
                 "updated_by": "01939000-0000-7000-8000-0000000000a1",
+                "icon": null,
+                "color": null,
+                "reactions": [],
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -976,6 +982,9 @@
                 "content_version": 2,
                 "creator_id": "01939000-0000-7000-8000-0000000000a1",
                 "updated_by": "01939000-0000-7000-8000-0000000000a2",
+                "icon": null,
+                "color": null,
+                "reactions": [],
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1183,6 +1192,9 @@
                 "content_version": 2,
                 "creator_id": "01939000-0000-7000-8000-0000000000a1",
                 "updated_by": "01939000-0000-7000-8000-0000000000a2",
+                "icon": null,
+                "color": null,
+                "reactions": [],
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1202,6 +1214,9 @@
                 "content_version": 0,
                 "creator_id": "01939000-0000-7000-8000-0000000000a1",
                 "updated_by": "01939000-0000-7000-8000-0000000000a1",
+                "icon": null,
+                "color": null,
+                "reactions": [],
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1482,6 +1497,9 @@
                 "content_version": 2,
                 "creator_id": "01939000-0000-7000-8000-0000000000a1",
                 "updated_by": "01939000-0000-7000-8000-0000000000a2",
+                "icon": null,
+                "color": null,
+                "reactions": [],
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1501,6 +1519,9 @@
                 "content_version": 0,
                 "creator_id": "01939000-0000-7000-8000-0000000000a1",
                 "updated_by": "01939000-0000-7000-8000-0000000000a1",
+                "icon": null,
+                "color": null,
+                "reactions": [],
                 "created_at": "2026-12-09T10:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -1554,6 +1575,178 @@
       },
       "absent": {
         "document_comment": ["01939000-0000-7000-8000-0000000d0004"]
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000004018",
+        "name": "document.set_appearance",
+        "args": {
+          "document_id": "01939000-0000-7000-8000-0000000d0001",
+          "icon": "rocket",
+          "color": "blue"
+        }
+      },
+      "note": "Ana gives it an icon and reacts, offline."
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000004019",
+        "name": "document.react",
+        "args": {
+          "document_id": "01939000-0000-7000-8000-0000000d0001",
+          "emoji": "🎉",
+          "reacted": true
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "pending": 2,
+      "view": {
+        "document": [
+          {
+            "id": "01939000-0000-7000-8000-0000000d0001",
+            "icon": "rocket",
+            "color": "blue",
+            "reactions": [
+              {
+                "emoji": "🎉",
+                "user_id": "01939000-0000-7000-8000-0000000000a1"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "do": "push",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a1",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000004018",
+            "name": "document.set_appearance",
+            "args": {
+              "document_id": "01939000-0000-7000-8000-0000000d0001",
+              "icon": "rocket",
+              "color": "blue"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000004019",
+            "name": "document.react",
+            "args": {
+              "document_id": "01939000-0000-7000-8000-0000000d0001",
+              "emoji": "🎉",
+              "reacted": true
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000004018",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000004019",
+              "status": "applied",
+              "result": {}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-7",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b1"],
+          "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c2"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-8",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "document",
+              "id": "01939000-0000-7000-8000-0000000d0001",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000d0001",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": null,
+                "project_id": null,
+                "parent_id": null,
+                "title": "Roadmap 2027",
+                "content": "Ben's text",
+                "content_version": 2,
+                "creator_id": "01939000-0000-7000-8000-0000000000a1",
+                "updated_by": "01939000-0000-7000-8000-0000000000a2",
+                "icon": "rocket",
+                "color": "blue",
+                "reactions": [
+                  {
+                    "emoji": "🎉",
+                    "user_id": "01939000-0000-7000-8000-0000000000a1"
+                  }
+                ],
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "pending": 0,
+      "view": {
+        "document": [
+          {
+            "id": "01939000-0000-7000-8000-0000000d0001",
+            "icon": "rocket",
+            "color": "blue",
+            "reactions": [
+              {
+                "emoji": "🎉",
+                "user_id": "01939000-0000-7000-8000-0000000000a1"
+              }
+            ]
+          }
+        ]
       }
     }
   ]

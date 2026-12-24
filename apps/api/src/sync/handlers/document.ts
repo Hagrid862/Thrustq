@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import { DOCUMENT_MAX_DEPTH } from '@thrustq/shared';
+import { DOCUMENT_MAX_DEPTH, type DocumentReaction, withReaction } from '@thrustq/shared';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { claimDocumentAttachments } from '../../attachment/claim.js';
 import { isAnyUuid, type Transaction } from '../../database/database.js';
@@ -70,6 +70,21 @@ async function assertParent(context: MutationContext, parentId: string, place: P
   if ((await depthOf(context.tx, parentId)) + height > DOCUMENT_MAX_DEPTH) {
     throw new MutationRejection('invalid_parent', `Documents nest ${DOCUMENT_MAX_DEPTH} levels at most`);
   }
+}
+
+/** Whether the deleted document and what comes back with it still goes under its parent. */
+async function fitsUnder(tx: Transaction, row: DocumentRow, restoredIds: readonly string[]): Promise<boolean> {
+  if (row.parentId === null) return true;
+  const [parent] = await tx
+    .select({ deletedAt: document.deletedAt })
+    .from(document)
+    .where(eq(document.id, row.parentId));
+  if (!parent || parent.deletedAt !== null) return false;
+  const restored = new Set(restoredIds);
+  const levels = (await documentsUnder(tx, row.id))
+    .filter((entry) => restored.has(entry.id))
+    .map((entry) => entry.level);
+  return (await depthOf(tx, row.parentId)) + 1 + Math.max(0, ...levels) <= DOCUMENT_MAX_DEPTH;
 }
 
 /**
@@ -155,6 +170,59 @@ export const documentSetContent: MutationHandler<'document.set_content'> = async
 };
 
 /**
+ * `document.set_appearance` (offline). The icon and its colour; the last change wins, as for a project. Neither the
+ * text nor the title changed, so `updated_at` and `updated_by` stay.
+ */
+export const documentSetAppearance: MutationHandler<'document.set_appearance'> = async (args, context) => {
+  const { tx } = context;
+  const row = await lockDocument(context, args.document_id);
+  const icon = args.icon === undefined ? row.icon : args.icon;
+  const color = args.color === undefined ? row.color : args.color;
+  if (icon === row.icon && color === row.color) return {};
+  await tx
+    .update(document)
+    .set({ icon, color, updatedAt: sql`${document.updatedAt}` })
+    .where(eq(document.id, row.id));
+  await changes.upsert(tx, 'document', row.id);
+  return {};
+};
+
+/**
+ * The reactions after the person's emoji goes on or off, or `null` when that changes nothing. `validation_failed` when
+ * there is no room for one more.
+ */
+export function reactionsAfter(
+  reactions: readonly DocumentReaction[],
+  userId: string,
+  emoji: string,
+  reacted: boolean,
+): DocumentReaction[] | null {
+  const next = withReaction(reactions, userId, emoji, reacted);
+  const has = reactions.some((entry) => entry.emoji === emoji && entry.user_id === userId);
+  if (next === null && reacted && !has) {
+    throw new MutationRejection('validation_failed', 'There are too many reactions');
+  }
+  return next;
+}
+
+/** `document.react` (offline). The person's own emoji on or off; either way twice is a no-op. */
+export const documentReact: MutationHandler<'document.react'> = async (
+  { document_id: documentId, emoji, reacted },
+  context,
+) => {
+  const { tx, actor } = context;
+  const row = await lockDocument(context, documentId);
+  const reactions = reactionsAfter(row.reactions, actor.userId, emoji, reacted);
+  if (reactions === null) return {};
+  await tx
+    .update(document)
+    .set({ reactions, updatedAt: sql`${document.updatedAt}` })
+    .where(eq(document.id, row.id));
+  await changes.upsert(tx, 'document', row.id);
+  return {};
+};
+
+/**
  * `document.move` (online). The document and everything under it go to the place, and the document under the parent.
  * A change of place writes a `delete` under the old one first, so who can't see the new one drops them.
  */
@@ -221,6 +289,14 @@ export const documentDelete: MutationHandler<'document.delete'> = async ({ docum
     row.id,
     ...(await documentsUnder(tx, row.id)).filter((entry) => !entry.deleted).map((entry) => entry.id),
   ];
+  // Every one locked before its comments are read: a comment written meanwhile waits, or is in the list. One missed
+  // would be logged as written and be in no scope.
+  await tx
+    .select({ id: document.id })
+    .from(document)
+    .where(isAnyUuid(document.id, ids))
+    .orderBy(document.id)
+    .for('update');
   const commentIds = await commentIdsOf(tx, ids);
   await tx
     .update(document)
@@ -234,7 +310,8 @@ export const documentDelete: MutationHandler<'document.delete'> = async ({ docum
 
 /**
  * `document.restore` (online). Brings back the document whose deletion this was, with what went with it. When its
- * parent is gone, it comes back at the top of its place. One that isn't deleted is a no-op.
+ * parent is gone, or moved so deep meanwhile that the tree would pass `DOCUMENT_MAX_DEPTH`, it comes back at the top
+ * of its place. One that isn't deleted is a no-op.
  */
 export const documentRestore: MutationHandler<'document.restore'> = async ({ document_id: documentId }, context) => {
   const { tx, actor } = context;
@@ -251,16 +328,16 @@ export const documentRestore: MutationHandler<'document.restore'> = async ({ doc
     .orderBy(document.id)
     .for('update');
   const ids = restored.map((entry) => entry.id);
-  const [parent] =
-    row.parentId === null
-      ? []
-      : await tx.select({ deletedAt: document.deletedAt }).from(document).where(eq(document.id, row.parentId));
+  const detach = row.parentId !== null && !(await fitsUnder(tx, row, ids));
   await tx
     .update(document)
     .set({ deletedAt: null, deletedBy: null, deletedRootId: null, updatedAt: sql`${document.updatedAt}` })
     .where(isAnyUuid(document.id, ids));
-  if (row.parentId !== null && (!parent || parent.deletedAt !== null)) {
-    await tx.update(document).set({ parentId: null }).where(eq(document.id, row.id));
+  if (detach) {
+    await tx
+      .update(document)
+      .set({ parentId: null, updatedAt: sql`${document.updatedAt}` })
+      .where(eq(document.id, row.id));
   }
   await changes.upsert(tx, 'document', ids);
   await changes.upsert(tx, 'document_comment', await commentIdsOf(tx, ids));

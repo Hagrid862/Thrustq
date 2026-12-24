@@ -307,6 +307,8 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'document.create': 'member',
   'document.set_title': 'member',
   'document.set_content': 'member',
+  'document.set_appearance': 'member',
+  'document.react': 'member',
   'document.move': 'member',
   'document.delete': 'member',
   'document.restore': 'member',

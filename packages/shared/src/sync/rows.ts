@@ -428,6 +428,12 @@ export const syncRowSchemas = {
     creator_id: uuidSchema,
     /** Who changed the title or the text last. */
     updated_by: uuidSchema,
+    /** A name of `projectIconSchema`; a name this build doesn't know draws the default icon. */
+    icon: z.string().nullable(),
+    /** The colour of the icon. Null draws the default. */
+    color: labelColorSchema.nullable(),
+    /** One entry per person and emoji, in the order they were added. */
+    reactions: z.array(z.object({ emoji: z.string(), user_id: uuidSchema })),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),

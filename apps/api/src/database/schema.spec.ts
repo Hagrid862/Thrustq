@@ -487,6 +487,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'comment_search USING btree (issue_id)',
         'cycle USING btree (team_id, starts_on)',
         'document_comment USING btree (document_id)',
+        'document_comment USING btree (workspace_id)',
         'document USING btree (deleted_at) WHERE (deleted_at IS NOT NULL)',
         'document USING btree (deleted_root_id) WHERE (deleted_root_id IS NOT NULL)',
         'document USING btree (parent_id) WHERE (parent_id IS NOT NULL)',

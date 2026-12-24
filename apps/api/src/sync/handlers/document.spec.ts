@@ -325,6 +325,92 @@ describe.runIf(hasTestDatabase)('documents', () => {
     rejected(await run(w, w.owner, 'document.create', { id, title: 'again' }), 'id_conflict');
   });
 
+  it('brings a sub-document back to the top when its parent has since moved too deep', async () => {
+    const w = await world();
+    const moved = await create(w, w.owner);
+    let deletedTip = moved;
+    for (let level = 0; level < 3; level++) deletedTip = await create(w, w.owner, { parent_id: deletedTip });
+    const first = (await database.db.select().from(document).where(eq(document.parentId, moved)))[0]?.id as string;
+    applied(await run(w, w.owner, 'document.delete', { document_id: first }));
+
+    let deepest = await create(w, w.owner);
+    for (let level = 2; level < DOCUMENT_MAX_DEPTH; level++) deepest = await create(w, w.owner, { parent_id: deepest });
+    const top = async (id: string): Promise<string> => {
+      const parentId = (await rowOf(id))?.parentId;
+      return parentId ? top(parentId) : id;
+    };
+    const root = await top(deepest);
+    const move = (documentId: string, place: Record<string, unknown>) =>
+      run(w, w.owner, 'document.move', { document_id: documentId, team_id: null, project_id: null, ...place });
+    // Only what is deleted would pass the limit, so the move itself goes through.
+    applied(await move(moved, { parent_id: deepest }));
+    // Another move of the whole tree still takes the deleted ones past the limit with it.
+    applied(await move(root, { project_id: w.project, parent_id: null }));
+    expect((await rowOf(deletedTip))?.projectId).toBe(w.project);
+
+    applied(await run(w, w.owner, 'document.restore', { document_id: first }));
+    expect(await rowOf(first)).toMatchObject({ deletedAt: null, parentId: null, projectId: w.project });
+    expect(await rowOf(deletedTip)).toMatchObject({ deletedAt: null, projectId: w.project });
+  });
+
+  it('gives saves made far apart offline a version each, also when they arrive together', async () => {
+    const w = await world();
+    const device = uuid7();
+    const madeAt = (iso: string) =>
+      `${Date.parse(iso)
+        .toString(16)
+        .padStart(12, '0')
+        .replace(/^(.{8})/, '$1-')}-7000-8000-${(++counter).toString(16).padStart(12, '0')}`;
+    const id = uuid7();
+    const push = async (name: string, args: Record<string, unknown>, at: string) => {
+      const mutations = [{ mutation_id: madeAt(at), name, args }] as MutationEnvelope[];
+      const response = await request(app.getHttpServer())
+        .post('/api/sync/push')
+        .set(TEST_USER_HEADER, w.owner)
+        .send({ protocol_version: 1, workspace_id: w.workspaceId, client_id: device, mutations })
+        .expect(200);
+      expect(response.body.results[0]).toMatchObject({ status: 'applied' });
+    };
+    await push('document.create', { id, title: 'Plan', content: 'morning' }, '2027-03-09T09:00:00Z');
+    const set = (content: string, base: number, at: string) =>
+      push('document.set_content', { document_id: id, content, base_version: base }, at);
+    await set('evening', 0, '2027-03-09T17:00:00Z');
+    await set('evening, more', 1, '2027-03-09T17:05:00Z');
+    expect((await versionsOf(id)).map((row) => row.content)).toEqual(['morning', 'evening, more']);
+  });
+
+  it('keeps the icon and the reactions of a document, without counting them as an edit', async () => {
+    const w = await world();
+    const id = await create(w, w.owner, { project_id: w.project });
+    const before = await rowOf(id);
+    applied(await run(w, w.member, 'document.set_appearance', { document_id: id, icon: 'rocket' }));
+    applied(await run(w, w.member, 'document.set_appearance', { document_id: id, color: 'red' }));
+    for (const userId of [w.owner, w.member, w.owner]) {
+      applied(await run(w, userId, 'document.react', { document_id: id, emoji: '🎉', reacted: true }));
+    }
+    applied(await run(w, w.owner, 'document.react', { document_id: id, emoji: '🎉', reacted: false }));
+    expect(await rowOf(id)).toMatchObject({
+      icon: 'rocket',
+      color: 'red',
+      reactions: [{ emoji: '🎉', user_id: w.member }],
+      updatedBy: w.owner,
+      updatedAt: before?.updatedAt,
+      contentVersion: 0,
+    });
+    expect(await versionsOf(id)).toHaveLength(1);
+
+    applied(await run(w, w.member, 'document.set_appearance', { document_id: id, icon: null }));
+    expect(await rowOf(id)).toMatchObject({ icon: null, color: 'red' });
+
+    applied(await run(w, w.owner, 'document.delete', { document_id: id }));
+    for (const [name, args] of [
+      ['document.set_appearance', { icon: 'bug' }],
+      ['document.react', { emoji: '👍', reacted: true }],
+    ] as const) {
+      rejected(await run(w, w.owner, name, { document_id: id, ...args }), 'not_found');
+    }
+  });
+
   it('keeps comments by their authors: threads one level, resolved by anyone, reactions per person', async () => {
     const w = await world();
     const id = await create(w, w.owner);

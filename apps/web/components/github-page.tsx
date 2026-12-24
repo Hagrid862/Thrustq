@@ -26,6 +26,7 @@ import { whenText } from '../lib/webhook/webhooks';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
+import { SentryConnection } from './sentry-connection';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -33,7 +34,7 @@ import { ShellPlaceholder } from './shell-placeholder';
 import { TextInput } from './text-input';
 import { Toggle } from './toggle';
 
-const TITLE = 'GitHub';
+const TITLE = 'Integrations';
 
 const GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/github.md';
 
@@ -41,7 +42,7 @@ const link =
   'rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid';
 
 /**
- * The "GitHub" page (#693, no Figma frame: built from `docs/design` with the Webhooks page): connect the workspace's
+ * The "Integrations" page: GitHub and GitLab (#693, no Figma frame: built from `docs/design` with the Webhooks page): connect the workspace's
  * repository webhook, its payload URL and secret, whether commits are linked, and the branch name format. Owners only, as
  * the Webhooks page decides it.
  */
@@ -60,6 +61,7 @@ export function GithubPage() {
           <div className="flex max-w-760 flex-col gap-32 p-24 pt-16">
             <Connection />
             <BranchFormat />
+            <SentryConnection />
           </div>
         </ShellContent>
       </>
@@ -179,6 +181,7 @@ function Connection() {
   }
   return (
     <section aria-label="Connection" className="flex flex-col gap-16">
+      <h2 className="m-0 text-small-medium text-text-secondary">GitHub</h2>
       {intro}
       {integration.paused && (
         <p role="alert" className="m-0 max-w-560 text-small text-danger-text">

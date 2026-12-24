@@ -374,9 +374,16 @@
       "breakpoints": true
     },
     {
+      "idx": 53,
+      "version": "7",
+      "when": 1798087203774,
+      "tag": "0053_add-sentry-integration",
+      "breakpoints": true
+    },
+    {
       "idx": 54,
       "version": "7",
-      "when": 1798088035655,
+      "when": 1798089498230,
       "tag": "0054_team-statuses",
       "breakpoints": true
     }

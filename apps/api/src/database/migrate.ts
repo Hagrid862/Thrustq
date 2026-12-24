@@ -132,6 +132,12 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public."user"', 'share row exclusive'],
     ['public.session', 'share row exclusive'],
   ],
+  '0053_add-sentry-integration': [
+    ['public.issue', 'share row exclusive'],
+    ['public.project', 'share row exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+  ],
   // The issue first (the busiest, so it is the one waited for), the change log last.
   '0054_team-statuses': [
     ['public.issue', 'access exclusive'],

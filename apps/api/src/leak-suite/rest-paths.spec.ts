@@ -8,7 +8,8 @@ import {
   githubIntegrationWithSecretSchema,
   userSessionListSchema,
 } from '@thrustq/shared';
-import { eq, isNotNull } from 'drizzle-orm';
+import { sentryIntegrationStateSchema } from '@thrustq/shared/sentry';
+import { eq, isNotNull, ne } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
@@ -600,6 +601,42 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
       // W's own endpoint doesn't take X's token.
       expect((await send(ours.path, theirs.token)).status).toBe(401);
       expect(await linksOfW()).toEqual(before);
+    });
+  });
+
+  describe('POST /api/integrations/sentry/{integrationId}/webhook', () => {
+    it('makes an issue only in the integration’s workspace, and answers nothing about it', async () => {
+      const secret = 'zq-sentry-client-secret-of-x';
+      const [own] = await database.db
+        .select({ id: project.id })
+        .from(project)
+        .where(ne(project.workspaceId, world.workspaceId))
+        .limit(1);
+      const saved = await as_('outsider').put('/api/integrations/sentry', {
+        projectId: own?.id,
+        clientSecret: secret,
+      });
+      expect(saved.status, saved.text).toBe(200);
+      const { integration } = sentryIntegrationStateSchema.parse(saved.body);
+      const issuesOfW = () =>
+        database.db
+          .select({ id: issue.id })
+          .from(issue)
+          .innerJoin(project, eq(project.id, issue.projectId))
+          .where(eq(project.workspaceId, world.workspaceId));
+      const before = await issuesOfW();
+      const payload = JSON.stringify({
+        action: 'triggered',
+        data: { event: { issue_id: '1', title: 'zq-hostile' } },
+      });
+      const answer = await as_(null)
+        .raw(new URL(integration?.webhookUrl ?? '').pathname, payload)
+        .set('content-type', 'application/json')
+        .set('sentry-hook-resource', 'event_alert')
+        .set('sentry-hook-signature', createHmac('sha256', secret).update(payload).digest('hex'));
+      expect(answer.status).toBe(200);
+      expect(answer.body).toEqual({ status: 'ok' });
+      expect(await issuesOfW()).toEqual(before);
     });
   });
 });

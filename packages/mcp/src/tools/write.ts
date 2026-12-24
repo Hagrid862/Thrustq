@@ -232,7 +232,7 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
     {
       title: 'Set the status of an issue',
       description:
-        'Move an issue to a status. Give status (backlog, todo, in_progress, in_review, done or canceled) for a category: an issue already in that category keeps its team status, any other gets the team’s first one there. Or give status_id for one of the team’s own statuses (list_statuses: team_statuses). Exactly one of the two.',
+        'Move an issue to a status. Give status (triage, backlog, todo, in_progress, in_review, done, canceled or duplicate) for a category: an issue already in that category keeps its team status, any other gets the team’s first one there. Or give status_id for one of the team’s own statuses (list_statuses: team_statuses). Exactly one of the two.',
       inputSchema: { issue: issueRef, status: issueStatusSchema.optional(), status_id: uuidSchema.optional() },
       annotations: WRITE_IDEMPOTENT,
     },
@@ -382,7 +382,7 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
       title: 'Relate two issues',
       description:
         'Relate an issue to another one: it blocks it, is blocked by it, is related to it, is a duplicate of it, or is duplicated by it. Both issues must be ones you can see, in the same workspace and in projects that are not archived. ' +
-        'Adding a relation that already exists changes nothing. Marking a duplicate does not cancel it: use set_issue_status for that. Answers the issue with all its relations.',
+        'Adding a relation that already exists changes nothing. Marking a duplicate does not close it: use set_issue_status with duplicate for that. Answers the issue with all its relations.',
       inputSchema: {
         issue: issueRef,
         type: relationType,

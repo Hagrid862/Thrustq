@@ -138,6 +138,16 @@ export function compareBy(
         if (b.due_date === null) return -1;
         return sign * compareText(a.due_date, b.due_date);
       };
+    case 'sla':
+      // Only a running SLA has a deadline to work towards: a met or missed one orders like none (#708).
+      return (a, b) => {
+        const deadline = (issue: SyncRow<'issue'>) => (issue.sla_completed_at === null ? issue.sla_breaches_at : null);
+        const [left, right] = [deadline(a), deadline(b)];
+        if (left === right) return compareIssues(a, b);
+        if (left === null) return 1;
+        if (right === null) return -1;
+        return sign * (Date.parse(left) - Date.parse(right)) || compareIssues(a, b);
+      };
     case 'title':
       return (a, b) => sign * titles.compare(a.title, b.title) || newest(a, b);
   }

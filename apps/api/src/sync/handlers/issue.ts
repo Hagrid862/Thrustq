@@ -378,7 +378,10 @@ export const issueSnooze: MutationHandler<'issue.snooze'> = async ({ issue_id, u
   if (current.status !== 'triage' || (current.snoozedUntil?.getTime() ?? null) === (snoozedUntil?.getTime() ?? null))
     return {};
 
-  await context.tx.update(issue).set({ snoozedUntil }).where(eq(issue.id, issue_id));
+  await context.tx
+    .update(issue)
+    .set({ snoozedUntil, snoozedBy: until === null ? null : context.actor.userId, updatedAt: sql`${issue.updatedAt}` })
+    .where(eq(issue.id, issue_id));
   await changes.upsert(context.tx, 'issue', issue_id);
   return {};
 };

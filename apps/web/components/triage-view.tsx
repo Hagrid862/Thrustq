@@ -105,9 +105,8 @@ export function TriageView({ workspace, teamId }: Props) {
   const sync = useSyncStatus();
   const userId = identity?.userId;
   const team = useTeamOfPerson(teamId, userId);
-  const all = useQuery(`triage:${teamId}:${userId}`, (query) =>
-    team ? selectTriageIssues(query, teamId, userId) : [],
-  );
+  // Not gated on `team`: a selector that reads nothing is never run again, and the team can arrive after the first render.
+  const all = useQuery(`triage:${teamId}:${userId}`, (query) => selectTriageIssues(query, teamId, userId));
   const now = useNow();
   const [showSnoozed, setShowSnoozed] = useState(false);
   const snoozed = all.filter((issue) => isSnoozed(issue, now)).length;

@@ -680,6 +680,14 @@ export const issue = pgTable(
     slaBreachesAt: timestamp({ withTimezone: true }),
     slaCompletedAt: timestamp({ withTimezone: true }),
     snoozedUntil: timestamp({ withTimezone: true }),
+    /**
+     * For the notices of `notification.triage`, never sent to clients: who snoozed the issue, until they are told it is
+     * back, and the SLA deadline the at-risk and the breach notice were made for. No foreign key on `snoozed_by`: a
+     * notice goes only to someone who can see the issue.
+     */
+    snoozedBy: uuid(),
+    slaRiskNoticedFor: timestamp({ withTimezone: true }),
+    slaBreachNoticedFor: timestamp({ withTimezone: true }),
     /** Set while the issue is archived: it leaves the lists and boards, and stays readable. */
     archivedAt: timestamp({ withTimezone: true }),
     /**
@@ -717,6 +725,11 @@ export const issue = pgTable(
     }).onDelete('restrict'),
     index('issue_project_id_status_idx').on(t.projectId, t.status),
     index('issue_status_id_idx').on(t.statusId).where(sql`${t.statusId} is not null`),
+    // What the notices of the triage queue and the SLAs look for, every minute.
+    index('issue_snoozed_until_idx').on(t.snoozedUntil).where(sql`${t.snoozedBy} is not null`),
+    index('issue_sla_running_idx')
+      .on(t.slaBreachesAt)
+      .where(sql`${t.slaCompletedAt} is null and ${t.slaBreachNoticedFor} is distinct from ${t.slaBreachesAt}`),
     index('issue_assignee_id_idx').on(t.assigneeId).where(sql`${t.assigneeId} is not null`),
     index('issue_parent_id_idx').on(t.parentId).where(sql`${t.parentId} is not null`),
     // The page order of the API's issue list, one per sort key, read in either direction (#608). The due date has a

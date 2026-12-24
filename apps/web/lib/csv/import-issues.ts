@@ -407,7 +407,8 @@ export function importRequests(
           project_id: projectId,
           title: issue.title,
           ...(issue.description ? { description: issue.description } : {}),
-          ...(issue.status === 'backlog' ? {} : { status: issue.status }),
+          // Always named: without a status, an outsider's import would wait in the team's triage queue (#708).
+          status: issue.status,
           ...(issue.priority === 'none' ? {} : { priority: issue.priority }),
           ...(issue.assigneeId ? { assignee_id: issue.assigneeId } : {}),
           ...(labelIds.length ? { label_ids: labelIds } : {}),

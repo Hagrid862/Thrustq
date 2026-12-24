@@ -1,5 +1,5 @@
 {
-  "id": "3ec2e518-cd34-42d8-be09-6f9345a7f7f0",
+  "id": "62f0f89b-b1c9-41d0-ad02-27c3f92a3763",
   "prevId": "98812de6-cea8-4c84-935c-d62496c7d6f8",
   "version": "7",
   "dialect": "postgresql",
@@ -2294,6 +2294,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "snoozed_by": {
+          "name": "snoozed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sla_risk_noticed_for": {
+          "name": "sla_risk_noticed_for",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sla_breach_noticed_for": {
+          "name": "sla_breach_noticed_for",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "archived_at": {
           "name": "archived_at",
           "type": "timestamp with time zone",
@@ -2437,6 +2455,38 @@
           ],
           "isUnique": false,
           "where": "\"issue\".\"status_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "issue_snoozed_until_idx": {
+          "name": "issue_snoozed_until_idx",
+          "columns": [
+            {
+              "expression": "snoozed_until",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"issue\".\"snoozed_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "issue_sla_running_idx": {
+          "name": "issue_sla_running_idx",
+          "columns": [
+            {
+              "expression": "sla_breaches_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"issue\".\"sla_completed_at\" is null and \"issue\".\"sla_breach_noticed_for\" is distinct from \"issue\".\"sla_breaches_at\"",
           "concurrently": false,
           "method": "btree",
           "with": {}

@@ -10,7 +10,8 @@ import { z } from 'zod';
  * subscribed to changed), `reacted` (someone added a reaction to your comment, or to the description of an issue you
  * created, #695), `reminder` (a reminder you set on an issue came due, #704) and `due_soon` (the due date of an issue
  * you follow is near or has passed, #704). The last two are made by a job, not by a person: their `actor_id` is the
- * recipient, and nothing shows it.
+ * recipient, and nothing shows it. They also carry triage and SLA notices (#708): a `reminder` with `{ snooze: true }`
+ * (an issue you snoozed is back) and a `due_soon` with `{ sla: 'at_risk' | 'breached' }`.
  */
 export const notificationTypeSchema = z.enum([
   'assigned',

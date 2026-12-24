@@ -5,11 +5,16 @@ ALTER TABLE "issue" ADD COLUMN "sla_started_at" timestamp with time zone;--> sta
 ALTER TABLE "issue" ADD COLUMN "sla_breaches_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "issue" ADD COLUMN "sla_completed_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "issue" ADD COLUMN "snoozed_until" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "issue" ADD COLUMN "snoozed_by" uuid;--> statement-breakpoint
+ALTER TABLE "issue" ADD COLUMN "sla_risk_noticed_for" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "issue" ADD COLUMN "sla_breach_noticed_for" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "team" ADD COLUMN "triage_enabled" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "team" ADD COLUMN "sla_urgent_hours" integer;--> statement-breakpoint
 ALTER TABLE "team" ADD COLUMN "sla_high_hours" integer;--> statement-breakpoint
 ALTER TABLE "team" ADD COLUMN "sla_medium_hours" integer;--> statement-breakpoint
 ALTER TABLE "team" ADD COLUMN "sla_low_hours" integer;--> statement-breakpoint
+CREATE INDEX "issue_snoozed_until_idx" ON "issue" USING btree ("snoozed_until") WHERE "issue"."snoozed_by" is not null;--> statement-breakpoint
+CREATE INDEX "issue_sla_running_idx" ON "issue" USING btree ("sla_breaches_at") WHERE "issue"."sla_completed_at" is null and "issue"."sla_breach_noticed_for" is distinct from "issue"."sla_breaches_at";--> statement-breakpoint
 ALTER TABLE "group_collapse" ADD CONSTRAINT "group_collapse_status_check" CHECK ("group_collapse"."status" in ('triage', 'backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled', 'duplicate'));--> statement-breakpoint
 ALTER TABLE "issue" ADD CONSTRAINT "issue_status_check" CHECK ("issue"."status" in ('triage', 'backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled', 'duplicate'));--> statement-breakpoint
 ALTER TABLE "team" ADD CONSTRAINT "team_sla_hours_check" CHECK (least("team"."sla_urgent_hours", "team"."sla_high_hours", "team"."sla_medium_hours", "team"."sla_low_hours") >= 1 and greatest("team"."sla_urgent_hours", "team"."sla_high_hours", "team"."sla_medium_hours", "team"."sla_low_hours") <= 8760);--> statement-breakpoint
@@ -49,7 +54,7 @@ FROM "team" t
 CROSS JOIN (VALUES ('triage', 'Triage'), ('duplicate', 'Duplicate')) AS s("category", "name");--> statement-breakpoint
 -- The SLA of an issue, from the rules of the team that owns its project, and no snooze outside triage. A trigger, so
 -- every writer of an issue gets them: the mutations, GitHub automation, the jobs. `slaAfter` of the shared package says
--- the same for an offline client (`sla-trigger.spec.ts` compares them). `thrustq.sla_at`, set for one transaction, is
+-- the same for an offline client (`schema-sla.spec.ts` compares them). `thrustq.sla_at`, set for one transaction, is
 -- when the person made a change that waited offline; without it the time is now.
 CREATE FUNCTION "issue_triage_sla"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE

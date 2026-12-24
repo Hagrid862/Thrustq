@@ -2245,7 +2245,7 @@ export interface components {
                         /** @enum {string} */
                         group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "none";
                         /** @enum {string} */
-                        order_by: "priority" | "created" | "updated" | "due_date" | "title";
+                        order_by: "priority" | "created" | "updated" | "due_date" | "sla" | "title";
                         reverse: boolean;
                         show_completed: boolean;
                         show_empty_groups: boolean | null;
@@ -5166,7 +5166,7 @@ export interface components {
                 /** @enum {string} */
                 group_by: "status" | "assignee" | "priority" | "project" | "label" | "cycle" | "none";
                 /** @enum {string} */
-                order_by: "priority" | "created" | "updated" | "due_date" | "title";
+                order_by: "priority" | "created" | "updated" | "due_date" | "sla" | "title";
                 reverse: boolean;
                 show_completed: boolean;
                 show_empty_groups: boolean | null;

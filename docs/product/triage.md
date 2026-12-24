@@ -40,6 +40,8 @@ The queue page is at `/{workspace}/team/{team}/triage`, with its link and count 
 
 GitHub automation may move a Triage issue (a pull request opened for it accepts it). Auto-close leaves Triage alone.
 
+No picker, board drop or group "+" puts an issue in Triage or Duplicate: they have their own actions.
+
 ## Duplicate
 
 Duplicate is a closed status beside Canceled: a duplicate blocks nothing, is left out of progress and cycle rollover, and is archived by auto-archive. An empty Triage or Duplicate group or column is not drawn. Marking a duplicate works on any issue, in triage or not (`⌘K` → "Mark as duplicate of…").
@@ -62,9 +64,20 @@ A running SLA is **on track**, **at risk** (no more than a quarter of the time l
 
 The clock of a change made offline is the time it was made, not the time it reached the server, so the client and the server show the same deadline. The database writes the times (the `issue_triage_sla` trigger) for every writer; the offline client works out the same with `slaAfter` of `@thrustq/shared`.
 
+## Notifications
+
+| When | Who is told | In the Inbox |
+| --- | --- | --- |
+| A snooze ends while the issue is still in triage | whoever snoozed it | "Back in triage", a `reminder` |
+| A running SLA becomes at risk | the issue's subscribers | "SLA at risk", a `due_soon` |
+| It is breached | the issue's subscribers | "SLA breached", a `due_soon` |
+
+The switches of Reminders and Due dates apply to them, in the app and by email. Each is sent once, by a job that runs every minute; a priority change that moves the deadline may tell again. A comment or a decision ends a snooze early and sends no "Back in triage".
+
+Lists and boards can be **ordered by SLA** (display options): the nearest running deadline first, issues without one last.
+
 ## Not done
 
 - Business hours or business days in SLA rules.
-- Notifications when an SLA is at risk or breached, or when a snooze ends.
-- SLA filters, sorting and SLA fields in the issue API and MCP.
+- SLA filters, and sorting by SLA or SLA fields in the issue API and MCP.
 - A triage responsibility (who is on duty) and automatic routing rules.

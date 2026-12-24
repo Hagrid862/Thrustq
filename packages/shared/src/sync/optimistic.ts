@@ -136,8 +136,7 @@ type IssueField =
   | 'cycle_id'
   | 'milestone_id'
   | 'estimate'
-  | 'archived_at'
-  | 'snoozed_until';
+  | 'archived_at';
 
 /** Sets one field of an issue. Setting the value it has is a no-op, as on the server (spec, No-ops). */
 function setIssueField<F extends IssueField>(
@@ -502,9 +501,11 @@ export const optimisticMutators: OptimisticMutators = {
     setIssueField(view, args.issue_id, 'priority', args.priority, at);
     settleTriageAndSla(view, issue, at);
   },
-  'issue.snooze': (view, args, { at }) => {
-    if (view.get('issue', args.issue_id)?.status !== 'triage') return;
-    setIssueField(view, args.issue_id, 'snoozed_until', args.until, at);
+  // Not `setIssueField`: a snooze leaves `updated_at`, as on the server.
+  'issue.snooze': (view, args) => {
+    const issue = view.get('issue', args.issue_id);
+    if (issue?.status !== 'triage' || issue.snoozed_until === args.until) return;
+    view.put('issue', { ...issue, snoozed_until: args.until });
   },
   'issue.mark_duplicate': (view, args, context) => {
     const key = { issue_id: args.issue_id, related_issue_id: args.duplicate_of_id, type: 'duplicate_of' as const };

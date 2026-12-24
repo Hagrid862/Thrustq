@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -73,6 +73,27 @@ describe('the triage queue (#708)', () => {
     expect(row('Site is down').textContent).toContain('SLA breached');
     await user.click(screen.getByRole('switch', { name: 'Show snoozed (1)' }));
     expect(titles()).toEqual(['WEB-2Site is down', 'WEB-1Old report', 'WEB-3Ask again later']);
+  });
+
+  it('fills in when the team arrives after the first render, as on a new device', () => {
+    const store = new Store();
+    store.batch((tx) => tx.setStatus('loading'));
+    render(
+      <StoreProvider store={store}>
+        <SyncIdentityProvider value={{ userId: ANA, workspaceId: rows.workspace().id }}>
+          <SyncEngineProvider value={fakeEngine().engine as SyncEngine}>
+            <TriageView workspace="acme" teamId={TEAM} />
+          </SyncEngineProvider>
+        </SyncIdentityProvider>
+      </StoreProvider>,
+    );
+    act(() => {
+      store.batch((tx) => {
+        tx.replaceConfirmed({ ...issueRows, issue: queue });
+        tx.setStatus('ready');
+      });
+    });
+    expect(titles()).toEqual(['WEB-2Site is down', 'WEB-1Old report']);
   });
 
   it('accepts into the backlog', async () => {

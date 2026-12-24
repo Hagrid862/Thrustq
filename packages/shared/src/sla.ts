@@ -1,6 +1,6 @@
 // SLA rules by priority (#708, docs/product/triage.md). The database keeps the three times of an issue
 // (the `issue_triage_sla` trigger) and the offline client works them out with `slaAfter`: the two say the same, which
-// `sla-trigger.spec.ts` of the API checks. The state shown is worked out from the times with `slaStateOf`.
+// `schema-sla.spec.ts` of the API checks. The state shown is worked out from the times with `slaStateOf`.
 import { z } from 'zod';
 import type { IssuePriority } from './issue-priority.js';
 import { type IssueStatus, isClosedStatus, isDroppedStatus } from './issue-status.js';

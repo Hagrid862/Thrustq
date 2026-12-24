@@ -27525,6 +27525,7 @@
                                         "created",
                                         "updated",
                                         "due_date",
+                                        "sla",
                                         "title"
                                       ]
                                     },
@@ -43376,6 +43377,7 @@
                   "created",
                   "updated",
                   "due_date",
+                  "sla",
                   "title"
                 ]
               },

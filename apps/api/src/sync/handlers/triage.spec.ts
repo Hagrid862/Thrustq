@@ -128,7 +128,12 @@ describe.runIf(hasTestDatabase)('triage and SLA', () => {
     expect(await run(teamMember(), 'issue.snooze', { issue_id: waiting.id, until })).toMatchObject({
       status: 'applied',
     });
-    expect((await row(waiting.id)).snoozedUntil?.toISOString()).toBe(until);
+    // Who to tell when it ends; the snooze itself is no edit of the issue.
+    expect(await row(waiting.id)).toMatchObject({
+      snoozedUntil: new Date(until),
+      snoozedBy: teamMember(),
+      updatedAt: waiting.updatedAt,
+    });
 
     await run(teamMember(), 'comment.create', { id: uuid7(), issue_id: waiting.id, body: 'More news' });
     expect((await row(waiting.id)).snoozedUntil).toBeNull();

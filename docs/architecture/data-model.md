@@ -356,6 +356,7 @@ Index `(project_id)`. A project's health is the health of its newest update.
 | `archived_at` | `timestamptz` | Null. Set while the issue is archived ([issue lifecycle](../product/issue-lifecycle.md), #697) |
 | `sla_started_at`, `sla_breaches_at`, `sla_completed_at` | `timestamptz` | Null. The issue's [SLA](../product/triage.md#sla-rules), written by the `issue_triage_sla` trigger from the rules of the team that owns it (#708) |
 | `snoozed_until` | `timestamptz` | Null. Set while an issue in triage is snoozed; the same trigger clears it outside triage |
+| `snoozed_by`, `sla_risk_noticed_for`, `sla_breach_noticed_for` | `uuid`, `timestamptz`, `timestamptz` | Null. Server only, for the `notification.triage` job: who snoozed, until they are told it is back, and the SLA deadline each notice was made for |
 | `deleted_at`, `deleted_by` | `timestamptz`, `uuid` | Null. Set while the issue is in the trash; FK `user`. Not sent to clients |
 | `detached_parent_id` | `uuid` | Null. The parent a sub-issue had before that parent was deleted, so a restore can link them again. No foreign key; the purge clears it. Not sent to clients |
 | `created_at`, `updated_at` | `timestamptz` | |
@@ -675,7 +676,7 @@ One line of a person's Inbox (post-MVP, decisions P7 to P11 of the [roadmap](../
 | `type` | `text` | `assigned`, `mentioned`, `commented`, `status_changed`, `reacted`, `reminder`, `due_soon`. Check |
 | `actor_id` | `uuid` | FK `user`. Who did it. For `reminder` and `due_soon`, which nobody does, the recipient; the app then names no person |
 | `comment_id` | `uuid` | Null. For `mentioned`, `commented` and a `reacted` on a comment. **No foreign key**, like `activity_event.comment_id`: a deleted comment leaves the notification, and what it then shows is left to the Inbox screen |
-| `data` | `jsonb` | An object, default `{}`. Small, per type: `{ from, to }` (with `from_name`, `to_name` as in Activity) for `status_changed`, `{ parent_id }` for `commented` on a reply, `{ emoji }` for `reacted`, `{ due_date, overdue }` for `due_soon` |
+| `data` | `jsonb` | An object, default `{}`. Small, per type: `{ from, to }` (with `from_name`, `to_name` as in Activity) for `status_changed`, `{ parent_id }` for `commented` on a reply, `{ emoji }` for `reacted`, `{ due_date, overdue }` for `due_soon`. A job's [triage and SLA](../product/triage.md#notifications) notices are a `reminder` with `{ snooze: true }` and a `due_soon` with `{ sla }` |
 | `read_at` | `timestamptz` | Null. Null means unread (P10) |
 | `snoozed_until` | `timestamptz` | Null. Until then the notification is not shown (#704) |
 | `emailed_at` | `timestamptz` | Null. When the email digest took it in (P11, #445): set in the transaction that decides to send, put back to null when the send fails, never set again for a row that has a value. **Not on the wire**: the server's own record |

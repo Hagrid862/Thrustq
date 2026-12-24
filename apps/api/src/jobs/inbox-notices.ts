@@ -1,9 +1,9 @@
 import { Inject, Injectable, Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { isClosedStatus, utcDate } from '@thrustq/shared';
-import { and, asc, eq, gt, inArray, isNull, lte, notInArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { CLOCK, type Clock, ClockModule } from '../common/clock.js';
-import { Database, type Db, isAnyUuid } from '../database/database.js';
+import { Database, type Db, isAnyUuid, type Transaction } from '../database/database.js';
 import { dueDateKey, dueNotice, issue, issueReminder, issueSubscription, project } from '../database/schema.js';
 import { projectVisibleTo } from '../permission/visibility.js';
 import { changes } from '../sync/change-writer.js';
@@ -11,7 +11,8 @@ import { candidates, createNotifications, recordNotifications } from '../sync/ha
 import { defineJob } from './job.js';
 import { Jobs } from './jobs.js';
 
-// The notifications no person causes (#704): reminders that came due and due dates that are near or past.
+// The notifications no person causes: reminders that came due and due dates that are near or past (#704), snoozes that
+// ended and SLAs at risk or breached (#708).
 
 /** Reminders are asked for at a minute, so they are looked for every minute. */
 export const REMINDERS_CRON = '* * * * *';
@@ -35,6 +36,17 @@ export const dueDatesJob = defineJob({
   payload: z.strictObject({}),
   retry: { limit: 2, delaySeconds: 60, backoff: true },
   timeoutSeconds: 15 * 60,
+  concurrency: 'singleton',
+});
+
+/** Snoozes ended and SLAs at risk or breached that one run tells of, of each. The rest are the next run's. */
+export const TRIAGE_NOTICES_PER_RUN = 500;
+
+export const triageNoticesJob = defineJob({
+  name: 'notification.triage',
+  payload: z.strictObject({}),
+  retry: { limit: 0, delaySeconds: 60, backoff: false },
+  timeoutSeconds: 50,
   concurrency: 'singleton',
 });
 
@@ -199,7 +211,113 @@ export async function noticeDueDates(db: Db, today: string, signal?: AbortSignal
   return told;
 }
 
-/** Registers the two jobs and their schedules. */
+/**
+ * The issue locked, if it still matches `due` once the lock is held, with what a notice needs. `null` when it was
+ * changed meanwhile, is in the trash or is in an archived project.
+ */
+async function lockDueIssue(tx: Transaction, issueId: string, due: SQL | undefined) {
+  const [row] = await tx
+    .select({
+      projectId: issue.projectId,
+      workspaceId: project.workspaceId,
+      snoozedBy: issue.snoozedBy,
+      breachesAt: issue.slaBreachesAt,
+    })
+    .from(issue)
+    .innerJoin(project, eq(project.id, issue.projectId))
+    .where(and(eq(issue.id, issueId), isNull(issue.deletedAt), isNull(project.archivedAt), due))
+    .for('no key update', { of: issue });
+  return row ?? null;
+}
+
+/** The issues that match `due`, the longest due first. */
+function dueForNotice(db: Db, due: SQL | undefined, by: typeof issue.snoozedUntil | typeof issue.slaBreachesAt) {
+  return db
+    .select({ id: issue.id })
+    .from(issue)
+    .innerJoin(project, eq(project.id, issue.projectId))
+    .where(and(isNull(issue.deletedAt), isNull(issue.archivedAt), isNull(project.archivedAt), due))
+    .orderBy(asc(by), asc(issue.id))
+    .limit(TRIAGE_NOTICES_PER_RUN);
+}
+
+/**
+ * Tells whoever snoozed an issue that it is back in the triage queue: a `reminder` with `{ snooze: true }`, once per
+ * snooze. A comment or leaving triage ends a snooze early and tells nobody here. Returns how many snoozes ended.
+ */
+export async function noticeSnoozeEnds(db: Db, now: Date): Promise<number> {
+  const due = and(eq(issue.status, 'triage'), isNotNull(issue.snoozedBy), lte(issue.snoozedUntil, now));
+  let ended = 0;
+  for (const { id: issueId } of await dueForNotice(db, due, issue.snoozedUntil)) {
+    ended += await db.transaction(async (tx) => {
+      const row = await lockDueIssue(tx, issueId, due);
+      if (!row?.snoozedBy) return 0;
+      await tx
+        .update(issue)
+        .set({ snoozedBy: null, updatedAt: sql`${issue.updatedAt}` })
+        .where(eq(issue.id, issueId));
+      const made = await createNotifications(
+        { tx, actor: { userId: NOBODY, workspaceId: row.workspaceId } },
+        {
+          issueId,
+          projectId: row.projectId,
+          type: 'reminder',
+          data: { snooze: true },
+          to: { userId: row.snoozedBy },
+          system: true,
+        },
+      );
+      await recordNotifications(tx, made);
+      return 1;
+    });
+  }
+  return ended;
+}
+
+/**
+ * Tells an issue's subscribers that its running SLA is at risk or breached: a `due_soon` with `{ sla }`, once per state
+ * and deadline, so a new priority that moves the deadline may tell again. At risk as `slaRiskFrom` of the shared package
+ * says it. Returns how many SLAs were told of.
+ */
+export async function noticeSlas(db: Db, now: Date): Promise<number> {
+  const at = sql`${now.toISOString()}::timestamptz`;
+  const breached = sql`${issue.slaBreachesAt} <= ${at}`;
+  const atRisk = sql`${issue.slaRiskNoticedFor} is distinct from ${issue.slaBreachesAt}
+    and ${issue.slaBreachesAt} - least(interval '24 hours', (${issue.slaBreachesAt} - ${issue.slaStartedAt}) / 4) <= ${at}`;
+  const due = and(
+    isNull(issue.slaCompletedAt),
+    sql`${issue.slaBreachNoticedFor} is distinct from ${issue.slaBreachesAt}`,
+    // Nothing further off than a day is at risk: the index is read up to there.
+    sql`${issue.slaBreachesAt} <= ${at} + interval '24 hours'`,
+    or(breached, sql`(${atRisk})`),
+  );
+  let told = 0;
+  for (const { id: issueId } of await dueForNotice(db, due, issue.slaBreachesAt)) {
+    told += await db.transaction(async (tx) => {
+      const row = await lockDueIssue(tx, issueId, due);
+      if (!row?.breachesAt) return 0;
+      const sla = row.breachesAt <= now ? 'breached' : 'at_risk';
+      // The column, not the value read: a `Date` loses the microseconds, and the next run would tell again.
+      const noticed = sql`${issue.slaBreachesAt}`;
+      await tx
+        .update(issue)
+        .set({
+          ...(sla === 'breached' ? { slaBreachNoticedFor: noticed } : { slaRiskNoticedFor: noticed }),
+          updatedAt: sql`${issue.updatedAt}`,
+        })
+        .where(eq(issue.id, issueId));
+      const made = await createNotifications(
+        { tx, actor: { userId: NOBODY, workspaceId: row.workspaceId } },
+        { issueId, projectId: row.projectId, type: 'due_soon', data: { sla }, system: true },
+      );
+      await recordNotifications(tx, made);
+      return 1;
+    });
+  }
+  return told;
+}
+
+/** Registers the three jobs and their schedules. */
 @Injectable()
 export class InboxNotices implements OnModuleInit {
   private readonly logger = new Logger(InboxNotices.name);
@@ -226,6 +344,16 @@ export class InboxNotices implements OnModuleInit {
         if (told > 0) this.logger.log(`Made ${told} due date notices`);
       },
       { cron: DUE_DATES_CRON, timeZone: 'UTC' },
+    );
+    this.jobs.register(
+      triageNoticesJob,
+      async () => {
+        const now = this.clock.now();
+        const ended = await noticeSnoozeEnds(this.database.db, now);
+        const slas = await noticeSlas(this.database.db, now);
+        if (ended + slas > 0) this.logger.log(`Told of ${ended} ended snoozes and ${slas} SLAs`);
+      },
+      { cron: REMINDERS_CRON, timeZone: 'UTC' },
     );
   }
 }

@@ -32,9 +32,8 @@ export const relationIcons = {
  * The step that adds a relation to the open issue (F12, P15): "Mark as blocked by…", "Mark as blocking…", "Relate to…"
  * and "Mark as duplicate of…". Each one searches the local copy with the command menu's own issue search
  * (`searchIssues`), so only issues the person can see are listed; the issue itself and the issues of an archived project
- * (the server refuses both) are left out. Picking one sends `issue_relation.add`; "Mark as duplicate of…" then sends
- * `issue.set_status` Canceled too (P15), as two mutations, so both queue offline and the second goes only when the
- * first was accepted for sending.
+ * (the server refuses both) are left out. Picking one sends `issue_relation.add`; "Mark as duplicate of…" sends
+ * `issue.mark_duplicate`, which writes the relation and the Duplicate status in one (#708).
  *
  * `null` while the person can't relate this issue: sync stopped or no copy yet, no issue, or its project archived.
  */

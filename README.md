@@ -50,6 +50,7 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `C`                    | Create issue                                          | Anywhere                      |
 | `/`                    | Search issues                                         | Anywhere                      |
 | `⌘F`                   | Find in view                                          | Anywhere                      |
+| `⇧V`                   | Display options                                       | Anywhere                      |
 | `⌘\`                   | Toggle sidebar                                        | Anywhere                      |
 | `?`                    | Keyboard shortcuts                                    | Anywhere                      |
 | `G` then `I`           | Go to Inbox                                           | Anywhere                      |
@@ -90,6 +91,8 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `A`                    | Assign to…                                            | On the selected or open issue |
 | `I`                    | Assign to me                                          | On the selected or open issue |
 | `L`                    | Add labels                                            | On the selected or open issue |
+| `⇧E`                   | Set estimate…                                         | On the selected or open issue |
+| `⇧D`                   | Set due date…                                         | On the selected or open issue |
 | `⇧H`                   | Remind me…                                            | On the selected or open issue |
 | `⌘⇧.`                  | Copy git branch name                                  | On the selected or open issue |
 | `J`                    | Next issue (on an issue’s page)                       | On the selected or open issue |

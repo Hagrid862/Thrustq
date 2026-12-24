@@ -81,3 +81,18 @@ describe('IssueProperties: Milestone row', () => {
     expect(mutate).toHaveBeenCalledWith('issue.set_milestone', { issue_id: ISSUE, milestone_id: ALPHA });
   });
 });
+
+describe('IssueProperties: due date from the keyboard (#775)', () => {
+  afterEach(cleanup);
+
+  it('goes to the field with ⇧D, and Escape leaves it so that the keys work again', async () => {
+    const { user } = setup({ milestones: false });
+    const field = screen.getByLabelText('Due date', { selector: 'input' });
+    await user.keyboard('{Shift>}D{/Shift}');
+    expect(document.activeElement).toBe(field);
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).not.toBe(field);
+    await user.keyboard('{Shift>}D{/Shift}');
+    expect(document.activeElement).toBe(field);
+  });
+});

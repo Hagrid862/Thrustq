@@ -21,6 +21,17 @@ export function useSharedEstimateScale(projectIds: readonly string[]): EstimateS
   });
 }
 
+/** Whether the team of any of these issues estimates. */
+export function useAnyEstimates(issueIds: readonly string[]): boolean {
+  return useQuery(`any-estimates:${issueIds.join(',')}`, (query) =>
+    issueIds.some((id) => {
+      const project = query.row('project', query.row('issue', id)?.project_id ?? '');
+      const scale = project ? query.row('team', project.team_id)?.estimate_scale : undefined;
+      return scale !== undefined && scale !== 'none';
+    }),
+  );
+}
+
 /** Whether any team the person sees uses estimates. */
 export function useEstimatesInUse(): boolean {
   return useQuery('estimates-in-use', (query) => {

@@ -422,7 +422,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const active = open && !confirming;
   useShortcut('submit', () => void submit(), { enabled: active });
 
-  // `P`, `A` and `L` open their picker from a chip (not while typing, and not from inside a picker's own popover).
+  // `P`, `A`, `L`, `⇧E` and `⇧D` open their picker from a chip (not while typing, and not from inside a picker's own popover).
   // The registry's `issue` scope belongs to the list under the dialog, so the keys are matched here.
   const onChipKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
@@ -434,7 +434,11 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
         ? 'assignee'
         : matchesShortcut(native, 'issue.add-labels')
           ? 'labels'
-          : null;
+          : matchesShortcut(native, 'issue.set-estimate') && scale !== 'none'
+            ? 'estimate'
+            : matchesShortcut(native, 'issue.set-due-date')
+              ? 'due'
+              : null;
     if (!name) return;
     event.preventDefault();
     showPicker(name);
@@ -735,7 +739,9 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                       onPick={(estimate) => set({ estimate })}
                       trigger={
                         <Button
+                          ref={chipRef('estimate')}
                           size="small"
+                          shortcut="issue.set-estimate"
                           aria-label={chipName(
                             'Estimate',
                             draft.estimate === null ? 'none' : estimateName(scale, draft.estimate),
@@ -754,7 +760,9 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                     onPick={(dueDate) => set({ dueDate })}
                     trigger={
                       <Button
+                        ref={chipRef('due')}
                         size="small"
+                        shortcut="issue.set-due-date"
                         aria-label={chipName('Due date', draft.dueDate ? dueLabel(draft.dueDate) : 'none')}
                       >
                         <Icon as={IconCalendar} className="text-text-secondary" />

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "protocol_version": 1,
-  "name": "35-issue-templates",
+  "name": "36-issue-templates",
   "title": "Issue templates: workspace and team templates, a project one only for who sees the project, and issues made from one while offline",
   "source": "Linear parity (#703)",
   "today": "2026-12-09",
@@ -283,6 +283,8 @@
                 "cycle_length_weeks": 2,
                 "cycle_start_weekday": 1,
                 "cycle_settings_by": null,
+                "cycle_cooldown_weeks": 0,
+                "cycle_auto_add": false,
                 "auto_close_months": null,
                 "auto_archive_months": null,
                 "lifecycle_settings_by": null,

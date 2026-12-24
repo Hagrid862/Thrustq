@@ -6,6 +6,7 @@
  */
 import type { IssueStatus, SyncEntity, SyncRow } from '@thrustq/shared';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
+import type { CycleDay } from '../cycle/history';
 import { useFilterClockKey } from '../filters/clock';
 import { filtersKey, type IssueFilters } from '../filters/model';
 import { type IssueRefs, issueKeysIn } from '../markdown/issue-refs';
@@ -26,6 +27,7 @@ import {
   selectArchivedIssueIds,
   selectCommentAuthor,
   selectCycleByNumber,
+  selectCycleDays,
   selectCycleProgress,
   selectCyclesOf,
   selectHasNewAssignment,
@@ -64,6 +66,7 @@ import {
   selectTeamOfPerson,
   selectTeams,
   selectTeamsOf,
+  selectTeamVelocity,
   selectTeamViews,
   selectUser,
   selectWorkspace,
@@ -233,6 +236,20 @@ export function useCycleProgress(
 ): { done: number; total: number } {
   return useQuery(`cycle-progress:${cycleId}:${viewerId}`, (query) =>
     cycleId ? selectCycleProgress(query, cycleId, viewerId) : { done: 0, total: 0 },
+  );
+}
+
+/** A cycle's burn-up: its days up to `today`, over the issues `viewerId` can see (#705). */
+export function useCycleDays(cycleId: string, viewerId: string | undefined, today: string): CycleDay[] {
+  return useQuery(`cycle-days:${cycleId}:${viewerId}:${today}`, (query) =>
+    selectCycleDays(query, cycleId, viewerId, today),
+  );
+}
+
+/** A team's velocity; `null` before a first cycle has finished. */
+export function useTeamVelocity(teamId: string | null | undefined, viewerId: string | undefined, today: string) {
+  return useQuery(`team-velocity:${teamId}:${viewerId}:${today}`, (query) =>
+    selectTeamVelocity(query, teamId ?? '', viewerId, today),
   );
 }
 

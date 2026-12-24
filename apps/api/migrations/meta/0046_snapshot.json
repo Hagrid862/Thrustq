@@ -1,5 +1,5 @@
 {
-  "id": "0cf562ba-6260-4331-b4f9-c022f3e00fa7",
+  "id": "91d30085-b8c3-44dd-96c0-215a96b7a9a0",
   "prevId": "857f71cf-7a70-4225-af4f-99b22a4d234a",
   "version": "7",
   "dialect": "postgresql",
@@ -601,7 +601,7 @@
         },
         "change_entity_check": {
           "name": "change_entity_check",
-          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse', 'favorite', 'issue_git_link', 'git_settings', 'issue_template')"
+          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse', 'favorite', 'issue_git_link', 'git_settings')"
         },
         "change_op_check": {
           "name": "change_op_check",
@@ -1003,6 +1003,20 @@
           "primaryKey": false,
           "notNull": true
         },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "dates_manual": {
+          "name": "dates_manual",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1084,6 +1098,10 @@
         "cycle_dates_check": {
           "name": "cycle_dates_check",
           "value": "\"cycle\".\"ends_on\" >= \"cycle\".\"starts_on\""
+        },
+        "cycle_description_check": {
+          "name": "cycle_description_check",
+          "value": "char_length(\"cycle\".\"description\") <= 100000"
         }
       },
       "isRLSEnabled": false
@@ -3009,310 +3027,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.issue_template": {
-      "name": "issue_template",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "team_id": {
-          "name": "team_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "priority": {
-          "name": "priority",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "assignee_id": {
-          "name": "assignee_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "label_ids": {
-          "name": "label_ids",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "due_in_days": {
-          "name": "due_in_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sub_issues": {
-          "name": "sub_issues",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "repeat_unit": {
-          "name": "repeat_unit",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "repeat_every": {
-          "name": "repeat_every",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "repeat_from": {
-          "name": "repeat_from",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "repeat_next": {
-          "name": "repeat_next",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "repeat_last": {
-          "name": "repeat_last",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "repeat_by": {
-          "name": "repeat_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "issue_template_workspace_id_idx": {
-          "name": "issue_template_workspace_id_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "issue_template_repeat_next_idx": {
-          "name": "issue_template_repeat_next_idx",
-          "columns": [
-            {
-              "expression": "repeat_next",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"issue_template\".\"repeat_next\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "issue_template_workspace_id_workspace_id_fk": {
-          "name": "issue_template_workspace_id_workspace_id_fk",
-          "tableFrom": "issue_template",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "issue_template_team_id_team_id_fk": {
-          "name": "issue_template_team_id_team_id_fk",
-          "tableFrom": "issue_template",
-          "tableTo": "team",
-          "columnsFrom": [
-            "team_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "issue_template_assignee_id_user_id_fk": {
-          "name": "issue_template_assignee_id_user_id_fk",
-          "tableFrom": "issue_template",
-          "tableTo": "user",
-          "columnsFrom": [
-            "assignee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "issue_template_project_id_project_id_fk": {
-          "name": "issue_template_project_id_project_id_fk",
-          "tableFrom": "issue_template",
-          "tableTo": "project",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "issue_template_repeat_by_user_id_fk": {
-          "name": "issue_template_repeat_by_user_id_fk",
-          "tableFrom": "issue_template",
-          "tableTo": "user",
-          "columnsFrom": [
-            "repeat_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "issue_template_created_by_user_id_fk": {
-          "name": "issue_template_created_by_user_id_fk",
-          "tableFrom": "issue_template",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "issue_template_name_check": {
-          "name": "issue_template_name_check",
-          "value": "char_length(btrim(\"issue_template\".\"name\", E' \\t\\n\\r')) between 1 and 80"
-        },
-        "issue_template_title_check": {
-          "name": "issue_template_title_check",
-          "value": "char_length(\"issue_template\".\"title\") <= 255"
-        },
-        "issue_template_description_check": {
-          "name": "issue_template_description_check",
-          "value": "char_length(\"issue_template\".\"description\") <= 100000"
-        },
-        "issue_template_status_check": {
-          "name": "issue_template_status_check",
-          "value": "\"issue_template\".\"status\" in ('backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled')"
-        },
-        "issue_template_priority_check": {
-          "name": "issue_template_priority_check",
-          "value": "\"issue_template\".\"priority\" in ('urgent', 'high', 'medium', 'low', 'none')"
-        },
-        "issue_template_due_in_days_check": {
-          "name": "issue_template_due_in_days_check",
-          "value": "\"issue_template\".\"due_in_days\" between 0 and 365"
-        },
-        "issue_template_sub_issues_check": {
-          "name": "issue_template_sub_issues_check",
-          "value": "jsonb_typeof(\"issue_template\".\"sub_issues\") = 'array' and jsonb_array_length(\"issue_template\".\"sub_issues\") <= 20"
-        },
-        "issue_template_project_check": {
-          "name": "issue_template_project_check",
-          "value": "\"issue_template\".\"project_id\" is null or \"issue_template\".\"team_id\" is not null"
-        },
-        "issue_template_repeat_unit_check": {
-          "name": "issue_template_repeat_unit_check",
-          "value": "\"issue_template\".\"repeat_unit\" in ('day', 'week', 'month', 'year')"
-        },
-        "issue_template_repeat_every_check": {
-          "name": "issue_template_repeat_every_check",
-          "value": "\"issue_template\".\"repeat_every\" between 1 and 99"
-        },
-        "issue_template_repeat_check": {
-          "name": "issue_template_repeat_check",
-          "value": "num_nonnulls(\"issue_template\".\"repeat_unit\", \"issue_template\".\"repeat_every\", \"issue_template\".\"repeat_from\", \"issue_template\".\"repeat_next\", \"issue_template\".\"repeat_by\") in (0, 5)\n        and (\"issue_template\".\"repeat_unit\" is null or \"issue_template\".\"project_id\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.label": {
       "name": "label",
       "schema": "",
@@ -5172,6 +4886,20 @@
           "notNull": true,
           "default": 1
         },
+        "cycle_cooldown_weeks": {
+          "name": "cycle_cooldown_weeks",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "cycle_auto_add": {
+          "name": "cycle_auto_add",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "cycle_settings_by": {
           "name": "cycle_settings_by",
           "type": "uuid",
@@ -5306,11 +5034,15 @@
       "checkConstraints": {
         "team_cycle_length_weeks_check": {
           "name": "team_cycle_length_weeks_check",
-          "value": "\"team\".\"cycle_length_weeks\" between 1 and 4"
+          "value": "\"team\".\"cycle_length_weeks\" between 1 and 8"
         },
         "team_cycle_start_weekday_check": {
           "name": "team_cycle_start_weekday_check",
           "value": "\"team\".\"cycle_start_weekday\" between 0 and 6"
+        },
+        "team_cycle_cooldown_weeks_check": {
+          "name": "team_cycle_cooldown_weeks_check",
+          "value": "\"team\".\"cycle_cooldown_weeks\" between 0 and 4"
         },
         "team_auto_close_months_check": {
           "name": "team_auto_close_months_check",

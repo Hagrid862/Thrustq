@@ -24,7 +24,6 @@ import {
   readInvitationToken,
   rememberInvitationToken,
 } from '../lib/invitation/pending';
-import { routes } from '../lib/routes';
 import { AuthBrandPanel } from './auth-brand-panel';
 import { AuthHeading } from './auth-heading';
 import { AuthLayout } from './auth-layout';
@@ -193,7 +192,8 @@ export function InvitationAccept({
         forgetInvitationToken();
         // A repeat accept by the person who joined answers `used`: they are in a workspace, so open it.
         if (outcome.kind === 'used' && visitor?.signedIn && visitor.workspace) {
-          navigate(routes.myIssues(visitor.workspace.slug));
+          // Not `visitor.workspace`: someone in several (#716) joined another one. The start page opens the last one.
+          navigate('/');
           return;
         }
         setState({ kind: 'dead', why: outcome.kind, visitor });

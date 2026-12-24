@@ -327,7 +327,7 @@ describe('InvitationAccept', () => {
 
     it('a used link opened by someone already in a workspace goes to the app, not to an error', async () => {
       const { navigate } = open({ lookup: { kind: 'used' }, visitor: member });
-      await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/other/my-issues'));
+      await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/'));
       expect(screen.queryByRole('heading', { name: "This invitation can't be used" })).toBeNull();
     });
 
@@ -336,7 +336,7 @@ describe('InvitationAccept', () => {
       // The page loaded with the person in no workspace; by the time Accept answers, they are the member.
       whoami.mockResolvedValueOnce({ ...newcomer, workspace: member.workspace });
       await user.click(await screen.findByRole('button', { name: 'Accept invitation' }));
-      await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/other/my-issues'));
+      await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/'));
     });
 
     it('a used answer for someone in no workspace is the error state', async () => {

@@ -5,10 +5,11 @@ import { useEffect, useId, useState } from 'react';
 import { dateText, lastUsedText } from '../lib/api-token/tokens';
 import { holdSignInRedirect, redirectToSignIn } from '../lib/auth/redirect';
 import { prepareSignOut, signOut } from '../lib/auth/sign-out';
+import { unsentElsewhere, unsentElsewhereText } from '../lib/auth/unsent-elsewhere';
 import { countUnsentDrafts } from '../lib/local-db';
 import { safeReportError } from '../lib/report-error';
 import { deviceName, endAllSessions, endSessionById, listSessions, sessionTroubleText } from '../lib/session/sessions';
-import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
+import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
@@ -175,7 +176,7 @@ function SessionRow({
 }
 
 /** `total` changes would be lost, `drafts` of them description drafts. */
-type Unsent = { total: number; drafts: number };
+type Unsent = { total: number; drafts: number; elsewhere: readonly string[] };
 
 /**
  * "Sign out everywhere". Like signing out here (F21), the queue is sent first and unsent changes are named before
@@ -193,6 +194,7 @@ function SignOutEverywhere({
   perform: typeof signOut;
 }) {
   const engine = useSyncEngine();
+  const open = useSyncIdentity()?.workspaceId ?? null;
   const [ask, setAsk] = useState<Unsent | null>(null);
   const [busy, setBusy] = useState(false);
   const headingId = useId();
@@ -202,7 +204,8 @@ function SignOutEverywhere({
     setBusy(true);
     try {
       const total = await prepare(engine);
-      setAsk({ total, drafts: total > 0 ? await countDrafts().catch(() => 0) : 0 });
+      const drafts = total > 0 ? await countDrafts().catch(() => 0) : 0;
+      setAsk({ total, drafts, elsewhere: total > 0 ? await unsentElsewhere(open).catch(() => []) : [] });
     } catch (error) {
       safeReportError(error);
       toast('Couldn’t sign out. Reload the page and try again.');
@@ -278,10 +281,10 @@ function SignOutEverywhere({
   );
 }
 
-function unsentWarning({ total, drafts }: Unsent): string {
+function unsentWarning({ total, drafts, elsewhere }: Unsent): string {
   const changes = total - drafts;
   const parts: string[] = [];
   if (changes > 0) parts.push(changes === 1 ? '1 unsent change' : `${changes} unsent changes`);
   if (drafts > 0) parts.push(drafts === 1 ? '1 unsaved description draft' : `${drafts} unsaved description drafts`);
-  return `${parts.join(' and ')} on this browser will be lost.`;
+  return `${parts.join(' and ')} on this browser will be lost. ${unsentElsewhereText(elsewhere)}`.trim();
 }

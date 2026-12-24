@@ -9,13 +9,16 @@ import {
   FILTER_PARAMS,
   type FilterField,
   filterCount,
+  type IssueFilterGroup,
   type IssueFilters,
   isFiltering,
   parseFilters,
   type SectionOperator,
   sameFilters,
+  setFilterGroups,
   setFilterMatch,
   setFilterOperator,
+  setFilterRange,
   toggleFilterValue,
   writeFilters,
 } from './model';
@@ -55,6 +58,16 @@ export type IssueFiltersState = {
   setMatch: (match: 'all' | 'any') => void;
   /** Empties one field: the × on its chip. */
   clearField: (field: FilterField) => void;
+  /** Sets or takes out the custom range of a date field (#706). */
+  setRange: (
+    field: 'due_date' | 'created' | 'updated',
+    range: { from: string | null; to: string | null } | undefined,
+    operator?: SectionOperator,
+  ) => void;
+  /** Replaces the groups, as the groups dialog leaves them. */
+  setGroups: (groups: readonly IssueFilterGroup[]) => void;
+  /** Takes one group out: the × on its chip. */
+  removeGroup: (index: number) => void;
   /** Empties every field: "Clear filters". */
   clear: () => void;
 };
@@ -131,6 +144,17 @@ export function useIssueFilters(
       setOperator: (field, operator) => setFilters(setFilterOperator(current(), field, operator)),
       setMatch: (match) => setFilters(setFilterMatch(current(), match)),
       clearField: (field) => setFilters(clearFilterField(current(), field)),
+      setRange: (field, range, operator) => setFilters(setFilterRange(current(), field, range, operator)),
+      setGroups: (groups) => setFilters(setFilterGroups(current(), groups)),
+      removeGroup: (index) => {
+        const next = current();
+        setFilters(
+          setFilterGroups(
+            next,
+            (next.groups ?? []).filter((_, at) => at !== index),
+          ),
+        );
+      },
       clear: () => setFilters(EMPTY_FILTERS),
     }),
     [filters, fields, setFilters, current],

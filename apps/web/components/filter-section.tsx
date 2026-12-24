@@ -30,6 +30,8 @@ type Props = {
   /** The "is" / "is not" switch of the open section, and what it is set to. Without it the section has no switch. */
   operator?: SectionOperator;
   onOperatorChange?: (operator: SectionOperator) => void;
+  /** Under the options of the open section: the custom range of a date field. */
+  footer?: ReactNode;
   /** The header button, so the panel can move focus to the first one. */
   headerRef?: Ref<HTMLButtonElement>;
 };
@@ -57,6 +59,7 @@ export function FilterSection({
   onToggle,
   operator,
   onOperatorChange,
+  footer,
   headerRef,
 }: Props) {
   const bodyId = useId();
@@ -117,6 +120,7 @@ export function FilterSection({
               {option.checked && <Icon as={IconCheck} className="shrink-0 text-accent-text" />}
             </label>
           ))}
+          {footer}
         </fieldset>
       )}
     </section>

@@ -3,17 +3,22 @@ import type { INestApplication } from '@nestjs/common';
 import {
   compileIssueFilter,
   type FilterableIssue,
+  ISSUE_FILTER_NESTED_VERSION,
+  ISSUE_FILTER_RELATION_VALUES,
   ISSUE_FILTER_VERSION,
   type IssueFilter,
   type IssueFilterCondition,
   type IssueFilterContext,
   type IssueFilterField,
+  type IssueFilterGroup,
   type IssueFilterOperator,
+  type IssueFilterRelationValue,
   issueFilterClock,
   issueFilterSchema,
   issuePageSchema,
   issuePrioritySchema,
   issueStatusSchema,
+  normalizeIssueFilter,
 } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
@@ -25,7 +30,9 @@ import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createCycle,
   createIssue,
+  createIssueRelation,
   createLabel,
+  createMilestone,
   createProject,
   createTeam,
   createTeamMember,
@@ -53,6 +60,12 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
   const ids = new Map<string, string>();
   const labelsOf = new Map<string, string[]>();
   const spans = new Map<string, { starts_on: string; ends_on: string }>();
+  let teamId: string;
+  let milestones: { one: string; two: string };
+  /** The 90 issues' IDs, in the order they were made. */
+  const made90: string[] = [];
+  /** `[issue, type, related issue]`, as the table has them. */
+  const relations: [string, 'blocks' | 'related' | 'duplicate_of', string][] = [];
   /** The time zones the filters below are read in: UTC, the two extremes of the world, and one with daylight saving. */
   const ZONES = ['UTC', 'Pacific/Kiritimati', 'Etc/GMT+12', 'Europe/Warsaw'] as const;
   const hours = (count: number) => new Date(Date.now() - count * 3_600_000);
@@ -64,6 +77,7 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
     workspaceId = (await createWorkspace(db, { name: 'Filter workspace' })).id;
     owner = (await createWorkspaceMember(db, { workspaceId, role: 'owner' })).userId;
     const team = await createTeam(db, { workspaceId, name: 'Filter team' });
+    teamId = team.id;
     ada = (await createTeamMember(db, { teamId: team.id })).userId;
     ben = (await createTeamMember(db, { teamId: team.id })).userId;
     projects = [
@@ -94,6 +108,11 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
     cycles = { old: made.old.id, now: made.now.id, next: made.next.id, elsewhere: made.elsewhere.id };
     for (const row of Object.values(made)) spans.set(row.id, { starts_on: row.startsOn, ends_on: row.endsOn });
 
+    milestones = {
+      one: (await createMilestone(db, { projectId: projects[0] as string, name: 'One' })).id,
+      two: (await createMilestone(db, { projectId: projects[1] as string, name: 'Two' })).id,
+    };
+
     // 90 issues that cover every combination of what the filters look at, in a fixed order.
     const assignees = [null, ada, ben, owner];
     const creators = [owner, ada, ben];
@@ -110,6 +129,8 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
         createdAt: hours(ageHours[(index * 3) % ageHours.length] as number),
         updatedAt: hours(ageHours[(index * 7) % ageHours.length] as number),
         title: `Filtered ${index}`,
+        milestoneId: index % 3 === 0 && index % 2 === 0 ? milestones.one : index % 9 === 1 ? milestones.two : null,
+        parentId: index >= 6 && index % 7 === 3 ? (made90[index % 3] as string) : null,
         status: issueStatusSchema.options[index % 6],
         priority: issuePrioritySchema.options[(index * 7) % 5],
         assigneeId: assignees[(index * 5) % 4] ?? null,
@@ -118,6 +139,17 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
       for (const labelId of attached) await db.insert(issueLabel).values({ issueId: created.id, labelId });
       labelsOf.set(created.id, attached);
       ids.set(created.title, created.id);
+      made90.push(created.id);
+    }
+    // Every kind of relation, with open and closed issues on either end.
+    for (let index = 0; index < 30; index++) {
+      const type = (['blocks', 'related', 'duplicate_of'] as const)[index % 3] as 'blocks' | 'related' | 'duplicate_of';
+      const pair = [made90[index * 2] as string, made90[(index * 7 + 11) % 90] as string];
+      if (pair[0] === pair[1]) continue;
+      const [from, to] = (type === 'related' ? pair.toSorted() : pair) as [string, string];
+      if (relations.some(([a, t, b]) => a === from && t === type && b === to)) continue;
+      await createIssueRelation(db, { issueId: from, relatedIssueId: to, type, createdBy: owner, workspaceId });
+      relations.push([from, type, to]);
     }
     rows = (
       await db
@@ -133,6 +165,8 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
           cycle_id: issue.cycleId,
           created_at: issue.createdAt,
           updated_at: issue.updatedAt,
+          milestone_id: issue.milestoneId,
+          parent_id: issue.parentId,
         })
         .from(issue)
         .innerJoin(project, eq(project.id, issue.projectId))
@@ -168,15 +202,42 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
     return found;
   }
 
+  /** What `relation` means, over the rows the test made: the same words as the filter's definition. */
+  function hasRelation(found: FilterableIssue, value: IssueFilterRelationValue): boolean {
+    const open = (id: string) => !['done', 'canceled'].includes(rows.find((row) => row.id === id)?.status ?? 'done');
+    const id = found.id as string;
+    switch (value) {
+      case 'blocked':
+        return relations.some(([from, type, to]) => type === 'blocks' && to === id && open(from));
+      case 'blocking':
+        return open(id) && relations.some(([from, type, to]) => type === 'blocks' && from === id && open(to));
+      case 'related':
+        return relations.some(([from, type, to]) => type === 'related' && (from === id || to === id));
+      case 'duplicate':
+        return relations.some(([from, type]) => type === 'duplicate_of' && from === id);
+      case 'has_sub_issues':
+        return rows.some((row) => row.parent_id === id);
+    }
+  }
+
   const expectedIds = (filter: IssueFilter, zone = 'UTC') => {
     // The clock of the request: "now" is read here a moment after the server read it, and the data keeps hours away
     // from every window's edge, so the two agree.
-    const context: IssueFilterContext = { clock: issueFilterClock(new Date(), zone), cycleOf: (id) => spans.get(id) };
+    const context: IssueFilterContext = {
+      clock: issueFilterClock(new Date(), zone),
+      cycleOf: (id) => spans.get(id),
+      // Every project of the 90 issues is the team's.
+      teamOf: () => teamId,
+      hasRelation,
+    };
     const keep = compileIssueFilter(filter, context);
     return rows
       .filter((row) => keep(row, (found) => labelsOf.get((found as unknown as { id: string }).id) ?? []))
       .map((row) => row.id);
   };
+
+  /** A day, so many days from today (UTC): the ends of the date ranges. */
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
   // A small, deterministic random: the filters below are the same on every run.
   const random = (seed: number) => () => {
@@ -198,23 +259,29 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
       project: [...projects, randomUUID()],
       creator: [ada, ben, owner, randomUUID()],
       cycle: ['current', 'upcoming', cycles.now, cycles.next, cycles.old, cycles.elsewhere, randomUUID()],
-      due_date: ['overdue', 'due_this_week'],
-      created: ['last_24h', 'last_7d', 'last_30d'],
-      updated: ['last_24h', 'last_7d', 'last_30d'],
+      due_date: ['overdue', 'due_this_week', `${day(-2)}..${day(3)}`, `..${day(0)}`, `${day(5)}..`],
+      created: ['last_24h', 'last_7d', 'last_30d', `${day(-9)}..${day(-2)}`, `${day(-1)}..`],
+      updated: ['last_24h', 'last_7d', 'last_30d', `..${day(-7)}`, `${day(0)}..${day(0)}`],
+      team: [teamId, randomUUID()],
+      milestone: [milestones.one, milestones.two, randomUUID()],
+      parent: [...made90.slice(0, 3), randomUUID()],
+      relation: ISSUE_FILTER_RELATION_VALUES,
     };
     const fields = Object.keys(pools) as IssueFilterField[];
     const operators: IssueFilterOperator[] = ['is_any_of', 'is_none_of', 'is_empty', 'is_not_empty'];
-    const conditions: IssueFilterCondition[] = [];
-    for (let count = 1 + Math.floor(next() * 4); count > 0; count--) {
+    const condition = (): IssueFilterCondition => {
       const field = pick(fields);
       const op = pick(operators);
-      conditions.push(
-        (op === 'is_empty' || op === 'is_not_empty'
-          ? { field, op }
-          : { field, op, values: some(pools[field]) }) as IssueFilterCondition,
-      );
-    }
-    return issueFilterSchema.parse({ version: ISSUE_FILTER_VERSION, match: pick(['all', 'any']), conditions });
+      return (
+        op === 'is_empty' || op === 'is_not_empty' ? { field, op } : { field, op, values: some(pools[field]) }
+      ) as IssueFilterCondition;
+    };
+    const group = (depth: number): IssueFilterGroup => ({
+      match: pick(['all', 'any']),
+      conditions: Array.from({ length: 1 + Math.floor(next() * (depth === 0 ? 4 : 2)) }, condition),
+      ...(depth < 2 && next() < 0.3 ? { groups: [group(depth + 1)] } : {}),
+    });
+    return issueFilterSchema.parse(normalizeIssueFilter(group(0)));
   }
 
   const sorted = (list: readonly string[]) => [...list].sort();
@@ -291,6 +358,55 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
         conditions: [
           { field: 'assignee', op: 'is_any_of', values: [ada] },
           { field: 'status', op: 'is_none_of', values: ['done'] },
+        ],
+      },
+      // #706: date ranges, the team, the milestone, the parent, the relations and groups.
+      ...(
+        [
+          { field: 'due_date', op: 'is_any_of', values: [`${day(-2)}..${day(3)}`] },
+          { field: 'due_date', op: 'is_none_of', values: [`..${day(0)}`, 'due_this_week'] },
+          { field: 'created', op: 'is_any_of', values: [`${day(-9)}..${day(-2)}`] },
+          { field: 'created', op: 'is_none_of', values: [`${day(-1)}..`] },
+          { field: 'updated', op: 'is_any_of', values: [`..${day(-7)}`, 'last_24h'] },
+          { field: 'team', op: 'is_any_of', values: [teamId] },
+          { field: 'team', op: 'is_none_of', values: [teamId] },
+          { field: 'team', op: 'is_empty' },
+          { field: 'milestone', op: 'is_any_of', values: [milestones.one] },
+          { field: 'milestone', op: 'is_none_of', values: [milestones.one, milestones.two] },
+          { field: 'milestone', op: 'is_empty' },
+          { field: 'parent', op: 'is_any_of', values: [made90[0] as string] },
+          { field: 'parent', op: 'is_not_empty' },
+          ...ISSUE_FILTER_RELATION_VALUES.map((value) => ({
+            field: 'relation' as const,
+            op: 'is_any_of' as const,
+            values: [value],
+          })),
+          { field: 'relation', op: 'is_none_of', values: ['blocked', 'blocking'] },
+          { field: 'relation', op: 'is_empty' },
+          { field: 'relation', op: 'is_not_empty' },
+        ] satisfies IssueFilterCondition[]
+      ).map(
+        (condition): IssueFilter => ({ version: ISSUE_FILTER_NESTED_VERSION, match: 'all', conditions: [condition] }),
+      ),
+      // Not Done, and either urgent or (unassigned and overdue).
+      {
+        version: ISSUE_FILTER_NESTED_VERSION,
+        match: 'all',
+        conditions: [{ field: 'status', op: 'is_none_of', values: ['done'] }],
+        groups: [
+          {
+            match: 'any',
+            conditions: [{ field: 'priority', op: 'is_any_of', values: ['urgent'] }],
+            groups: [
+              {
+                match: 'all',
+                conditions: [
+                  { field: 'assignee', op: 'is_empty' },
+                  { field: 'due_date', op: 'is_any_of', values: ['overdue'] },
+                ],
+              },
+            ],
+          },
         ],
       },
       { version: ISSUE_FILTER_VERSION, match: 'any', conditions: [] },
@@ -407,6 +523,27 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
         }),
         'Not a valid filter',
       ],
+      [
+        JSON.stringify({ version: 2, match: 'all', conditions: [{ field: 'milestone', op: 'is_empty' }] }),
+        'Not a valid filter',
+      ],
+      [
+        JSON.stringify({
+          version: 3,
+          match: 'all',
+          conditions: [{ field: 'due_date', op: 'is_any_of', values: ['2026-02-30..'] }],
+        }),
+        'Not a valid filter',
+      ],
+      [
+        JSON.stringify({
+          version: 3,
+          match: 'all',
+          conditions: [],
+          groups: [{ match: 'all', conditions: [], groups: [{ match: 'all', conditions: [], groups: [] }] }],
+        }),
+        'Not a valid filter',
+      ],
       ['x'.repeat(8001), '8000'],
     ];
     for (const [text, message] of bad) {
@@ -483,5 +620,28 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
     // And the cycle it names is not lost to the filter on a cycle of its own team.
     expect(cycles.now).not.toBe(cycles.elsewhere);
     expect(await db.select().from(cycle)).not.toHaveLength(0);
+  });
+
+  // Last too: it adds issues in a project the member can't see.
+  it('does not count a blocker the person cannot see', async () => {
+    const db = database.db;
+    const hiddenTeam = await createTeam(db, { workspaceId, name: 'Hidden team' });
+    const target = await createIssue(db, { projectId: projects[0] as string, creatorId: owner, title: 'Seen' });
+    const hidden = { projectId: hiddenTeam.defaultProjectId, creatorId: owner, status: 'todo' as const };
+    const blocker = await createIssue(db, { ...hidden, title: 'Hidden blocker' });
+    await createIssueRelation(db, {
+      issueId: blocker.id,
+      relatedIssueId: target.id,
+      type: 'blocks',
+      createdBy: owner,
+      workspaceId,
+    });
+    const filter = asParam({
+      version: ISSUE_FILTER_NESTED_VERSION,
+      match: 'all',
+      conditions: [{ field: 'relation', op: 'is_any_of', values: ['blocked'] }],
+    });
+    expect(await listed(filter)).toContain(target.id);
+    expect(await listed(filter, memberToken)).not.toContain(target.id);
   });
 });

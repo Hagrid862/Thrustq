@@ -17,6 +17,8 @@ import { IssueDescription } from './issue-description';
 import { fakeEngine } from './issue-picker-testing';
 
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
+const upload = vi.hoisted(() => vi.fn());
+vi.mock('../lib/attachment/upload', () => ({ uploadAttachment: upload }));
 
 const WORKSPACE = id('1');
 
@@ -545,5 +547,58 @@ describe('IssueDescription', () => {
       // Without an engine there is no draft to show at all: the copy is read-only.
       expect(screen.queryByRole('button', { name: 'Use mine' })).toBeNull();
     });
+  });
+});
+
+describe('IssueDescription attachments (#701)', () => {
+  afterEach(cleanup);
+
+  const FILE = new File(['x'], 'log.txt', { type: 'text/plain' });
+  const LINK = '[log.txt](/api/attachments/1)';
+  const section = () => screen.getByRole('region', { name: 'Description' });
+  const picker = () => section().querySelector(':scope > div > input[type="file"]') as HTMLInputElement;
+
+  it('adds a chosen file after the text of a description that was only read, and saves it', async () => {
+    upload.mockResolvedValue({ kind: 'done', markdown: LINK });
+    const { user, mutate } = setup({ description: 'Steps' });
+    await user.upload(picker(), FILE);
+
+    await waitFor(() => expect(field().value).toBe(`Steps\n\n${LINK}\n`));
+    expect(upload).toHaveBeenCalledWith({ issueId: ISSUE }, FILE);
+    await user.tab();
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        { issue_id: ISSUE, description: `Steps\n\n${LINK}\n`, base_version: 3 },
+        { over: 'Steps' },
+      ),
+    );
+  });
+
+  it('takes a file dropped on the description', async () => {
+    upload.mockResolvedValue({ kind: 'done', markdown: LINK });
+    setup();
+    fireEvent.drop(section(), { dataTransfer: { files: [FILE], types: ['Files'] } });
+    await waitFor(() => expect(field().value).toBe(`${LINK}\n`));
+  });
+
+  it('keeps the field while a file is on its way, then saves and closes when the person has left', async () => {
+    let done: (outcome: unknown) => void = () => {};
+    upload.mockImplementation(() => new Promise((resolve) => (done = resolve)));
+    const { user, mutate } = setup({ description: 'Steps' });
+    await user.upload(picker(), FILE);
+    await waitFor(() => expect(upload).toHaveBeenCalled());
+    act(() => field().blur());
+    expect(field()).toBeDefined();
+
+    await act(async () => done({ kind: 'done', markdown: LINK }));
+
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    expect(mutate.mock.calls.at(-1)?.[1]).toMatchObject({ description: `Steps\n\n${LINK}\n` });
+  });
+
+  it('offers nothing to attach to without a running engine', () => {
+    setup({ description: 'Some text', engine: null });
+    expect(screen.queryByRole('button', { name: 'Attach a file' })).toBeNull();
   });
 });

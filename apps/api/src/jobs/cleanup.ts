@@ -1,12 +1,15 @@
 import { Inject, Injectable, Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { SESSION_MAX_AGE_DAYS } from '@thrustq/shared';
-import { asc, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, asc, gt, inArray, type SQL, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
+import { AttachmentStorage } from '../attachment/attachment-storage.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { Database, type Db } from '../database/database.js';
 import {
   apiToken,
+  attachment,
+  attachmentTrash,
   clientMutationResult,
   invitation,
   notification,
@@ -31,6 +34,12 @@ export const MUTATION_RESULT_RETENTION_DAYS = 30;
 export const NOTIFICATION_RETENTION_DAYS = 90;
 /** #527: an entry of a webhook's delivery log is deleted 30 days after it was made, whatever became of it. */
 export const WEBHOOK_DELIVERY_RETENTION_DAYS = 30;
+/** #701: a file uploaded for an issue that was never made is deleted after a week. */
+export const UNCLAIMED_ATTACHMENT_RETENTION_DAYS = 7;
+/** #701: how old a note of unstored bytes is before they are removed: no upload takes this long. */
+export const ATTACHMENT_TRASH_GRACE_MINUTES = 60;
+/** Files removed from storage in one transaction, which holds their notes while the bucket answers. */
+export const ATTACHMENT_TRASH_BATCH_SIZE = 20;
 
 /** The scheduled cleanup of expired rows (data-model.md, Deletion). No payload: each run looks at the clock. */
 export const cleanupJob = defineJob({
@@ -52,7 +61,9 @@ export const cleanupJob = defineJob({
  * - client mutation results older than 30 days,
  * - webhook delivery log entries older than 30 days (#527),
  * - notifications older than 90 days (P10), each with a `delete` change, so a client that holds one drops it,
- * - workspaces whose deletion date has passed (#700), with everything in them (`workspace-purge.ts`).
+ * - workspaces whose deletion date has passed (#700), with everything in them (`workspace-purge.ts`),
+ * - files uploaded over a week ago for an issue that was never made (#701),
+ * - the stored bytes of deleted files and of uploads that never finished (#701).
  * Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP.
  */
 export const CLEANUP_TARGETS = {
@@ -77,9 +88,16 @@ export const CLEANUP_TARGETS = {
     table: webhookDelivery,
     expired: sql`${webhookDelivery.createdAt} <= now() - make_interval(days => ${WEBHOOK_DELIVERY_RETENTION_DAYS})`,
   },
+  unclaimedAttachments: {
+    table: attachment,
+    expired: sql`${attachment.issueId} is null and ${attachment.createdAt} <= now() - make_interval(days => ${UNCLAIMED_ATTACHMENT_RETENTION_DAYS})`,
+  },
 } satisfies Record<string, { table: PgTable; expired: SQL }>;
 
-export type CleanupResult = Record<keyof typeof CLEANUP_TARGETS | 'notifications' | 'workspaces', number>;
+export type CleanupResult = Record<
+  keyof typeof CLEANUP_TARGETS | 'notifications' | 'workspaces' | 'attachmentFiles',
+  number
+>;
 
 /**
  * Deletes rows matching `expired` in batches of `batchSize`, each its own statement. Rows another transaction holds
@@ -147,6 +165,58 @@ export async function deleteExpiredNotifications(
   return deleted;
 }
 
+/**
+ * Removes the bytes that `attachment_trash` notes (#701): those of deleted files at once, those of uploads that never
+ * finished after `ATTACHMENT_TRASH_GRACE_MINUTES`. A note goes only once its bytes are gone, so a bucket that is down
+ * delays the removal and loses nothing. Notes of a bucket that is no longer configured stay.
+ */
+export async function removeTrashedFiles(
+  db: Db,
+  storage: AttachmentStorage,
+  { batchSize = ATTACHMENT_TRASH_BATCH_SIZE, maxBatches = CLEANUP_MAX_BATCHES, signal, logger }: CleanupOptions = {},
+): Promise<number> {
+  const reachable = (['database', 's3'] as const).filter((kind) => storage.find(kind) !== null);
+  let removed = 0;
+  let failed = 0;
+  // A note whose bytes can't be removed stays; the run goes on past it.
+  let after: string | null = null;
+  for (let batch = 0; batch < maxBatches && !signal?.aborted; batch++) {
+    const { taken, gone } = await db.transaction(async (tx) => {
+      const notes = await tx
+        .select({ id: attachmentTrash.id, storage: attachmentTrash.storage })
+        .from(attachmentTrash)
+        .where(
+          and(
+            inArray(attachmentTrash.storage, reachable),
+            after === null ? undefined : gt(attachmentTrash.id, after),
+            sql`${attachmentTrash.createdAt} <= now() - make_interval(mins => ${ATTACHMENT_TRASH_GRACE_MINUTES})`,
+          ),
+        )
+        .orderBy(asc(attachmentTrash.id))
+        .limit(batchSize)
+        .for('update', { skipLocked: true });
+      const done: string[] = [];
+      for (const note of notes) {
+        try {
+          await storage.store(note.storage).delete(note.id);
+          done.push(note.id);
+        } catch (error) {
+          logger?.warn(`Removing the file ${note.id} failed: ${error instanceof Error ? error.message : error}`);
+        }
+      }
+      if (done.length > 0) await tx.delete(attachmentTrash).where(inArray(attachmentTrash.id, done));
+      after = notes.at(-1)?.id ?? after;
+      return { taken: notes.length, gone: done.length };
+    });
+    removed += gone;
+    failed += taken - gone;
+    // Nothing of a whole batch could be removed: the bucket is down, and the rest waits for a later run.
+    if (taken < batchSize || gone === 0) break;
+  }
+  if (failed > 0) logger?.error(`${failed} stored files could not be removed, and stay noted for the next run`);
+  return removed;
+}
+
 export interface CleanupOptions {
   readonly batchSize?: number;
   readonly maxBatches?: number;
@@ -154,6 +224,8 @@ export interface CleanupOptions {
   readonly signal?: AbortSignal;
   /** Says which workspace could not be removed. */
   readonly logger?: Logger;
+  /** Where attached files are. Without it their bytes are left for a run that has it. */
+  readonly storage?: AttachmentStorage;
 }
 
 /** One cleanup run. Idempotent: a second run right after deletes nothing more. */
@@ -164,6 +236,8 @@ export async function cleanUp(db: Db, options: CleanupOptions = {}): Promise<Cle
   }
   result.notifications = await deleteExpiredNotifications(db, options);
   result.workspaces = await purgeDueWorkspaces(db, options);
+  // Last, so that what the steps above deleted goes in this run.
+  result.attachmentFiles = options.storage ? await removeTrashedFiles(db, options.storage, options) : 0;
   return result;
 }
 
@@ -176,6 +250,7 @@ export class Cleanup implements OnModuleInit {
     private readonly jobs: Jobs,
     private readonly database: Database,
     @Inject(CONFIG) private readonly config: Config,
+    private readonly storage: AttachmentStorage,
   ) {}
 
   onModuleInit() {
@@ -186,9 +261,9 @@ export class Cleanup implements OnModuleInit {
   }
 
   async run(signal?: AbortSignal): Promise<CleanupResult> {
-    return cleanUp(this.database.db, { signal, logger: this.logger });
+    return cleanUp(this.database.db, { signal, logger: this.logger, storage: this.storage });
   }
 }
 
-@Module({ providers: [Cleanup], exports: [Cleanup] })
+@Module({ providers: [Cleanup, AttachmentStorage], exports: [Cleanup] })
 export class CleanupModule {}

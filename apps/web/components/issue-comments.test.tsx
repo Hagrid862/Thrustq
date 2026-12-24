@@ -11,9 +11,12 @@ import { ANA, BEN, DEE } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
-import { clearToasts } from '../lib/toast';
+import { clearToasts, getToasts } from '../lib/toast';
 import { IssueComments } from './issue-comments';
 import { fakeEngine, OFFLINE } from './issue-picker-testing';
+
+const upload = vi.hoisted(() => vi.fn());
+vi.mock('../lib/attachment/upload', () => ({ uploadAttachment: upload }));
 
 const WORKSPACE = id('1');
 const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
@@ -531,5 +534,54 @@ describe('IssueComments', () => {
       });
       expect(document.querySelector('.sr-only[aria-live="polite"]')?.textContent).toBe('');
     });
+  });
+});
+
+describe('IssueComments attachments (#701)', () => {
+  afterEach(() => {
+    cleanup();
+    clearToasts();
+    window.localStorage.clear();
+  });
+
+  const LINK = '![shot.png](/api/attachments/1)';
+  const SHOT = new File(['x'], 'shot.png', { type: 'image/png' });
+  const picker = (near: HTMLElement) => {
+    let node: HTMLElement | null = near;
+    while (node && !node.querySelector('input[type="file"]')) node = node.parentElement;
+    return node?.querySelector('input[type="file"]') as HTMLInputElement;
+  };
+
+  it('attaches to a new comment, and does not post it while the file is on its way', async () => {
+    let done: (outcome: unknown) => void = () => {};
+    upload.mockImplementation(() => new Promise((resolve) => (done = resolve)));
+    const { user, mutate } = setup();
+    await user.type(composer(), 'See this');
+    expect(screen.getByRole('button', { name: 'Attach a file' })).toBeDefined();
+    await user.upload(picker(composer()), SHOT);
+    await waitFor(() => expect(upload).toHaveBeenCalledWith({ issueId: ISSUE }, SHOT));
+
+    await user.click(send());
+    expect(mutate).not.toHaveBeenCalled();
+    expect(getToasts().map((entry) => entry.text)).toContain('Wait for the file to finish attaching.');
+
+    await act(async () => done({ kind: 'done', markdown: LINK }));
+    await user.click(send());
+    expect(mutate).toHaveBeenCalledWith(
+      'comment.create',
+      expect.objectContaining({ body: expect.stringContaining(`See this\n\n${LINK}`) }),
+    );
+  });
+
+  it('attaches while a comment is edited, and says why a file was not attached', async () => {
+    upload.mockResolvedValue({ kind: 'failed', message: 'Couldn’t attach “shot.png”. Try again.' });
+    const { user } = setup();
+    await user.click(within(thread('Comment by Ana')).getByRole('button', { name: 'Edit' }));
+    const field = screen.getByRole('textbox', { name: 'Edit comment' }) as HTMLTextAreaElement;
+    await user.upload(picker(field), SHOT);
+    await waitFor(() =>
+      expect(getToasts().map((entry) => entry.text)).toContain('Couldn’t attach “shot.png”. Try again.'),
+    );
+    expect(field.value).toBe('I will fix it');
   });
 });

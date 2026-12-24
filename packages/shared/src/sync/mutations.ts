@@ -970,7 +970,7 @@ export const initiativeUpdate = defineMutation({
   online: true,
 });
 
-/** By its creator, its owner or an owner of the workspace. Its projects stay; its updates go with it. */
+/** By its creator or an owner of the workspace. Its projects stay; its updates go with it. */
 export const initiativeDelete = defineMutation({
   name: 'initiative.delete',
   args: z.strictObject({ initiative_id: uuidSchema }),

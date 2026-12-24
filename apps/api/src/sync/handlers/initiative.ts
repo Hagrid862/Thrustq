@@ -83,8 +83,9 @@ export const initiativeEdit: MutationHandler<'initiative.update'> = async (args,
 };
 
 /**
- * `initiative.delete`: its creator, its owner or an owner of the workspace. The projects stay; the links to them and
- * the updates go, each with its change, so every copy drops what it held.
+ * `initiative.delete`: its creator or an owner of the workspace. Not its owner: any member may name themselves that, so
+ * it would let anyone delete anyone's initiative and the updates in it. The projects stay; the links to them and the
+ * updates go, each with its change, so every copy drops what it held.
  */
 export const initiativeDelete: MutationHandler<'initiative.delete'> = async ({ initiative_id }, context) => {
   const { tx, actor, permissions } = context;
@@ -95,9 +96,7 @@ export const initiativeDelete: MutationHandler<'initiative.delete'> = async ({ i
     .where(and(eq(initiative.id, initiative_id), eq(initiative.workspaceId, actor.workspaceId)))
     .for('update');
   if (!current) throw new NotFoundException();
-  if (current.creatorId !== actor.userId && current.ownerId !== actor.userId) {
-    await permissions.assertOwner(tx, actor);
-  }
+  if (current.creatorId !== actor.userId) await permissions.assertOwner(tx, actor);
 
   const links = await tx.delete(initiativeProject).where(eq(initiativeProject.initiativeId, current.id)).returning();
   const reports = await tx.delete(initiativeUpdate).where(eq(initiativeUpdate.initiativeId, current.id)).returning();

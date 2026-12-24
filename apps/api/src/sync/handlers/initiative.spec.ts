@@ -172,7 +172,7 @@ describe.runIf(hasTestDatabase)('initiatives', () => {
     expect((await linksOf(id)).map((link) => link.projectId)).toEqual([w.secret.id]);
   });
 
-  it('is deleted by its creator, its owner or a workspace owner, with its links and updates', async () => {
+  it('is deleted by its creator or a workspace owner, with its links and updates', async () => {
     const w = await world();
     const id = await created(w, w.member, { owner_id: w.insider });
     expect(
@@ -198,10 +198,19 @@ describe.runIf(hasTestDatabase)('initiatives', () => {
     for (const gone of [id, report, link?.id as string]) {
       expect((await changesOf(gone)).at(-1)?.op).toBe('delete');
     }
-    for (const userId of [w.insider, w.owner]) {
-      const other = await created(w, w.member, { owner_id: w.insider });
-      expect(await run(w, userId, 'initiative.delete', { initiative_id: other })).toMatchObject(applied);
-    }
+    const other = await created(w, w.member, { owner_id: w.insider });
+    expect(await run(w, w.owner, 'initiative.delete', { initiative_id: other })).toMatchObject(applied);
+  });
+
+  // Any member may change the owner, so the owner can't be who may delete.
+  it('is not made deletable by naming oneself its owner', async () => {
+    const w = await world();
+    const id = await created(w, w.member);
+    expect(await run(w, w.stranger, 'initiative.update', { initiative_id: id, owner_id: w.stranger })).toMatchObject(
+      applied,
+    );
+    expect(await run(w, w.stranger, 'initiative.delete', { initiative_id: id })).toMatchObject(rejected('forbidden'));
+    expect(await initiativeRow(id)).toBeDefined();
   });
 
   it('keeps an update for its author, who alone edits it; an owner may delete it', async () => {
@@ -226,6 +235,33 @@ describe.runIf(hasTestDatabase)('initiatives', () => {
     expect(await run(w, w.insider, 'initiative_update.delete', remove)).toMatchObject(rejected('forbidden'));
     expect(await run(w, w.owner, 'initiative_update.delete', remove)).toMatchObject(applied);
     expect(await reportsOf(id)).toEqual([]);
+  });
+
+  it('is not there for another workspace, whose owner knows its ids', async () => {
+    const w = await world();
+    const elsewhere = await world();
+    const id = await created(w, w.member);
+    const report = uuid7();
+    const args = { id: report, initiative_id: id, health: 'on_track', body: 'Fine' };
+    expect(await run(w, w.member, 'initiative_update.create', args)).toMatchObject(applied);
+    const before = [await initiativeRow(id), await reportsOf(id), await changesOf(id), await changesOf(report)];
+
+    const attempts: [string, Record<string, unknown>][] = [
+      ['initiative.update', { initiative_id: id, name: 'Planted' }],
+      ['initiative.delete', { initiative_id: id }],
+      ['initiative.add_project', { initiative_id: id, project_id: elsewhere.open.id }],
+      ['initiative.remove_project', { initiative_id: id, project_id: elsewhere.open.id }],
+      ['initiative_update.create', { ...args, id: uuid7() }],
+      ['initiative_update.edit', { initiative_update_id: report, body: 'Planted' }],
+      ['initiative_update.delete', { initiative_update_id: report }],
+    ];
+    for (const [name, attempt] of attempts) {
+      expect(await run(elsewhere, elsewhere.owner, name, attempt), name).toMatchObject(rejected('not_found'));
+    }
+    expect([await initiativeRow(id), await reportsOf(id), await changesOf(id), await changesOf(report)]).toEqual(
+      before,
+    );
+    expect(await linksOf(id)).toEqual([]);
   });
 
   it('loses its owner when they are removed from the workspace', async () => {

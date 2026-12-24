@@ -1,12 +1,15 @@
 'use client';
 
 import {
+  IconBell,
+  IconBellOff,
   IconDots,
   IconDownload,
   IconFilePlus,
   IconFolderSymlink,
   IconHistory,
   IconLink,
+  IconTemplate,
   IconTrash,
 } from '@tabler/icons-react';
 import { DOCUMENT_MAX_DEPTH, type SyncRow } from '@thrustq/shared';
@@ -25,14 +28,17 @@ import {
   selectSubDocuments,
 } from '../lib/document/documents';
 import { downloadMarkdown } from '../lib/document/download';
+import { selectDocumentSubscribed, sendDocumentChange } from '../lib/document/templates';
 import { useCreateDocument } from '../lib/document/use-document';
 import { copyWithToast } from '../lib/issue/copy';
 import { useIssueMutate } from '../lib/issue/use-issue-mutation';
 import { useRelativeTime } from '../lib/issue/use-now';
 import { routes } from '../lib/routes';
 import { useCommentAuthor, useQuery } from '../lib/store';
-import { useConnectionGuard, useSyncIdentity } from '../lib/sync/provider';
+import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { useNotReady } from '../lib/sync/use-not-ready';
+import { toast } from '../lib/toast';
 import { useDocumentTitle } from '../lib/use-document-title';
 import { ConfirmDialog } from './confirm-dialog';
 import { DocumentComments } from './document-comments';
@@ -56,6 +62,13 @@ const DocumentVersionsDialog = dynamic(
   { ssr: false },
 );
 
+const TemplateStarter = dynamic(() => import('./document-templates').then((module) => module.TemplateStarter), {
+  ssr: false,
+});
+const SaveTemplateDialog = dynamic(() => import('./document-templates').then((module) => module.SaveTemplateDialog), {
+  ssr: false,
+});
+
 const WORDS = { name: 'Text', placeholder: 'Start writing…', edit: 'Edit text' };
 
 /**
@@ -68,6 +81,7 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
   const { canEdit: connected, unavailable } = useConnectionGuard();
   const mutate = useIssueMutate();
   const create = useCreateDocument();
+  const needsConnection = useNeedsConnectionText();
   const id = document.id;
   const archived = useQuery(`document-archived:${id}`, (query) => selectDocumentArchived(query, id));
   const canEdit = connected && !archived;
@@ -84,7 +98,12 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
   const attach = useAttach({ documentId: id });
   const textNotReady = useNotReady(archived, 'Text');
   const titleNotReady = useNotReady(archived, 'Title');
-  const [dialog, setDialog] = useState<'move' | 'versions' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<'move' | 'versions' | 'template' | 'delete' | null>(null);
+  const engine = useSyncEngine();
+  const { online } = useConnectionGuard();
+  const subscribed = useQuery(`document-subscribed:${userId}:${id}`, (query) =>
+    selectDocumentSubscribed(query, userId ?? '', id),
+  );
   const close = () => setDialog(null);
   useDocumentTitle(`${document.title} · Thrustq`);
 
@@ -102,6 +121,12 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
   const remove = async () => {
     const handle = await mutate('document.delete', { document_id: id }, 'Document deleted');
     if (handle) router.push(routes.documents(workspace));
+  };
+
+  const follow = async () => {
+    const name = subscribed ? 'document.unsubscribe' : 'document.subscribe';
+    const problem = await sendDocumentChange(engine, name, { document_id: id });
+    toast(problem ?? (subscribed ? 'Unsubscribed.' : 'Subscribed.'));
   };
 
   const why = archived ? 'This project is archived.' : unavailable;
@@ -130,6 +155,22 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
       onSelect: () => downloadMarkdown(document.title, document.content),
     },
     { id: 'versions', label: 'Version history…', icon: IconHistory, onSelect: () => setDialog('versions') },
+    {
+      id: 'follow',
+      label: subscribed ? 'Unsubscribe' : 'Subscribe',
+      icon: subscribed ? IconBellOff : IconBell,
+      disabled: !online,
+      disabledReason: needsConnection,
+      onSelect: () => void follow(),
+    },
+    {
+      id: 'template',
+      label: 'Save as template…',
+      icon: IconTemplate,
+      disabled: !online,
+      disabledReason: needsConnection,
+      onSelect: () => setDialog('template'),
+    },
     {
       id: 'delete',
       label: 'Delete…',
@@ -190,6 +231,7 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
             {`In ${place} · edited ${edited} by ${editor?.name ?? 'Unknown member'}`}
             {archived && ' · This project is archived.'}
           </p>
+          {canEdit && document.content === '' && <TemplateStarter document={document} />}
           <SavedMarkdown
             id={id}
             value={document.content}
@@ -227,6 +269,7 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
         </div>
       </ShellContent>
       {dialog === 'move' && <MoveDocumentDialog document={document} onClose={close} />}
+      {dialog === 'template' && <SaveTemplateDialog document={document} onClose={close} />}
       {dialog === 'versions' && <DocumentVersionsDialog document={document} canEdit={canEdit} onClose={close} />}
       {dialog === 'delete' && (
         <ConfirmDialog

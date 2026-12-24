@@ -20,8 +20,8 @@ const PushSettings = dynamic(() => import('./push-settings').then((module) => mo
 /** What each type says, in the words of P7. The order is the order of the page. */
 const TYPE_TEXT: Record<NotificationType, { name: string; description: string }> = {
   assigned: { name: 'Assigned to you', description: 'An issue is assigned to you.' },
-  mentioned: { name: 'Mentions', description: 'Someone mentions you in a comment or in a description.' },
-  commented: { name: 'New comments', description: 'A new comment on an issue you are subscribed to.' },
+  mentioned: { name: 'Mentions', description: 'Someone mentions you in a comment, a description or a document.' },
+  commented: { name: 'New comments', description: 'A new comment on an issue or a document you are subscribed to.' },
   status_changed: { name: 'Status changes', description: 'The status of an issue you are subscribed to changes.' },
   reacted: {
     name: 'Reactions',

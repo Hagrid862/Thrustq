@@ -61,10 +61,10 @@ import { CreateTeamDialog } from './create-team-dialog';
 import { FavoritesSection } from './favorites-section';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
-import { InviteDialog } from './invite-dialog';
+import { LazyInviteDialog } from './lazy-invite-dialog';
+import { LazyShortcutSheet } from './lazy-shortcut-sheet';
 import { DropdownMenu, type MenuItems } from './menu';
 import { projectIconColors, projectIconOf } from './project-icon';
-import { ShortcutSheet } from './shortcut-sheet';
 import { SidebarItem, sidebarRow } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
 import { SyncIndicator } from './sync-indicator';
@@ -191,7 +191,7 @@ function WorkspaceMenu({
       />
       {dialog}
       {leave.dialog}
-      <ShortcutSheet open={keyboardOpen} onOpenChange={setKeyboardOpen} returnFocus={trigger} />
+      <LazyShortcutSheet open={keyboardOpen} onOpenChange={setKeyboardOpen} returnFocus={trigger} />
       <AppearanceDialog open={themeOpen} onOpenChange={setThemeOpen} returnFocus={trigger} />
     </>
   );
@@ -257,7 +257,7 @@ function InviteButton() {
         unavailable={canInvite ? undefined : needsConnection}
         onClick={() => setOpen(true)}
       />
-      <InviteDialog open={open} onOpenChange={setOpen} scope={scope} returnFocus={row} />
+      <LazyInviteDialog open={open} onOpenChange={setOpen} scope={scope} returnFocus={row} />
     </>
   );
 }

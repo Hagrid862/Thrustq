@@ -41,6 +41,58 @@ export function assigneeRequests(issues: readonly Issue[], assigneeId: string | 
     }));
 }
 
+/** `null` takes the date off. */
+export function dueDateRequests(issues: readonly Issue[], dueDate: string | null): BulkRequest[] {
+  return issues
+    .filter((issue) => issue.due_date !== dueDate)
+    .map((issue) => ({
+      issueId: issue.id,
+      request: { name: 'issue.set_due_date', args: { issue_id: issue.id, due_date: dueDate } },
+    }));
+}
+
+/** `null` takes the issues out of their cycle. */
+export function cycleRequests(issues: readonly Issue[], cycleId: string | null): BulkRequest[] {
+  return issues
+    .filter((issue) => issue.cycle_id !== cycleId)
+    .map((issue) => ({
+      issueId: issue.id,
+      request: { name: 'issue.set_cycle', args: { issue_id: issue.id, cycle_id: cycleId } },
+    }));
+}
+
+/**
+ * Giving several issues one parent, or none (`null`). One level only: an issue with sub-issues of its own can't go
+ * under another, and the parent can't go under itself, so those are left out.
+ */
+export function parentRequests(
+  issues: readonly Issue[],
+  parentId: string | null,
+  hasSubIssues: (issueId: string) => boolean,
+): BulkRequest[] {
+  return issues
+    .filter((issue) => issue.parent_id !== parentId)
+    .filter((issue) => parentId === null || (issue.id !== parentId && !hasSubIssues(issue.id)))
+    .map((issue) => ({
+      issueId: issue.id,
+      request: { name: 'issue.set_parent', args: { issue_id: issue.id, parent_id: parentId } },
+    }));
+}
+
+/** Follows or unfollows the issues that don't already stand that way. */
+export function subscribeRequests(
+  issues: readonly Issue[],
+  subscribed: boolean,
+  isSubscribed: (issueId: string) => boolean,
+): BulkRequest[] {
+  return issues
+    .filter((issue) => isSubscribed(issue.id) !== subscribed)
+    .map((issue) => ({
+      issueId: issue.id,
+      request: { name: subscribed ? 'issue.subscribe' : 'issue.unsubscribe', args: { issue_id: issue.id } },
+    }));
+}
+
 /**
  * Picking a label for several issues: it goes on every issue that doesn't have it, and when they all have it, it comes
  * off every one. A label is never half toggled, so the same pick twice undoes itself, as for one issue (P16 says nothing

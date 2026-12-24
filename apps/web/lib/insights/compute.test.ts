@@ -169,6 +169,11 @@ describe('time in a status', () => {
     expect(timeInStatus(reopened, 'backlog', now)).toBeNull();
   });
 
+  it('ends the running stay when the issue was archived', () => {
+    const archived = { ...reopened, issue: { ...reopened.issue, archived_at: at('2026-12-12') } };
+    expect(timeInStatus(archived, 'in_review', now)).toEqual({ days: 3 + 2, last: at('2026-12-12') });
+  });
+
   it('counts a change still queued from the issue’s last update', () => {
     const queued = timed('in_progress', [], { confirmed: 'todo', updated: '2026-12-11' });
     expect(statusStays(queued, now)).toEqual([

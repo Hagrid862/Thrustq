@@ -79,14 +79,23 @@ export type BarsResult = {
   records: IssueRecord[];
 };
 
-/** One dot: an issue's days (`value`) on its day, in the colour of its first segment. */
-export type Point = IssueRecord & { color: string; segment: string | null };
+/**
+ * One dot: an issue's days (`value`) on its day, in the colour of its first segment. `segment` is the name of that
+ * colour, which may be "Other"; `segmentNames` are all the segments the issue is in, for the CSV file.
+ */
+export type Point = IssueRecord & { color: string; segment: string | null; segmentNames: readonly string[] };
+
+/** Past this many dots they are one smear and slow to draw. */
+export const SCATTER_MAX = 1_500;
 
 export type ScatterResult = {
   kind: 'scatter';
   unit: 'days';
   /** Oldest first. */
   points: Point[];
+  /** The dots on screen and in the picture: at most `SCATTER_MAX` of `points`, which are the ones `kept` names. */
+  drawn: Point[];
+  kept: 'oldest' | 'latest';
   /** The first and last day of the horizontal axis. */
   from: string;
   to: string;
@@ -463,12 +472,21 @@ export function selectInsight(
       .map((record): Point => {
         // An issue with two labels is one dot, in the colour of the first of its series.
         const own = series.find(({ keys }) => keys.some((key) => record.segments.includes(key)));
-        return { ...record, color: own?.color ?? PLAIN_COLOR, segment: own?.name ?? null };
+        return {
+          ...record,
+          color: own?.color ?? PLAIN_COLOR,
+          segment: own?.name ?? null,
+          segmentNames: segmented ? record.segments.map(segmented.name) : [],
+        };
       });
+    // Of issue age the oldest are the largest values, the ones the chart is read for.
+    const kept = measure === 'age' ? 'oldest' : 'latest';
     return {
       kind: 'scatter',
       unit: 'days',
       points,
+      drawn: kept === 'oldest' ? points.slice(0, SCATTER_MAX) : points.slice(-SCATTER_MAX),
+      kept,
       from: from ?? earliest,
       to: today,
       series,

@@ -7,7 +7,14 @@ import { APP_TASK, KEYS, LOGIN, listRows, listStore, OPS_TASK } from '../store/l
 import { ANA, BEN, SECURITY } from '../store/sidebar-fixture';
 import type { TableRows } from '../store/tables';
 import { parseInsight } from './model';
-import { type BarsResult, formatDays, type InsightResult, type ScatterResult, selectInsight } from './select';
+import {
+  type BarsResult,
+  formatDays,
+  type InsightResult,
+  SCATTER_MAX,
+  type ScatterResult,
+  selectInsight,
+} from './select';
 
 const TODAY = '2026-12-20';
 
@@ -246,6 +253,23 @@ describe('issue age, time in status and the scatter plot', () => {
     expect(plot.stats.issues).toBe(2);
     // The axis starts with the range, not with the first dot.
     expect([plot.from, plot.to]).toEqual(['2026-09-28', TODAY]);
+  });
+
+  it('draws the oldest open issues of too many, and otherwise the latest', () => {
+    const [first] = (finished.issue as SyncRow<'issue'>[]).filter((issue) => issue.id === LOGIN);
+    const many = {
+      ...finished,
+      issue: Array.from({ length: SCATTER_MAX + 1 }, (_, n) => ({
+        ...(first as SyncRow<'issue'>),
+        id: id(`m${n}`),
+        status: 'todo' as const,
+        created_at: new Date(Date.parse('2026-01-01T00:00:00.000Z') + n * 60_000).toISOString(),
+      })),
+    };
+    const age = at('measure=age&chart=scatter', many) as ScatterResult;
+    expect([age.points.length, age.drawn.length, age.kept]).toEqual([SCATTER_MAX + 1, SCATTER_MAX, 'oldest']);
+    expect(age.drawn[0]?.id).toBe(id('m0'));
+    expect((at('measure=lead_time&chart=scatter') as ScatterResult).kept).toBe('latest');
   });
 
   it('keeps what is behind each bar', () => {

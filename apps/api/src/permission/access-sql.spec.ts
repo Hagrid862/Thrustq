@@ -117,6 +117,8 @@ const allowed: Record<string, string> = {
     "names the leak suite's people (`teamMember`, `projectMember`, …) as the owners of the API tokens that call the issue routes",
   'leak-suite/token-reach.spec.ts':
     "names the leak suite's people as the owners of the API tokens that call the routes",
+  'leak-suite/resource-api-paths.spec.ts':
+    "names the leak suite's people (`teamMember`, `projectMember`, …) as the owners of the API tokens that call the routes",
   'leak-suite/owner-actions.spec.ts': "names the leak suite's people as who sends the owner actions",
   'database/migrate.ts': 'names the tables a migration locks, one of them `workspace_member` (no access decision)',
   'leak-suite/roles.spec.ts': "names the roles suite's people and reads memberships to check what a change did",

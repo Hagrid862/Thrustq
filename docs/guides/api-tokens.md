@@ -24,7 +24,7 @@ You can have at most **20 active tokens** (not revoked and not expired); the 21s
 
 ## What a token can reach
 
-Tokens are **deny-by-default**. A request with `Authorization: Bearer` is refused with `403 forbidden` on every route unless that route opted in with `@AllowApiToken(...)`. Two routes are for the token itself; the rest are the [issue endpoints](api.md) of [#405](https://github.com/Hagrid862/Thrustq/issues/405):
+Tokens are **deny-by-default**. A request with `Authorization: Bearer` is refused with `403 forbidden` on every route unless that route opted in with `@AllowApiToken(...)`. Two routes are for the token itself; the rest are the [issue endpoints](api.md) of [#405](https://github.com/Hagrid862/Thrustq/issues/405) and [everything around issues](api.md#everything-around-issues) of [#713](https://github.com/Hagrid862/Thrustq/issues/713):
 
 | Route | Opens to |
 | --- | --- |
@@ -32,8 +32,9 @@ Tokens are **deny-by-default**. A request with `Authorization: Bearer` is refuse
 | `GET /api/tokens/self` | any valid token: its own `name`, `scope`, `expiresAt`, `lastUsedAt` (never the secret) |
 | `GET /api/workspaces/{workspaceId}/issues`, `…/teams`, `…/projects`, `…/members`, `…/labels`, `…/statuses`, `…/cycles`, `…/notifications`, `…/search`, `GET /api/issues/{idOrKey}` with `…/comments` and `…/activity` | any valid token (**read**) |
 | `POST /api/workspaces/{workspaceId}/issues`, `POST /api/workspaces/{workspaceId}/labels`, `PATCH /api/issues/{idOrKey}`, `POST` and `DELETE` on `/api/issues/{idOrKey}/labels` and `…/relations`, `POST …/comments`, `POST /api/notifications/read` | a token made with **Read and write** |
+| Initiatives, documents, projects, milestones, project updates, teams, cycles, labels, templates, saved views, files and the trash ([the list](api.md#everything-around-issues)) | reads with any valid token, writes with **Read and write** |
 
-Everything else stays with the browser session: the sync protocol (pull and push), the workspace export, invitations, webhooks (an owner manages them with the session, [#440](https://github.com/Hagrid862/Thrustq/issues/440)), creating a workspace, the impact routes, sign-in and sign-out, and `/api/tokens` itself. **A token can't create, list or revoke tokens**, so a leaked token can't mint a longer-lived one. A `Read and write` token can create and change issues, add comments, add and remove the labels and relations of an issue, make a new label and mark your notifications read, and nothing about people: no invitation, no membership, no project or team settings, no archiving or deleting.
+Everything else stays with the browser session: the sync protocol (pull and push), the workspace export, invitations and members, roles and access, creating, renaming and archiving projects and teams, webhooks and integrations (an owner manages them with the session, [#440](https://github.com/Hagrid862/Thrustq/issues/440)), creating a workspace, the impact routes, emptying the trash, deleting and merging labels, sign-in and sign-out, and `/api/tokens` itself. **A token can't create, list or revoke tokens**, so a leaked token can't mint a longer-lived one. A `Read and write` token does with content what you can do with it: it creates, changes, archives and deletes issues, documents and the other rows above, and, where your role allows it, changes a team's workflow settings, statuses and cycles. It does nothing about people, holds no secret and sends no data anywhere.
 
 The scope narrows an opted-in route: `read` is any valid token, `read_write` asks for a token made with that scope (a `read` token gets `403 "This API token can only read"`). The route says which it wants; it is never guessed from the HTTP method. A client that wants to know what its token may do asks `GET /api/tokens/self` and reads `scope`, instead of parsing messages.
 

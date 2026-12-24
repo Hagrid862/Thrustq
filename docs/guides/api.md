@@ -336,8 +336,37 @@ Send `Idempotency-Key: <1 to 128 printable characters>` (a UUID is fine) on a wr
 - **Requests:** 600 a minute per person, reads and writes, over all your tokens and the web app together (`429` with `Retry-After`; the number is the server's `PERSON_REQUEST_LIMIT`, see [rate limits](setup.md#rate-limits)).
 - **Writes:** also 60 a minute per token, over every write route (`429` with `Retry-After`).
 - The expensive reads (search, `q`) share three slots per process (see Search), and the same token's failed lookups count as for any route ([API tokens](api-tokens.md#what-401-403-and-429-mean)).
-- **Body size:** the write routes take up to **1 MB** of JSON (a description or a comment is at most 100,000 characters, which is more than 100 kB once it is escaped); the sync routes take up to 4 MB, and every other route keeps 100 kB. Over the limit is `400`.
+- **Body size:** the routes that write a long text (issues and comments, documents, project and initiative texts, templates, cycles) take up to **1 MB** of JSON (a description or a comment is at most 100,000 characters, which is more than 100 kB once it is escaped); the sync routes take up to 4 MB, and every other route keeps 100 kB. Over the limit is `400`.
 - A list page is at most 100 items, a create names at most 100 labels, and an issue answers at most 100 sub-issues (read more with `parent_id=` on the list) and 100 relations.
+
+## Everything around issues
+
+> Issue: [#713](https://github.com/Hagrid862/Thrustq/issues/713). The code is `apps/api/src/resource-api/`. The bodies and answers are the schemas of `packages/shared/src/resource-api.ts`, all in `apps/api/openapi.json`.
+
+The rows keep the names of the sync protocol (`snake_case`; [data model](../architecture/data-model.md)). **A read shows what the web app's copy of you holds**, through the same filter as the sync pull, and a row you can't see is `404`. **A write is the mutation the web app sends**, so [who may do what](../architecture/permissions.md) is the same, and it takes [`Idempotency-Key`](#retrying-safely-idempotency-key) like every write. Lists answer `{ "items", "next_cursor" }` with `limit` (1 to 100, default 50) and `cursor`. A delete answers `{ "id", "deleted": true }`. Reads need a `read` token, everything else `read_write`.
+
+| What | Routes (under `/api`) |
+| --- | --- |
+| Project overview | `GET`, `PATCH /projects/{id}`: description, icon, color, status, priority, `lead_id`, start and target date |
+| Milestones | `GET`, `POST /projects/{id}/milestones`; `PATCH`, `DELETE /milestones/{id}`. An issue takes `milestone_id` in its create and `PATCH` |
+| Project updates | `GET`, `POST /projects/{id}/updates` (newest first); `PATCH`, `DELETE /project-updates/{id}`; `…/comments`, `/project-update-comments/{id}`; `…/reactions`, `PUT` and `DELETE …/reactions/{emoji}` (`?comment_id=` for a comment's) |
+| Initiatives | `GET`, `POST /workspaces/{ws}/initiatives`; `GET`, `PATCH`, `DELETE /initiatives/{id}`; `PUT`, `DELETE …/projects/{projectId}`; `GET`, `POST …/updates`; `PATCH`, `DELETE /initiative-updates/{id}`. `project_ids` names only projects you see |
+| Documents | `GET`, `POST /workspaces/{ws}/documents` (`team_id`, `project_id`, `parent_id`; the list leaves out the text); `GET`, `PATCH`, `DELETE /documents/{id}`; `PUT …/location`; `POST …/restore`; `PUT`, `DELETE …/reactions/{emoji}`; `…/comments`, `/document-comments/{id}` with `…/resolution` and `…/reactions/{emoji}`; `GET …/versions`, `…/versions/{versionId}`; `GET /workspaces/{ws}/documents/trash`. New text takes the `content_version` you read: an older one is `409` |
+| Team settings | `GET /workspaces/{ws}/teams/{teamId}`; `PATCH …/settings`: estimate scale, triage, SLA hours, cycles (length, start day, cooldown, auto-add), auto-close and auto-archive. What you leave out stays |
+| Team statuses | `PATCH`, `DELETE …/teams/{teamId}/statuses/{statusId}` (`?move_to_id=`); `PUT …/statuses/order` |
+| Cycles | `GET`, `PATCH /cycles/{id}` (name, description, dates); `POST …/end` ends the running one |
+| Labels | `PATCH /labels/{id}`; a label is made with `description`, `parent_id` or `is_group` |
+| Templates and recurring issues | `GET`, `POST /workspaces/{ws}/templates`; `GET`, `PATCH`, `DELETE /templates/{id}`. `repeat` is the schedule of a recurring issue |
+| Saved views (custom filters) | `GET`, `POST /workspaces/{ws}/views`; `GET`, `PATCH`, `DELETE /views/{id}`. `GET /workspaces/{ws}/issues?view_id=` lists a view's issues; the list's other filters narrow it |
+| Issue lifecycle | `DELETE /issues/{key}` (to the trash), `POST …/restore`, `GET /workspaces/{ws}/trash`; `PUT`, `DELETE …/archive`; `POST …/duplicate` (`with_sub_issues` copies the ones that aren't archived, and is `409` when there are more than 50); `PUT …/duplicate-of`. `PATCH` takes `snoozed_until` (triage) |
+| Comments, reminders, subscription | `PATCH`, `DELETE /issues/{key}/comments/{id}` (your own); `PUT`, `DELETE …/reminder`; `PUT`, `DELETE …/subscription`. Threads and reactions are [below](#threads-and-reactions) |
+| Files | `GET /issues/{key}/attachments`, `GET /documents/{id}/attachments`, `GET`, `DELETE /attachments/{id}`; `POST /issues/{issueId}/attachments`, `/documents/{id}/attachments`, `/workspaces/{ws}/attachments` with the file as `application/octet-stream`, 10 MB at most, its name percent-encoded in `X-File-Name`. These two upload paths take the issue's id, not its key |
+| Git links | `GET /issues/{key}/git-links` |
+| Notifications | `PUT /notifications/{id}/snooze` (`{ "until" }`, `null` wakes it), `DELETE /notifications/{id}` |
+
+An issue answers its planning fields too: `milestone_id`, `snoozed_until`, `sla_started_at`, `sla_breaches_at`, `sla_completed_at` and `completed_at`.
+
+**Not in the API:** members, invitations, roles and access; creating, renaming and archiving projects and teams; webhooks, integrations and export; emptying the trash; deleting and merging labels; moving an issue to another project; favorites, notification preferences and other settings of the web app; CSV import (create the issues); insights (the web app computes them from its own copy).
 
 ## Notifications (the Inbox)
 

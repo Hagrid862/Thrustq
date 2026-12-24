@@ -169,7 +169,7 @@ A file attached to an issue (#701) or a [document](#document-document_comment-do
 | `linked_at` | `timestamptz` | Null until the cleanup first finds a text that links to the file |
 | `created_at` | `timestamptz` | |
 
-- **Who reads it** (`GET /api/attachments/{attachmentId}`, session only): whoever can see its issue **now**, checked on every request. A file with no issue: its uploader, while a current member. Anyone else gets 404. A link decides nothing: a link copied into another issue shows the file only to who can see the file's own issue.
+- **Who reads it** (`GET /api/attachments/{attachmentId}`, session or API token): whoever can see its issue **now**, checked on every request. A file with no issue: its uploader, while a current member. Anyone else gets 404. A link decides nothing: a link copied into another issue shows the file only to who can see the file's own issue.
 - **Who adds one:** whoever can see the issue, in a project that isn't archived (`POST /api/issues/{issueId}/attachments`); any current member for an issue that isn't made yet (`POST /api/workspaces/{workspaceId}/attachments`). Plain endpoints, online; the body is the file's bytes, the name is in the `X-File-Name` header.
 - **Documents:** the same rules with the document in place of the issue (`POST /api/documents/{documentId}/attachments`); `document.create` and `document.set_content` claim.
 - **Claiming:** `issue.create` gives the new issue every file without an issue that its description links to, if the person who creates it uploaded it in this workspace.

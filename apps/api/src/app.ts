@@ -32,18 +32,25 @@ function isSyncJson(incoming: IncomingMessage): boolean {
 }
 
 /**
- * A JSON body sent to a route that writes an issue or a comment (`POST` or `PATCH` on `/api/issues/…` or
- * `/api/workspaces/{id}/issues`). A description or a comment is up to 100,000 characters, which is over the default
- * limit once it is escaped, so these routes take up to `ISSUE_API_BODY_BYTES` (1 MB). Nothing else does.
+ * The routes whose body holds a long text: a description, a comment, a document, a template with its sub-issues. A text
+ * is up to 100,000 characters, which is over the default limit once it is escaped.
  */
-function isIssueWriteJson(incoming: IncomingMessage): boolean {
+const LONG_TEXT_ROUTES: readonly RegExp[] = [
+  /^\/api\/issues\//,
+  /^\/api\/workspaces\/[^/]+\/(issues|documents|templates|initiatives)\/?$/,
+  /^\/api\/(projects|milestones|project-updates|project-update-comments)\//,
+  /^\/api\/(initiatives|initiative-updates|documents|document-comments|templates|cycles)\//,
+];
+
+/**
+ * A JSON body sent to a route that writes such a text (`LONG_TEXT_ROUTES`): these take up to `ISSUE_API_BODY_BYTES`
+ * (1 MB). Nothing else does.
+ */
+function isLongTextJson(incoming: IncomingMessage): boolean {
   const request = incoming as Request;
-  if (request.method !== 'POST' && request.method !== 'PATCH') return false;
+  if (!['POST', 'PATCH', 'PUT'].includes(request.method)) return false;
   const path = request.path.toLowerCase();
-  return (
-    (path.startsWith('/api/issues/') || /^\/api\/workspaces\/[^/]+\/issues\/?$/.test(path)) &&
-    Boolean(request.is('application/json'))
-  );
+  return LONG_TEXT_ROUTES.some((route) => route.test(path)) && Boolean(request.is('application/json'));
 }
 
 /** A picture sent to a route that takes one (#700): `PUT` of the person's avatar or a workspace's logo. */
@@ -82,14 +89,14 @@ export function configureApp(app: INestApplication) {
   (app as NestExpressApplication).useBodyParser('raw', { limit: GITHUB_WEBHOOK_MAX_BYTES, type: isSignedDelivery });
   // Three JSON parsers, all registered before Nest's own, which they then replace. The first reads only the sync
   // routes, up to the protocol's limit (4 MB, sync-protocol.md "Push request"). The second reads only the routes that
-  // write an issue or a comment, up to 1 MB (`ISSUE_API_BODY_BYTES`). The third reads every other route with the
+  // write a long text, up to 1 MB (`ISSUE_API_BODY_BYTES`). The third reads every other route with the
   // default limit (100 kB), so the routes before sign-in don't parse large bodies; each skips a body one before it
   // already read. Over a limit the answer is `400 bad_request` (`common/errors.ts`).
   const express = app as NestExpressApplication;
   // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
   express.useBodyParser('json', { limit: SYNC_LIMITS.requestBytes, type: isSyncJson });
   // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
-  express.useBodyParser('json', { limit: ISSUE_API_BODY_BYTES, type: isIssueWriteJson });
+  express.useBodyParser('json', { limit: ISSUE_API_BODY_BYTES, type: isLongTextJson });
   // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
   express.useBodyParser('json', { limit: DEFAULT_JSON_LIMIT });
   // Pictures arrive as their own bytes, on the two upload routes only.

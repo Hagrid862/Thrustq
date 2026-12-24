@@ -40,7 +40,7 @@ describe('recently viewed issues (#699)', () => {
   it('forgets everyone but the person named', () => {
     recordRecentIssue('w', 'ana', 'a');
     recordRecentIssue('w', 'ben', 'b');
-    clearRecentIssues({ workspaceId: 'w', userId: 'ben' });
+    clearRecentIssues([{ workspaceId: 'w', userId: 'ben' }]);
     expect(recentIssueIds('w', 'ana')).toEqual([]);
     expect(recentIssueIds('w', 'ben')).toEqual(['b']);
   });

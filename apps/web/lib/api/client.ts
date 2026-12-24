@@ -19,7 +19,8 @@ type PathOption<O> = O extends { parameters: { path: infer T } } ? { path: T } :
 type QueryOption<O> = O extends { parameters: { query?: infer T } }
   ? [Exclude<T, undefined>] extends [never]
     ? { query?: never }
-    : undefined extends T
+    : // Left out when every parameter is optional, as `workspace_id` alone is (#716).
+      Record<never, never> extends Exclude<T, undefined>
       ? { query?: Exclude<T, undefined> }
       : { query: T }
   : { query?: never };

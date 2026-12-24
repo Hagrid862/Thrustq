@@ -43,11 +43,10 @@ const invitation = (email: string | null = 'ana@example.test') => ({
   createdAt: '2026-12-12T12:00:00.000Z',
 });
 
-const result = (email: string, status: string, inOtherWorkspace = false) => ({
+const result = (email: string, status: string) => ({
   email,
   status,
   invitation: status === 'invited' || status === 'resent' ? invitation(email) : null,
-  inOtherWorkspace,
 });
 
 function setup({ scope = workspace, status = online }: { scope?: InviteScope; status?: SyncStatus } = {}) {
@@ -187,20 +186,6 @@ describe('InviteDialog', () => {
       expect(document.activeElement).toBe(emails());
       await user.type(emails(), 'x');
       expect(emails().getAttribute('aria-invalid')).toBeNull();
-    });
-
-    it('keeps the dialog open to tell an address is in another workspace, though the invitation went out', async () => {
-      api.mockResolvedValue({ results: [result('a@example.test', 'invited', true)] });
-      const { user, onOpenChange } = setup();
-      await user.type(emails(), 'a@example.test');
-      await user.click(send());
-      expect(await screen.findByRole('status')).toHaveProperty(
-        'textContent',
-        'a@example.test is in another workspace and can’t join until they leave it.',
-      );
-      expect(onOpenChange).not.toHaveBeenCalled();
-      expect(toast).toHaveBeenCalledWith('Invitation sent to a@example.test');
-      expect(emails().value).toBe('');
     });
 
     it('adds a member of the workspace to the team directly, with no invitation', async () => {

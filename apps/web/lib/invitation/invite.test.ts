@@ -14,7 +14,6 @@ import {
   inviteByEmail,
   inviteTitle,
   listPendingInvitations,
-  otherWorkspaceText,
   parseEmails,
   revokeInvitation,
   scopeBody,
@@ -148,7 +147,6 @@ describe('words', () => {
       email: 'a@x.test',
       status,
       invitation: null,
-      inOtherWorkspace: false,
     });
     expect(emailProblem(result('invalid_email'), team)).toBe('Invalid email');
     expect(emailProblem(result('already_in_scope'), workspace)).toBe('Already in this workspace');
@@ -160,10 +158,6 @@ describe('words', () => {
   it('says what was sent', () => {
     expect(sentText(['a@x.test'])).toBe('Invitation sent to a@x.test');
     expect(sentText(['a@x.test', 'b@x.test'])).toBe('2 invitations sent');
-  });
-
-  it('tells which workspace the address is in', () => {
-    expect(otherWorkspaceText('a@x.test')).toBe('a@x.test is in another workspace and can’t join until they leave it.');
   });
 
   it.each([

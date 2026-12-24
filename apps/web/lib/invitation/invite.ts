@@ -9,6 +9,7 @@ import {
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
 import { NEEDS_CONNECTION_TEXT } from '../sync/connection-guard';
+import { inWorkspace } from '../workspace/acting';
 
 /**
  * The owner's side of invitations (F2, #98): what the Invite dialog and the pending list ask the API, and the words
@@ -187,7 +188,8 @@ export function inviteByEmail(
   scope: InvitationScope,
   role?: WorkspaceRole,
 ): Promise<Attempt<CreateEmailInvitationsResult>> {
-  return attempt(() => api('post', '/api/invitations', { body: { emails, ...scope, ...(role ? { role } : {}) } }));
+  const body = { emails, ...scope, ...(role ? { role } : {}) };
+  return attempt(async () => api('post', '/api/invitations', { body, ...(await inWorkspace()) }));
 }
 
 /** What the dialog says about the role chosen. */
@@ -211,14 +213,18 @@ export function keptRoleText(email: string): string {
 
 /** `POST /api/invitations/link`: a link for one person, shown once. Never throws. */
 export function createInviteLink(scope: InvitationScope): Promise<Attempt<string>> {
-  return attempt(async () => (await api('post', '/api/invitations/link', { body: scope })).link);
+  return attempt(async () => {
+    const options = { body: scope, ...(await inWorkspace()) };
+    return (await api('post', '/api/invitations/link', options)).link;
+  });
 }
 
 /** `GET /api/invitations`: the pending ones, of the team or project when the scope names one. Never throws. */
 export function listPendingInvitations(scope: InvitationScope, signal?: AbortSignal): Promise<Attempt<Invitation[]>> {
-  return attempt(
-    async () => (await api('get', '/api/invitations', { query: scope, ...(signal ? { signal } : {}) })).invitations,
-  );
+  return attempt(async () => {
+    const query = { ...scope, ...(await inWorkspace()).query };
+    return (await api('get', '/api/invitations', { query, ...(signal ? { signal } : {}) })).invitations;
+  });
 }
 
 /** `DELETE /api/invitations/{id}`. Never throws. */
@@ -245,11 +251,6 @@ export function emailProblem(
 export function sentText(emails: readonly string[]): string {
   const [first] = emails;
   return emails.length === 1 && first ? `Invitation sent to ${first}` : `${emails.length} invitations sent`;
-}
-
-/** The hint under a sent address that belongs to another workspace (D19): the invitation went out all the same. */
-export function otherWorkspaceText(email: string): string {
-  return `${email} is in another workspace and can’t join until they leave it.`;
 }
 
 /**

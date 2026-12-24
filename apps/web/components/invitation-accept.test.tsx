@@ -304,26 +304,6 @@ describe('InvitationAccept', () => {
     });
   });
 
-  describe('blocked by one workspace per person (D19)', () => {
-    const blocked: Setup = { lookup: { kind: 'blocked', invitation: details }, visitor: member };
-
-    it('says so and offers only "Go to My issues" in the person\'s own workspace', async () => {
-      open(blocked);
-      const title = await heading("You're already in a workspace");
-      await waitFor(() => expect(document.activeElement).toBe(title));
-      expect(screen.getByText(/one workspace per person/)).toBeTruthy();
-      expect(screen.getByRole('link', { name: 'Go to My issues' }).getAttribute('href')).toBe('/other/my-issues');
-      expect(screen.queryByRole('button')).toBeNull();
-      expect(readInvitationToken()).toBeUndefined();
-    });
-
-    it('shows blocked when Accept says so', async () => {
-      const { user } = open({ accept: { kind: 'blocked' }, visitor: member });
-      await user.click(await screen.findByRole('button', { name: 'Accept invitation' }));
-      await heading("You're already in a workspace");
-    });
-  });
-
   describe('expired, revoked, used', () => {
     it.each([
       ['expired', /run out/],

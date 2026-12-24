@@ -8,6 +8,7 @@ import { checkSession } from '../lib/auth/session-gate';
 import { prepareSignOut, signOut as signOutAndForget } from '../lib/auth/sign-out';
 import { safeReportError } from '../lib/report-error';
 import { routes } from '../lib/routes';
+import { lastWorkspaceId } from '../lib/sync/identity-hint';
 import type { createWorkspace } from '../lib/workspace/create-workspace';
 import { AuthHeading } from './auth-heading';
 import { Button } from './button';
@@ -44,8 +45,8 @@ type Props = {
 const replace = (path: string) => window.location.replace(path);
 
 /**
- * The start page, `/` (F1 steps 3 to 7). `GET /api/auth/me` decides: someone in a workspace goes on to My issues and
- * never sees anything else here; someone who may create one gets `[WS-CREATE]`; everyone else the invite-only state.
+ * The start page, `/` (F1 steps 3 to 7). `GET /api/auth/me` decides: someone in a workspace goes on to My issues (of the
+ * one opened last, #716) and never sees anything else here; someone who may create one gets `[WS-CREATE]`; everyone else the invite-only state.
  * Signed out, the API client sends them to sign-in. Nothing is drawn until the answer is there, so no screen flashes.
  */
 export function StartScreen({
@@ -68,10 +69,13 @@ export function StartScreen({
   useEffect(() => {
     let active = true;
     load().then(
-      ({ user, workspace, canCreateWorkspace }) => {
+      ({ user, workspace, workspaces, canCreateWorkspace }) => {
         if (!active) return;
-        if (workspace) {
-          navigate(routes.myIssues(workspace.slug));
+        // The workspace opened last on this device (#716), else the one joined first.
+        const last = lastWorkspaceId(user.id);
+        const open = workspaces.find(({ id }) => id === last) ?? workspace;
+        if (open) {
+          navigate(routes.myIssues(open.slug));
           return;
         }
         const count = takeDiscarded();
@@ -110,7 +114,6 @@ export function StartScreen({
             <WorkspaceCreateForm
               create={create}
               onCreated={navigate}
-              onOpenWorkspace={() => navigate('/')}
               onInviteOnly={() => setState({ kind: 'invite-only', email: state.email })}
             />
             <div className="flex flex-col gap-8">

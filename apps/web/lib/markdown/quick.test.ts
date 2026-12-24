@@ -45,9 +45,9 @@ describe('quick texts', () => {
 
   it('are kept for their person and dropped for anyone else', () => {
     quick.rememberQuick('a');
-    quick.forgetQuick(ada);
+    quick.forgetQuick([ada]);
     expect(quick.isQuick('a')).toBe(true);
-    quick.forgetQuick(ben);
+    quick.forgetQuick([ben]);
     expect(localStorage.getItem(KEY)).toBeNull();
     quick.rememberQuick('a');
     quick.forgetQuick();

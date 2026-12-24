@@ -111,6 +111,8 @@ export const shortcuts = defineShortcuts({
   'open.team': sequence('o', 't', 'Open team…'),
   'open.view': sequence('o', 'v', 'Open view…'),
   'open.favorite': sequence('o', 'f', 'Open favorite…'),
+  /** For someone in several workspaces (#716). */
+  'open.workspace': sequence('o', 'w', 'Switch workspace…'),
 
   /** Handled by the `Esc` order of the registry (`registerEscape`), not as an ordinary shortcut. */
   close: { scope: 'global', label: 'Close / go back', keys: [{ key: 'Escape' }] },

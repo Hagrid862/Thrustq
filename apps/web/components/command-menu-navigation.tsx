@@ -1,17 +1,23 @@
 'use client';
 
-import { IconEdit, IconLogout, IconPlus, IconTarget, IconUserPlus } from '@tabler/icons-react';
+import { IconBuilding, IconEdit, IconLogout, IconPlus, IconTarget, IconUserPlus } from '@tabler/icons-react';
 import { isWorkspaceAdmin } from '@thrustq/shared';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
 import type { Command, CommandSource } from '../lib/command-menu/commands';
-import { navigationCommands, selectNavigationTargets } from '../lib/command-menu/navigation';
+import {
+  navigationCommands,
+  selectNavigationTargets,
+  workspaceCommand,
+  workspaceStep,
+} from '../lib/command-menu/navigation';
 import { useInviteScope } from '../lib/invitation/scope';
-import { routes } from '../lib/routes';
+import { createWorkspacePath, routes } from '../lib/routes';
 import { useQuery, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { readThemeChoice } from '../lib/theme';
+import { openWorkspacePage, useWorkspaces } from '../lib/workspace/use-workspaces';
 import { useRegisterCommands } from './command-menu-provider';
 import { useCreateIssue } from './create-issue-provider';
 import { CreateProjectDialog } from './create-project-dialog';
@@ -49,6 +55,7 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
   const signOut = useRef(start);
   signOut.current = start;
   const hasTeams = targets.teams.length > 0;
+  const remembered = useWorkspaces();
 
   const source = useMemo<CommandSource | null>(() => {
     if (!userId) return null;
@@ -108,18 +115,51 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
     };
     const manages = isWorkspaceAdmin(role);
     const guest = role === 'guest';
+    const others = (remembered?.workspaces ?? []).filter((row) => row.slug !== workspace);
+    const switching: Command[] =
+      others.length === 0
+        ? []
+        : [
+            {
+              id: 'go:workspace',
+              title: 'Switch workspace…',
+              group: 'navigation',
+              icon: IconBuilding,
+              shortcut: 'open.workspace',
+              opensStep: true,
+              run: () => workspaceStep(others, openWorkspacePage),
+            },
+            ...others.map((row) => workspaceCommand(row, openWorkspacePage, false)),
+          ];
+    const newWorkspace: Command[] = remembered?.canCreate
+      ? [
+          {
+            id: 'create-workspace',
+            title: 'Create workspace',
+            group: 'actions',
+            icon: IconPlus,
+            keywords: ['new', 'add'],
+            run: (menu) => {
+              menu.close();
+              openWorkspacePage(createWorkspacePath);
+            },
+          },
+        ]
+      : [];
     return {
       id: 'workspace',
       commands: [
         create,
         ...(manages ? [...(hasTeams ? [createOf('project')] : []), createOf('team'), invite] : []),
         ...(guest ? [] : [initiative]),
+        ...newWorkspace,
         themeCommand(readThemeChoice),
         signOutCommand,
         ...navigationCommands({ workspace, manages, guest, targets, go: (href) => router.push(href) }),
+        ...switching,
       ],
     };
-  }, [userId, workspace, role, targets, hasTeams, createIssue, router, online, needsConnection]);
+  }, [userId, workspace, role, targets, hasTeams, createIssue, router, online, needsConnection, remembered]);
 
   useRegisterCommands(source);
 

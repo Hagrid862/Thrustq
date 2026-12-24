@@ -11,6 +11,7 @@ import type {
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
 import { NEEDS_CONNECTION_TEXT } from '../sync/connection-guard';
+import { inWorkspace } from '../workspace/acting';
 
 /**
  * The owner's side of webhooks (#446, P12 to P14): what the "Webhooks" page asks the API, and the words it uses. Webhooks
@@ -113,12 +114,15 @@ async function attempt<T>(run: () => Promise<T>): Promise<Attempt<T>> {
 
 /** `GET /api/webhooks`. Never throws. */
 export function listWebhooks(signal?: AbortSignal): Promise<Attempt<Webhook[]>> {
-  return attempt(async () => (await api('get', '/api/webhooks', signal ? { signal } : {})).webhooks);
+  return attempt(async () => {
+    const options = { ...(signal ? { signal } : {}), ...(await inWorkspace()) };
+    return (await api('get', '/api/webhooks', options)).webhooks;
+  });
 }
 
 /** `POST /api/webhooks`: the secret is in the answer, once. Never throws. */
 export function createWebhook(input: CreateWebhook): Promise<Attempt<WebhookWithSecret>> {
-  return attempt(() => api('post', '/api/webhooks', { body: input }));
+  return attempt(async () => api('post', '/api/webhooks', { body: input, ...(await inWorkspace()) }));
 }
 
 /** `PATCH /api/webhooks/{webhookId}`. Never throws. */

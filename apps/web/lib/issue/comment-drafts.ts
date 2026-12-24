@@ -141,15 +141,15 @@ export function followOtherTabs(owner: DraftOwner, tabs: OtherTabs): () => void 
 }
 
 /**
- * Removes every draft and pending post of every person (sign-out). With `keep`, those of that person in that workspace
+ * Removes every draft and pending post of every person (sign-out). Those of a person in a workspace named by `keep`
  * stay.
  */
-export function clearCommentDrafts(keep?: Pick<DraftOwner, 'userId' | 'workspaceId'>): void {
+export function clearCommentDrafts(keep: readonly Pick<DraftOwner, 'userId' | 'workspaceId'>[] = []): void {
   try {
     for (const key of Object.keys(window.localStorage)) {
       const prefix = [PREFIX, PENDING_PREFIX, RETURNED_PREFIX].find((candidate) => key.startsWith(candidate));
       if (!prefix) continue;
-      if (keep && key.startsWith(`${prefix}${keep.userId}:${keep.workspaceId}:`)) continue;
+      if (keep.some(({ userId, workspaceId }) => key.startsWith(`${prefix}${userId}:${workspaceId}:`))) continue;
       window.localStorage.removeItem(key);
     }
   } catch {

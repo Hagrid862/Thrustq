@@ -42,7 +42,7 @@ import { currentCycleOf, todayOf } from '../lib/cycle/cycles';
 import { useUnreadInboxCount } from '../lib/inbox/use-inbox';
 import { useInviteScope } from '../lib/invitation/scope';
 import { useNow } from '../lib/issue/use-now';
-import { routes } from '../lib/routes';
+import { createWorkspacePath, routes } from '../lib/routes';
 import {
   selectSidebarTeams,
   selectVisibleTeams,
@@ -61,6 +61,7 @@ import { needsReload } from '../lib/sync/status';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { useRefusedChange } from '../lib/sync/use-refused-change';
 import { nestTeams } from '../lib/team/tree';
+import { openWorkspacePage, useWorkspaces } from '../lib/workspace/use-workspaces';
 import { AppearanceDialog } from './appearance-dialog';
 import { Avatar } from './avatar';
 import { useOpenIssueSearch } from './command-menu-provider';
@@ -123,7 +124,40 @@ function WorkspaceMenu({
     sidebar?.setDrawerOpen(false);
     router.push(href);
   };
+  const remembered = useWorkspaces();
+  const workspaces = remembered?.workspaces ?? [];
+  // Only for someone who has another to go to, or may make one (#716).
+  const switcher = workspaces.length > 1 || remembered?.canCreate === true;
   const items: MenuItems = [
+    ...(switcher
+      ? [
+          {
+            id: 'workspaces',
+            label: 'Workspaces',
+            items: [
+              ...workspaces.map((row) => ({
+                id: `workspace-${row.id}`,
+                label: row.name,
+                checked: row.slug === workspace,
+                exclusive: true,
+                onSelect: () => {
+                  if (row.slug !== workspace) openWorkspacePage(routes.myIssues(row.slug));
+                },
+              })),
+              ...(remembered?.canCreate
+                ? [
+                    {
+                      id: 'create-workspace',
+                      label: 'Create workspace',
+                      icon: IconPlus,
+                      onSelect: () => openWorkspacePage(createWorkspacePath),
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : []),
     {
       id: 'pages',
       items: [

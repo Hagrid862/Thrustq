@@ -1,6 +1,7 @@
 import type { SaveSentryIntegration, SentryIntegrationState } from '@thrustq/shared';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
+import { inWorkspace } from '../workspace/acting';
 
 /** The owner's side of the Sentry integration (#707). Plain endpoints, online only. Plain TypeScript with no React. */
 
@@ -18,13 +19,16 @@ async function attempt(run: () => Promise<SentryIntegrationState>): Promise<Sent
 }
 
 export function readSentry(signal?: AbortSignal): Promise<SentryAttempt> {
-  return attempt(() => api('get', '/api/integrations/sentry', signal ? { signal } : {}));
+  return attempt(async () => {
+    const options = { ...(signal ? { signal } : {}), ...(await inWorkspace()) };
+    return api('get', '/api/integrations/sentry', options);
+  });
 }
 
 export function saveSentry(body: SaveSentryIntegration): Promise<SentryAttempt> {
-  return attempt(() => api('put', '/api/integrations/sentry', { body }));
+  return attempt(async () => api('put', '/api/integrations/sentry', { body, ...(await inWorkspace()) }));
 }
 
 export function disconnectSentry(): Promise<SentryAttempt> {
-  return attempt(() => api('delete', '/api/integrations/sentry'));
+  return attempt(async () => api('delete', '/api/integrations/sentry', await inWorkspace()));
 }

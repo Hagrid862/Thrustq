@@ -9,10 +9,9 @@ const text = z.string().transform((value) => value.replaceAll('\u0000', ''));
 /** An http(s) address in its parsed form, which holds no space, `<` or `>`; anything else is left out. */
 const webUrl = z
   .string()
-  .max(2000)
   .nullish()
   .transform((value) => {
-    const url = value ? URL.parse(value) : null;
+    const url = value && value.length <= 2000 ? URL.parse(value) : null;
     return url && (url.protocol === 'https:' || url.protocol === 'http:') ? url.href : null;
   });
 

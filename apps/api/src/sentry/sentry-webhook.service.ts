@@ -51,6 +51,7 @@ export class SentryWebhookService {
     }
     const found = readSentry(request.resource, payload);
     if (found) await this.createIssue(integration, found);
+    else this.logger.debug(`sentry integration ${integration.id}: nothing to make an issue of`);
     return { status: 'ok' };
   }
 
@@ -58,9 +59,18 @@ export class SentryWebhookService {
    * The issue of a Sentry issue, made once, as the owner who entered the secret, with the handler of `issue.create` so it
    * is numbered, logged and synced like any other. The integration's row is locked, so two alerts of one Sentry issue
    * that arrive together make one. Nothing is made in an archived project or in a workspace that is being deleted.
+   * The locks are taken in the one order of apps/api/README.md: the project before the memberships, so a removal or a
+   * demotion of that owner waits instead of deadlocking.
    */
   private async createIssue(integration: Integration, found: SentryProblem): Promise<void> {
     await this.database.transaction(async (tx) => {
+      // The project first, also before the integration's row, which the project's removal takes with it.
+      const [home] = await tx
+        .select({ archivedAt: project.archivedAt, deleteAfter: workspace.deleteAfter })
+        .from(project)
+        .innerJoin(workspace, eq(workspace.id, project.workspaceId))
+        .where(and(eq(project.id, integration.projectId), eq(project.workspaceId, integration.workspaceId)))
+        .for('no key update', { of: project });
       const [row] = await tx
         .select()
         .from(sentryIntegration)
@@ -72,22 +82,19 @@ export class SentryWebhookService {
         .from(sentryIssueLink)
         .where(and(eq(sentryIssueLink.workspaceId, row.workspaceId), eq(sentryIssueLink.externalId, found.externalId)));
       if (known) return;
-      const [home] = await tx
-        .select({ archivedAt: project.archivedAt, deleteAfter: workspace.deleteAfter })
-        .from(project)
-        .innerJoin(workspace, eq(workspace.id, project.workspaceId))
-        .where(and(eq(project.id, row.projectId), eq(project.workspaceId, row.workspaceId)));
       if (!home || home.archivedAt || home.deleteAfter) {
         this.logger.warn(`sentry integration ${row.id}: no issue made, its project takes none`);
         return;
       }
       const actor = { userId: row.createdBy, workspaceId: row.workspaceId };
       const [member] = await this.permissions.lockCurrentMembers(tx, actor.workspaceId, [actor.userId]);
-      if (!member) return;
+      // Asked again under the lock: a demotion may have committed since the delivery was accepted.
+      if (!member || (await isPaused(this.permissions, tx, row))) return;
       const { rows } = await tx.execute<{ id: string }>(sql`select uuidv7() as id`);
       const id = rows[0]?.id ?? '';
       await issueCreate(
-        { id, project_id: row.projectId, title: found.title, description: found.description },
+        // The project as it was when the delivery came: the one that is locked.
+        { id, project_id: integration.projectId, title: found.title, description: found.description },
         { tx, actor, permissions: this.permissions, now: this.clock.now() },
       );
       await tx

@@ -85,7 +85,10 @@ function SentryForm({
   const [secret, setSecret] = useState('');
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const projectId = chosen ?? integration?.projectId ?? projects[0]?.id ?? '';
+  // The stored project may be archived or gone: the list must not show another one as if it were chosen.
+  const lost = integration !== null && !projects.some((project) => project.id === integration.projectId);
+  const stored = integration ? (lost ? '' : integration.projectId) : (projects[0]?.id ?? '');
+  const projectId = chosen ?? stored;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -96,7 +99,7 @@ function SentryForm({
       return;
     }
     if (!projectId) {
-      setProblem('There is no project to choose.');
+      setProblem(projects.length === 0 ? 'There is no project to choose.' : 'Choose a project.');
       return;
     }
     setBusy(true);
@@ -144,6 +147,11 @@ function SentryForm({
             Copy
           </Button>
         </div>
+      )}
+      {lost && chosen === null && (
+        <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
+          The project chosen for Sentry is archived or gone, so no issues are made. Choose another one.
+        </p>
       )}
       <Field label="Make issues in" className="w-full max-w-480">
         <ProjectSelect
@@ -224,6 +232,11 @@ function ProjectSelect({
       onChange={(event) => onChange(event.target.value)}
       className={`h-input w-full min-w-0 cursor-pointer px-8 ${textControlEdge}`}
     >
+      {value === '' && (
+        <option value="" disabled>
+          Choose a project
+        </option>
+      )}
       {options.map((option) => (
         <option key={option.id} value={option.id}>
           {option.name}

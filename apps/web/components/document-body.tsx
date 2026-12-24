@@ -78,7 +78,7 @@ const WORDS = { name: 'Text', placeholder: 'Start writing…', edit: 'Edit text'
 export function DocumentBody({ workspace, document }: { workspace: string; document: SyncRow<'document'> }) {
   const router = useRouter();
   const userId = useSyncIdentity()?.userId;
-  const { canEdit: connected, unavailable } = useConnectionGuard();
+  const { canEdit: connected, online, unavailable } = useConnectionGuard();
   const mutate = useIssueMutate();
   const create = useCreateDocument();
   const needsConnection = useNeedsConnectionText();
@@ -100,7 +100,6 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
   const titleNotReady = useNotReady(archived, 'Title');
   const [dialog, setDialog] = useState<'move' | 'versions' | 'template' | 'delete' | null>(null);
   const engine = useSyncEngine();
-  const { online } = useConnectionGuard();
   const subscribed = useQuery(`document-subscribed:${userId}:${id}`, (query) =>
     selectDocumentSubscribed(query, userId ?? '', id),
   );

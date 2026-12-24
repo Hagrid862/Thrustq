@@ -1,23 +1,15 @@
 'use client';
 
 import {
-  dateSchema,
   issuePrioritySchema,
   labelColorSchema,
-  MARKDOWN_MAX_LENGTH,
   type ParsedMutationArgs,
   type ProjectIcon,
   projectIconSchema,
   type SyncRow,
 } from '@thrustq/shared';
-import { type ReactNode, useRef, useState } from 'react';
-import {
-  dayLabel,
-  PROJECT_STATUSES,
-  progressSentence,
-  projectStatusNames,
-  sendOverviewMutation,
-} from '../lib/project/overview';
+import { progressSentence } from '../lib/project/format';
+import { PROJECT_STATUSES, projectStatusNames, sendOverviewMutation } from '../lib/project/overview';
 import {
   personLabel,
   useProjectByPrefix,
@@ -34,19 +26,17 @@ import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
 import { HealthBadge } from './health-badge';
-import { LazyMarkdown } from './lazy-markdown';
-import { MarkdownEditor } from './markdown-editor';
 import { priorityNames } from './priority-icon';
 import { ProjectActions, ProjectBreadcrumb, ProjectTabs } from './project-header';
 import { projectIcons } from './project-icon';
 import { ProjectMilestones } from './project-milestones';
 import { ProjectUpdates } from './project-updates';
+import { DateField, DescriptionSection, useSent } from './property-fields';
 import { Select } from './select';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
-import { TextInput } from './text-input';
 
 const TITLE = 'Project overview';
 
@@ -84,25 +74,6 @@ function useSetOverview(projectId: string) {
     if (failure) toast(failure);
     return failure === null;
   };
-}
-
-/**
- * The value a control shows: what the person chose until the pull brings the row (the mutation is online, so the row
- * doesn't change before that), and what the row says when it changes or the server refuses.
- */
-function useSent<T>(stored: T, send: (value: T) => Promise<boolean>): [T, (value: T) => void] {
-  const [sent, setSent] = useState<{ value: T; replaces: T } | null>(null);
-  // The row moved on (our change or another's): it is the truth again, also if it later returns to the old value.
-  if (sent && stored !== sent.replaces) setSent(null);
-  const shown = sent && stored === sent.replaces ? sent.value : stored;
-  const change = (value: T) => {
-    if (value === shown) return;
-    setSent({ value, replaces: stored });
-    void send(value).then((taken) => {
-      if (!taken) setSent(null);
-    });
-  };
-  return [shown, change];
 }
 
 function Overview({ workspace, project, userId }: { workspace: string; project: SyncRow<'project'>; userId: string }) {
@@ -260,151 +231,18 @@ function Properties({ project, readOnly }: { project: SyncRow<'project'>; readOn
   );
 }
 
-/**
- * A date of the project, the browser's date input. A browser fires a change for every digit typed into the day, the
- * month or the year, so what is typed is sent only when the field is left or Enter is pressed: half a date is never
- * saved. A date picked without the keyboard is sent at once. Only a whole date is sent, and clearing it sends `null`.
- */
-function DateField({
-  label,
-  value,
-  disabled,
-  save,
-}: {
-  label: string;
-  value: string | null;
-  disabled: boolean;
-  save: (value: string | null) => Promise<boolean>;
-}) {
-  // Compared with the date last sent, not with the row's, which doesn't change until the pull brings it.
-  const [sent, send] = useSent(value, save);
-  const [typed, setTyped] = useState<string | null>(null);
-  const typing = useRef(false);
-
-  const commit = (text: string) => {
-    const whole = text === '' || (Number(text.slice(0, 4)) >= 1000 && dateSchema.safeParse(text).success);
-    if (!whole) return;
-    setTyped(null);
-    send(text || null);
-  };
-
-  return (
-    <Field label={label} hint={dayLabel(value) ?? undefined}>
-      <TextInput
-        type="date"
-        value={typed ?? sent ?? ''}
-        disabled={disabled}
-        onPointerDown={() => {
-          typing.current = false;
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter') typing.current = true;
-          else if (typed !== null) commit(typed);
-        }}
-        onChange={(event) => {
-          setTyped(event.target.value);
-          if (!typing.current) commit(event.target.value);
-        }}
-        onBlur={() => {
-          typing.current = false;
-          if (typed === null) return;
-          // Half a date is dropped: the field shows the date it has again.
-          setTyped(null);
-          commit(typed);
-        }}
-      />
-    </Field>
-  );
-}
-
-/** The project's description: read as Markdown, edited behind "Edit" and saved with "Save". */
+/** The project's description. */
 function Description({ project, readOnly }: { project: SyncRow<'project'>; readOnly: boolean }) {
   const set = useSetOverview(project.id);
   const { unavailable } = useConnectionGuard();
-  const [draft, setDraft] = useState<string | null>(null);
-  /** The description when Edit was clicked: the text the editor started with, and the row's. */
-  const [base, setBase] = useState({ text: '', stored: '' });
-  const [saving, setSaving] = useState(false);
-  /** The text just saved, until the pull brings it. */
-  const [saved, setSaved] = useState<{ text: string; replaces: string } | null>(null);
-  if (saved && project.description !== saved.replaces) setSaved(null);
-  const shown = saved && project.description === saved.replaces ? saved.text : project.description;
-
-  const save = async () => {
-    if (draft === null || saving || unavailable) return;
-    // Nothing was changed here: sending it would put back the old text over what someone else wrote meanwhile.
-    if (draft === base.text) {
-      setDraft(null);
-      return;
-    }
-    if (draft.length > MARKDOWN_MAX_LENGTH) {
-      toast('This description is too long.');
-      return;
-    }
-    setSaving(true);
-    const taken = await set({ description: draft });
-    setSaving(false);
-    if (!taken) return;
-    setSaved({ text: draft, replaces: project.description });
-    setDraft(null);
-  };
-
-  // The row changed under the editor, and not to what the editor started with.
-  const overwrites = project.description !== base.stored && project.description !== base.text;
-
-  let body: ReactNode;
-  if (draft !== null) {
-    body = (
-      <>
-        <MarkdownEditor
-          aria-label="Description"
-          placeholder="What is this project about?"
-          value={draft}
-          onChange={setDraft}
-          onSubmit={() => void save()}
-        />
-        {overwrites && (
-          <p role="status" className="text-small text-text-secondary">
-            The description changed while you were editing. Saving replaces the new text.
-          </p>
-        )}
-        <div className="flex items-center gap-8">
-          <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
-            Save description
-          </Button>
-          <Button size="small" variant="text" onClick={() => setDraft(null)}>
-            Cancel
-          </Button>
-          {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-        </div>
-      </>
-    );
-  } else if (shown.trim() === '') {
-    body = <p className="text-body text-text-tertiary">No description.</p>;
-  } else {
-    body = <LazyMarkdown>{shown}</LazyMarkdown>;
-  }
-
   return (
-    <section aria-labelledby="project-description-heading" className="flex flex-col gap-8">
-      <div className="flex items-center justify-between gap-12">
-        <h2 id="project-description-heading" className="text-section text-text-primary">
-          Description
-        </h2>
-        {!readOnly && draft === null && (
-          <Button
-            size="small"
-            aria-label="Edit description"
-            onClick={() => {
-              setBase({ text: shown, stored: project.description });
-              setDraft(shown);
-            }}
-          >
-            Edit
-          </Button>
-        )}
-      </div>
-      {body}
-    </section>
+    <DescriptionSection
+      stored={project.description}
+      readOnly={readOnly}
+      unavailable={unavailable}
+      save={(description) => set({ description })}
+      headingId="project-description-heading"
+      placeholder="What is this project about?"
+    />
   );
 }

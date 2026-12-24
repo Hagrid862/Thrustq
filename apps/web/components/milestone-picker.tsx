@@ -3,7 +3,7 @@
 import { IconCircleDashed, IconFlag } from '@tabler/icons-react';
 import { useMemo } from 'react';
 import { useIssueEditing } from '../lib/issue/use-archived';
-import { dayLabel } from '../lib/project/overview';
+import { dayLabel } from '../lib/project/format';
 import { useIssue, useMilestonesOf } from '../lib/store';
 import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';

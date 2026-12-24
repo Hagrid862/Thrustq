@@ -24,6 +24,21 @@ describe('issuesCsv', () => {
     });
   });
 
+  it('writes when the SLA of an issue is due, and nothing where there is none', () => {
+    const store = issueStore();
+    const due = () => {
+      const [header, line] = parseCsv(issuesCsv(new Query(store), [ISSUE], BEN)) ?? [];
+      return line?.[header?.indexOf('SLA due') ?? -1];
+    };
+    expect(due()).toBe('');
+    const row = store.row('issue', ISSUE);
+    if (!row) throw new Error('No issue');
+    store.batch((tx) =>
+      tx.replaceConfirmed({ ...issueRows, issue: [{ ...row, sla_breaches_at: '2026-12-20T09:00:00.000Z' }] }),
+    );
+    expect(due()).toBe('2026-12-20T09:00:00.000Z');
+  });
+
   it('writes each relation under the way the issue reads it, and the comments by thread', () => {
     const store = issueStore();
     const row = store.row('issue', ISSUE);

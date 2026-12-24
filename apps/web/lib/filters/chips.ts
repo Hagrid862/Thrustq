@@ -6,6 +6,7 @@ import {
   type IssueFilterGroup,
   type IssueFilterRelationValue,
   parseIssueFilterDateRange,
+  type SlaState,
 } from '@thrustq/shared';
 import { conditionValues, type FilterField, type IssueFilters } from './model';
 
@@ -30,6 +31,7 @@ export const FIELD_NAMES: Record<FilterField, string> = {
   subscriber: 'Subscriber',
   content: 'Content',
   completed: 'Completed',
+  sla: 'SLA',
 };
 
 /** What the filters say for the issues that have no assignee, no label, no cycle and no due date. */
@@ -45,6 +47,15 @@ export const NO_ESTIMATE_NAME = 'No estimate';
 export const NOT_COMPLETED_NAME = 'Not completed';
 export const NO_DESCRIPTION_NAME = 'No description';
 export const NO_TEAM_STATUS_NAME = 'No team status';
+export const NO_SLA_NAME = 'No SLA';
+
+export const SLA_STATE_NAMES: Record<SlaState, string> = {
+  on_track: 'On track',
+  at_risk: 'At risk',
+  breached: 'Breached',
+  met: 'Met',
+  missed: 'Missed',
+};
 
 export const RELATION_NAMES: Record<IssueFilterRelationValue, string> = {
   blocked: 'Blocked',
@@ -186,6 +197,7 @@ const EMPTY_NAMES: Partial<Record<FilterField, string>> = {
   completed: NOT_COMPLETED_NAME,
   content: NO_DESCRIPTION_NAME,
   team_status: NO_TEAM_STATUS_NAME,
+  sla: NO_SLA_NAME,
 };
 
 function hasNamedEmpty(field: FilterField): boolean {

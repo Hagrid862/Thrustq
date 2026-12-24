@@ -41,6 +41,11 @@ export function summarizeIssue(issue: IssueSummary, links: Links) {
     cycle: issue.cycle ? describeCycle(issue.cycle) : null,
     due_date: issue.due_date,
     estimate: issue.estimate,
+    // Only where the issue has an SLA: its deadline, and when it was done.
+    ...(issue.sla_breaches_at !== null && {
+      sla_breaches_at: issue.sla_breaches_at,
+      sla_completed_at: issue.sla_completed_at,
+    }),
     updated_at: issue.updated_at,
     url: links.issueUrl(issue.key),
   };

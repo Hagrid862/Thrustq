@@ -12,6 +12,7 @@ import { ESTIMATE_MAX } from './estimate.js';
 import { type IssuePriority, issuePrioritySchema } from './issue-priority.js';
 import { fold } from './issue-search.js';
 import { type IssueStatus, issueStatusSchema } from './issue-status.js';
+import { type SlaState, slaStateOf } from './sla.js';
 import { uniqueList, uuidSchema } from './sync/types.js';
 import { lengthBetween } from './text.js';
 
@@ -22,8 +23,8 @@ export const ISSUE_FILTER_NESTED_VERSION = 3;
 
 /**
  * The fields a condition can name, in the order the filters panel lists them. The first five are the MVP's (#198); the
- * next five came with #433 (the creator, the cycle of #421 and the three dates), four with #706 and the last five with
- * #775. Those of #706 and #775 need version 3.
+ * next five came with #433 (the creator, the cycle of #421 and the three dates), four with #706, five with #775 and the
+ * SLA with #810. Those of #706, #775 and #810 need version 3.
  */
 export const ISSUE_FILTER_FIELDS = [
   'status',
@@ -45,6 +46,7 @@ export const ISSUE_FILTER_FIELDS = [
   'subscriber',
   'content',
   'completed',
+  'sla',
 ] as const;
 export type IssueFilterField = (typeof ISSUE_FILTER_FIELDS)[number];
 
@@ -65,6 +67,17 @@ export const ISSUE_FILTER_RELATION_VALUES = ['blocked', 'blocking', 'related', '
  * Who else is subscribed to an issue is not synced: a person's choices are theirs alone.
  */
 export const ISSUE_FILTER_SUBSCRIBER_VALUES = ['me'] as const;
+/**
+ * The values of the SLA field (#810): the states of `slaStateOf`. A running SLA is on track, at risk or breached; a
+ * finished one was met or missed. No SLA is `is_empty`.
+ */
+export const ISSUE_FILTER_SLA_VALUES = [
+  'on_track',
+  'at_risk',
+  'breached',
+  'met',
+  'missed',
+] as const satisfies readonly SlaState[];
 /** The longest text the content field looks for. */
 export const ISSUE_FILTER_CONTENT_MAX_LENGTH = 200;
 /** How much of a description the content field reads, as the search does (`issue_search`, migration 0031). */
@@ -185,11 +198,12 @@ const version2ConditionSchema = z.union([
  * `null` for "Unassigned". The due date takes `overdue` and `due_this_week`, created, updated and completed `last_24h`,
  * `last_7d` and `last_30d`, all four a date range (`parseIssueFilterDateRange`), the cycle `current`, `upcoming` or a
  * cycle's ID, the relation `ISSUE_FILTER_RELATION_VALUES`, the subscriber `me`, and the content the texts to look for
- * in the title and the description, without regard to case and accents. `is_empty` and `is_not_empty` carry no `values`
+ * in the title and the description, without regard to case and accents, and the SLA `ISSUE_FILTER_SLA_VALUES`.
+ * `is_empty` and `is_not_empty` carry no `values`
  * key. They are valid on every field: a status, a priority, a project, a team, a creator, a creation time and an update
  * time are always set, so there `is_empty` matches nothing and `is_not_empty` everything, and so for the subscriber; for
  * the due date, the cycle, the milestone, the parent and the estimate they are "none", for the completion date "not
- * completed", for the content "no description" and for the relation "no relation".
+ * completed", for the content "no description", for the relation "no relation" and for the SLA "no SLA".
  */
 export const issueFilterConditionSchema = z.union([
   ...version2Conditions,
@@ -214,6 +228,8 @@ export const issueFilterConditionSchema = z.union([
   emptyCondition('content'),
   valueCondition('completed', z.union([z.enum(ISSUE_FILTER_AGE_VALUES), dateRangeSchema])),
   emptyCondition('completed'),
+  valueCondition('sla', z.enum(ISSUE_FILTER_SLA_VALUES)),
+  emptyCondition('sla'),
 ]);
 export type IssueFilterCondition = z.infer<typeof issueFilterConditionSchema>;
 
@@ -333,6 +349,10 @@ export type FilterableIssue = {
   status_id?: string | null;
   estimate?: number | null;
   completed_at?: string | null;
+  /** No SLA when absent. */
+  sla_started_at?: string | null;
+  sla_breaches_at?: string | null;
+  sla_completed_at?: string | null;
   title?: string;
   description?: string;
   status: IssueStatus;
@@ -413,6 +433,8 @@ export type IssueFilterClock = {
   weekEnd: string;
   /** Today in UTC: cycles start and end on whole days in UTC (P1), so `current` and `upcoming` read it. */
   utcToday: string;
+  /** The instant itself, as a timestamp: what the state of an SLA is read at. */
+  now: string;
   /** The oldest creation or update time that is still in each window, as a timestamp (`Z`, three digits). */
   since: Readonly<Record<IssueFilterAgeValue, string>>;
 };
@@ -428,6 +450,7 @@ export function issueFilterClock(now: Date = new Date(), timeZone = 'UTC'): Issu
     weekStart,
     weekEnd: addDays(weekStart, 6),
     utcToday: utcDate(now),
+    now: now.toISOString(),
     since: { last_24h: since('last_24h'), last_7d: since('last_7d'), last_30d: since('last_30d') },
   };
 }
@@ -639,6 +662,27 @@ function contentTests(condition: Condition<'content'>): FieldTests {
   };
 }
 
+function slaTests(condition: Condition<'sla'>, { clock }: IssueFilterContext): FieldTests {
+  const wanted = new Set<string>(valuesOf(condition) as readonly string[]);
+  const now = Date.parse(clock.now);
+  const stateOf = (issue: FilterableIssue) =>
+    slaStateOf(
+      {
+        sla_started_at: issue.sla_started_at ?? null,
+        sla_breaches_at: issue.sla_breaches_at ?? null,
+        sla_completed_at: issue.sla_completed_at ?? null,
+      },
+      now,
+    )?.state;
+  return {
+    holds: (issue) => {
+      const state = stateOf(issue);
+      return state !== undefined && wanted.has(state);
+    },
+    isEmpty: (issue) => stateOf(issue) === undefined,
+  };
+}
+
 function subscriberTests({ isSubscribed }: IssueFilterContext): FieldTests {
   return { holds: (issue) => isSubscribed?.(issue) === true, isEmpty: never };
 }
@@ -711,6 +755,8 @@ function fieldTests(condition: IssueFilterCondition, context: IssueFilterContext
       return contentTests(condition as Condition<'content'>);
     case 'subscriber':
       return subscriberTests(context);
+    case 'sla':
+      return slaTests(condition as Condition<'sla'>, context);
     case 'team':
       return teamTests(condition as Condition<'team'>, context);
     case 'relation':
@@ -821,6 +867,7 @@ const VALUE_ORDER: Partial<Record<IssueFilterField, readonly string[]>> = {
   updated: ISSUE_FILTER_AGE_VALUES,
   completed: ISSUE_FILTER_AGE_VALUES,
   relation: ISSUE_FILTER_RELATION_VALUES,
+  sla: ISSUE_FILTER_SLA_VALUES,
 };
 
 function valuesOrdered(field: IssueFilterField, values: readonly (string | null)[]): (string | null)[] {
@@ -847,6 +894,7 @@ function needsVersion3(condition: IssueFilterCondition): boolean {
     case 'subscriber':
     case 'content':
     case 'completed':
+    case 'sla':
       return true;
     case 'due_date':
     case 'created':

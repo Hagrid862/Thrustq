@@ -21,6 +21,7 @@ import {
   issueFilterClock,
   issueFilterConditions,
   issueRelationSide,
+  issueSortSchema,
   parseIssueFilterParam,
   type ReactionSummary,
   type SavedViewScope,
@@ -146,6 +147,9 @@ const KEY_CHECKS = {
   // The word for "no date" is the one of the order: it sorts last either way.
   date: (text: string, order: 'asc' | 'desc') =>
     text === (order === 'asc' ? 'infinity' : '-infinity') || isDateKey(text),
+  // A timestamp with the same word for "none": the SLA deadline.
+  deadline: (text: string, order: 'asc' | 'desc') =>
+    text === (order === 'asc' ? 'infinity' : '-infinity') || isTimestampKey(text),
 } as const;
 
 /**
@@ -157,11 +161,12 @@ function decodeCursor(text: string, sorts: readonly (keyof typeof SORTS)[]): Cur
   try {
     const value = JSON.parse(Buffer.from(text, 'base64url').toString('utf8')) as Partial<Cursor>;
     const sort = sorts.find((name) => name === value.sort);
+    const found = sort === undefined ? undefined : SORTS[sort];
     if (
-      sort !== undefined &&
+      found !== undefined &&
       (value.order === 'asc' || value.order === 'desc') &&
       typeof value.key === 'string' &&
-      KEY_CHECKS[SORTS[sort].type](value.key, value.order) &&
+      KEY_CHECKS['check' in found ? found.check : found.type](value.key, value.order) &&
       typeof value.id === 'string' &&
       UUID.test(value.id)
     ) {
@@ -186,6 +191,12 @@ function decodeTrashCursor(text: string): { t: string; id: string } {
   throw new BadRequestException('The cursor is not valid');
 }
 
+/** The deadline of a running SLA, else `none`. */
+function slaKey(none: 'infinity' | '-infinity'): SQL {
+  const running = sql`case when ${issue.slaCompletedAt} is null then ${issue.slaBreachesAt} end`;
+  return sql`coalesce(${running}, ${sql.raw(`'${none}'`)}::timestamptz)`;
+}
+
 /** What an issue is sorted by: the SQL of the key, the type its text form is cast back to, and the default order. */
 const SORTS = {
   updated_at: { key: sql`${issue.updatedAt}`, type: 'timestamptz', defaultOrder: 'desc' },
@@ -196,6 +207,14 @@ const SORTS = {
     key: dueDateKey(issue.dueDate, 'infinity'),
     descKey: dueDateKey(issue.dueDate, '-infinity'),
     type: 'date',
+    defaultOrder: 'asc',
+  },
+  // The nearest running deadline first, as the lists order by SLA (#708): a finished one and none come last either way.
+  sla: {
+    key: slaKey('infinity'),
+    descKey: slaKey('-infinity'),
+    type: 'timestamptz',
+    check: 'deadline',
     defaultOrder: 'asc',
   },
 } as const;
@@ -349,7 +368,7 @@ export class IssueReader {
       // What follows a cursor: the rest of the issues with its key, then the later keys.
       let stretches: SQL[][] = [[]];
       if (query.cursor !== undefined) {
-        const cursor = decodeCursor(query.cursor, ['updated_at', 'created_at', 'priority', 'due_date']);
+        const cursor = decodeCursor(query.cursor, issueSortSchema.options);
         if (cursor.sort !== (query.sort ?? 'updated_at') || cursor.order !== order) {
           throw new BadRequestException('The cursor is for another sort or order');
         }

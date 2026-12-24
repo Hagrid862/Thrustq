@@ -314,10 +314,11 @@ describe.runIf(hasTestDatabase)('github integration', { timeout: 60_000 }, () =>
       await accept(connection, 'pull_request', pullRequest({ action: 'closed', state: 'closed', merged: true }));
       expect(await statusOf(first.id)).toBe('done');
       expect((await linksOf(first.id)).map((link) => link.state)).toEqual(['merged']);
+      const statusIds = { from_id: expect.any(String), to_id: expect.any(String) };
       expect(await statusChanges(first.id)).toEqual([
-        { from: 'todo', to: 'in_progress', via: 'github', actorId: owner },
-        { from: 'in_progress', to: 'in_review', via: 'github', actorId: owner },
-        { from: 'in_review', to: 'done', via: 'github', actorId: owner },
+        { from: 'todo', to: 'in_progress', via: 'github', actorId: owner, ...statusIds },
+        { from: 'in_progress', to: 'in_review', via: 'github', actorId: owner, ...statusIds },
+        { from: 'in_review', to: 'done', via: 'github', actorId: owner, ...statusIds },
       ]);
       const logged = await database.db
         .select({ entity: change.entity })

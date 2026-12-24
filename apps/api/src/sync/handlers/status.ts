@@ -25,45 +25,60 @@ export async function chosenStatus(context: MutationContext, projectId: string, 
   return found;
 }
 
+/** An issue's status before or after a change: the category and the team's status in it. */
+type StatusSide = { status: IssueStatus; statusId: string | null };
+type StatusDetails = { from_id?: string; to_id?: string; from_name?: string; to_name?: string };
+
 /**
- * The names a status change adds to its Activity and notification: `from_name` and `to_name`, only where the team's
- * names say more than the category does.
+ * What a status change adds to its Activity and notification about the team's statuses: their ids, `from_id` and
+ * `to_id` (what a webhook says, #810), and `from_name` and `to_name` only where the team's names say more than the
+ * category does.
  */
-export async function statusChangeNames(
-  tx: Transaction,
-  from: { status: IssueStatus; statusId: string | null },
-  to: { status: IssueStatus; statusId: string | null },
-): Promise<{ from_name?: string; to_name?: string }> {
+export async function statusChangeDetails(tx: Transaction, from: StatusSide, to: StatusSide): Promise<StatusDetails> {
   const ids = [from.statusId, to.statusId].filter((id) => id !== null);
   if (ids.length === 0) return {};
   const rows = await tx
     .select({ id: teamStatus.id, name: teamStatus.name })
     .from(teamStatus)
     .where(inArray(teamStatus.id, ids));
-  const nameOf = (id: string | null) => rows.find((row) => row.id === id)?.name;
-  const said = (side: typeof from) => {
+  return statusDetailsOf(rows, from, to);
+}
+
+/** `statusChangeDetails` over the team statuses already read, for a change of many issues at once. */
+export function statusDetailsOf(
+  statuses: readonly { id: string; name: string }[],
+  from: StatusSide,
+  to: StatusSide,
+): StatusDetails {
+  const nameOf = (id: string | null) => statuses.find((row) => row.id === id)?.name;
+  const said = (side: StatusSide) => {
     const name = nameOf(side.statusId);
     if (name === undefined) return undefined;
     // Within one category only the names tell the two apart.
     return from.status === to.status || name !== DEFAULT_TEAM_STATUS_NAMES[side.status] ? name : undefined;
   };
+  const details: StatusDetails = {};
+  if (from.statusId !== null && nameOf(from.statusId) !== undefined) details.from_id = from.statusId;
+  if (to.statusId !== null && nameOf(to.statusId) !== undefined) details.to_id = to.statusId;
   const fromName = said(from);
   const toName = said(to);
-  return { ...(fromName !== undefined && { from_name: fromName }), ...(toName !== undefined && { to_name: toName }) };
+  if (fromName !== undefined) details.from_name = fromName;
+  if (toName !== undefined) details.to_name = toName;
+  return details;
 }
 
 /**
- * Takes the team's status names out of an issue's Activity and notifications, when it leaves the team. They are team
+ * Takes the team's status names and ids out of an issue's Activity and notifications, when it leaves the team. They are team
  * data: the people of the new team need not see the old one. The entries keep their categories. The move records the
  * rows again (`changes.issueMoved`), so every copy gets them without the names.
  */
 export async function forgetStatusNames(tx: Transaction, issueId: string): Promise<void> {
   await tx
     .update(activityEvent)
-    .set({ data: sql`${activityEvent.data} - 'from_name' - 'to_name'` })
+    .set({ data: sql`${activityEvent.data} - 'from_name' - 'to_name' - 'from_id' - 'to_id'` })
     .where(and(eq(activityEvent.issueId, issueId), eq(activityEvent.kind, 'status_changed')));
   await tx
     .update(notification)
-    .set({ data: sql`${notification.data} - 'from_name' - 'to_name'` })
+    .set({ data: sql`${notification.data} - 'from_name' - 'to_name' - 'from_id' - 'to_id'` })
     .where(and(eq(notification.issueId, issueId), eq(notification.type, 'status_changed')));
 }

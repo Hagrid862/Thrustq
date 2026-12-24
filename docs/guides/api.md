@@ -104,10 +104,10 @@ curl -s "$TQ/api/workspaces/$WS/issues?assignee_id=me&status=todo,in_progress&te
 | `parent_id` | The sub-issues of one issue, or `none` for issues that are not sub-issues |
 | `include_archived` | `true` to list archived issues too; `false`, the default, leaves them out |
 | `cycle` | The issues in a [cycle](#cycles): `current` (the cycle that is running today, of every team you see), a cycle id, or `none` for issues in no cycle. A cycle of a team you may not see matches nothing, exactly like an id that does not exist |
-| `filter` | The [filter model](#filters-v2-the-filter-parameter) as JSON: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty", on the status, priority, label, assignee, creator, project, cycle, due date, created, updated, team, milestone, parent or relations of an issue, with [groups](#filter-version-3-groups-ranges-and-more-fields) |
+| `filter` | The [filter model](#filters-v2-the-filter-parameter) as JSON: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty", on the status, priority, label, assignee, creator, project, cycle, due date, created, updated, team, milestone, parent, relations, team status, estimate, subscription, text, completion or SLA of an issue, with [groups](#filter-version-3-groups-ranges-and-more-fields) |
 | `time_zone` | The IANA time zone name (`Europe/Warsaw`; a UTC offset such as `+02:00` also works) whose calendar the `filter` reads "overdue", "due this week" and the custom ranges of created and updated in; `UTC` when left out. `400` for a name that is not a time zone |
 | `q` | Up to 8 words that must all be in the title or the first 50,000 characters of the description (case and accents don't count) |
-| `sort`, `order` | `updated_at` (default, newest first), `created_at`, `priority` (urgent first), `due_date` (earliest first; `desc` is latest first; no date last in both); `order=asc\|desc` |
+| `sort`, `order` | `updated_at` (default, newest first), `created_at`, `priority` (urgent first), `due_date` (earliest first; `desc` is latest first; no date last in both), `sla` (the nearest deadline of a running [SLA](../product/triage.md#sla-rules) first; issues with no running SLA last in both); `order=asc\|desc` |
 | `limit`, `cursor` | Page size (1 to 100) and the cursor of the last answer |
 
 All the filters of the table are joined with AND, `filter` included: `assignee_id=me` with a `filter` is "mine, and also what the filter says".
@@ -138,6 +138,8 @@ All the filters of the table are joined with AND, `filter` included: `assignee_i
 - Custom ranges for `due_date`, `created` and `updated`: `"2026-01-01..2026-01-31"`, both days included, either side may be left out (`"2026-01-01.."`, `"..2026-01-31"`). A due date is compared as a date; `created` and `updated` are the days of the `time_zone` calendar.
 - `team` (team ids), `milestone` (milestone ids, `is_empty` is "no milestone"), `parent` (the ids of parent issues, `is_empty` is "not a sub-issue").
 - `relation`, with the values `blocked` (an open issue blocks it), `blocking` (it is open and blocks an open issue), `related`, `duplicate` (it is a duplicate of another issue) and `has_sub_issues`. `is_empty` is none of these. Only issues you may see count at the other end.
+- `team_status` (team status ids, `GET …/statuses`), `estimate` (the numbers as text, `is_empty` is "no estimate"), `subscriber` (only `"me"`, the token's person), `content` (texts to look for in the title and the description, `is_empty` is "no description") and `completed` (the words and ranges of `created`, `is_empty` is "not completed").
+- `sla` ([#810](https://github.com/Hagrid862/Thrustq/issues/810)), with the values `on_track`, `at_risk` and `breached` for a running [SLA](../product/triage.md#sla-rules), and `met` and `missed` for a finished one. `is_empty` is "no SLA". "At risk" and "breached" are read at the moment of the request.
 
 ```json
 { "version": 3, "match": "all", "conditions": [ { "field": "priority", "op": "is_any_of", "values": ["urgent"] } ],

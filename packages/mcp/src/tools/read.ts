@@ -161,7 +161,9 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
           .max(200)
           .optional()
           .describe('Words (at most 8) that must all be in the title or description'),
-        sort: issueSortSchema.optional().describe('updated_at (default), created_at, priority or due_date'),
+        sort: issueSortSchema
+          .optional()
+          .describe('updated_at (default), created_at, priority, due_date or sla (nearest running deadline first)'),
         order: z.enum(['asc', 'desc']).optional(),
         limit,
         cursor,

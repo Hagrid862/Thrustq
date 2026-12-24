@@ -29,6 +29,7 @@ describe('parseCollapsed', () => {
       'subscriber',
       'content',
       'completed',
+      'sla',
     ]);
     expect(parseCollapsed(null)).toEqual(DEFAULT_COLLAPSED);
     expect(parseCollapsed('')).toEqual(DEFAULT_COLLAPSED);
@@ -44,6 +45,7 @@ describe('parseCollapsed', () => {
     'subscriber',
     'content',
     'completed',
+    'sla',
   ];
 
   it('reads what was stored, in the panel’s order', () => {
@@ -109,7 +111,7 @@ describe('useCollapsedSections', () => {
     expect(again.result.current.isCollapsed('status')).toBe(true);
     expect(again.result.current.isCollapsed('priority')).toBe(false);
     expect(window.localStorage.getItem('thrustq:filter-sections')).toBe(
-      '{"collapsed":["status","assignee","creator","project","cycle","due_date","created","updated","team","milestone","parent","relation","team_status","estimate","subscriber","content","completed"]}',
+      '{"collapsed":["status","assignee","creator","project","cycle","due_date","created","updated","team","milestone","parent","relation","team_status","estimate","subscriber","content","completed","sla"]}',
     );
   });
 

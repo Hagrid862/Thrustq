@@ -29,6 +29,7 @@ import {
 import { changes } from '../sync/change-writer.js';
 import { writeActivity } from '../sync/handlers/activity.js';
 import { cycleToJoin } from '../sync/handlers/cycle-layout.js';
+import { statusChangeDetails } from '../sync/handlers/status.js';
 import { type PullRequestEvent, type PushEvent, type PushedCommit, pushedCommitSchema } from './github-payload.js';
 import { isFromOutside } from './github-trust.js';
 import { hasOpenPullRequest, issueStage, linksAtStage } from './issue-stage.js';
@@ -438,17 +439,29 @@ export class GithubEvents {
     const now = this.clock.now();
     const joins =
       target.cycleId === null ? await cycleToJoin({ tx, now }, target.projectId, target.status, status) : null;
-    await tx
+    const [before] = await tx.select({ statusId: issue.statusId }).from(issue).where(eq(issue.id, target.id));
+    const [updated] = await tx
       .update(issue)
       .set({ status, ...(reopened && { archivedAt: null }), ...(joins && { cycleId: joins }) })
-      .where(eq(issue.id, target.id));
+      .where(eq(issue.id, target.id))
+      .returning({ statusId: issue.statusId });
+    const details = await statusChangeDetails(
+      tx,
+      { status: target.status, statusId: before?.statusId ?? null },
+      { status, statusId: updated?.statusId ?? null },
+    );
     const context = { tx, actor: { userId: delivery.actorId, workspaceId: delivery.workspaceId } };
     if (reopened) {
       written.events.push(await writeActivity(context, target.id, 'unarchived', { via: 'github' }));
       target.archivedAt = null;
     }
     written.events.push(
-      await writeActivity(context, target.id, 'status_changed', { from: target.status, to: status, via: delivery.via }),
+      await writeActivity(context, target.id, 'status_changed', {
+        from: target.status,
+        to: status,
+        ...details,
+        via: delivery.via,
+      }),
     );
     if (joins) {
       written.events.push(

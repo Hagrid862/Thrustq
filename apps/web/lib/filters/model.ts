@@ -20,6 +20,7 @@ import {
   ISSUE_FILTER_DUE_VALUES,
   ISSUE_FILTER_FIELDS,
   ISSUE_FILTER_RELATION_VALUES,
+  ISSUE_FILTER_SLA_VALUES,
   ISSUE_FILTER_SUBSCRIBER_VALUES,
   type IssueFilter,
   type IssueFilterCondition,
@@ -142,6 +143,7 @@ const ageValues: readonly string[] = ISSUE_FILTER_AGE_VALUES;
 const cycleKeywords: readonly string[] = ISSUE_FILTER_CYCLE_KEYWORDS;
 const relationValues: readonly string[] = ISSUE_FILTER_RELATION_VALUES;
 const subscriberValues: readonly string[] = ISSUE_FILTER_SUBSCRIBER_VALUES;
+const slaValues: readonly string[] = ISSUE_FILTER_SLA_VALUES;
 
 /** Whether a value of a date field is a custom range, `2026-01-01..2026-01-31`. */
 export const isRange = (value: string) => parseIssueFilterDateRange(value) !== null;
@@ -174,6 +176,8 @@ function validValue(field: FilterField, value: string): boolean {
       return value.trim() !== '' && value.length <= ISSUE_FILTER_CONTENT_MAX_LENGTH;
     case 'relation':
       return relationValues.includes(value);
+    case 'sla':
+      return slaValues.includes(value);
     case 'cycle':
       return cycleKeywords.includes(value) || isId(value);
     case 'due_date':
@@ -407,6 +411,7 @@ const NONE_FIELDS: readonly FilterField[] = [
   'relation',
   'estimate',
   'completed',
+  'sla',
 ];
 const hasNoneValue = (field: FilterField) => NONE_FIELDS.includes(field);
 /** The one value that is "none" in every field that has such a row. */

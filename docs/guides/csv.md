@@ -25,6 +25,7 @@ The file holds the issues the page lists at that moment: its filters and its dis
 | Project | The project's name |
 | Parent | The ID of the parent issue |
 | Due date | `YYYY-MM-DD` |
+| SLA due | The deadline of the issue's [SLA](../product/triage.md), a UTC timestamp; empty without one. Not read by the import |
 | Estimate | As the team's scale reads (`M`, `5`) |
 | Cycle, Milestone | Their names |
 | Created, Updated | UTC timestamps |

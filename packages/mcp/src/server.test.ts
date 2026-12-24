@@ -226,6 +226,22 @@ describe('read tools', () => {
     expect(textOf(result)).not.toContain('workspace_id');
   });
 
+  it('sorts by SLA, and gives the times of an issue that has one', async () => {
+    const { client, fake } = await start(
+      api('read', (request) =>
+        path(request) === `${ws}/issues`
+          ? { body: { items: [issueSummary({ sla_breaches_at: '2026-12-20T09:00:00.000Z' })], next_cursor: null } }
+          : undefined,
+      ),
+    );
+    const result = await client.callTool({ name: 'list_issues', arguments: { sort: 'sla' } });
+    const call = fake.seen.find((request) => path(request) === `${ws}/issues`) as Seen;
+    expect(query(call)).toMatchObject({ sort: 'sla' });
+    expect(dataOf(result)).toMatchObject({
+      items: [{ sla_breaches_at: '2026-12-20T09:00:00.000Z', sla_completed_at: null }],
+    });
+  });
+
   it('passes the cursor on, and refuses a page of more than 50', async () => {
     const { client, fake } = await start(
       api('read', (request) =>

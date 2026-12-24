@@ -35,6 +35,7 @@ import {
   change,
   clientMutationResult,
   cycle,
+  issue,
   label,
   notification,
   project,
@@ -292,12 +293,29 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
           }),
         );
       }
+      // Running SLAs on 3 (later) and 1 (sooner), a finished one on 2, none on the others. The trigger leaves these
+      // columns alone when nothing else of the issue changes.
+      const hour = (count: number) => new Date(Date.parse('2030-06-01T00:00:00.000Z') + count * 3_600_000);
+      for (const [index, breaches, completed] of [
+        [1, 24, null],
+        [2, 1, 2],
+        [3, 48, null],
+      ] as const) {
+        await database.db
+          .update(issue)
+          .set({
+            slaStartedAt: hour(0),
+            slaBreachesAt: hour(breaches),
+            slaCompletedAt: completed === null ? null : hour(completed),
+          })
+          .where(eq(issue.id, made[index]?.id as string));
+      }
       const all = await get(`${base()}/issues?limit=100&q=paged&sort=created_at&order=asc`);
       expect(issuePageSchema.parse(all.body).items.map((entry) => entry.title)).toEqual(
         made.map((entry) => entry.title),
       );
 
-      for (const sort of ['updated_at', 'created_at', 'priority', 'due_date'] as const) {
+      for (const sort of ['updated_at', 'created_at', 'priority', 'due_date', 'sla'] as const) {
         for (const order of ['asc', 'desc'] as const) {
           const seen: string[] = [];
           let cursor: string | null = null;
@@ -325,6 +343,13 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       ]);
       const byDue = await get(`${base()}/issues?q=paged&sort=due_date&limit=100`);
       expect(byDue.body.items.at(-1).due_date).toBeNull();
+      // Only a running SLA has a place in the order: a finished one sorts with the issues that have none, in both.
+      const titles = async (order: string) =>
+        (await get(`${base()}/issues?q=paged&sort=sla&order=${order}&limit=100`)).body.items.map(
+          (entry: { title: string }) => entry.title,
+        );
+      expect((await titles('asc')).slice(0, 2)).toEqual(['Paged 1', 'Paged 3']);
+      expect((await titles('desc')).slice(0, 2)).toEqual(['Paged 3', 'Paged 1']);
 
       const done = await get(`${base()}/issues?q=paged&status=done&limit=100`);
       expect(done.body.items.map((entry: { status: string }) => entry.status)).toEqual(['done', 'done']);
@@ -1864,7 +1889,12 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
         [other, 'commented', member],
         [other, 'status_changed', member],
       ]);
-      expect(fromApi.notifications[2]?.data).toEqual({ from: 'in_progress', to: 'done' });
+      expect(fromApi.notifications[2]?.data).toEqual({
+        from: 'in_progress',
+        to: 'done',
+        from_id: expect.any(String),
+        to_id: expect.any(String),
+      });
       expect(api.filter((row) => row.entity === 'notification').map(scope)).toHaveLength(3);
     });
 

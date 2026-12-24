@@ -2904,6 +2904,17 @@ export interface components {
                             field: "completed";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "sla";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "sla";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
                         })[];
                         groups?: {
                             /** @enum {string} */
@@ -3117,6 +3128,17 @@ export interface components {
                                 field: "completed";
                                 /** @enum {string} */
                                 op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "sla";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "sla";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
                             })[];
                             groups?: {
                                 /** @enum {string} */
@@ -3328,6 +3350,17 @@ export interface components {
                                 } | {
                                     /** @enum {string} */
                                     field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "sla";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "sla";
                                     /** @enum {string} */
                                     op: "is_empty" | "is_not_empty";
                                 })[];
@@ -4316,6 +4349,17 @@ export interface components {
                     field: "completed";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "sla";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                } | {
+                    /** @enum {string} */
+                    field: "sla";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
                 })[];
                 groups?: {
                     /** @enum {string} */
@@ -4529,6 +4573,17 @@ export interface components {
                         field: "completed";
                         /** @enum {string} */
                         op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "sla";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "sla";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
                     })[];
                     groups?: {
                         /** @enum {string} */
@@ -4740,6 +4795,17 @@ export interface components {
                         } | {
                             /** @enum {string} */
                             field: "completed";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "sla";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "sla";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
                         })[];
@@ -5090,6 +5156,17 @@ export interface components {
                     field: "completed";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "sla";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                } | {
+                    /** @enum {string} */
+                    field: "sla";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
                 })[];
                 groups?: {
                     /** @enum {string} */
@@ -5303,6 +5380,17 @@ export interface components {
                         field: "completed";
                         /** @enum {string} */
                         op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "sla";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "sla";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
                     })[];
                     groups?: {
                         /** @enum {string} */
@@ -5514,6 +5602,17 @@ export interface components {
                         } | {
                             /** @enum {string} */
                             field: "completed";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "sla";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "sla";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
                         })[];
@@ -5864,6 +5963,17 @@ export interface components {
                     field: "completed";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "sla";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                } | {
+                    /** @enum {string} */
+                    field: "sla";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
                 })[];
                 groups?: {
                     /** @enum {string} */
@@ -6077,6 +6187,17 @@ export interface components {
                         field: "completed";
                         /** @enum {string} */
                         op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "sla";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "sla";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
                     })[];
                     groups?: {
                         /** @enum {string} */
@@ -6288,6 +6409,17 @@ export interface components {
                         } | {
                             /** @enum {string} */
                             field: "completed";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "sla";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "sla";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
                         })[];
@@ -6639,6 +6771,17 @@ export interface components {
                     field: "completed";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "sla";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                } | {
+                    /** @enum {string} */
+                    field: "sla";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
                 })[];
                 groups?: {
                     /** @enum {string} */
@@ -6852,6 +6995,17 @@ export interface components {
                         field: "completed";
                         /** @enum {string} */
                         op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "sla";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "sla";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
                     })[];
                     groups?: {
                         /** @enum {string} */
@@ -7063,6 +7217,17 @@ export interface components {
                         } | {
                             /** @enum {string} */
                             field: "completed";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "sla";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "sla";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
                         })[];
@@ -9477,13 +9642,13 @@ export interface operations {
                 label_id?: string;
                 parent_id?: string | "none";
                 cycle?: string | "current" | "none";
-                /** @description The filter model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"creator"|"project"|"cycle"|"due_date"|"created"|"updated","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. Version 3 adds groups ("groups":[{"match","conditions","groups"?}], two levels), the fields team, milestone, parent (an issue id) and relation (blocked | blocking | related | duplicate | has_sub_issues), and date ranges such as "2026-01-01..2026-01-31" (either side may be left out) for due_date, created and updated. At most 20 conditions in all; is_empty and is_not_empty have no values; null in assignee values is unassigned. Values: due_date overdue | due_this_week; created and updated last_24h | last_7d | last_30d; cycle current | upcoming | a cycle id; creator a user id. Dates are counted in the time_zone parameter (UTC without it). Joined with the other filters by AND. */
+                /** @description The filter model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"creator"|"project"|"cycle"|"due_date"|"created"|"updated","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. Version 3 adds groups ("groups":[{"match","conditions","groups"?}], two levels), the fields team, milestone, parent (an issue id), relation (blocked | blocking | related | duplicate | has_sub_issues), team_status, estimate, subscriber (me), content, completed and sla (on_track | at_risk | breached | met | missed; is_empty is no SLA), and date ranges such as "2026-01-01..2026-01-31" (either side may be left out) for due_date, created and updated. At most 20 conditions in all; is_empty and is_not_empty have no values; null in assignee values is unassigned. Values: due_date overdue | due_this_week; created and updated last_24h | last_7d | last_30d; cycle current | upcoming | a cycle id; creator a user id. Dates are counted in the time_zone parameter (UTC without it). Joined with the other filters by AND. */
                 filter?: string;
                 time_zone?: string;
                 include_archived?: "true" | "false";
                 q?: string;
                 view_id?: string;
-                sort?: "updated_at" | "created_at" | "priority" | "due_date";
+                sort?: "updated_at" | "created_at" | "priority" | "due_date" | "sla";
                 order?: "asc" | "desc";
                 limit?: string;
                 cursor?: string;
@@ -25686,6 +25851,17 @@ export interface operations {
                                     field: "completed";
                                     /** @enum {string} */
                                     op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "sla";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "sla";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
                                 })[];
                                 groups?: {
                                     /** @enum {string} */
@@ -25899,6 +26075,17 @@ export interface operations {
                                         field: "completed";
                                         /** @enum {string} */
                                         op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "sla";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "sla";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
                                     })[];
                                     groups?: {
                                         /** @enum {string} */
@@ -26110,6 +26297,17 @@ export interface operations {
                                         } | {
                                             /** @enum {string} */
                                             field: "completed";
+                                            /** @enum {string} */
+                                            op: "is_empty" | "is_not_empty";
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "sla";
+                                            /** @enum {string} */
+                                            op: "is_any_of" | "is_none_of";
+                                            values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                                        } | {
+                                            /** @enum {string} */
+                                            field: "sla";
                                             /** @enum {string} */
                                             op: "is_empty" | "is_not_empty";
                                         })[];
@@ -26548,6 +26746,17 @@ export interface operations {
                             field: "completed";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "sla";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "sla";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
                         })[];
                         groups?: {
                             /** @enum {string} */
@@ -26761,6 +26970,17 @@ export interface operations {
                                 field: "completed";
                                 /** @enum {string} */
                                 op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "sla";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "sla";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
                             })[];
                             groups?: {
                                 /** @enum {string} */
@@ -26972,6 +27192,17 @@ export interface operations {
                                 } | {
                                     /** @enum {string} */
                                     field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "sla";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "sla";
                                     /** @enum {string} */
                                     op: "is_empty" | "is_not_empty";
                                 })[];
@@ -27332,6 +27563,17 @@ export interface operations {
                                 field: "completed";
                                 /** @enum {string} */
                                 op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "sla";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "sla";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
                             })[];
                             groups?: {
                                 /** @enum {string} */
@@ -27545,6 +27787,17 @@ export interface operations {
                                     field: "completed";
                                     /** @enum {string} */
                                     op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "sla";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "sla";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
                                 })[];
                                 groups?: {
                                     /** @enum {string} */
@@ -27756,6 +28009,17 @@ export interface operations {
                                     } | {
                                         /** @enum {string} */
                                         field: "completed";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "sla";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "sla";
                                         /** @enum {string} */
                                         op: "is_empty" | "is_not_empty";
                                     })[];
@@ -28243,6 +28507,17 @@ export interface operations {
                                 field: "completed";
                                 /** @enum {string} */
                                 op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "sla";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "sla";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
                             })[];
                             groups?: {
                                 /** @enum {string} */
@@ -28456,6 +28731,17 @@ export interface operations {
                                     field: "completed";
                                     /** @enum {string} */
                                     op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "sla";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "sla";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
                                 })[];
                                 groups?: {
                                     /** @enum {string} */
@@ -28667,6 +28953,17 @@ export interface operations {
                                     } | {
                                         /** @enum {string} */
                                         field: "completed";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "sla";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "sla";
                                         /** @enum {string} */
                                         op: "is_empty" | "is_not_empty";
                                     })[];
@@ -29221,6 +29518,17 @@ export interface operations {
                             field: "completed";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "sla";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "sla";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
                         })[];
                         groups?: {
                             /** @enum {string} */
@@ -29434,6 +29742,17 @@ export interface operations {
                                 field: "completed";
                                 /** @enum {string} */
                                 op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "sla";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "sla";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
                             })[];
                             groups?: {
                                 /** @enum {string} */
@@ -29645,6 +29964,17 @@ export interface operations {
                                 } | {
                                     /** @enum {string} */
                                     field: "completed";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "sla";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "sla";
                                     /** @enum {string} */
                                     op: "is_empty" | "is_not_empty";
                                 })[];
@@ -30021,6 +30351,17 @@ export interface operations {
                                 field: "completed";
                                 /** @enum {string} */
                                 op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "sla";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "sla";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
                             })[];
                             groups?: {
                                 /** @enum {string} */
@@ -30234,6 +30575,17 @@ export interface operations {
                                     field: "completed";
                                     /** @enum {string} */
                                     op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "sla";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "sla";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
                                 })[];
                                 groups?: {
                                     /** @enum {string} */
@@ -30445,6 +30797,17 @@ export interface operations {
                                     } | {
                                         /** @enum {string} */
                                         field: "completed";
+                                        /** @enum {string} */
+                                        op: "is_empty" | "is_not_empty";
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "sla";
+                                        /** @enum {string} */
+                                        op: "is_any_of" | "is_none_of";
+                                        values: ("on_track" | "at_risk" | "breached" | "met" | "missed")[];
+                                    } | {
+                                        /** @enum {string} */
+                                        field: "sla";
                                         /** @enum {string} */
                                         op: "is_empty" | "is_not_empty";
                                     })[];

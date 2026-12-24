@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -10,6 +10,8 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
+  type ActingWorkspaceQuery,
+  actingWorkspaceQuerySchema,
   type CreateWebhook,
   createWebhookSchema,
   type UpdateWebhook,
@@ -43,7 +45,7 @@ import { WebhookManual } from './webhook-manual.service.js';
 @Controller('webhooks')
 @ApiUnauthorizedResponse({ description: 'Not signed in' })
 @ApiForbiddenResponse({ description: 'The person is a member, not an owner (D3), or the request used an API token' })
-@ApiNotFoundResponse({ description: 'The person is in no workspace, or the webhook or team is not theirs' })
+@ApiNotFoundResponse({ description: 'The person is not in the workspace, or the webhook or team is not of it' })
 export class WebhookController {
   constructor(
     private readonly webhooks: WebhookService,
@@ -61,16 +63,20 @@ export class WebhookController {
   create(
     @SignedIn() signedIn: RequestUser,
     @Body({ schema: createWebhookSchema }) body: CreateWebhook,
+    @Query({ schema: actingWorkspaceQuerySchema }) query: ActingWorkspaceQuery,
   ): Promise<WebhookWithSecret> {
-    return this.webhooks.create(signedIn.userId, body);
+    return this.webhooks.create(signedIn.userId, body, query.workspace_id);
   }
 
   /** The workspace's webhooks, newest first. Never the secret. */
   @Get()
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: webhookListSchema })
-  list(@SignedIn() signedIn: RequestUser): Promise<WebhookList> {
-    return this.webhooks.list(signedIn.userId);
+  list(
+    @SignedIn() signedIn: RequestUser,
+    @Query({ schema: actingWorkspaceQuerySchema }) query: ActingWorkspaceQuery,
+  ): Promise<WebhookList> {
+    return this.webhooks.list(signedIn.userId, query.workspace_id);
   }
 
   /**

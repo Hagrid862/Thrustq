@@ -40,6 +40,7 @@ import { isSignOutPending, onSignedOutElsewhere } from '../auth/sign-out-state';
 import { clearKeptForms } from '../kept-forms';
 import { countUnsentChanges, deleteLocalDatabase } from '../local-db';
 import type { LocalDatabaseLoss } from '../local-db/watch';
+import { forgetQuick } from '../markdown/quick';
 import { safeReportError } from '../report-error';
 import { StoreProvider } from '../store/hooks';
 import { Store } from '../store/store';
@@ -48,7 +49,7 @@ import { backoffDelay } from './backoff';
 import { type ConnectionGuard, connectionGuard } from './connection-guard';
 import type { SyncEngine } from './engine';
 import { browserEnvironment, type SyncEnvironment } from './environment';
-import { signInMark } from './identity-hint';
+import { rememberLastWorkspace, signInMark } from './identity-hint';
 import {
   clearIdentityHint,
   clearIdentityHints,
@@ -192,11 +193,15 @@ export function useConnectionGuard(): ConnectionGuard {
   return useMemo(() => connectionGuard(engine !== null, { state, stopped }), [engine, state, stopped]);
 }
 
-/** Who `GET /api/auth/me` says is signed in, in this workspace; `null` when not this workspace. */
-export async function whoIsSignedIn(slug: string): Promise<SyncIdentity | null> {
+/** A confirmed person, with every workspace they are in (#716): what this browser keeps of those stays. */
+type Identified = SyncIdentity & { workspaceIds?: readonly string[] };
+
+/** Who `GET /api/auth/me` says is signed in, in this workspace; `null` when they are not in it. */
+export async function whoIsSignedIn(slug: string): Promise<Identified | null> {
   const me = await checkSession();
-  if (!me.workspace || me.workspace.slug !== slug) return null;
-  return { userId: me.user.id, workspaceId: me.workspace.id };
+  const found = me.workspaces.find((workspace) => workspace.slug === slug);
+  if (!found) return null;
+  return { userId: me.user.id, workspaceId: found.id, workspaceIds: me.workspaces.map(({ id }) => id) };
 }
 
 type Props = {
@@ -204,7 +209,7 @@ type Props = {
   workspace: string;
   children: ReactNode;
   /** For tests. */
-  identify?: (slug: string) => Promise<SyncIdentity | null>;
+  identify?: (slug: string) => Promise<Identified | null>;
   /** For tests: opens a local copy without sending anything. */
   open?: (identity: SyncIdentity, store: Store, options?: StartOptions) => Promise<OpenedSync>;
   /** For tests: when to ask `/api/auth/me` again after it failed. Defaults to this tab's wake-ups. */
@@ -406,16 +411,20 @@ export function SyncProvider({
         return;
       }
       clearIdentityHint(workspace);
+      // Hashes of texts that may be this workspace's. They are only a cache.
+      forgetQuick();
       // A full page load drops what the workspace had in memory; the start page decides where the person goes (their
       // other workspace, or none).
       if (!disposed) navigate('/');
     };
 
-    const confirm = async (identity: SyncIdentity) => {
+    const confirm = async ({ userId, workspaceId, workspaceIds = [workspaceId] }: Identified) => {
+      const identity: SyncIdentity = { userId, workspaceId };
       if (signingOut() || lost) return;
       // Taken before the waits below: a sign-in during them makes this identity old.
       const mark = signInMark();
       writeIdentityHint(workspace, identity);
+      rememberLastWorkspace(identity);
       // False with storage blocked, where no other tab can say anything here either.
       const written = hintNames(keyOf(identity));
       const remembered = current;
@@ -427,7 +436,7 @@ export function SyncProvider({
       // Another tab confirmed someone else, or someone signed in, while this waited: nothing of theirs is deleted.
       const overtaken = () => signInMark() !== mark || (written && !hintNames(keyOf(identity)));
       if (overtaken()) return leave();
-      await forgetOthers(identity, overtaken).catch(safeReportError);
+      await forgetOthers({ userId, workspaceIds }, overtaken).catch(safeReportError);
       if (disposed || lost || signingOut()) return;
       if (overtaken()) return leave();
       tellDiscarded();

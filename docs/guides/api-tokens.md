@@ -40,7 +40,7 @@ The scope narrows an opted-in route: `read` is any valid token, `read_write` ask
 
 A token **never has more access than you**. Inside a route that opted in, your workspace membership, role, private projects and the rest of the permission rule are checked on every request, as for your browser: nothing is cached per token. If you lose access to a workspace or a project, the token loses it on its next request. The token itself stays valid, for example for `/api/auth/me`.
 
-**Tokens are not tied to a workspace.** A token reaches every workspace you are in. Sign-out does not revoke tokens either: revoke them on the tokens page. A token needs an existing account, so it does not bypass `SIGN_IN_ALLOWLIST` or the invitation rule. Deleting the account deletes its tokens.
+**A token is for one workspace**, the one you make it in (#716). Everything else is `404` for it, your other workspaces too: make one token per workspace a script works in. The tokens page lists all of yours with their workspace. Sign-out does not revoke tokens: revoke them on the tokens page. A token needs an existing account, so it does not bypass `SIGN_IN_ALLOWLIST` or the invitation rule. Deleting the account or the workspace deletes its tokens.
 
 ## Expiry
 

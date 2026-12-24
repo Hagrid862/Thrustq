@@ -2,11 +2,11 @@ import { NotFoundException } from '@nestjs/common';
 import type { RequestUser } from '../actor/actor-resolver.js';
 
 // The one place a route that names a row, not a workspace, is held to the workspace an API token is bound to (#716,
-// `scopedWorkspace`). Until a credential carries a workspace, a token reaches what its person reaches.
+// as `scopedWorkspace` does for a workspace the request names).
 
-/** The workspace the token is bound to: `undefined` for a browser session, and for a credential without one. */
+/** The workspace the token is bound to (null: it reaches none), or `undefined` for a browser session. */
 export function boundWorkspace(user: RequestUser): string | null | undefined {
-  return (user.credential as { readonly workspaceId?: string | null } | undefined)?.workspaceId;
+  return user.credential ? user.credential.workspaceId : undefined;
 }
 
 /** 404, as for a row that does not exist, when the token may not reach `workspaceId`. */

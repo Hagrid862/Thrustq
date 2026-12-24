@@ -11,6 +11,7 @@ import { StoreProvider } from '../lib/store/hooks';
 import { LOGIN, listStore, OPS_TASK } from '../lib/store/list-fixture';
 import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows, sidebarStore, TEAM } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
+import { rememberWorkspaces } from '../lib/sync/identity-hint';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
@@ -21,6 +22,14 @@ import { CreateIssueProvider } from './create-issue-provider';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { Sidebar } from './sidebar';
+
+const openWorkspacePage = vi.hoisted(() => vi.fn());
+const readUnread = vi.hoisted(() => vi.fn(async () => new Map<string, number>()));
+vi.mock('../lib/workspace/unread', () => ({ readUnread }));
+vi.mock('../lib/workspace/use-workspaces', async (original) => ({
+  ...(await original<typeof import('../lib/workspace/use-workspaces')>()),
+  openWorkspacePage,
+}));
 
 const navigation = vi.hoisted(() => ({ pathname: '/acme/my-issues', push: vi.fn() }));
 vi.mock('next/navigation', () => ({
@@ -565,6 +574,52 @@ describe('Sidebar', () => {
       await user.click(within(nav).getByRole('button', { name: 'Acme' }));
       return { user, menu: await screen.findByRole('menu', { name: 'Workspace menu' }) };
     };
+
+    describe('switching workspaces (#716)', () => {
+      const acme = { id: WORKSPACE, name: 'Acme', slug: 'acme' };
+      const globex = { id: id('998'), name: 'Globex', slug: 'globex' };
+      afterEach(() => localStorage.clear());
+
+      it('offers the workspaces of the person, the open one checked, and opens another', async () => {
+        rememberWorkspaces({ userId: ANA, workspaces: [acme, globex], canCreate: false });
+        const { user, menu } = await open(ANA);
+        const choices = within(menu).getAllByRole('menuitemradio');
+        expect(choices.map((item) => [item.textContent, item.getAttribute('aria-checked')])).toEqual([
+          ['Acme', 'true'],
+          ['Globex', 'false'],
+        ]);
+        expect(within(menu).queryByRole('menuitem', { name: 'Create workspace' })).toBeNull();
+        await user.click(within(menu).getByRole('menuitemradio', { name: 'Globex' }));
+        expect(openWorkspacePage).toHaveBeenCalledWith('/globex/my-issues');
+      });
+
+      it('counts the unread of the other workspaces when the menu opens, not of the open one', async () => {
+        readUnread.mockResolvedValueOnce(
+          new Map([
+            [acme.id, 5],
+            [globex.id, 3],
+          ]),
+        );
+        rememberWorkspaces({ userId: ANA, workspaces: [acme, globex], canCreate: false });
+        const { menu } = await open(ANA);
+        expect(await within(menu).findByRole('menuitemradio', { name: /^Globex.*3 unread$/ })).toBeDefined();
+        expect(within(menu).getByRole('menuitemradio', { name: 'Acme' })).toBeDefined();
+      });
+
+      it('offers Create workspace to someone who may make one', async () => {
+        rememberWorkspaces({ userId: ANA, workspaces: [acme], canCreate: true });
+        const { user, menu } = await open(ANA);
+        await user.click(within(menu).getByRole('menuitem', { name: 'Create workspace' }));
+        expect(openWorkspacePage).toHaveBeenCalledWith('/?new-workspace');
+      });
+
+      it('says nothing of workspaces to someone who has just this one and may make none', async () => {
+        rememberWorkspaces({ userId: ANA, workspaces: [acme], canCreate: false });
+        const { menu } = await open(ANA);
+        expect(within(menu).queryAllByRole('menuitemradio')).toEqual([]);
+        expect(within(menu).queryByRole('menuitem', { name: 'Create workspace' })).toBeNull();
+      });
+    });
 
     it('offers Members, Settings for an owner, and Sign out last', async () => {
       const { menu } = await open(ANA);

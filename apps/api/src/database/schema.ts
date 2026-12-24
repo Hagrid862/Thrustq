@@ -1506,7 +1506,7 @@ export const notificationPreference = pgTable(
 /**
  * Whether one person closed or opened the group of one issue status in their lists (#449, P6; group-collapse-state.md).
  * One setting for every list. No row for a status: the default of the shared `isGroupCollapsed`. The workspace is there
- * because every change names one; with one workspace per person (D13) it is the account's setting.
+ * because every change names one, so someone in several has one setting in each.
  */
 export const groupCollapse = pgTable(
   'group_collapse',
@@ -2148,6 +2148,11 @@ export const apiToken = pgTable(
     userId: uuid()
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
+    /**
+     * The one workspace the token reaches (#716). Null: it reaches none, ever. Migration 0062 gave every older token its
+     * owner's workspace; an owner in none got null (`auth/api-token.service.ts`).
+     */
+    workspaceId: uuid().references(() => workspace.id, { onDelete: 'cascade' }),
     name: text().notNull(),
     /** SHA-256 of the whole token, prefix included. */
     tokenHash: bytea().notNull(),
@@ -2161,6 +2166,7 @@ export const apiToken = pgTable(
   (t) => [
     unique('api_token_token_hash_unique').on(t.tokenHash),
     index('api_token_user_id_idx').on(t.userId),
+    index('api_token_workspace_id_idx').on(t.workspaceId),
     // The cleanup job's lookup (jobs/cleanup.ts).
     index('api_token_expires_at_idx').on(t.expiresAt),
     check('api_token_token_hash_check', sql`octet_length(${t.tokenHash}) = 32`),

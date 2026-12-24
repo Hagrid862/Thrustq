@@ -13,6 +13,7 @@ import {
   selectNavigationTargets,
   teamStep,
   viewStep,
+  workspaceStep,
 } from '../lib/command-menu/navigation';
 import { currentCycleOf, todayOf } from '../lib/cycle/cycles';
 import { useInviteScope } from '../lib/invitation/scope';
@@ -21,6 +22,7 @@ import { useShortcut } from '../lib/shortcuts/hooks';
 import { Query, selectCyclesOf, selectWorkspaceRole, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { openWorkspacePage, useWorkspaces } from '../lib/workspace/use-workspaces';
 import { useOpenCommandStep, useOpenIssueSearch, useRegisterCommands } from './command-menu-provider';
 import { ShortcutSheet } from './shortcut-sheet';
 
@@ -134,6 +136,17 @@ export function ShellShortcuts({ workspace }: { workspace: string }) {
   useShortcut('open.team', pick(teamStep, 'There is no team to open.'), { enabled });
   useShortcut('open.view', pick(viewStep, 'There is no saved view to open.'), { enabled });
   useShortcut('open.favorite', pick(favoriteStep, 'You have no favorite yet.'), { enabled });
+  const remembered = useWorkspaces();
+  useShortcut(
+    'open.workspace',
+    () => {
+      const others = (remembered?.workspaces ?? []).filter((row) => row.slug !== workspace);
+      if (!openStep) return false;
+      if (others.length === 0) return toast('You’re in one workspace.');
+      openStep(workspaceStep(others, openWorkspacePage));
+    },
+    { enabled },
+  );
 
   return <ShortcutSheet open={sheet} onOpenChange={setSheet} />;
 }

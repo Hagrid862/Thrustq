@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoreProvider } from '../lib/store/hooks';
 import { ANA, BEN, sidebarRows, sidebarStore, TEAM } from '../lib/store/sidebar-fixture';
+import { rememberWorkspaces } from '../lib/sync/identity-hint';
 import { SyncIdentityProvider } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { CommandMenuProvider } from './command-menu-provider';
@@ -16,6 +17,12 @@ vi.mock('next/navigation', () => ({
   usePathname: () => navigation.pathname,
 }));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
+
+const openWorkspacePage = vi.hoisted(() => vi.fn());
+vi.mock('../lib/workspace/use-workspaces', async (original) => ({
+  ...(await original<typeof import('../lib/workspace/use-workspaces')>()),
+  openWorkspacePage,
+}));
 
 const WORKSPACE = sidebarRows.workspace[0]?.id as string;
 
@@ -39,6 +46,29 @@ describe('ShellShortcuts', () => {
     cleanup();
     vi.clearAllMocks();
     navigation.pathname = '/acme';
+    localStorage.clear();
+  });
+
+  it('opens another workspace from a list after O then W, and says when there is none (#716)', async () => {
+    const user = setup(BEN);
+    await user.keyboard('ow');
+    expect(vi.mocked(toast)).toHaveBeenLastCalledWith('You’re in one workspace.');
+    cleanup();
+
+    rememberWorkspaces({
+      userId: BEN,
+      workspaces: [
+        { id: WORKSPACE, name: 'Acme', slug: 'acme' },
+        { id: 'w2', name: 'Globex', slug: 'globex' },
+      ],
+      canCreate: false,
+    });
+    const again = setup(BEN);
+    await again.keyboard('ow');
+    const menu = await screen.findByRole('dialog', { name: 'Command menu' });
+    await waitFor(() => expect(document.activeElement).toBe(within(menu).getByRole('combobox')));
+    await again.keyboard('{Enter}');
+    expect(openWorkspacePage).toHaveBeenCalledWith('/globex/my-issues');
   });
 
   it('goes to the pages with G then a letter', async () => {

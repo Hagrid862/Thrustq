@@ -77,7 +77,7 @@ describe('invitationTokenBodySchema', () => {
 });
 
 describe('acceptInvitationResultSchema', () => {
-  it.each(['wrong_account', 'blocked', 'expired', 'revoked', 'used'])('has the state %s on its own', (status) => {
+  it.each(['wrong_account', 'expired', 'revoked', 'used'])('has the state %s on its own', (status) => {
     expect(acceptInvitationResultSchema.parse({ status })).toEqual({ status });
   });
 

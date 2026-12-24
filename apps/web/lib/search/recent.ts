@@ -76,14 +76,14 @@ export function clearRecentSearches(owner: RecentOwner): void {
   write(owner, []);
 }
 
-/** Every account's history but `keep`'s: sign-out, and another account signing in on this browser. */
-export function forgetRecentSearches(keep?: RecentOwner): void {
+/** Every history but those of `keep`: sign-out, and another account signing in on this browser. */
+export function forgetRecentSearches(keep: readonly RecentOwner[] = []): void {
   try {
-    const kept = keep ? keyOf(keep) : null;
+    const kept = new Set(keep.map(keyOf));
     const keys: string[] = [];
     for (let index = 0; index < window.localStorage.length; index++) {
       const key = window.localStorage.key(index);
-      if (key?.startsWith(PREFIX) && key !== kept) keys.push(key);
+      if (key?.startsWith(PREFIX) && !kept.has(key)) keys.push(key);
     }
     for (const key of keys) window.localStorage.removeItem(key);
   } catch {

@@ -641,6 +641,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NotificationApiController_unread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications/read": {
         parameters: {
             query?: never;
@@ -7940,6 +7956,16 @@ export interface operations {
                             /** @enum {string} */
                             role: "owner" | "admin" | "member" | "guest";
                         } | null;
+                        workspaces: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            slug: string;
+                            /** @enum {string} */
+                            role: "owner" | "admin" | "member" | "guest";
+                            /** Format: uuid */
+                            logoId: string | null;
+                        }[];
                         canCreateWorkspace: boolean;
                     };
                 };
@@ -8036,6 +8062,12 @@ export interface operations {
                         name: string;
                         /** @enum {string} */
                         scope: "read" | "read_write";
+                        workspace: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            slug: string;
+                        } | null;
                         /** Format: date-time */
                         expiresAt: string;
                         /** Format: date-time */
@@ -8115,6 +8147,12 @@ export interface operations {
                             name: string;
                             /** @enum {string} */
                             scope: "read" | "read_write";
+                            workspace: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                slug: string;
+                            } | null;
                             /** Format: date-time */
                             expiresAt: string;
                             /** Format: date-time */
@@ -8167,7 +8205,9 @@ export interface operations {
     };
     ApiTokenController_create: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8195,6 +8235,12 @@ export interface operations {
                             name: string;
                             /** @enum {string} */
                             scope: "read" | "read_write";
+                            workspace: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                slug: string;
+                            } | null;
                             /** Format: date-time */
                             expiresAt: string;
                             /** Format: date-time */
@@ -8226,6 +8272,15 @@ export interface operations {
             };
             /** @description The request used an API token: tokens are managed in the web app */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such workspace, or the person is not a current member of it */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8286,6 +8341,12 @@ export interface operations {
                         name: string;
                         /** @enum {string} */
                         scope: "read" | "read_write";
+                        workspace: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            slug: string;
+                        } | null;
                         /** Format: date-time */
                         expiresAt: string;
                         /** Format: date-time */
@@ -8570,6 +8631,7 @@ export interface operations {
             query?: {
                 teamId?: string;
                 projectId?: string;
+                workspace_id?: string;
             };
             header?: never;
             path?: never;
@@ -8632,7 +8694,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or the team, project or invitation is not theirs */
+            /** @description No such workspace for this person, or the team, project or invitation is not theirs */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8665,7 +8727,9 @@ export interface operations {
     };
     InvitationController_inviteByEmail: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8713,7 +8777,6 @@ export interface operations {
                                 /** Format: date-time */
                                 createdAt: string;
                             } | null;
-                            inOtherWorkspace: boolean;
                         }[];
                     };
                 };
@@ -8745,7 +8808,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or the team, project or invitation is not theirs */
+            /** @description No such workspace for this person, or the team, project or invitation is not theirs */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8778,7 +8841,9 @@ export interface operations {
     };
     InvitationController_createLink: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8851,7 +8916,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or the team, project or invitation is not theirs */
+            /** @description No such workspace for this person, or the team, project or invitation is not theirs */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8946,7 +9011,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or the team, project or invitation is not theirs */
+            /** @description No such workspace for this person, or the team, project or invitation is not theirs */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9058,7 +9123,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is already in a workspace (D13), or the chosen slug is taken */
+            /** @description The chosen slug is taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14375,6 +14440,60 @@ export interface operations {
             };
             /** @description No such workspace, or the caller is not a current member of it */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    NotificationApiController_unread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        workspaces: {
+                            /** Format: uuid */
+                            workspace_id: string;
+                            unread: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30631,39 +30750,6 @@ export interface operations {
                         };
                     } | {
                         /** @enum {string} */
-                        status: "blocked";
-                        invitation: {
-                            /** @enum {string} */
-                            kind: "email" | "link";
-                            workspace: {
-                                /** Format: uuid */
-                                id: string;
-                                name: string;
-                                slug: string;
-                            };
-                            /** @enum {string} */
-                            role: "owner" | "admin" | "member" | "guest";
-                            team: {
-                                /** Format: uuid */
-                                id: string;
-                                name: string;
-                            } | null;
-                            project: {
-                                /** Format: uuid */
-                                id: string;
-                                name: string;
-                                prefix: string;
-                            } | null;
-                            invitedBy: {
-                                name: string | null;
-                                email: string;
-                            };
-                            emailHint: string | null;
-                            /** Format: date-time */
-                            expiresAt: string;
-                        };
-                    } | {
-                        /** @enum {string} */
                         status: "expired";
                     } | {
                         /** @enum {string} */
@@ -30750,9 +30836,6 @@ export interface operations {
                     } | {
                         /** @enum {string} */
                         status: "wrong_account";
-                    } | {
-                        /** @enum {string} */
-                        status: "blocked";
                     } | {
                         /** @enum {string} */
                         status: "expired";
@@ -31309,7 +31392,9 @@ export interface operations {
     };
     WebhookController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -31348,6 +31433,15 @@ export interface operations {
                     };
                 };
             };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Not signed in */
             401: {
                 headers: {
@@ -31366,7 +31460,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or the webhook or team is not theirs */
+            /** @description The person is not in the workspace, or the webhook or team is not of it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31399,7 +31493,9 @@ export interface operations {
     };
     WebhookController_create: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -31478,7 +31574,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or the webhook or team is not theirs */
+            /** @description The person is not in the workspace, or the webhook or team is not of it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31577,7 +31673,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or the webhook or team is not theirs */
+            /** @description The person is not in the workspace, or the webhook or team is not of it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31688,7 +31784,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or the webhook or team is not theirs */
+            /** @description The person is not in the workspace, or the webhook or team is not of it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31790,7 +31886,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or the webhook or team is not theirs */
+            /** @description The person is not in the workspace, or the webhook or team is not of it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31889,7 +31985,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or the webhook or team is not theirs */
+            /** @description The person is not in the workspace, or the webhook or team is not of it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31989,7 +32085,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or the webhook or team is not theirs */
+            /** @description The person is not in the workspace, or the webhook or team is not of it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -32087,7 +32183,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or the webhook or team is not theirs */
+            /** @description The person is not in the workspace, or the webhook or team is not of it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -32195,7 +32291,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or the webhook or team is not theirs */
+            /** @description The person is not in the workspace, or the webhook or team is not of it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -32237,7 +32333,9 @@ export interface operations {
     };
     GithubSettingsController_get: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -32265,6 +32363,15 @@ export interface operations {
                     };
                 };
             };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Not signed in */
             401: {
                 headers: {
@@ -32283,7 +32390,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or there is no such integration or team */
+            /** @description No such workspace for this person, or no such integration or team */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -32316,7 +32423,9 @@ export interface operations {
     };
     GithubSettingsController_create: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -32346,6 +32455,15 @@ export interface operations {
                     };
                 };
             };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Not signed in */
             401: {
                 headers: {
@@ -32364,7 +32482,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or there is no such integration or team */
+            /** @description No such workspace for this person, or no such integration or team */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -32406,7 +32524,9 @@ export interface operations {
     };
     GithubSettingsController_remove: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -32434,6 +32554,15 @@ export interface operations {
                     };
                 };
             };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Not signed in */
             401: {
                 headers: {
@@ -32452,7 +32581,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or there is no such integration or team */
+            /** @description No such workspace for this person, or no such integration or team */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -32485,7 +32614,9 @@ export interface operations {
     };
     GithubSettingsController_update: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -32544,7 +32675,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or there is no such integration or team */
+            /** @description No such workspace for this person, or no such integration or team */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -32577,7 +32708,9 @@ export interface operations {
     };
     GithubSettingsController_rotateSecret: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -32607,6 +32740,15 @@ export interface operations {
                     };
                 };
             };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Not signed in */
             401: {
                 headers: {
@@ -32625,7 +32767,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or there is no such integration or team */
+            /** @description No such workspace for this person, or no such integration or team */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -32658,7 +32800,9 @@ export interface operations {
     };
     GithubSettingsController_setSettings: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -32708,7 +32852,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or there is no such integration or team */
+            /** @description No such workspace for this person, or no such integration or team */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -32797,7 +32941,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or there is no such integration or team */
+            /** @description No such workspace for this person, or no such integration or team */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -32902,7 +33046,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The person is in no workspace, or there is no such integration or team */
+            /** @description No such workspace for this person, or no such integration or team */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -33055,7 +33199,9 @@ export interface operations {
     };
     SentrySettingsController_get: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -33082,6 +33228,15 @@ export interface operations {
                             createdAt: string;
                         } | null;
                     };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Not signed in */
@@ -33126,7 +33281,9 @@ export interface operations {
     };
     SentrySettingsController_save: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -33232,7 +33389,9 @@ export interface operations {
     };
     SentrySettingsController_remove: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -33259,6 +33418,15 @@ export interface operations {
                             createdAt: string;
                         } | null;
                     };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Not signed in */

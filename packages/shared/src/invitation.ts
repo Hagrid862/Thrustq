@@ -95,8 +95,6 @@ export const createEmailInvitationsResultSchema = z.object({
       status: invitationEmailStatusSchema,
       /** The invitation made or resent. Null when none was. */
       invitation: invitationSchema.nullable(),
-      /** The address belongs to a member of another workspace, who can't join before leaving it (D19). */
-      inOtherWorkspace: z.boolean(),
     }),
   ),
 });
@@ -115,7 +113,10 @@ export const createLinkInvitationResultSchema = z.object({
 export type CreateLinkInvitationResult = z.infer<typeof createLinkInvitationResultSchema>;
 
 /** `GET /api/invitations`: the same scope filter, for the member list of a team or project. */
-export const listInvitationsQuerySchema = invitationScopeSchema;
+export const listInvitationsQuerySchema = z.strictObject({
+  ...invitationScopeSchema.shape,
+  workspace_id: z.uuid().optional(),
+});
 
 export type ListInvitationsQuery = z.infer<typeof listInvitationsQuerySchema>;
 
@@ -157,15 +158,13 @@ export type InvitationDetails = z.infer<typeof invitationDetailsSchema>;
  * The answer to a lookup, always 200 for a token that exists (an unknown one is 404 `not_found`):
  * - `pending`: it can be accepted.
  * - `wrong_account`: signed in, but with another address than the one an email invitation is for (D18).
- * - `blocked`: signed in, and a current member of another workspace (D19).
  * - `expired`, `revoked`, `used`: it can't be accepted; nothing else is said ("Ask the owner for a new invitation").
  *
- * `wrong_account` and `blocked` need a session: without one the answer is `pending`, and accepting says the rest.
+ * `wrong_account` needs a session: without one the answer is `pending`, and accepting says the rest.
  */
 export const invitationLookupResultSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('pending'), invitation: invitationDetailsSchema }),
   z.object({ status: z.literal('wrong_account'), invitation: invitationDetailsSchema }),
-  z.object({ status: z.literal('blocked'), invitation: invitationDetailsSchema }),
   z.object({ status: z.literal('expired') }),
   z.object({ status: z.literal('revoked') }),
   z.object({ status: z.literal('used') }),
@@ -187,7 +186,6 @@ export const acceptInvitationResultSchema = z.discriminatedUnion('status', [
     projectId: z.uuid().nullable(),
   }),
   z.object({ status: z.literal('wrong_account') }),
-  z.object({ status: z.literal('blocked') }),
   z.object({ status: z.literal('expired') }),
   z.object({ status: z.literal('revoked') }),
   z.object({ status: z.literal('used') }),

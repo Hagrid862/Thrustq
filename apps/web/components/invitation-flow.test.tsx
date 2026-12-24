@@ -44,7 +44,7 @@ describe('from the invitation email to the project', () => {
         switch (url) {
           case '/api/auth/me':
             return signedIn
-              ? Response.json({ user: { id, email: 'ben@example.com', name: null }, workspace: null })
+              ? Response.json({ user: { id, email: 'ben@example.com', name: null }, workspace: null, workspaces: [] })
               : Response.json({ code: 'unauthorized', message: 'm', requestId: 'r' }, { status: 401 });
           case '/api/invitations/lookup':
             return Response.json({ status: 'pending', invitation: details });

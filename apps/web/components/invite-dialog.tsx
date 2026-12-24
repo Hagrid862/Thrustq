@@ -17,7 +17,6 @@ import {
   inviteTitle,
   keptRoleText,
   LINK_IS_MEMBER_TEXT,
-  otherWorkspaceText,
   parseEmails,
   ROLE_EXPLANATION,
   scopeBody,
@@ -201,7 +200,6 @@ function InviteForm({
     for (const result of answer.value.results) {
       if (result.status === 'invited' || result.status === 'resent') {
         sent.push(result.email);
-        if (result.inOtherWorkspace) hints.push({ key: result.email, text: otherWorkspaceText(result.email) });
       } else if (result.status === 'in_workspace') {
         if (await addDirectly(result.email)) {
           sent.push(result.email);

@@ -304,26 +304,6 @@ describe('InvitationAccept', () => {
     });
   });
 
-  describe('blocked by one workspace per person (D19)', () => {
-    const blocked: Setup = { lookup: { kind: 'blocked', invitation: details }, visitor: member };
-
-    it('says so and offers only "Go to My issues" in the person\'s own workspace', async () => {
-      open(blocked);
-      const title = await heading("You're already in a workspace");
-      await waitFor(() => expect(document.activeElement).toBe(title));
-      expect(screen.getByText(/one workspace per person/)).toBeTruthy();
-      expect(screen.getByRole('link', { name: 'Go to My issues' }).getAttribute('href')).toBe('/other/my-issues');
-      expect(screen.queryByRole('button')).toBeNull();
-      expect(readInvitationToken()).toBeUndefined();
-    });
-
-    it('shows blocked when Accept says so', async () => {
-      const { user } = open({ accept: { kind: 'blocked' }, visitor: member });
-      await user.click(await screen.findByRole('button', { name: 'Accept invitation' }));
-      await heading("You're already in a workspace");
-    });
-  });
-
   describe('expired, revoked, used', () => {
     it.each([
       ['expired', /run out/],
@@ -347,7 +327,7 @@ describe('InvitationAccept', () => {
 
     it('a used link opened by someone already in a workspace goes to the app, not to an error', async () => {
       const { navigate } = open({ lookup: { kind: 'used' }, visitor: member });
-      await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/other/my-issues'));
+      await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/'));
       expect(screen.queryByRole('heading', { name: "This invitation can't be used" })).toBeNull();
     });
 
@@ -356,7 +336,7 @@ describe('InvitationAccept', () => {
       // The page loaded with the person in no workspace; by the time Accept answers, they are the member.
       whoami.mockResolvedValueOnce({ ...newcomer, workspace: member.workspace });
       await user.click(await screen.findByRole('button', { name: 'Accept invitation' }));
-      await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/other/my-issues'));
+      await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/'));
     });
 
     it('a used answer for someone in no workspace is the error state', async () => {

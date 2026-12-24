@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { clearTrails, issueTrail, rememberTrail } from './trail';
 
 describe('the trail of the last list (#699)', () => {
-  afterEach(clearTrails);
+  afterEach(() => clearTrails());
 
   it('keeps the last order per workspace and person until it is cleared', () => {
     rememberTrail('w', 'ana', ['a', 'b']);
@@ -18,7 +18,7 @@ describe('the trail of the last list (#699)', () => {
   it('forgets everyone but the person named', () => {
     rememberTrail('w', 'ana', ['a']);
     rememberTrail('w', 'ben', ['b']);
-    clearTrails({ workspaceId: 'w', userId: 'ben' });
+    clearTrails([{ workspaceId: 'w', userId: 'ben' }]);
     expect(issueTrail('w', 'ana')).toEqual([]);
     expect(issueTrail('w', 'ben')).toEqual(['b']);
   });

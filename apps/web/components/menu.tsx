@@ -35,6 +35,8 @@ export type MenuItem = {
   icon?: TablerIcon;
   /** A ready-made leading element instead of `icon` (a status icon, an avatar), decorative. */
   leading?: ReactNode;
+  /** Something after the label, such as a count. It is read as part of the item's name. */
+  trailing?: ReactNode;
   /**
    * Makes it a value that is on or off (`menuitemcheckbox`): a check at the end when it is on, such as the issue's
    * status or a label it has.
@@ -121,6 +123,7 @@ function ItemContent({ item, submenu = false }: { item: MenuItem; submenu?: bool
         </span>
       )}
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      {item.trailing}
       {item.shortcut && <ShortcutKeys shortcut={item.shortcut} aria-hidden />}
       {item.checked && <Icon as={IconCheck} className="shrink-0 text-text-secondary" />}
       {submenu && (

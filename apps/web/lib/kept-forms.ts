@@ -69,15 +69,15 @@ export function forgetKeptForm(owner: FormOwner, name: string): void {
   }
 }
 
-/** Forgets every kept form (sign-out), or every one but `keep`'s (someone else signed in). */
-export function clearKeptForms(keep?: FormOwner): void {
-  const kept = keep && keyOf(keep, '');
-  const earlier = keep && earlierKeyOf(keep);
+/** Forgets every kept form (sign-out), or every one but those of `keep` (someone else signed in). */
+export function clearKeptForms(keep: readonly FormOwner[] = []): void {
+  const kept = keep.map((owner) => keyOf(owner, ''));
+  const earlier = new Set(keep.map(earlierKeyOf));
   try {
     for (const key of Object.keys(window.sessionStorage)) {
       const theirs =
-        (key.startsWith(PREFIX) && !(kept && key.startsWith(kept))) ||
-        (key.startsWith(EARLIER_PREFIX) && key !== earlier);
+        (key.startsWith(PREFIX) && !kept.some((start) => key.startsWith(start))) ||
+        (key.startsWith(EARLIER_PREFIX) && !earlier.has(key));
       if (theirs) window.sessionStorage.removeItem(key);
     }
   } catch {

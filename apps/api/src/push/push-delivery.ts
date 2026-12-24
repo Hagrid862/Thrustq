@@ -10,7 +10,7 @@ import { inAppNow } from '../issue-api/notification-reader.service.js';
 import { defineJob } from '../jobs/job.js';
 import { Jobs } from '../jobs/jobs.js';
 import { describeChange } from '../notification-digest/notification-digest.js';
-import { projectVisibleTo } from '../permission/visibility.js';
+import { inAnotherWorkspace, projectVisibleTo } from '../permission/visibility.js';
 import { systemResolver } from '../webhook/ssrf-guard.js';
 import { type SendRequest, type SendResult, send } from '../webhook/webhook-sender.js';
 import { VAPID_KEYS } from './push-keys.js';
@@ -215,6 +215,8 @@ export class PushDelivery implements OnModuleInit {
         prefix: project.prefix,
         slug: workspace.slug,
         workspaceName: workspace.name,
+        // Someone in several workspaces (#716) is told which one.
+        several: inAnotherWorkspace(notification.userId, notification.workspaceId),
       })
       .from(notification)
       .innerJoin(issue, eq(issue.id, notification.issueId))
@@ -257,9 +259,10 @@ export class PushDelivery implements OnModuleInit {
         const issueKey = `${row.prefix}-${row.number}`;
         // The comment's permalink (#695): the issue page scrolls to it.
         const anchor = row.commentId ? `#comment-${row.commentId}` : '';
+        const change = describeChange({ type: row.type, data: row.data, actor_name: row.actorName });
         const payload = {
           title: `${issueKey} ${row.title}`.slice(0, TITLE_MAX),
-          body: describeChange({ type: row.type, data: row.data, actor_name: row.actorName }),
+          body: row.several ? `${row.workspaceName}: ${change}` : change,
           url: `/${slug}/issue/${encodeURIComponent(issueKey)}${anchor}`,
           tag: `thrustq-${row.id}`,
         };

@@ -190,6 +190,10 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public."user"', 'share row exclusive'],
     ['public.change', 'access exclusive'],
   ],
+  '0062_api-token-workspace': [
+    ['public.api_token', 'access exclusive'],
+    ['public.workspace', 'share row exclusive'],
+  ],
 };
 
 /**

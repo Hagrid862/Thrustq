@@ -10,15 +10,14 @@ const MAX_TEXTS = 500;
 
 type Stored = { owner: string; texts: string[] };
 
-const nameOf = ({ userId, workspaceId }: SyncIdentity) => `${userId}:${workspaceId}`;
-
 /** The person this tab first saw signed in. What it holds may be theirs, so nothing is noted under anyone else. */
 let seen: string | undefined;
 
 /** Who may read and write the hashes, or null: nobody for certain, signing out, or someone new in an old tab. */
 function owner(): string | null {
   if (typeof window === 'undefined' || isSignOutPending()) return null;
-  const [first, ...others] = identityHints().map(nameOf);
+  // The person, whichever of their workspaces (#716).
+  const [first, ...others] = identityHints().map((hint) => hint.userId);
   if (first === undefined || others.some((other) => other !== first)) return null;
   seen ??= first;
   return seen === first ? first : null;
@@ -73,9 +72,9 @@ export function rememberQuick(markdown: string) {
   }
 }
 
-/** Drops the hashes, unless they are `keep`'s (`lib/auth/forget-others.ts`, sign-out). */
-export function forgetQuick(keep?: SyncIdentity) {
-  if (keep && read()?.owner === nameOf(keep)) return;
+/** Drops the hashes, unless their person is one of `keep` (`lib/auth/forget-others.ts`, sign-out). */
+export function forgetQuick(keep: readonly SyncIdentity[] = []) {
+  if (keep.some((identity) => identity.userId === read()?.owner)) return;
   try {
     localStorage.removeItem(KEY);
   } catch {

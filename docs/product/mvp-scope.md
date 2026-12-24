@@ -35,13 +35,13 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | D10 | **Owners** | A workspace can have several owners, with at least one always required. |
 | D11 | **Offline** | Local copy with a sync queue: the app keeps working through short connection drops, and changes sync when back online. Full long-term offline editing is later. Details (conflicts, removed members' local copies) are designed in #12. |
 | D12 | **Moving projects between teams** | Not in the MVP. |
-| D13 | **Workspaces per user** | One in the MVP. Several workspaces with a switcher come in a later version. The data model already allows it. |
+| D13 | **Workspaces per user** | One in the MVP. **Replaced after the MVP by [#716](https://github.com/Hagrid862/Thrustq/issues/716): a person can be in several, with a switcher.** |
 | D14 | **Labels** | Workspace-wide, one list for all teams. |
 | D15 | **Project prefix** | Fixed after creation, because renaming would renumber every issue in the project. |
 | D16 | **Sign-in method** | Email magic link. The same email also contains a short one-time **sign-in code** that can be typed in instead (for a link opened on another device than the app or browser that asked for it). Link and code are single-use and share the same expiry. No passwords, no OAuth providers in the MVP. |
 | D17 | **Workspace creation** | Only the first user, or someone on an allowlist, can create a workspace. Everyone else joins through an invitation. The allowlist is an operator setting (a list of emails in the server configuration), with no screen in the MVP. Open sign-up comes with the public launch. |
 | D18 | **Invitation rules** | Email invitations work only for the invited address. Link invitations are single-use. Both expire after 7 days and can be revoked. |
-| D19 | **Invited to a second workspace** | Blocked, with a message to leave the current workspace first (D13 stays: one workspace per user). |
+| D19 | **Invited to a second workspace** | Blocked, with a message to leave the current workspace first. **Replaced by #716: they join it as well.** |
 | D20 | **Public project membership** | Public projects have no member list: the whole team is in. When a project turns private, the owner chooses who stays. "Member" always means "has access". |
 | D21 | **Default Triage project** | Always public, can't be deleted or made private. Named "Triage" by default; the owner can rename it. Its prefix is chosen when the team is created and stays fixed (D15). |
 | D22 | **Labels** | Anyone can create a label, straight from the label picker. |
@@ -85,7 +85,7 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | Renaming a project prefix | Later | Renumbers every issue. Fixed after creation in the MVP. |
 | Moving a project to another team | Later _(D12)_ | Changes who can see it. Rare. |
 | Archiving projects | Should | Done projects shouldn't clutter navigation. |
-| Several workspaces per user, workspace switcher | Later _(D13)_ | One workspace per user covers a private, owner-first launch. Data model allows more. |
+| Several workspaces per user, workspace switcher | Later _(D13)_ | One workspace per user covered a private, owner-first launch. Built after the MVP (#716). |
 | Cycles (sprints, rollover) | Later ([rules](cycles.md)) | Process feature. Rollover adds scheduled logic. Projects and statuses are enough to start. |
 | List view (project, team, My issues) | Must | Default way to browse. |
 | Board view (by status) | Must | Second core layout. Same data and filters as the list. |
@@ -163,7 +163,7 @@ These are out of scope for the MVP. Some are out of scope for good.
 - **File attachments and image uploads.** Need storage, quotas and access control per project. Links in Markdown are enough for now. Built after the MVP ([#701](https://github.com/Hagrid862/Thrustq/issues/701), [setup](../guides/setup.md#attachments)).
 - **Integrations** (GitHub PR linking, Slack, email-to-issue).
 - **Estimates, time tracking, roadmaps, Gantt charts, reports and analytics.**
-- **Several workspaces per user** (D13), public signup, billing, marketing site.
+- Public signup, billing, marketing site. (Several workspaces per user was on this list until #716.)
 - **Native iOS and macOS apps.**
 - **Full offline editing** (D11).
 

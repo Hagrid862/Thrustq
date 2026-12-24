@@ -1,9 +1,10 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { isWorkspaceAdmin } from '@thrustq/shared';
-import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { type CurrentUserWorkspace, isWorkspaceAdmin } from '@thrustq/shared';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { type Client, isAnyUuid, type Transaction } from '../database/database.js';
 import {
   type Issue,
+  invitation,
   issue,
   type Project,
   project,
@@ -14,6 +15,7 @@ import {
   user,
   visibleProject,
   type WorkspaceMember,
+  webhook,
   workspace,
   workspaceMember,
 } from '../database/schema.js';
@@ -28,6 +30,9 @@ export interface Actor {
 // Postgres rejects a malformed UUID with an error (a 500). A malformed id can't name a row, so it is not found.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (value: string) => UUID.test(value);
+
+/** The rows a plain endpoint names whose workspace it then acts in (`actorOfRow`). */
+const workspaceRows = { team, project, webhook, invitation };
 
 /**
  * Who may see and change what: the permission rule of data-model.md. Every read and write path asks here (or filters
@@ -59,23 +64,46 @@ export class PermissionService {
     return row ?? null;
   }
 
-  /**
-   * The workspace `userId` is a current member of, with their role, or null (`GET /api/auth/me`). One per person in
-   * the MVP (D13); should there ever be more, the oldest membership.
-   */
-  async currentWorkspace(
-    client: Client,
-    userId: string,
-  ): Promise<{ id: string; name: string; slug: string; role: WorkspaceMember['role'] } | null> {
-    if (!isUuid(userId)) return null;
-    const [row] = await client
-      .select({ id: workspace.id, name: workspace.name, slug: workspace.slug, role: workspaceMember.role })
+  /** Every workspace the person is a current member of, the one joined first first (`GET /api/auth/me`, #716). */
+  async memberships(client: Client, userId: string): Promise<CurrentUserWorkspace[]> {
+    if (!isUuid(userId)) return [];
+    return client
+      .select({
+        id: workspace.id,
+        name: workspace.name,
+        slug: workspace.slug,
+        role: workspaceMember.role,
+        logoId: workspace.logoId,
+      })
       .from(workspaceMember)
       .innerJoin(workspace, eq(workspace.id, workspaceMember.workspaceId))
       .where(and(eq(workspaceMember.userId, userId), isNull(workspaceMember.removedAt)))
-      .orderBy(asc(workspaceMember.createdAt), asc(workspaceMember.id))
-      .limit(1);
-    return row ?? null;
+      .orderBy(asc(workspaceMember.createdAt), asc(workspaceMember.id));
+  }
+
+  /**
+   * The person acting in a workspace, for a plain endpoint that names no row of one (#716): the named workspace, or,
+   * left out, the only one they are in. 404 when they are not a current member of it (or of any); 400 when they are in
+   * several and named none, so nothing is done in a workspace they didn't mean.
+   */
+  async actingWorkspace(client: Client, userId: string, requested?: string): Promise<Actor> {
+    const [workspaceId, second] = await this.currentWorkspaceIds(client, userId, requested);
+    if (second) throw new BadRequestException('You are in several workspaces: pass workspace_id');
+    if (!workspaceId) throw new NotFoundException();
+    return { userId, workspaceId };
+  }
+
+  /**
+   * The person acting in the workspace of a row they name (#716). It says nothing about what they may do there: the
+   * checks that follow are what refuse a non-member (404, as for a row that doesn't exist).
+   */
+  async actorOfRow(client: Client, userId: string, kind: keyof typeof workspaceRows, id: string): Promise<Actor> {
+    if (!isUuid(id)) throw new NotFoundException();
+    // The four have the two columns read here.
+    const table = workspaceRows[kind] as typeof team;
+    const [row] = await client.select({ workspaceId: table.workspaceId }).from(table).where(eq(table.id, id));
+    if (!row) throw new NotFoundException();
+    return { userId, workspaceId: row.workspaceId };
   }
 
   /**
@@ -102,23 +130,6 @@ export class PermissionService {
       .from(teamMember)
       .where(and(eq(teamMember.teamId, place.teamId), eq(teamMember.userId, userId)));
     return inTeam ? 'in_scope' : 'in_workspace';
-  }
-
-  /** Whether the person is a current member of a workspace other than `workspaceId` (D13, D19). */
-  async isInOtherWorkspace(client: Client, workspaceId: string, userId: string): Promise<boolean> {
-    if (!isUuid(userId) || !isUuid(workspaceId)) return false;
-    const [other] = await client
-      .select({ id: workspaceMember.id })
-      .from(workspaceMember)
-      .where(
-        and(
-          eq(workspaceMember.userId, userId),
-          ne(workspaceMember.workspaceId, workspaceId),
-          isNull(workspaceMember.removedAt),
-        ),
-      )
-      .limit(1);
-    return other !== undefined;
   }
 
   /**

@@ -32,7 +32,7 @@ export class InvitationAcceptController {
   /**
    * What the invitation of a token is: who invited, to which workspace, with which role, and which team or project
    * (F3 step 1). Public, since the person may not be signed in yet. The token is in the body, never in the URL. With
-   * a session it also says `wrong_account` and `blocked`; an unknown token is 404 and a malformed one 400.
+   * a session it also says `wrong_account`; an unknown token is 404 and a malformed one 400.
    */
   @Post('lookup')
   @Public()
@@ -56,7 +56,7 @@ export class InvitationAcceptController {
 
   /**
    * Accepts the invitation: the signed-in person joins the workspace and the team and project of its scope (F3). The
-   * answer is 200 whatever happened and says which: `accepted`, `wrong_account`, `blocked`, `expired`, `revoked` or
+   * answer is 200 whatever happened and says which: `accepted`, `wrong_account`, `expired`, `revoked` or
    * `used`. A link works for one person only. An unknown token is 404.
    */
   @Post('accept')

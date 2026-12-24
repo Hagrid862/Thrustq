@@ -1,11 +1,13 @@
 import type { INestApplication } from '@nestjs/common';
 import type { ApiTokenScope } from '@thrustq/shared';
+import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
-import { rateLimitCounter } from '../database/schema.js';
+import { rateLimitCounter, workspaceCounter } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
-import { createWorld, expectAbsent, startApp, type Viewer, viewerKinds, viewers, type World } from './world.js';
+import { createWorkspaceMember } from '../test/factories.js';
+import { as, createWorld, expectAbsent, startApp, type Viewer, viewerKinds, viewers, type World } from './world.js';
 
 // The hosted MCP endpoint (#713): a tool call is a request to the issue API with the caller's own token, so it must
 // show nobody more than that API does. Every kind of person of the world asks for what is in the private project S.
@@ -31,11 +33,11 @@ describe.runIf(hasTestDatabase)('POST /api/mcp shows a token only what its perso
   afterAll(() => app?.close());
 
   /** The text of one tool call, whatever it answered: data, a refusal or an error. */
-  async function call(viewer: Viewer, name: string, args: object): Promise<string> {
+  async function call(viewer: Viewer, name: string, args: object, token = secrets[viewer]): Promise<string> {
     await database.db.delete(rateLimitCounter);
     const answer = await request(app.getHttpServer())
       .post('/api/mcp')
-      .set('Authorization', `Bearer ${secrets[viewer]}`)
+      .set('Authorization', `Bearer ${token}`)
       .set('Accept', 'application/json, text/event-stream')
       .send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
     expect(answer.status, `${viewer} calls ${name}: ${answer.text?.slice(0, 400)}`).toBe(200);
@@ -94,4 +96,48 @@ describe.runIf(hasTestDatabase)('POST /api/mcp shows a token only what its perso
       }
     },
   );
+
+  // A token reaches one workspace (#716), and so do the tools, though its person is in both.
+  it('gets nothing of this workspace with a token made for another one, and writes nothing', async () => {
+    const person = world.people.projectMember;
+    const { otherWorkspaceId, workspaceId, ids } = world;
+    const sent = await as(app, world.people.owner)
+      .raw(`/api/issues/${ids.issueS}/attachments`, 'zq-file-bytes')
+      .set('Content-Type', 'application/octet-stream')
+      .set('X-File-Name', 'zq-file.txt');
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    await createWorkspaceMember(database.db, { workspaceId: otherWorkspaceId, userId: person, role: 'owner' });
+    const input = { name: 'elsewhere', scope: 'read_write' as const, expiresInDays: 30 };
+    const token = (await app.get(ApiTokenService).create(person, input, otherWorkspaceId)).secret;
+    const lastSeq = async () =>
+      (await database.db.select().from(workspaceCounter).where(eq(workspaceCounter.workspaceId, workspaceId)))[0]
+        ?.lastSeq;
+
+    // The token works, in its own workspace.
+    const own = world.rows.find((entry) => entry.name === 'issue of workspace X');
+    expect(await call('projectMember', 'get_issue', { issue: own?.id }, token)).toContain('zq-foreign');
+
+    const before = await lastSeq();
+    const byId: [string, object][] = [
+      ...calls(),
+      ['get_attachment', { attachment_id: sent.body.id }],
+      ['list_git_links', { issue: ids.issueS }],
+      ['get_team', { team_id: ids.teamB }],
+      ['delete_item', { kind: 'attachment', id: sent.body.id }],
+      ['delete_item', { kind: 'document', id: ids.documentS }],
+      ['delete_issue', { issue: ids.issueS }],
+      ['set_subscription', { issue: ids.issueS, subscribed: true }],
+      ['update_project', { project_id: ids.projectS, description: 'Changed' }],
+    ];
+    for (const [name, args] of byId) {
+      const text = await call('projectMember', name, args, token);
+      const asked = JSON.stringify(args);
+      for (const row of world.rows.filter((entry) => entry.workspace === 'W')) {
+        for (const needle of row.needles) expectAbsent(text, needle, `${name} with a token of X`);
+        if (!asked.includes(row.id)) expectAbsent(text, row.id, `${name} with a token of X`);
+      }
+      expectAbsent(text, 'zq-file', `${name} with a token of X`);
+    }
+    expect(await lastSeq()).toBe(before);
+  });
 });

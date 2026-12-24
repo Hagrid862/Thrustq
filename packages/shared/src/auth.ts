@@ -119,17 +119,32 @@ export const SESSION_LIFETIME_DAYS = 30;
 /** A session ends this many days after it was created, however often it is used (P19). */
 export const SESSION_MAX_AGE_DAYS = 90;
 
+/** One workspace the person is a current member of, as `GET /api/auth/me` lists it. */
+export const currentUserWorkspaceSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  slug: z.string(),
+  role: workspaceRoleSchema,
+  /** The workspace's logo (`GET /api/pictures/{id}`), for the switcher. Null: its initials. */
+  logoId: z.uuid().nullable(),
+});
+
+export type CurrentUserWorkspace = z.infer<typeof currentUserWorkspaceSchema>;
+
 /**
- * `GET /api/auth/me`: who is signed in. `workspace` is the person's current workspace and their role in it (one per
- * person in the MVP, D13), or null before they create one or accept an invitation (F1, F3).
+ * `GET /api/auth/me`: who is signed in and where. A person can be in several workspaces (#716). For an API token,
+ * `workspace` and `workspaces` hold the one workspace the token reaches, or nothing.
  */
 export const currentUserSchema = z.object({
   user: z.object({ id: z.uuid(), email: z.string(), name: z.string().nullable() }),
+  /** The first of `workspaces`: the one a client opens when it has no other. Null when there is none (F1, F3). */
   workspace: z.object({ id: z.uuid(), name: z.string(), slug: z.string(), role: workspaceRoleSchema }).nullable(),
+  /** Every workspace the person is a current member of, the one joined first first. */
+  workspaces: z.array(currentUserWorkspaceSchema),
   /**
-   * Whether `POST /api/workspaces` would let the person create one now: no current workspace, and either the first
-   * user (no workspace exists yet) or on the allowlist (D17). With a null `workspace`, false is the invite-only state
-   * of F1.
+   * Whether `POST /api/workspaces` would let the person create one now: they are on the allowlist, or theirs is the
+   * first account and no workspace exists yet or they own one (D17). With a null `workspace`, false is the
+   * invite-only state of F1.
    */
   canCreateWorkspace: z.boolean(),
 });

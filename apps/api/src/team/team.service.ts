@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { TeamMemberRemovalImpact } from '@thrustq/shared';
 import { and, eq } from 'drizzle-orm';
 import { Database, isAnyUuid } from '../database/database.js';
@@ -28,12 +28,10 @@ export class TeamService {
    * it would unassign, so the dry run and the removal agree by construction.
    *
    * The checks of the mutation, as HTTP answers: the team visible to the person (else 404, like a team that doesn't
-   * exist), then the role (a member or guest who sees the team gets 403). The workspace is the person's current one (D13).
+   * exist), then the role (a member or guest who sees the team gets 403). The workspace is the team's.
    */
   async removalImpact(userId: string, teamId: string, memberId: string): Promise<TeamMemberRemovalImpact> {
-    const workspace = await this.permissions.currentWorkspace(this.database.db, userId);
-    if (!workspace) throw new NotFoundException();
-    const actor: Actor = { userId, workspaceId: workspace.id };
+    const actor = await this.permissions.actorOfRow(this.database.db, userId, 'team', teamId);
     try {
       await this.database.transaction(async (tx) => {
         await this.permissions.assertCanSeeTeam(tx, actor, teamId);

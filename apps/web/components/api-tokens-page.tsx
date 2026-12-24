@@ -44,7 +44,8 @@ const GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/api
 /**
  * The "API tokens" page (#404, no Figma frame: built from `docs/design` with the parts of the members page): the
  * person's own personal access tokens, for a script or an AI agent. Not the workspace's and not owners-only, so any
- * member sees it. A token acts as its owner in every workspace they are in, and never has more access than they do.
+ * member sees it. A token acts as its owner in one workspace, the one it was made in (#716), and never has more access
+ * than they do. The list shows the tokens of all their workspaces.
  *
  * "Create token" opens a dialog: name, access (Read only, or Read and write) and expiry (7 to 365 days, 30 chosen). The
  * dialog then shows the secret once, with Copy, and only "Done" closes that step: `Esc` and the scrim do nothing, so
@@ -106,7 +107,7 @@ export function ApiTokensPage() {
       <ShellContent>
         <div className="flex max-w-760 flex-col gap-16 p-24 pt-16">
           <p className="m-0 max-w-560 text-reading text-text-secondary">
-            Tokens act as you, in every workspace you’re in. Treat them like a password.
+            A token acts as you, in the workspace you make it in. Treat tokens like passwords.
           </p>
           <TokenList
             state={state}
@@ -299,7 +300,7 @@ function CreateForm({
     <form noValidate onSubmit={(event) => void submit(event)} aria-busy={busy || undefined} className="flex flex-col">
       <Dialog.Title className="text-section text-text-primary">Create token</Dialog.Title>
       <Dialog.Description className="mt-8 text-reading text-text-secondary">
-        A token lets a script or an AI agent use Thrustq as you.
+        A token lets a script or an AI agent use Thrustq as you, in this workspace.
       </Dialog.Description>
       <div className="mt-16 flex flex-col gap-16">
         <Field label="Name" error={error} hint="What it is for, for example “Claude on my laptop”.">
@@ -463,7 +464,7 @@ function TokenList({
       <table aria-label="Your tokens" className="w-full border-collapse text-left">
         <thead>
           <tr className="text-small-medium text-text-tertiary">
-            {['Name', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (
+            {['Name', 'Workspace', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (
               <th key={heading} scope="col" className="px-12 pb-4 font-normal">
                 {heading}
               </th>
@@ -501,6 +502,9 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
       <th scope="row" className="max-w-240 truncate rounded-l-6 px-12 py-8 font-normal max-md:max-w-160">
         {token.name}
       </th>
+      <td className="max-w-160 truncate px-12 py-8 text-text-secondary">
+        {token.workspace?.name ?? 'No longer a member'}
+      </td>
       <td className="px-12 py-8 text-text-secondary">{scopeLabel(token.scope)}</td>
       <td className="px-12 py-8 text-text-secondary">{dateText(token.createdAt)}</td>
       <td className="px-12 py-8 text-text-secondary">{lastUsedText(token.lastUsedAt)}</td>

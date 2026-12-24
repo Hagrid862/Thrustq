@@ -43,9 +43,87 @@ export function identityHints(): SyncIdentity[] {
 /** Whether a `storage` event's key is the hint of this workspace address. */
 export const isIdentityHintKey = (key: string | null, slug: string): boolean => key === HINT_PREFIX + slug;
 
+// Outside `HINT_PREFIX` too, but forgotten with the hints: what a person with several workspaces (#716) moves between.
+const LIST_KEY = 'thrustq:workspaces';
+const LAST_KEY = 'thrustq:last-workspace';
+
+export type RememberedWorkspace = { id: string; name: string; slug: string };
+
+export type RememberedWorkspaces = {
+  userId: string;
+  workspaces: RememberedWorkspace[];
+  canCreate: boolean;
+};
+
+const listeners = new Set<() => void>();
+
+/** Calls `listener` when the remembered list changes, here or in another tab. */
+export function onWorkspacesRemembered(listener: () => void): () => void {
+  listeners.add(listener);
+  window.addEventListener('storage', listener);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener('storage', listener);
+  };
+}
+
+/** Notes what `GET /api/auth/me` answered, so the switcher has its list at once, offline too. */
+export function rememberWorkspaces({ userId, workspaces, canCreate }: RememberedWorkspaces): void {
+  try {
+    const list = workspaces.map(({ id, name, slug }) => ({ id, name, slug }));
+    const value = JSON.stringify({ userId, workspaces: list, canCreate });
+    // Written only when it changes: every write is a `storage` event in the other tabs.
+    if (localStorage.getItem(LIST_KEY) === value) return;
+    localStorage.setItem(LIST_KEY, value);
+    for (const listener of listeners) listener();
+  } catch {
+    // Storage blocked: the switcher offers the open workspace alone.
+  }
+}
+
+/** The stored text, so that `useSyncExternalStore` can compare it; `parseWorkspaces` reads it. */
+export function rememberedWorkspacesText(): string | null {
+  try {
+    return localStorage.getItem(LIST_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function parseWorkspaces(text: string | null): RememberedWorkspaces | null {
+  try {
+    const value = JSON.parse(text ?? 'null') as Partial<RememberedWorkspaces> | null;
+    return typeof value?.userId === 'string' && Array.isArray(value.workspaces)
+      ? { userId: value.userId, workspaces: value.workspaces, canCreate: value.canCreate === true }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Notes the workspace last opened, which the start page opens next time. */
+export function rememberLastWorkspace({ userId, workspaceId }: SyncIdentity): void {
+  try {
+    localStorage.setItem(LAST_KEY, JSON.stringify({ userId, workspaceId }));
+  } catch {
+    // Storage blocked: the start page opens the first one.
+  }
+}
+
+/** The ID of the workspace this person opened last in this browser. */
+export function lastWorkspaceId(userId: string): string | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(LAST_KEY) ?? 'null') as Partial<SyncIdentity> | null;
+    return value?.userId === userId && typeof value.workspaceId === 'string' ? value.workspaceId : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Forgets every remembered person (sign-out, a `401`): a hint names a person and workspace, and opens their copy
- * without a session. With `keep`, the hints that name them stay.
+ * without a session. With `keep`, the hints that name them stay, and so do the list and the last workspace of a person
+ * it keeps.
  */
 export function clearIdentityHints(keep?: (identity: SyncIdentity) => boolean): void {
   try {
@@ -55,6 +133,11 @@ export function clearIdentityHints(keep?: (identity: SyncIdentity) => boolean): 
       if (identity && keep(identity)) continue;
       localStorage.removeItem(key);
     }
+    const last = JSON.parse(localStorage.getItem(LAST_KEY) ?? 'null') as SyncIdentity | null;
+    if (!(keep && last && keep(last))) localStorage.removeItem(LAST_KEY);
+    const list = parseWorkspaces(localStorage.getItem(LIST_KEY));
+    const kept = keep && list?.workspaces.some(({ id }) => keep({ userId: list.userId, workspaceId: id }));
+    if (!kept) localStorage.removeItem(LIST_KEY);
   } catch {
     // Storage blocked: there is no hint to forget.
   }

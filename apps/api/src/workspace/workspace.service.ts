@@ -11,20 +11,16 @@ import { eq, sql } from 'drizzle-orm';
 import { CONFIG, type Config } from '../config/config.js';
 import { type Client, Database, type Transaction } from '../database/database.js';
 import { project, team, teamMember, teamStatus, user, workspace, workspaceMember } from '../database/schema.js';
-import { PermissionService } from '../permission/permission.service.js';
 import { changes, createWorkspaceCounter } from '../sync/change-writer.js';
 
 /**
- * Every workspace is created under this lock, so "no workspace exists yet" (the first user, D17) and "not in a
- * workspace yet" (D13) hold for one creation at a time: two creations racing give one workspace. Accepting an
- * invitation checks D13 too and takes it as well (`InvitationAcceptService`).
+ * Every workspace is created under this lock, so "no workspace exists yet" (the first account, D17) and "no workspace
+ * has this address" hold for one creation at a time.
  */
 export const WORKSPACE_CREATION_LOCK = sql`select pg_advisory_xact_lock(hashtextextended('workspace:create', 0))`;
 
 /** F1's invite-only state: the person may not create a workspace and has to be invited. */
 export const INVITE_ONLY_MESSAGE = 'Thrustq is invite-only for now. Ask someone to invite you.';
-
-type Eligibility = 'allowed' | 'in_workspace' | 'not_allowed';
 
 /**
  * Creating a workspace (F1, D17, data-model.md "Plain endpoints, not mutations"). Renaming it is the
@@ -36,28 +32,33 @@ export class WorkspaceService {
 
   constructor(
     private readonly database: Database,
-    private readonly permissions: PermissionService,
     @Inject(CONFIG) config: Config,
   ) {
     this.allowlist = new Set(config.SIGN_IN_ALLOWLIST);
   }
 
   /**
-   * Whether the person may create a workspace now (D13, D17): not a current member of one, and either on the
-   * allowlist or the first user: none exists yet and theirs is the oldest account (data-model.md, D17). The second
+   * Whether the person may create a workspace (D17): on the allowlist, or theirs is the first account (the oldest) and
+   * either no workspace exists yet or they own one. Someone this allows may create more than one (#716). The second
    * half matters since workspaces can be deleted (#700): deleting the only one must not let every account that is
-   * left make a new one on an invite-only instance.
+   * left make a new one on an invite-only instance, nor may a first account that never made one.
    */
-  async eligibility(client: Client, userId: string, email: string): Promise<Eligibility> {
-    if (await this.permissions.currentWorkspace(client, userId)) return 'in_workspace';
-    if (this.allowlist.has(email)) return 'allowed';
+  async mayCreate(client: Client, userId: string, email: string): Promise<boolean> {
+    if (this.allowlist.has(email)) return true;
     const { rows } = await client.execute<{ first: boolean }>(sql`
-      select not exists(select 1 from ${workspace})
-        and not exists(
+      select not exists(
           select 1 from ${user} as older, ${user} as me
           where me.id = ${userId} and (older.created_at, older.id) < (me.created_at, me.id)
+        )
+        and (
+          not exists(select 1 from ${workspace})
+          or exists(
+            select 1 from ${workspaceMember}
+            where ${workspaceMember.userId} = ${userId} and ${workspaceMember.role} = 'owner'
+              and ${workspaceMember.removedAt} is null
+          )
         ) as first`);
-    return rows[0]?.first === true ? 'allowed' : 'not_allowed';
+    return rows[0]?.first === true;
   }
 
   /**
@@ -65,7 +66,7 @@ export class WorkspaceService {
    * workspace, the person its member) and the team's Triage project (public, D8, D21), in one transaction. Every
    * synced row is written to the change log, so the first pull delivers them.
    *
-   * 409 when the person is already in a workspace or a chosen slug is taken; 403 when they may not create one.
+   * 409 when a chosen slug is taken; 403 when the person may not create one.
    */
   async create(userId: string, input: CreateWorkspace): Promise<CreatedWorkspace> {
     return this.database.transaction(async (tx) => {
@@ -74,9 +75,7 @@ export class WorkspaceService {
       const [person] = await tx.select({ email: user.email }).from(user).where(eq(user.id, userId));
       // A session belongs to an existing user (the foreign key cascades), so this is only a race with a deletion.
       if (!person) throw new UnauthorizedException('Sign in to continue');
-      const eligibility = await this.eligibility(tx, userId, person.email);
-      if (eligibility === 'in_workspace') throw new ConflictException('You are already in a workspace');
-      if (eligibility === 'not_allowed') throw new ForbiddenException(INVITE_ONLY_MESSAGE);
+      if (!(await this.mayCreate(tx, userId, person.email))) throw new ForbiddenException(INVITE_ONLY_MESSAGE);
 
       const slug = input.slug ?? (await this.freeSlug(tx, workspaceSlugFromName(input.name)));
       if (input.slug && (await this.slugTaken(tx, input.slug))) {

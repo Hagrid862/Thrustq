@@ -28419,6 +28419,7 @@
                                         "project",
                                         "label",
                                         "cycle",
+                                        "estimate",
                                         "none"
                                       ]
                                     },
@@ -28429,7 +28430,8 @@
                                         "created",
                                         "updated",
                                         "due_date",
-                                        "title"
+                                        "title",
+                                        "estimate"
                                       ]
                                     },
                                     "reverse": {
@@ -28453,7 +28455,7 @@
                                       "type": "array",
                                       "items": {
                                         "type": "string",
-                                        "pattern": "^(status|assignee|priority|project|label|cycle):[0-9a-z_-]{1,64}$"
+                                        "pattern": "^(status|assignee|priority|project|label|cycle|estimate):[0-9a-z_-]{1,64}$"
                                       }
                                     }
                                   },
@@ -47735,6 +47737,7 @@
                   "project",
                   "label",
                   "cycle",
+                  "estimate",
                   "none"
                 ]
               },
@@ -47745,7 +47748,8 @@
                   "created",
                   "updated",
                   "due_date",
-                  "title"
+                  "title",
+                  "estimate"
                 ]
               },
               "reverse": {
@@ -47769,7 +47773,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "pattern": "^(status|assignee|priority|project|label|cycle):[0-9a-z_-]{1,64}$"
+                  "pattern": "^(status|assignee|priority|project|label|cycle|estimate):[0-9a-z_-]{1,64}$"
                 }
               }
             },

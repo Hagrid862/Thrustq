@@ -1,6 +1,6 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ATTACHMENT_MAX_BYTES, type Attachment } from '@thrustq/shared';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { errorForLog } from '../common/error-for-log.js';
 import { CONFIG, type Config } from '../config/config.js';
@@ -21,6 +21,12 @@ import { readBody, refuseFile, UploadGate } from './upload-gate.js';
 
 /** Files one person may send in ten minutes. */
 export const ATTACHMENT_UPLOAD_LIMIT: RateLimit = { name: 'attachment_upload:user', limit: 60, windowSeconds: 600 };
+
+/**
+ * The most one person may keep in a workspace for issues that aren't made yet. Nobody else sees those files, so without
+ * this one member could fill the workspace with bytes no owner can find, for the week until they are removed.
+ */
+export const UNCLAIMED_MAX_BYTES = 100 * 1024 * 1024;
 
 type NewFile = Pick<AttachmentRow, 'id' | 'name' | 'contentType' | 'size' | 'storage'>;
 
@@ -66,14 +72,14 @@ export class AttachmentService {
       if (!marker) throw new Error('The upload was not noted');
       const { id } = marker;
       const row = { id, name: fileName(name), contentType: contentTypeOf(data), size: data.length, storage: kind };
-      try {
-        await this.storage.store(kind).put(id, data);
-        await this.record(userId, target, row);
-      } catch (error) {
+      // Bytes that failed to store stay noted: a bucket may still finish a request that timed out here, so the cleanup,
+      // which waits, removes them.
+      await this.storage.store(kind).put(id, data);
+      await this.record(userId, target, row).catch(async (error: unknown) => {
         // At once, so refused uploads don't pile up. What can't be removed now stays noted for the cleanup.
         await this.discard(kind, id).catch((failure: unknown) => this.logger.warn({ error: errorForLog(failure) }));
         throw error;
-      }
+      });
       return { id, name: row.name, contentType: row.contentType, size: row.size };
     });
   }
@@ -91,6 +97,17 @@ export class AttachmentService {
       if (Number(used?.bytes ?? 0) + row.size > this.workspaceLimit) {
         throw refuseFile('The workspace has no room for more files');
       }
+      if (issueId === null) {
+        const [waiting] = await tx
+          .select({ bytes: sql<string>`coalesce(sum(${attachment.size}), 0)` })
+          .from(attachment)
+          .where(
+            and(eq(attachment.workspaceId, workspaceId), eq(attachment.uploaderId, userId), isNull(attachment.issueId)),
+          );
+        if (Number(waiting?.bytes ?? 0) + row.size > UNCLAIMED_MAX_BYTES) {
+          throw refuseFile('Too many files are waiting for their issue to be created');
+        }
+      }
       const noted = await tx
         .delete(attachmentTrash)
         .where(eq(attachmentTrash.id, row.id))
@@ -102,6 +119,12 @@ export class AttachmentService {
   }
 
   private async discard(kind: AttachmentStorageKind, id: string): Promise<void> {
+    // A commit whose answer got lost reads as a failure: the bytes of a recorded file are kept.
+    const [recorded] = await this.database.db
+      .select({ id: attachment.id })
+      .from(attachment)
+      .where(eq(attachment.id, id));
+    if (recorded) return;
     await this.storage.store(kind).delete(id);
     await this.database.db.delete(attachmentTrash).where(eq(attachmentTrash.id, id));
   }
@@ -128,6 +151,7 @@ export class AttachmentService {
       if (row.uploaderId !== userId && membership.role !== 'owner') {
         throw new ForbiddenException('Only the person who added a file, or an owner, can delete it');
       }
+      if (row.issueId !== null) await this.assertNotArchived(tx, row.issueId);
       // The trigger releases the bytes.
       await tx.delete(attachment).where(eq(attachment.id, row.id));
       return { id: row.id, name: row.name, contentType: row.contentType, size: row.size };
@@ -176,11 +200,17 @@ export class AttachmentService {
     }
     if (tx) await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, target.issueId)).for('key share');
     const current = await this.permissions.assertCanSeeIssue(client, actor, target.issueId);
+    await this.assertNotArchived(client, current.id);
+    return { workspaceId, issueId: current.id };
+  }
+
+  /** The files of an archived project stay as they are, as its issues and comments do. */
+  private async assertNotArchived(client: Client, issueId: string): Promise<void> {
     const [place] = await client
       .select({ archivedAt: project.archivedAt })
-      .from(project)
-      .where(eq(project.id, current.projectId));
+      .from(issue)
+      .innerJoin(project, eq(project.id, issue.projectId))
+      .where(eq(issue.id, issueId));
     if (place?.archivedAt) throw new ConflictException('The project is archived');
-    return { workspaceId, issueId: current.id };
   }
 }

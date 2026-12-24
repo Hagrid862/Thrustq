@@ -31,6 +31,14 @@ export default defineRailway(() => {
       SIGN_IN_ALLOWLIST: preserve(),
       // Optional: the error tracker's project (docs/guides/monitoring.md). Set in the dashboard.
       SENTRY_DSN: preserve(),
+      // Optional: attached files (docs/guides/setup.md, Attachments). Without a bucket they are kept in the database.
+      // Set in the dashboard.
+      ATTACHMENT_WORKSPACE_LIMIT_MB: preserve(),
+      S3_ENDPOINT: preserve(),
+      S3_BUCKET: preserve(),
+      S3_REGION: preserve(),
+      S3_ACCESS_KEY_ID: preserve(),
+      S3_SECRET_ACCESS_KEY: preserve(),
       // Railway's edge writes the client's address at the end of X-Forwarded-For and `web` passes the header on
       // unchanged, so one entry is trusted (apps/api/src/common/client-ip.ts). The rate limits keep their defaults.
       TRUSTED_PROXY_HOPS: '1',

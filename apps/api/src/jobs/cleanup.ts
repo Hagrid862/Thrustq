@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { SESSION_MAX_AGE_DAYS } from '@thrustq/shared';
-import { and, asc, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, asc, gt, inArray, type SQL, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { AttachmentStorage } from '../attachment/attachment-storage.js';
@@ -173,37 +173,47 @@ export async function deleteExpiredNotifications(
 export async function removeTrashedFiles(
   db: Db,
   storage: AttachmentStorage,
-  { batchSize = ATTACHMENT_TRASH_BATCH_SIZE, maxBatches = CLEANUP_MAX_BATCHES, signal }: CleanupOptions = {},
+  { batchSize = ATTACHMENT_TRASH_BATCH_SIZE, maxBatches = CLEANUP_MAX_BATCHES, signal, logger }: CleanupOptions = {},
 ): Promise<number> {
   const reachable = (['database', 's3'] as const).filter((kind) => storage.find(kind) !== null);
   let removed = 0;
+  let failed = 0;
+  // A note whose bytes can't be removed stays; the run goes on past it.
+  let after: string | null = null;
   for (let batch = 0; batch < maxBatches && !signal?.aborted; batch++) {
-    const count = await db.transaction(async (tx) => {
+    const { taken, gone } = await db.transaction(async (tx) => {
       const notes = await tx
         .select({ id: attachmentTrash.id, storage: attachmentTrash.storage })
         .from(attachmentTrash)
         .where(
           and(
             inArray(attachmentTrash.storage, reachable),
+            after === null ? undefined : gt(attachmentTrash.id, after),
             sql`${attachmentTrash.createdAt} <= now() - make_interval(mins => ${ATTACHMENT_TRASH_GRACE_MINUTES})`,
           ),
         )
         .orderBy(asc(attachmentTrash.id))
         .limit(batchSize)
         .for('update', { skipLocked: true });
-      if (notes.length === 0) return 0;
-      for (const note of notes) await storage.store(note.storage).delete(note.id);
-      await tx.delete(attachmentTrash).where(
-        inArray(
-          attachmentTrash.id,
-          notes.map((note) => note.id),
-        ),
-      );
-      return notes.length;
+      const done: string[] = [];
+      for (const note of notes) {
+        try {
+          await storage.store(note.storage).delete(note.id);
+          done.push(note.id);
+        } catch (error) {
+          logger?.warn(`Removing the file ${note.id} failed: ${error instanceof Error ? error.message : error}`);
+        }
+      }
+      if (done.length > 0) await tx.delete(attachmentTrash).where(inArray(attachmentTrash.id, done));
+      after = notes.at(-1)?.id ?? after;
+      return { taken: notes.length, gone: done.length };
     });
-    removed += count;
-    if (count < batchSize) break;
+    removed += gone;
+    failed += taken - gone;
+    // Nothing of a whole batch could be removed: the bucket is down, and the rest waits for a later run.
+    if (taken < batchSize || gone === 0) break;
   }
+  if (failed > 0) logger?.error(`${failed} stored files could not be removed, and stay noted for the next run`);
   return removed;
 }
 

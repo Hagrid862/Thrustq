@@ -40,6 +40,9 @@ import { readBody, refuseFile, UploadGate } from './upload-gate.js';
 /** Files one person may send in ten minutes. */
 export const ATTACHMENT_UPLOAD_LIMIT: RateLimit = { name: 'attachment_upload:user', limit: 60, windowSeconds: 600 };
 
+/** Pages of the list of files one person may ask for in ten minutes: each reads every text for its links. */
+export const ATTACHMENT_LIST_LIMIT: RateLimit = { name: 'attachment_list:user', limit: 120, windowSeconds: 600 };
+
 /**
  * The most one person may keep in a workspace for issues that aren't made yet. Nobody else sees those files, so without
  * this one member could fill the workspace with bytes no owner can find, for the week until they are removed.
@@ -61,7 +64,7 @@ export async function storedBytes(client: Client, workspaceId: string): Promise<
   return Number(rows[0]?.bytes ?? 0);
 }
 
-/** The place of the last file of a page: its time as the database wrote it, and its id. */
+/** The place of the last file of a page: its time in UTC, to the microsecond, and its id. */
 const encodeCursor = (at: string, id: string) => Buffer.from(`${at}|${id}`).toString('base64url');
 const CURSOR =
   /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?\+00)\|([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
@@ -171,12 +174,15 @@ export class AttachmentService {
    */
   async list(userId: string, workspaceId: string, query: AttachmentListQuery): Promise<WorkspaceFilePage> {
     const after = query.cursor === undefined ? null : decodeCursor(query.cursor);
+    // Only an owner's asking counts, and is refused for being too often.
+    await this.permissions.assertOwner(this.database.db, { userId, workspaceId });
+    await this.rateLimiter.enforce(ATTACHMENT_LIST_LIMIT, userId);
     return this.database.snapshot(async (tx) => {
       await this.permissions.assertOwner(tx, { userId, workspaceId });
       const rows = await tx
         .select({
           file: attachment,
-          at: sql<string>`${attachment.createdAt}::text`,
+          at: sql<string>`to_char(${attachment.createdAt} at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || '+00'`,
           prefix: project.prefix,
           number: issue.number,
           title: issue.title,

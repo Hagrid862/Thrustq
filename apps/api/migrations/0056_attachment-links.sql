@@ -13,7 +13,8 @@ DECLARE
 BEGIN
 	IF OLD."blob_id" IS NOT NULL OR EXISTS (SELECT 1 FROM "attachment" WHERE "blob_id" = "bytes") THEN
 		PERFORM pg_advisory_xact_lock(hashtextextended('attachment_blob:' || "bytes"::text, 0));
-		IF EXISTS (SELECT 1 FROM "attachment" WHERE "id" = "bytes" OR "blob_id" = "bytes") THEN
+		-- A row with that id that names other bytes (a copy's id is the client's choice) keeps nothing of these.
+		IF EXISTS (SELECT 1 FROM "attachment" WHERE ("id" = "bytes" AND "blob_id" IS NULL) OR "blob_id" = "bytes") THEN
 			RETURN NULL;
 		END IF;
 	END IF;

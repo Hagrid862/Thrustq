@@ -5,6 +5,12 @@ import { crc32 } from 'node:zlib';
 // for byte, and so are the colour profile and which way up the picture is. A file that is none of the four, or that
 // can't be read as the one it says it is, is kept as it was sent.
 
+/**
+ * The most segments, chunks or blocks one file may have. Far above any photo or animation of 10 MB a camera or an
+ * editor writes; a file made of millions of tiny ones would take a gigabyte of memory to take apart.
+ */
+const MAX_PARTS = 65_536;
+
 const startsWith = (data: Buffer, text: string, at = 0) => data.toString('latin1', at, at + text.length) === text;
 
 /** A TIFF block that says one thing, which way up the picture is. */
@@ -59,10 +65,22 @@ function stripJpeg(data: Buffer): Buffer {
   let orientation: number | null = null;
   let at = 2;
   while (at + 2 <= data.length) {
-    if (data[at] !== 0xff) return data;
+    if (kept.length >= MAX_PARTS) return data;
+    // Stray bytes between segments: decoders go on to the next marker, and so does this.
+    if (data[at] !== 0xff) {
+      const next = data.indexOf(0xff, at);
+      if (next < 0) break;
+      at = next;
+      continue;
+    }
     const marker = data[at + 1] as number;
     if (marker === 0xff) {
       at += 1;
+      continue;
+    }
+    // A stuffed byte outside a scan is stray too.
+    if (marker === 0x00) {
+      at += 2;
       continue;
     }
     if (marker === 0xd9) {
@@ -120,6 +138,7 @@ function stripPng(data: Buffer): Buffer {
   const kept: Buffer[] = [data.subarray(0, 8)];
   let at = 8;
   while (at + 12 <= data.length) {
+    if (kept.length >= MAX_PARTS) return data;
     const end = at + 12 + data.readUInt32BE(at);
     if (end > data.length) return data;
     const type = data.toString('latin1', at + 4, at + 8);
@@ -141,6 +160,7 @@ function stripWebp(data: Buffer): Buffer {
   const end = Math.min(data.length, 8 + data.readUInt32LE(4));
   let at = 12;
   while (at + 8 <= end) {
+    if (chunks.length >= MAX_PARTS) return data;
     const type = data.toString('latin1', at, at + 4);
     const size = data.readUInt32LE(at + 4);
     if (at + 8 + size > end) return data;
@@ -153,6 +173,8 @@ function stripWebp(data: Buffer): Buffer {
     }
     at += 8 + size + (size % 2);
   }
+  // No picture within the size the file says it has: it is not one to rewrite.
+  if (!chunks.some(({ type }) => type === 'VP8 ' || type === 'VP8L' || type === 'ANMF')) return data;
   const extended = chunks[0]?.type === 'VP8X' ? chunks[0] : undefined;
   if (extended && extended.body.length >= 1) {
     const body = Buffer.from(extended.body);
@@ -192,6 +214,7 @@ function stripGif(data: Buffer): Buffer {
   let at = 13 + colorTable(data[10] as number);
   const kept: Buffer[] = [data.subarray(0, at)];
   while (at < data.length) {
+    if (kept.length >= MAX_PARTS) return data;
     const introducer = data[at];
     if (introducer === 0x3b) {
       kept.push(data.subarray(at, at + 1));

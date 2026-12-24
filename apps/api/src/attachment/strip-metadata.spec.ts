@@ -138,6 +138,23 @@ describe('stripMetadata', () => {
     expect(stripMetadata(photo)).toEqual(Buffer.concat([header, loop, timing, image, trailer]));
   });
 
+  it('goes past stray bytes between the segments of a JPEG, as decoders do', () => {
+    const exif = segment(0xe1, Buffer.concat([text('Exif\0\0'), tiff(1)]));
+    const photo = jpeg(jfif, Buffer.from([0x00]), exif, Buffer.from([0x12, 0xff, 0x00]), frame, scan, end);
+    expect(stripMetadata(photo)).toEqual(jpeg(jfif, frame, scan, end));
+  });
+
+  it('keeps a file of more parts than any picture has as it was sent', () => {
+    const photo = jpeg(Buffer.alloc(200_000, Buffer.from([0xff, 0xd0])), segment(0xfe, text(SECRET)), end);
+    expect(stripMetadata(photo)).toBe(photo);
+  });
+
+  it('keeps a WebP whose size leaves no room for its picture as it was sent', () => {
+    const photo = webp(riff('VP8 ', text('odd')));
+    photo.writeUInt32LE(0, 4);
+    expect(stripMetadata(photo)).toEqual(photo);
+  });
+
   it('keeps a file that is no picture, or that it can’t read, as it was sent', () => {
     for (const file of [
       text('plain text'),

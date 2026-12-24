@@ -41,6 +41,9 @@ import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
 /** How many issues are loaded, with their comments and Activity, and written at a time. */
 export const EXPORT_BATCH_SIZE = 200;
 
+/** How much of a file is encoded and written at a time: a multiple of 3, so the pieces of base64 join. */
+const FILE_SLICE_BYTES = 3 * 256 * 1024;
+
 /** Exports running at once in this process, so they can never take the whole connection pool (10). */
 export const MAX_CONCURRENT_EXPORTS = 2;
 
@@ -434,6 +437,9 @@ export class WorkspaceExportService {
         .limit(batchSize)
         .then((found) => found.map((row) => row.file));
       for (const row of rows) {
+        // Reading from a bucket and waiting for the client ask the database nothing: without this the transaction
+        // would be ended for sitting idle (`IDLE_IN_TRANSACTION_TIMEOUT`).
+        await tx.execute(sql`select 1`);
         const data = await this.bytes(tx, row);
         const item = {
           id: row.id,
@@ -443,10 +449,20 @@ export class WorkspaceExportService {
           contentType: row.contentType,
           size: row.size,
           createdAt: iso(row.createdAt),
-          data: data?.toString('base64') ?? null,
         };
-        await write(`${wrote ? ',' : ''}\n    ${JSON.stringify(item)}`);
+        // The bytes are written a slice at a time, so a slow client has the drain time for each, not for a whole file.
+        const open = `${wrote ? ',' : ''}\n    ${JSON.stringify(item).slice(0, -1)},"data":`;
         wrote = true;
+        if (!data) {
+          await write(`${open}null}`);
+          continue;
+        }
+        await write(`${open}"`);
+        for (let from = 0; from < data.length; from += FILE_SLICE_BYTES) {
+          await tx.execute(sql`select 1`);
+          await write(data.subarray(from, from + FILE_SLICE_BYTES).toString('base64'));
+        }
+        await write('"}');
       }
       if (rows.length < batchSize) break;
       after = rows[rows.length - 1]?.id ?? after;

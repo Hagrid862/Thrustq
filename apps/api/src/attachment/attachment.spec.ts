@@ -321,6 +321,35 @@ describe.runIf(hasTestDatabase)('attachments', () => {
     expect(await blobs(source.id)).toBe(0);
   });
 
+  it('releases shared bytes although a later copy took the deleted original’s id', async () => {
+    const { workspaceId, owner, member, team, projectId, issueId } = await setup();
+    await createTeamMember(database.db, { teamId: team.id, userId: member });
+    const big = await added(onIssue(issueId), owner, 'the bytes to be released');
+    const small = await added(onIssue(issueId), owner, 'x');
+    const copyOf = (id: string, sourceId: string) =>
+      push(app, member, workspaceId, [
+        {
+          name: 'issue.create',
+          args: {
+            id: uuid7(),
+            project_id: projectId,
+            title: 'Copy',
+            description: `[file](/api/attachments/${id})`,
+            attachment_copies: [{ id, source_id: sourceId }],
+          },
+        },
+      ]);
+    const first = uuid7();
+    await copyOf(first, big.id);
+    await database.db.delete(attachment).where(eq(attachment.id, big.id));
+    await copyOf(big.id, small.id);
+    expect(await rows(big.id)).toMatchObject([{ blobId: small.id }]);
+
+    await database.db.delete(attachment).where(eq(attachment.id, first));
+    expect(await blobs(big.id)).toBe(0);
+    expect(await blobs(small.id)).toBe(1);
+  });
+
   it('copies no file its sender can’t read: the link stays on the source and gives nothing', async () => {
     const { workspaceId, owner, member, issueId } = await setup();
     const secret = await added(onIssue(issueId), owner, 'secret');

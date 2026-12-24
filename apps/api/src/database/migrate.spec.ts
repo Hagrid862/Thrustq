@@ -41,6 +41,7 @@ describe.runIf(config)('applyMigrations', { timeout: 30_000 }, () => {
       'comment',
       'comment_search',
       'cycle',
+      'dashboard',
       'due_notice',
       'favorite',
       'git_settings',

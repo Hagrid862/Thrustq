@@ -46,6 +46,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `38-inbox-actions.json`              | Snooze a notification, delete one and the read ones, set and remove a reminder, all offline (#704)                                                                                    |
 | `39-team-statuses.json`              | A team's own statuses: added, renamed, reordered and deleted by an owner; refused names, the last of a category and a member; an issue put on one, by id and by category alone (#714) |
 | `40-initiatives.json`                | Initiatives: created, changed and deleted, updates posted, edited and deleted; a person gets only the links to projects they see (#709)                                               |
+| `41-dashboards.json`                 | Shared dashboards: built offline, shared with a team, unshared, leaving the team purges, a person outside the team never receives it, only the creator changes it (#777)              |
 
 ## Format
 

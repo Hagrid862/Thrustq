@@ -1149,7 +1149,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "initiative" | "initiative_project" | "initiative_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "initiative" | "initiative_project" | "initiative_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "dashboard" | "notification" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -2282,6 +2282,24 @@ export interface components {
                         };
                         hidden_columns: string[];
                     } | null;
+                    /** Format: date-time */
+                    created_at: string;
+                    /** Format: date-time */
+                    updated_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "dashboard";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    user_id: string;
+                    name: string;
+                    shared_with_team_id: string | null;
+                    charts: string[];
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -5194,6 +5212,36 @@ export interface components {
             } | null;
         };
         "SyncMutationResult.saved_view.set_display": Record<string, never>;
+        "SyncMutationArgs.dashboard.create": {
+            id: string;
+            name: string;
+            charts: string[];
+        };
+        "SyncMutationResult.dashboard.create": Record<string, never>;
+        "SyncMutationArgs.dashboard.rename": {
+            dashboard_id: string;
+            name: string;
+        };
+        "SyncMutationResult.dashboard.rename": Record<string, never>;
+        "SyncMutationArgs.dashboard.add_chart": {
+            dashboard_id: string;
+            chart: string;
+        };
+        "SyncMutationResult.dashboard.add_chart": Record<string, never>;
+        "SyncMutationArgs.dashboard.remove_chart": {
+            dashboard_id: string;
+            chart: string;
+        };
+        "SyncMutationResult.dashboard.remove_chart": Record<string, never>;
+        "SyncMutationArgs.dashboard.set_sharing": {
+            dashboard_id: string;
+            team_id: string | null;
+        };
+        "SyncMutationResult.dashboard.set_sharing": Record<string, never>;
+        "SyncMutationArgs.dashboard.delete": {
+            dashboard_id: string;
+        };
+        "SyncMutationResult.dashboard.delete": Record<string, never>;
         "SyncMutationArgs.notification.mark_read": {
             notification_id: string;
         };

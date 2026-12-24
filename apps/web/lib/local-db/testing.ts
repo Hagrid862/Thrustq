@@ -309,6 +309,18 @@ export const rows = {
     assigned_at: at,
     assignment_seen_at: null,
   }),
+  /** A dashboard of Ana's: personal unless `shared_with_team_id` is given. */
+  dashboard: (dashboardId: string, overrides: Partial<SyncRow<'dashboard'>> = {}): SyncRow<'dashboard'> => ({
+    id: dashboardId,
+    user_id: ANA,
+    workspace_id: WORKSPACE,
+    name: 'A dashboard',
+    shared_with_team_id: null,
+    charts: [],
+    created_at: at,
+    updated_at: at,
+    ...overrides,
+  }),
   /** A saved view of Ana's: personal unless `shared_with_team_id` is given. */
   savedView: (viewId: string, overrides: Partial<SyncRow<'saved_view'>> = {}): SyncRow<'saved_view'> => ({
     id: viewId,

@@ -28,7 +28,7 @@ Every table of the MVP, the one permission rule as SQL, the read paths that must
 - **Emails** are stored trimmed and lowercased. Every lookup lowercases first.
 - **Secrets are never stored.** Tokens are stored as a SHA-256 hash, the sign-in code as an HMAC with a server secret (ADR 0003). Both are `bytea`.
 - **Foreign keys** are `ON DELETE RESTRICT` unless the table says otherwise. Almost nothing is deleted: a deleted issue goes to the [trash](../product/issue-lifecycle.md) first, projects are archived, people removed from a scope. [Deletion](#deletion) lists what is.
-- **Length limits** are checked twice: by the shared zod schema and by a `CHECK` on the column. Names (workspace, team, project, label, saved view, person): 1–80 characters after trimming. Issue title: 1–255. Description and comment body: up to 100,000.
+- **Length limits** are checked twice: by the shared zod schema and by a `CHECK` on the column. Names (workspace, team, project, label, saved view, dashboard, person): 1–80 characters after trimming. Issue title: 1–255. Description and comment body: up to 100,000.
 
 ## Diagram
 
@@ -74,6 +74,7 @@ erDiagram
   issue ||--o| assignment_marker : "new marker"
   user ||--o{ assignment_marker : sees
   user ||--o{ saved_view : saves
+  user ||--o{ dashboard : makes
   user ||--o{ notification : "receives (from #431)"
   issue ||--o{ notification : "is about"
   user ||--o{ issue_subscription : "subscribes by hand"
@@ -681,6 +682,23 @@ Added by [#706](https://github.com/Hagrid862/Thrustq/issues/706). No migration (
 
 The layout remembered per project, the last-used project of quick create and the collapsed filter sections are per browser in the MVP, not in the database. The saved group collapse state ([#41](group-collapse-state.md)) has its own table, [`group_collapse`](#group_collapse) (post-MVP, #449).
 
+#### `dashboard`
+
+A named list of charts of the Insights page ([#777](https://github.com/Hagrid862/Thrustq/issues/777), [insights](../product/insights.md#dashboard), [sync decision 77](sync-protocol.md#decisions-made-here)): personal until its creator shares it with a team. Migration `0056`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. From the client |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `user_id` | `uuid` | FK `user`, `ON DELETE CASCADE`. Who made it |
+| `name` | `text` | |
+| `shared_with_team_id` | `uuid` | Null while personal. FK `team`, `ON DELETE RESTRICT` |
+| `charts` | `jsonb` | An array of at most 12 distinct strings, in the order shown: each is the query of a chart's address, at most 4,000 characters |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+- Index `(user_id)`, and a partial index `(shared_with_team_id) WHERE shared_with_team_id IS NOT NULL` for the team scope's snapshot.
+- IDs inside a chart have no foreign keys, as in a view's `filters`. Each reader's charts are counted from the issues that reader sees.
+
 #### `notification`
 
 One line of a person's Inbox (post-MVP, decisions P7 to P11 of the [roadmap](../roadmap-post-mvp.md#decisions); glossary: [notification](../product/glossary.md)). It belongs to one person and is written by the server (#434, `apps/api/src/sync/handlers/notify.ts`), never by a client; the person only reads, marks and (after 90 days) loses it. The "new" marker (D24) stays as it is.
@@ -1057,6 +1075,7 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | Issue relation | Row deleted by `issue_relation.remove` |
 | Assignment marker | Deleted on unassign |
 | Saved view | Row deleted |
+| Dashboard | Row deleted by `dashboard.delete` |
 | Notification | Deleted by its person (`notification.delete`, `.delete_all`, #704), or by the cleanup job 90 days after it was made or snoozed to (P10), each with a `delete` change. Never deleted when the person loses access to its issue |
 | Issue reminder | Row deleted by `issue.set_reminder` with `null`, or by the reminder job once due |
 | Due notice | Deleted by the cleanup job 90 days after it was made |
@@ -1186,8 +1205,8 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | **Team** | `team_id` | `team`, `team_member`, `team_status`, `cycle`, `issue_template` of the team that names no project | Members of the team, and owners |
 | **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, `initiative_project` (so only who sees a project learns that an initiative holds it), and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link`, `issue_template` that names the project | People who can see the project. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
-| **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `favorite`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
-| **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
+| **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` and `dashboard` while personal; `notification_preference`; `group_collapse`; `favorite`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
+| **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` and `dashboard` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
 
 Not synced: `sign_in_request`, `session`, `api_token`, `webhook`, `webhook_delivery` (owners manage webhooks through plain endpoints, online), `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`, `issue_search`, `comment_search`.
 
@@ -1245,6 +1264,17 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `saved_view.set_display` | `saved_view_id`, `display` or null | yes | [#694](https://github.com/Hagrid862/Thrustq/issues/694). As `saved_view.update`: creator only. Stores the view's [display options](#display-options); `null` is the default |
 | `saved_view.delete` | `saved_view_id` | yes | Should. The creator (a personal view also after losing its project or team), or an owner of the workspace for a shared view whose creator lost access to it |
 | `saved_view.set_sharing` | `saved_view_id`, `team_id` or null | yes | Post-MVP (P5). Creator only. Shares the view with its own team (or its project's), or `null` makes it personal again. Another team, or any team for My issues, is `validation_failed`; a team the person can't see is `not_found`. Needs access to the view's project or team, else `not_found`. Setting what it is is a no-op |
+
+### Dashboards: the person who made them
+
+| Mutation | Arguments | Offline | Notes |
+| --- | --- | --- | --- |
+| `dashboard.create` | `id`, `name`, `charts` | yes | Always personal |
+| `dashboard.rename` | `dashboard_id`, `name` | yes | Creator only: `forbidden` for somebody it is shared with |
+| `dashboard.add_chart` | `dashboard_id`, `chart` | yes | Creator only. A chart that is there is a no-op; a thirteenth is `validation_failed` |
+| `dashboard.remove_chart` | `dashboard_id`, `chart` | yes | Creator only. A chart that isn't there is a no-op |
+| `dashboard.set_sharing` | `dashboard_id`, `team_id` or null | yes | Creator only. Any team the creator can see; `null` makes it personal again |
+| `dashboard.delete` | `dashboard_id` | yes | The creator, or an owner of the workspace when the creator no longer sees its team |
 
 ### Notifications: the person's own rows
 
@@ -1375,7 +1405,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 - **Fixed values (D12, D15).** No mutation changes `project.team_id`, `project.prefix` or `workspace.slug`.
 - **Archived projects** accept no issue or comment mutations, and can't be a move target. A relation changes both issues, so `issue_relation.add` and `.remove` need both projects open.
 - **One workspace per person (D13, D19).** Not a database constraint, so several workspaces stay possible later. Creating a workspace and accepting an invitation refuse when the person is a current member of another workspace.
-- **Every change has Activity.** Every issue and comment mutation writes its `activity_event` rows in the same transaction (ADR 0002 invariant). Saved views, markers, notifications, subscriptions, switches and reactions are not issue data and have none.
+- **Every change has Activity.** Every issue and comment mutation writes its `activity_event` rows in the same transaction (ADR 0002 invariant). Saved views, dashboards, markers, notifications, subscriptions, switches and reactions are not issue data and have none.
 
 ## Decisions D1–D26 in the model
 

@@ -359,6 +359,23 @@ const field =
     return target ? { name, args: { issue_id: target.id, ...args(p, target.id) } } : null;
   };
 
+/** A change to a dashboard there is: mostly one of the person's own, sometimes another's, which is refused. */
+function dashboardChange(
+  p: Planner,
+  userId: string,
+  name: string,
+  args: (target: { charts: string[] }) => Record<string, unknown>,
+) {
+  const all = p.world.rows.dashboard.filter((row) => row.workspace_id === p.workspaceId);
+  const target = p.rng.maybePick(all);
+  if (!target) return null;
+  return {
+    userId: p.rng.chance(0.85) ? p.asOwner(target.user_id, userId) : userId,
+    name,
+    args: { dashboard_id: target.id, ...args(target) },
+  };
+}
+
 const makers: readonly (readonly [weight: number, maker: Maker])[] = [
   [
     9,
@@ -859,6 +876,37 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       };
     },
   ],
+  // Dashboards (#777): made, changed, shared with any team and deleted, mostly by their creator.
+  [
+    9,
+    (p) => ({
+      name: 'dashboard.create',
+      args: { id: p.rng.uuid7(), name: `Dashboard ${p.rng.hex(4)}`, charts: p.rng.chance(0.5) ? [''] : [] },
+    }),
+  ],
+  [6, (p, userId) => dashboardChange(p, userId, 'dashboard.rename', () => ({ name: `Renamed ${p.rng.hex(4)}` }))],
+  [
+    9,
+    (p, userId) =>
+      dashboardChange(p, userId, 'dashboard.add_chart', () => ({
+        chart: `measure=age&slice=${p.rng.pick(['status', 'team', 'priority'] as const)}`,
+      })),
+  ],
+  [
+    9,
+    (p, userId) =>
+      dashboardChange(p, userId, 'dashboard.remove_chart', (target) => ({
+        chart: p.rng.maybePick(target.charts.map((chart) => ({ chart })))?.chart ?? '',
+      })),
+  ],
+  [
+    9,
+    (p, userId) =>
+      dashboardChange(p, userId, 'dashboard.set_sharing', () => ({
+        team_id: p.rng.chance(0.3) ? null : (p.rng.maybePick(p.teams())?.id ?? null),
+      })),
+  ],
+  [6, (p, userId) => dashboardChange(p, userId, 'dashboard.delete', () => ({}))],
   // Project overview, milestones and updates (#696).
   [
     2,

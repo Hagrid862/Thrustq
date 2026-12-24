@@ -22,6 +22,7 @@ import {
   createActivityEventRef,
   createComment,
   createCycle,
+  createDashboard,
   createFavorite,
   createGitSettings,
   createGroupCollapse,
@@ -372,6 +373,18 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
           scope({ userId: f.member.userId }),
         );
       },
+      // Personal: the creator's. Shared: the team's, with no person (#777).
+      dashboard: async () => {
+        const db = database.db;
+        const own = await createDashboard(db, { userId: f.member.userId, workspaceId: f.workspaceId });
+        expect(await upserted('dashboard', own.id, f.workspaceId)).toMatchObject(scope({ userId: f.member.userId }));
+        const shared = await createDashboard(db, {
+          userId: f.member.userId,
+          workspaceId: f.workspaceId,
+          sharedWithTeamId: f.team.id,
+        });
+        expect(await upserted('dashboard', shared.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+      },
       // The person's own, like a marker: `user_id` and the issue's project.
       notification: async () => {
         expect(await upserted('notification', f.notification.id, f.workspaceId)).toMatchObject(
@@ -495,7 +508,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         'git_settings',
       ]);
       expect(byScope('team')).toEqual(['team', 'team_member', 'team_status', 'cycle']);
-      expect(byScope('shared')).toEqual(['saved_view']);
+      expect(byScope('shared')).toEqual(['saved_view', 'dashboard']);
       expect(byScope('template')).toEqual(['issue_template']);
       expect(byScope('user')).toEqual([
         'assignment_marker',

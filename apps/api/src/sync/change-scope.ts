@@ -8,6 +8,7 @@ import {
   assignmentMarker,
   comment,
   cycle,
+  dashboard,
   favorite,
   gitSettings,
   groupCollapse,
@@ -122,6 +123,7 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   activity_event_ref: 'project',
   assignment_marker: 'user',
   saved_view: 'shared',
+  dashboard: 'shared',
   notification: 'user',
   issue_subscription: 'user',
   issue_reminder: 'user',
@@ -219,6 +221,7 @@ export interface ScopeRows {
     sharedWithTeamId: string | null;
     projectId: string | null;
   };
+  dashboard: { id: string; workspaceId: string; userId: string; sharedWithTeamId: string | null };
   /** The issue's project comes from `issueId`; the row is the person's own. */
   notification: { id: string; issueId: string; userId: string };
   issue_subscription: { id: string; issueId: string; userId: string };
@@ -365,6 +368,12 @@ async function underIssueOfUser(
 function savedViewTarget(row: ScopeRows['saved_view']): ChangeTarget {
   if (row.sharedWithTeamId === null) return target(row.id, row.workspaceId, { userId: row.userId });
   return target(row.id, row.workspaceId, { teamId: row.sharedWithTeamId, projectId: row.projectId });
+}
+
+/** The change row of a dashboard: its creator's while personal, the team's while shared. */
+function dashboardTarget(row: ScopeRows['dashboard']): ChangeTarget {
+  if (row.sharedWithTeamId === null) return target(row.id, row.workspaceId, { userId: row.userId });
+  return target(row.id, row.workspaceId, { teamId: row.sharedWithTeamId });
 }
 
 /** The scope rule of each entity: the "Sync scopes" table of the data model, row by row. */
@@ -670,6 +679,19 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         .where(isAnyUuid(savedView.id, ids)),
     targets: async (_client, rows) => rows.map((row) => savedViewTarget(row)),
   },
+  dashboard: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: dashboard.id,
+          workspaceId: dashboard.workspaceId,
+          userId: dashboard.userId,
+          sharedWithTeamId: dashboard.sharedWithTeamId,
+        })
+        .from(dashboard)
+        .where(isAnyUuid(dashboard.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => dashboardTarget(row)),
+  },
   // User scope, like a marker: `user_id`, and the issue's project, so a person who can't see the issue (any more) is not
   // sent the row and a pull purges it (P8).
   notification: {
@@ -887,6 +909,12 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
       userId: assignmentMarker.userId,
       gone: inTrash,
     })} ${fromUnderIssue(assignmentMarker, assignmentMarker.issueId)}`,
+  // The same rule as `dashboardTarget`.
+  dashboard: () =>
+    sql`${scopeColumns(dashboard.id, dashboard.workspaceId, {
+      teamId: dashboard.sharedWithTeamId,
+      userId: sql`case when ${dashboard.sharedWithTeamId} is null then ${dashboard.userId} else null end`,
+    })} from ${dashboard}`,
   // The same rule as `savedViewTarget`: the person's own while personal, the team's (and the project's) while shared.
   saved_view: () =>
     sql`${scopeColumns(savedView.id, savedView.workspaceId, {

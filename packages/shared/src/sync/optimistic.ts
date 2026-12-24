@@ -3,6 +3,7 @@
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
 
 import { CYCLE_ACTIVE_STATUSES, utcDate } from '../cycle.js';
+import { DASHBOARD_MAX_CHARTS } from '../dashboard.js';
 import { isEstimateOnScale } from '../estimate.js';
 import { FAVORITE_LIMIT, reorderFavorites } from '../favorite.js';
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
@@ -84,6 +85,12 @@ export function savedViewTeamId(view: SyncView, saved: SyncRow<'saved_view'>): s
   if (saved.scope === 'team') return saved.team_id;
   if (saved.scope === 'project' && saved.project_id) return view.get('project', saved.project_id)?.team_id ?? null;
   return null;
+}
+
+/** The person's own dashboard, or nothing. */
+function ownDashboard(view: SyncView, dashboardId: string, userId: string): SyncRow<'dashboard'> | null {
+  const row = view.get('dashboard', dashboardId);
+  return row && row.user_id === userId ? row : null;
 }
 
 /** The local ID of an `issue_label` row a mutation adds. The pull brings the server's row, which replaces it. */
@@ -611,6 +618,42 @@ export const optimisticMutators: OptimisticMutators = {
     if (args.team_id !== null && args.team_id !== savedViewTeamId(view, saved)) return;
     if (saved.shared_with_team_id === args.team_id) return;
     view.put('saved_view', { ...saved, shared_with_team_id: args.team_id, updated_at: at });
+  },
+  'dashboard.create': (view, args, { userId, workspaceId, at }) => {
+    if (view.get('dashboard', args.id)) return;
+    view.put('dashboard', {
+      id: args.id,
+      workspace_id: workspaceId,
+      user_id: userId,
+      name: args.name,
+      shared_with_team_id: null,
+      charts: args.charts,
+      created_at: at,
+      updated_at: at,
+    });
+  },
+  // A shared dashboard is in the copy of the whole team, but only its creator changes it, as with a saved view.
+  'dashboard.rename': (view, args, { userId, at }) => {
+    const own = ownDashboard(view, args.dashboard_id, userId);
+    if (own) view.put('dashboard', { ...own, name: args.name, updated_at: at });
+  },
+  'dashboard.add_chart': (view, args, { userId, at }) => {
+    const own = ownDashboard(view, args.dashboard_id, userId);
+    if (!own || own.charts.includes(args.chart) || own.charts.length >= DASHBOARD_MAX_CHARTS) return;
+    view.put('dashboard', { ...own, charts: [...own.charts, args.chart], updated_at: at });
+  },
+  'dashboard.remove_chart': (view, args, { userId, at }) => {
+    const own = ownDashboard(view, args.dashboard_id, userId);
+    if (!own?.charts.includes(args.chart)) return;
+    view.put('dashboard', { ...own, charts: own.charts.filter((chart) => chart !== args.chart), updated_at: at });
+  },
+  'dashboard.set_sharing': (view, args, { userId, at }) => {
+    const own = ownDashboard(view, args.dashboard_id, userId);
+    if (!own || own.shared_with_team_id === args.team_id) return;
+    view.put('dashboard', { ...own, shared_with_team_id: args.team_id, updated_at: at });
+  },
+  'dashboard.delete': (view, args, { userId }) => {
+    if (ownDashboard(view, args.dashboard_id, userId)) view.delete('dashboard', args.dashboard_id);
   },
   // Notifications: only the person's own rows, and only the ones the view has: a notification the person can't see is
   // not in it, and the server answers `not_found` for it.

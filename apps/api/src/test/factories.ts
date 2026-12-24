@@ -12,6 +12,8 @@ import {
   type Cycle,
   comment,
   cycle,
+  type Dashboard,
+  dashboard,
   type Favorite,
   favorite,
   type GroupCollapse,
@@ -50,6 +52,7 @@ import {
   type NewAssignmentMarker,
   type NewComment,
   type NewCycle,
+  type NewDashboard,
   type NewFavorite,
   type NewGroupCollapse,
   type NewInvitation,
@@ -592,6 +595,19 @@ export async function createSavedView(
     await db
       .insert(savedView)
       .values({ name: `View ${nextSequence()}`, scope: 'my_issues', filters: {}, layout: 'list', ...overrides })
+      .returning(),
+  );
+}
+
+/** An empty personal dashboard of a person in a workspace. */
+export async function createDashboard(
+  db: Client,
+  overrides: Partial<NewDashboard> & Pick<NewDashboard, 'userId' | 'workspaceId'>,
+): Promise<Dashboard> {
+  return one(
+    await db
+      .insert(dashboard)
+      .values({ name: `Dashboard ${nextSequence()}`, charts: [], ...overrides })
       .returning(),
   );
 }

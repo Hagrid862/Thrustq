@@ -247,6 +247,15 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
           : teams.has(row.shared_with_team_id) && (row.project_id === null || projects.has(row.project_id))),
     ),
   );
+  // A dashboard (#777): the person's own while it is personal; shared with a team, everybody who sees the team.
+  add(
+    'dashboard',
+    rows.dashboard.filter(
+      (row) =>
+        row.workspace_id === workspaceId &&
+        (row.shared_with_team_id === null ? row.user_id === userId : teams.has(row.shared_with_team_id)),
+    ),
+  );
   // Notifications (P7, P8): the person's own, and only while they can see the issue.
   add(
     'notification',
@@ -366,6 +375,7 @@ export class LocalCopy {
         row.shared_with_team_id !== null &&
         (teams.has(row.shared_with_team_id as string) || projects.has(row.project_id as string)),
     );
+    this.removeWhere('dashboard', (row) => teams.has(row.shared_with_team_id as string));
     // A template goes with the project it names, else with its team (#703).
     this.removeWhere(
       'issue_template',
@@ -511,6 +521,12 @@ function outOfScope(
         (row.project_id === null || seen.projects.has(row.project_id as string))
         ? null
         : "someone else's saved view, or one shared with a team or project the person cannot see";
+    case 'dashboard':
+      if (row.workspace_id !== workspaceId) return 'another workspace';
+      if (row.shared_with_team_id === null) return row.user_id === userId ? null : "someone else's dashboard";
+      return seen.teams.has(row.shared_with_team_id as string)
+        ? null
+        : 'a dashboard shared with a team the person cannot see';
     case 'notification':
     case 'issue_subscription':
     case 'issue_reminder':

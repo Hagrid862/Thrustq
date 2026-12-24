@@ -488,7 +488,7 @@ Saved views (Should, F19): personal, and, from #444, shareable with the team (po
 | `scope` | `text` | `project`, `team`, `my_issues` |
 | `project_id` | `uuid` | Null. FK `project`. Set only when `scope = project` |
 | `team_id` | `uuid` | Null. FK `team`. Set only when `scope = team` |
-| `filters` | `jsonb` | Validated by a shared zod schema, in one of two shapes. **v2** (written by every current client, #420): `{ version: 2, match: "all" \| "any", conditions: [...] }`, see [filters v2](#filters-v2). **MVP** (rows saved before, and older clients): `{ status?, priority?, label_ids?, assignee_ids?, project_ids? }`, each an array, `null` in `assignee_ids` for "Unassigned". Both are read; no migration rewrites the old ones |
+| `filters` | `jsonb` | Validated by a shared zod schema, in one of three shapes. **v3** (#706) is written only when v2 cannot say the filter, see [version 3](#filters-version-3). **v2** (#420): `{ version: 2, match: "all" \| "any", conditions: [...] }`, see [filters v2](#filters-v2). **MVP** (rows saved before, and older clients): `{ status?, priority?, label_ids?, assignee_ids?, project_ids? }`, each an array, `null` in `assignee_ids` for "Unassigned". Both are read; no migration rewrites the old ones |
 | `layout` | `text` | `list`, `board` |
 | `display` | `jsonb` | Null for the default. The view's [display options](#display-options) ([#694](https://github.com/Hagrid862/Thrustq/issues/694), migration `0036`); a check requires an object when set |
 | `shared_with_team_id` | `uuid` | Null while the view is personal. FK `team`, `ON DELETE RESTRICT`. The team the view is shared with, added by [#444](https://github.com/Hagrid862/Thrustq/issues/444) (migration `0022`), see [shared views](#shared-views) |
@@ -531,7 +531,7 @@ Post-MVP decision P5 ([roadmap](../roadmap-post-mvp.md#decisions)), [#444](https
 
 Post-MVP decision P4 ([roadmap](../roadmap-post-mvp.md#decisions)), model in `packages/shared/src/issue-filter.ts`, shared by the web app and (#428) the issue API.
 
-- `match`: `all` (every condition holds) or `any` (at least one does). At most 20 conditions, no nested groups.
+- `match`: `all` (every condition holds) or `any` (at least one does). At most 20 conditions. Groups are [version 3](#filters-version-3).
 - A condition is `{ field, op, values }` or, for the two operators that take no values, `{ field, op }`. `field` is `status`, `priority`, `label`, `assignee`, `creator`, `project`, `cycle`, `due_date`, `created` or `updated` (the last five came with [#433](https://github.com/Hagrid862/Thrustq/issues/433), see [the date, creator and cycle fields](#filters-v2-the-date-creator-and-cycle-fields)). `op` is `is_any_of`, `is_none_of` (both need at least one unique value, at most 100; `assignee` values are user IDs or `null` for "Unassigned") or `is_empty`, `is_not_empty` (no `values` key). A status, priority and project are always set, so `is_empty` on them matches nothing.
 - No condition keeps every issue, under `all` and `any`. A label is empty when the issue has none; "none of" a set of labels also keeps an issue with no labels.
 - The MVP shape is `match: all` with one `is_any_of` per field that has values. It is read that way, never rewritten by the server; the web app writes v2 the next time the person updates the view.
@@ -553,6 +553,15 @@ Added by [#433](https://github.com/Hagrid862/Thrustq/issues/433). No migration (
 - **Cycle.** `current` is a cycle with `starts_on <= today (UTC) <= ends_on`, `upcoming` one with `starts_on > today`; an ID matches by `issue.cycle_id`. The API only matches a cycle of the issue's own team that the caller sees (the rule of the `cycle` parameter); the web reads the cycle rows of its copy, so a cycle it doesn't hold matches by ID only.
 - **Values.** The date and cycle conditions have one `none` row in the panel, read as `is_empty` ("No cycle", "No due date"); Created and Updated take one window in the panel (the stored filter may hold several, which is the widest).
 
+
+###### Filters version 3
+
+Added by [#706](https://github.com/Hagrid862/Thrustq/issues/706). No migration (`filters` is `jsonb`).
+
+- **Groups.** `groups: [{ match, conditions, groups? }]` beside the conditions of the outermost level: three levels in all, at most 10 groups and 20 conditions over all levels. A group counts as one condition of the level it is in; a group with nothing in it is left out.
+- **Custom ranges.** `due_date`, `created` and `updated` also take `from..to` (`2026-01-01..2026-01-31`, both days included, either side may be open). The days of `created` and `updated` are read in the viewer's time zone, which is not stored.
+- **Fields.** `team` (the team of the issue's project), `milestone` and `parent` (ids; `is_empty` is none) and `relation`: `blocked`, `blocking`, `related`, `duplicate`, `has_sub_issues`, several of which an issue can be at once; `is_empty` is none of them. "Blocked" and "blocking" count open issues only, like the blocked mark; only issues the viewer can see count at the other end.
+- **Which version is written.** `normalizeIssueFilter` writes v2 whenever v2 can say the filter, so a view that uses nothing new reads the same in every client, and a client from before #706 is not affected. A v3 view reads as `filters: {}` in such a client (see above): it shows the view unfiltered until it is reloaded, and keeps the stored filters unless the person presses "Update view" there.
 
 The layout remembered per project, the last-used project of quick create and the collapsed filter sections are per browser in the MVP, not in the database. The saved group collapse state ([#41](group-collapse-state.md)) has its own table, [`group_collapse`](#group_collapse) (post-MVP, #449).
 

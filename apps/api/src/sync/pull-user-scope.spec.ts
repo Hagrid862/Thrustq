@@ -11,6 +11,7 @@ import { AppModule } from '../app.module.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import {
   assignmentMarker,
+  favorite,
   groupCollapse,
   issueSubscription,
   notification,
@@ -120,6 +121,11 @@ describe.runIf(hasTestDatabase)('pull: the user scope in one read', () => {
       into.set('issue_subscription', subscription?.id as string);
       into.set('notification_preference', preference?.id as string);
       into.set('group_collapse', collapse?.id as string);
+      const [kept] = await tx
+        .insert(favorite)
+        .values({ workspaceId: workspace, userId: ben, kind: 'issue', targetId: issueId, position: 1 })
+        .returning({ id: favorite.id });
+      into.set('favorite', kept?.id as string);
     });
   }
 

@@ -3,6 +3,7 @@ import type { MutationContext } from '../mutation.js';
 import { assignmentMarkAllSeen, assignmentMarkSeen } from './assignment.js';
 import { commentCreate, commentDelete, commentEdit, commentSetResolved } from './comment.js';
 import { cycleRename, teamSetCycleSettings } from './cycle.js';
+import { favoriteAdd, favoriteMove, favoriteRemove } from './favorite.js';
 import { preferenceSetGroupCollapsed } from './group-collapse.js';
 import {
   issueCreate,
@@ -93,6 +94,9 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.unsubscribe': issueUnsubscribe,
   'notification_preference.set': notificationPreferenceSet,
   'preference.set_group_collapsed': preferenceSetGroupCollapsed,
+  'favorite.add': favoriteAdd,
+  'favorite.remove': favoriteRemove,
+  'favorite.move': favoriteMove,
   'project.create': projectCreate,
   'project.rename': projectRename,
   'project.set_access': projectSetAccess,

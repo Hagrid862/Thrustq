@@ -1005,7 +1005,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_subscription" | "notification_preference" | "group_collapse" | "issue_git_link" | "git_settings";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -2097,6 +2097,21 @@ export interface components {
                     /** @enum {string} */
                     status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
                     collapsed: boolean;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "favorite";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    user_id: string;
+                    /** @enum {string} */
+                    kind: "issue" | "project" | "view" | "cycle";
+                    target_id: string;
+                    position: number;
                 };
             } | {
                 /** @enum {string} */
@@ -4841,6 +4856,25 @@ export interface components {
             collapsed: boolean;
         };
         "SyncMutationResult.preference.set_group_collapsed": Record<string, never>;
+        "SyncMutationArgs.favorite.add": {
+            /** @enum {string} */
+            kind: "issue" | "project" | "view" | "cycle";
+            target_id: string;
+        };
+        "SyncMutationResult.favorite.add": Record<string, never>;
+        "SyncMutationArgs.favorite.remove": {
+            /** @enum {string} */
+            kind: "issue" | "project" | "view" | "cycle";
+            target_id: string;
+        };
+        "SyncMutationResult.favorite.remove": Record<string, never>;
+        "SyncMutationArgs.favorite.move": {
+            /** @enum {string} */
+            kind: "issue" | "project" | "view" | "cycle";
+            target_id: string;
+            before_target_id: string | null;
+        };
+        "SyncMutationResult.favorite.move": Record<string, never>;
         "SyncMutationArgs.user.set_name": {
             name: string;
         };

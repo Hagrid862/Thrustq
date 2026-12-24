@@ -108,6 +108,7 @@ export const shortcuts = defineShortcuts({
   'open.project': sequence('o', 'p', 'Open project…'),
   'open.team': sequence('o', 't', 'Open team…'),
   'open.view': sequence('o', 'v', 'Open view…'),
+  'open.favorite': sequence('o', 'f', 'Open favorite…'),
 
   /** Handled by the `Esc` order of the registry (`registerEscape`), not as an ordinary shortcut. */
   close: { scope: 'global', label: 'Close / go back', keys: [{ key: 'Escape' }] },

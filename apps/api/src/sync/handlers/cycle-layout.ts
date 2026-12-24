@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { isAnyUuid, type Transaction } from '../../database/database.js';
 import { cycle, issue } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
+import { dropFavoritesOf } from './favorite.js';
 
 // Where a team's cycles are, kept in one place (docs/product/cycles.md). The handlers of `team.set_cycle_settings` use
 // it, and the scheduler of #425 uses it when a cycle ends. Every function here must run under the team row's lock
@@ -170,6 +171,12 @@ export async function removeEmptyUpcomingCycles(tx: Transaction, teamId: string,
       ),
     )
     .returning();
+  const favorites = await dropFavoritesOf(
+    tx,
+    'cycle',
+    deleted.map((row) => row.id),
+  );
   await changes.delete(tx, 'cycle', deleted);
+  if (favorites.length > 0) await changes.delete(tx, 'favorite', favorites);
   return deleted.map((row) => row.id);
 }

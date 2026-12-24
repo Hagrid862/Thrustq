@@ -49,6 +49,7 @@ export const ENTITY_INDEXES = {
   issue_subscription: ['issue_id'],
   notification_preference: [],
   group_collapse: [],
+  favorite: [],
   issue_git_link: ['issue_id'],
   git_settings: [],
 } as const satisfies { [E in SyncEntity]: readonly (keyof SyncRow<E> & string)[] };

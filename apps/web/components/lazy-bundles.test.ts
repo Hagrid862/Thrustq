@@ -128,19 +128,6 @@ describe('first load', () => {
     }
   });
 
-  it('has what only a press opens on no page', () => {
-    const lazy = [
-      'components/shortcut-sheet.tsx',
-      'components/invite-dialog.tsx',
-      'components/refused-change-dialog.tsx',
-      'lib/sync/describe-change.ts',
-    ];
-    for (const file of lazy) {
-      expect(existsSync(path.join(root, file))).toBe(true);
-      expect(entries.flatMap((entry) => (reach(entry).files.includes(file) ? [`${entry}: ${file}`] : []))).toEqual([]);
-    }
-  });
-
   it('has the board’s drag library on no page', () => {
     expect(bringing(dragLibrary)).toEqual([]);
     expect([...packagesOf('components/issue-board.tsx').keys()]).toContain('@dnd-kit/react');

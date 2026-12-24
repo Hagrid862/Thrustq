@@ -90,7 +90,7 @@ describe('CreateIssueDialog', () => {
     const { user } = setup({ status: { ...OFFLINE, state: 'error', stopped: 'refused', refused } });
     expect(within(dialog()).getByText('Sync stopped. Review the change that couldn’t be sent.')).toBeTruthy();
     await user.click(within(dialog()).getByRole('button', { name: 'Review change' }));
-    expect(await screen.findByRole('dialog', { name: 'A change couldn’t be sent' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'A change couldn’t be sent' })).toBeTruthy();
   });
 
   it('opens collapsed: a modal with the title focused, the project chip, Add details and a disabled Create', () => {

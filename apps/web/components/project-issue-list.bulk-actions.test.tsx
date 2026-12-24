@@ -5,7 +5,7 @@
  */
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetAnnouncements } from '../lib/announce';
+import { getAnnouncements, resetAnnouncements } from '../lib/announce';
 import { useFreshIndexedDb, WEB } from '../lib/local-db/testing';
 import { CURRENT_CYCLE, cycleRows } from '../lib/store/cycle-fixture';
 import { setViewportWidth } from '../lib/testing/viewport';
@@ -97,6 +97,17 @@ describe('bulk actions (#702)', () => {
     await waitFor(() => expect(row(store, 1)?.parent_id).toBeNull());
   });
 
+  it('counts only the issues that move when one with sub-issues stays where it is', async () => {
+    const { user, store } = await open([{}, {}, {}, { parent_id: issueId(1) }]);
+    await user.keyboard('jxjx');
+    await menu(user, 'set parent{Enter}task 3{Enter}');
+    await waitFor(() => expect(row(store, 2)?.parent_id).toBe(issueId(3)));
+    expect(row(store, 1)?.parent_id).toBeNull();
+    const said = getAnnouncements().map((announcement) => announcement.text);
+    expect(said.some((text) => text.includes(': 1 issue') && text.includes('3'))).toBe(true);
+    expect(said.some((text) => text.includes(': 2 issues'))).toBe(false);
+  });
+
   it('subscribes and unsubscribes the marked issues, offering only what changes something', async () => {
     const { user } = await open([{ creator_id: 'someone' }, { creator_id: 'someone' }]);
     await user.keyboard('jxjx');
@@ -112,8 +123,7 @@ describe('bulk actions (#702)', () => {
 describe('the due date on a row (#702)', () => {
   it('shows only where there is one, and changes it from there', async () => {
     const { user, store } = await open([{ due_date: '2020-01-05' }, {}]);
-    const cell = screen.getByRole('button', { name: 'Due date: Jan 5, 2020' });
-    expect(cell.textContent).toContain('overdue');
+    const cell = screen.getByRole('button', { name: 'Due date: Jan 5, 2020, overdue' });
     expect(screen.queryByRole('button', { name: 'Due date: No due date' })).toBeNull();
     await user.click(cell);
     await screen.findByRole('listbox', { name: 'Set due date' });

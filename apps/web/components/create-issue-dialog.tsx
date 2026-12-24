@@ -23,6 +23,7 @@ import { dueLabel } from '../lib/board/format-due';
 import { cx } from '../lib/cx';
 import { cycleRange } from '../lib/cycle/cycles';
 import { useFindIssues } from '../lib/editor/issue-options';
+import { isArchived } from '../lib/issue/archived';
 import {
   announceCreated,
   assigneeAfterMove,
@@ -247,11 +248,26 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     const prefix = project?.prefix ?? '';
     try {
       // A cycle, a parent or a related issue that left the local copy meanwhile is not sent: the server would drop the
-      // issue (the parent and the cycle) or refuse the relation.
+      // issue (the parent and the cycle) or refuse the relation. An archived project's issue takes no relation either.
       const query = new Query(store);
       const parent = draft.parentId === null ? undefined : query.row('issue', draft.parentId);
       const parentId = parent && parent.project_id === draft.projectId && parent.parent_id === null ? parent.id : null;
-      const relations = draft.relations.filter((relation) => query.row('issue', relation.issueId));
+      const relations = draft.relations.filter(
+        ({ issueId }) => query.row('issue', issueId) && !isArchived(query, issueId),
+      );
+      // A parent or a relation that can't be had any more is taken off and said before anything is sent: the issue would
+      // be made without it, and a duplicate canceled with nothing saying of what.
+      const parentGone = draft.parentId !== null && parentId === null;
+      const relationGone = relations.length < draft.relations.length;
+      if (parentGone || relationGone) {
+        const notes = [
+          parentGone ? 'The parent was removed: a sub-issue can no longer go under it.' : '',
+          relationGone ? 'A relation was removed: its issue can no longer be related.' : '',
+        ];
+        setNote(notes.filter(Boolean).join(' '));
+        set({ parentId, relations });
+        return;
+      }
       // A duplicate is canceled, as when the relation is added later (P15).
       const duplicate = relations.some((relation) => relation.action === 'duplicate_of');
       const handle = await mutate(

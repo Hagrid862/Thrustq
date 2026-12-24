@@ -260,10 +260,15 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
       .orderBy(asc(webhook.id));
     let queued = 0;
     for (const { id } of hooks) {
-      for (let step = 0; step < WEBHOOK_FAN_OUT_STEPS && !signal?.aborted; step++) {
-        const result = await this.fanOutStep(id);
-        queued += result.queued;
-        if (!result.more) break;
+      // One webhook that can't be read keeps nothing from the others: it is tried again by the next run.
+      try {
+        for (let step = 0; step < WEBHOOK_FAN_OUT_STEPS && !signal?.aborted; step++) {
+          const result = await this.fanOutStep(id);
+          queued += result.queued;
+          if (!result.more) break;
+        }
+      } catch (error) {
+        this.report(`webhook ${id}: fan out`, error);
       }
     }
     return queued;

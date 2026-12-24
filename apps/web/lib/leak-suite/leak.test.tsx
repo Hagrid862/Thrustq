@@ -20,6 +20,7 @@ import { fakeEngine, ListProviders, pulled } from '../../components/list-view-te
 import { MyIssuesView } from '../../components/my-issues-view';
 import { ProjectView } from '../../components/project-view';
 import { SavedViewPage } from '../../components/saved-view-page';
+import { selectFavorites } from '../favorite/select';
 import { selectActivityLine, selectThread } from '../issue/activity';
 import { buildIssuePrompt } from '../issue/prompt';
 import { searchIssues } from '../issue/search';
@@ -44,6 +45,7 @@ import {
   createWorld,
   DEE,
   EVE,
+  FAVORITES,
   GROUP_COLLAPSE,
   ISSUES,
   type LeakServer,
@@ -648,6 +650,19 @@ describe('client leak suite: losing access and being removed', () => {
     server.removeFromProject(SECRET, ANA);
     expect((await ana.engine.pull()).status).toBe('pulled');
     expect([...ana.store.confirmed.group_collapse.keys()]).toEqual([GROUP_COLLAPSE.ana]);
+  });
+
+  it('favorites (#699): Ana holds her own and never Ben’s, and one of a project she lost is listed nowhere', async () => {
+    const ana = await openClient(server, ANA);
+    const listed = () => selectFavorites(ana.query(), ANA, 'acme').map((entry) => entry.label);
+    expect([...ana.store.confirmed.favorite.keys()]).toEqual([FAVORITES.anaSecret, FAVORITES.anaOpen]);
+    expect(listed().join()).toContain('zq-secret');
+    server.removeFromProject(SECRET, ANA);
+    expect((await ana.engine.pull()).status).toBe('pulled');
+    // The row holds only an id: it stays, and names nothing while she can't see the issue.
+    expect([...ana.store.confirmed.favorite.keys()]).toEqual([FAVORITES.anaSecret, FAVORITES.anaOpen]);
+    expect(listed()).toHaveLength(1);
+    expectNothingHidden(listed().join(), { ...ana, person: BEN }, 'favorites');
   });
 
   it('a queued change to a private project is dropped with the purge, and never reaches the server', async () => {

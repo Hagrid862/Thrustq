@@ -344,7 +344,7 @@ A warm start is a new browser process with the local copy already in IndexedDB. 
 
 | A new synced entity of | Budget |
 | --- | --- |
-| the user scope (`assignment_marker`, `notification`, `issue_subscription`, `notification_preference`, `group_collapse`) | unchanged: registering it in `syncScopeOf` puts it into the shared read |
+| the user scope (`assignment_marker`, `notification`, `issue_subscription`, `notification_preference`, `group_collapse`, `favorite`) | unchanged: registering it in `syncScopeOf` puts it into the shared read |
 | any other scope (workspace, team, project, shared) | one more statement in the first sync |
 
 The others keep one read each on purpose. Their tables are the large ones (issues, aliases, comments, Activity), and the shared read sends every row as JSON built by the database (`to_jsonb`), which was not measured at that size. An incremental pull reads only the entities that changed: two statements (rows and scopes) for each, and two for all of the user scope together. `pull-user-scope.spec.ts` holds both user-scope counts and compares the rows with a column-by-column read.

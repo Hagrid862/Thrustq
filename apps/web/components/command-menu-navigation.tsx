@@ -33,8 +33,8 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
   const identity = useSyncIdentity();
   const userId = identity?.userId ?? null;
   const role = useWorkspaceRole(userId);
-  const targets = useQuery(`command-menu-targets:${userId}`, (query) =>
-    userId ? selectNavigationTargets(query, userId) : { teams: [], projects: [], views: [] },
+  const targets = useQuery(`command-menu-targets:${userId}:${workspace}`, (query) =>
+    userId ? selectNavigationTargets(query, userId, workspace) : { teams: [], projects: [], views: [], favorites: [] },
   );
   const createIssue = useCreateIssue();
   const { online } = useConnectionGuard();

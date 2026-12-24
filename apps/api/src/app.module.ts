@@ -25,6 +25,7 @@ import { NotificationDigestModule } from './notification-digest/notification-dig
 import { PictureModule } from './picture/picture.module.js';
 import { ProjectModule } from './project/project.module.js';
 import { PushModule } from './push/push.module.js';
+import { SentryModule } from './sentry/sentry.module.js';
 import { SyncModule } from './sync/sync.module.js';
 import { TeamModule } from './team/team.module.js';
 import { WebhookModule } from './webhook/webhook.module.js';
@@ -54,6 +55,7 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     TeamModule,
     WebhookModule,
     GithubModule,
+    SentryModule,
     WorkspaceModule,
     PictureModule,
     AttachmentModule,

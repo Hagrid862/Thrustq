@@ -6,19 +6,19 @@ Pull requests and commits of your repositories link to issues and move their sta
 
 Only an owner can.
 
-1. In Thrustq, open the workspace menu, then **GitHub**, then **Connect GitHub**. You get the **payload URL** and the **secret**. The secret is shown this once.
+1. In Thrustq, open the workspace menu, then **Integrations**, then **Connect GitHub**. You get the **payload URL** and the **secret**. The secret is shown this once.
 2. In the repository on GitHub, open **Settings → Webhooks → Add webhook**:
    - **Payload URL:** the URL from step 1.
    - **Content type:** `application/json` (`application/x-www-form-urlencoded` works too).
    - **Secret:** the secret from step 1.
    - **Which events:** *Let me select individual events*, then **Pull requests**, **Pull request reviews** and **Pushes**.
-3. Save. GitHub sends a `ping`; **Check again** on the GitHub page then shows its time.
+3. Save. GitHub sends a `ping`; **Check again** on the Integrations page then shows its time.
 
 One workspace has one integration: one URL and one secret, for any number of repositories (add the same webhook to each, or add it to the organisation). **Rotate secret** makes a new secret and the old one stops at once. **Disconnect** stops it; the links already made stay on their issues.
 
 The integration acts for the whole workspace, **private projects included**: whoever can push to a connected repository can link to, and move, any issue of an active project whose ID they know. The people who see a link are the people who can see the issue.
 
-The secret was shown to one owner: the one who connected GitHub or last rotated it. Once that person is **no longer an owner**, deliveries are refused (`403`) and the GitHub page says so, until an owner rotates the secret and gives GitHub the new one.
+The secret was shown to one owner: the one who connected GitHub or last rotated it. Once that person is **no longer an owner**, deliveries are refused (`403`) and the Integrations page says so, until an owner rotates the secret and gives GitHub the new one.
 
 ## People outside the repository
 
@@ -77,7 +77,7 @@ How the status moves:
 
 ## Commits
 
-A push links every commit whose message names an issue with a magic word. Turn it off with **Link commits** on the GitHub page.
+A push links every commit whose message names an issue with a magic word. Turn it off with **Link commits** on the Integrations page.
 
 - A commit on another branch starts an issue in Backlog or To Do (the team's "open" status), unless the issue has a pull request.
 - A closing commit that reaches the **default branch**, or a branch with a rule for merges, finishes the issue ("merged" status), unless a pull request of the issue is still to be merged.
@@ -88,13 +88,13 @@ GitHub lists at most 2,048 commits in one push; Thrustq reads the newest 500, an
 
 **Copy git branch name** is `⌘⇧.` (`Ctrl Shift .`), in the issue's **⋯** menu, in the context menu of a row or card and in `⌘K`. On the **Profile** page each person can also have it move the issue from Backlog or To Do to In Progress, and assign it to them; both are off by default and kept per browser.
 
-The format is the workspace's (the GitHub page), `{username}/{key}-{title}` by default. It must contain `{key}`, separated from letters, digits and the other variables; besides `{username}`, `{key}` and `{title}` only letters, digits and `. _ / -` are allowed. The parts are cut to lowercase ASCII words joined by `-`, so `kim/web-42-filter-chips`.
+The format is the workspace's (the Integrations page), `{username}/{key}-{title}` by default. It must contain `{key}`, separated from letters, digits and the other variables; besides `{username}`, `{key}` and `{title}` only letters, digits and `. _ / -` are allowed. The parts are cut to lowercase ASCII words joined by `-`, so `kim/web-42-filter-chips`.
 
 ## GitLab
 
-Merge requests and pushes of GitLab projects (gitlab.com or your own server) link and move issues the same way ([#707](https://github.com/Hagrid862/Thrustq/issues/707)). They use the same connection, so everything above applies: connect on the GitHub page first.
+Merge requests and pushes of GitLab projects (gitlab.com or your own server) link and move issues the same way ([#707](https://github.com/Hagrid862/Thrustq/issues/707)). They use the same connection, so everything above applies: connect on the Integrations page first.
 
-1. Copy the **GitLab URL** and the **GitLab secret token** from the GitHub page. The token is shown when you connect or rotate the secret. If you connected before, **Rotate secret** (and give GitHub the new secret).
+1. Copy the **GitLab URL** and the **GitLab secret token** from the Integrations page. The token is shown when you connect or rotate the secret. If you connected before, **Rotate secret** (and give GitHub the new secret).
 2. In the GitLab project or group, open **Settings → Webhooks → Add new webhook**: paste the URL, paste the token into **Secret token**, choose **Push events** and **Merge request events**, and save.
 
 What differs from GitHub:

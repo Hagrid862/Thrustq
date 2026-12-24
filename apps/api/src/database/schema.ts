@@ -1873,6 +1873,54 @@ export const githubIntegration = pgTable(
 );
 
 /**
+ * The Sentry integration of a workspace (#707; docs/guides/sentry.md): one webhook URL, the client secret Sentry signs
+ * with (encrypted, as a webhook's secret is) and the project its issues are made in. Server-only: it doesn't sync.
+ */
+export const sentryIntegration = pgTable(
+  'sentry_integration',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    /** Null until an owner enters it: every delivery is refused meanwhile. */
+    secretEncrypted: bytea(),
+    /** The owner who entered the secret: the creator of the issues. */
+    createdBy: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    lastDeliveryAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique('sentry_integration_workspace_id_unique').on(t.workspaceId)],
+);
+
+/** Which Sentry issues already have an issue here, so another alert of one makes none. */
+export const sentryIssueLink = pgTable(
+  'sentry_issue_link',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** Sentry's id of its issue. */
+    externalId: text().notNull(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('sentry_issue_link_workspace_id_external_id_unique').on(t.workspaceId, t.externalId),
+    index('sentry_issue_link_issue_id_idx').on(t.issueId),
+  ],
+);
+
+/**
  * What the server has seen of a pull request that was linked at least once: the row every delivery about it locks, and
  * the time of the newest one, so a late or replayed delivery changes nothing.
  */

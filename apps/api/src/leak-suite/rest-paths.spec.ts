@@ -12,7 +12,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { SessionService } from '../auth/session.service.js';
-import { issue, issueGitLink, project, session } from '../database/schema.js';
+import { issue, issueGitLink, project, pushSubscription, session } from '../database/schema.js';
 import { createInvitationToken, hashInvitationToken } from '../invitation/invitation-token.js';
 import { deriveUnsubscribeKey, signUnsubscribeToken } from '../notification-digest/unsubscribe-token.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -323,6 +323,47 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
         .from(session)
         .where(isNotNull(session.revokedAt));
       expect(revoked.map((row) => row.userId)).toEqual([world.people.teamMember]);
+    });
+  });
+
+  describe('GET /api/push/config, PUT /api/push/subscriptions and DELETE /api/push/subscriptions', () => {
+    // This app has no VAPID keys, the default: `push/push.spec.ts` covers them with keys.
+    it('says push is off to everyone signed in, takes no subscription, and removes only the person’s own', async () => {
+      const [made] = await database.db
+        .insert(session)
+        .values({
+          userId: world.people.teamMember,
+          tokenHash: Buffer.alloc(32, 7),
+          expiresAt: new Date(Date.now() + 60_000),
+        })
+        .returning({ id: session.id });
+      const endpoint = 'https://push.example.com/send/zq-endpoint';
+      await database.db.insert(pushSubscription).values({
+        userId: world.people.teamMember,
+        sessionId: made?.id as string,
+        endpoint,
+        p256dh: `B${'A'.repeat(86)}`,
+        auth: 'A'.repeat(22),
+      });
+      const subscription = { endpoint, keys: { p256dh: `B${'A'.repeat(86)}`, auth: 'A'.repeat(22) } };
+      const remove = (viewer: Viewer | null) => as_(viewer).delete('/api/push/subscriptions').send({ endpoint });
+      for (const viewer of viewers) {
+        const configured = await as_(viewer).get('/api/push/config');
+        expect(configured.body, label(viewer)).toEqual({ public_key: null });
+        const put = await as_(viewer).put('/api/push/subscriptions', subscription);
+        expect(put.status, label(viewer)).toBe(404);
+        expectAbsent(put.text, 'zq-', label(viewer));
+        if (viewer === 'teamMember') continue;
+        const removed = await remove(viewer);
+        expect(removed.body, label(viewer)).toEqual({ status: 'unsubscribed' });
+        expect(await database.db.select().from(pushSubscription), label(viewer)).toHaveLength(1);
+      }
+      expect((await as_(null).get('/api/push/config')).status).toBe(401);
+      expect((await as_(null).put('/api/push/subscriptions', subscription)).status).toBe(401);
+      expect((await remove(null)).status).toBe(401);
+      expect((await remove('teamMember')).status).toBe(200);
+      expect(await database.db.select().from(pushSubscription)).toEqual([]);
+      await database.db.delete(session).where(eq(session.id, made?.id as string));
     });
   });
 

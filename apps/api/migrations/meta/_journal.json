@@ -351,6 +351,13 @@
       "when": 1798080924734,
       "tag": "0049_inbox-snooze-reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798081755100,
+      "tag": "0050_web-push",
+      "breakpoints": true
     }
   ]
 }

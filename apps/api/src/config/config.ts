@@ -1,6 +1,7 @@
 import { emailSchema } from '@thrustq/shared';
 import { CronExpressionParser } from 'cron-parser';
 import { z } from 'zod';
+import { vapidKeys } from '../push/web-push.js';
 
 // Empty values (`DATABASE_URL=` in .env) count as not set.
 const optional = <T extends z.ZodType>(schema: T) =>
@@ -106,6 +107,11 @@ const envSchema = z.object({
   CLEANUP_TIME_ZONE: optional(z.string().refine(isTimeZone, 'Must be an IANA time zone, like UTC')).default('UTC'),
   // Error tracking (docs/guides/monitoring.md). Unset: nothing is sent.
   SENTRY_DSN: optional(z.url({ protocol: /^https$/ })),
+  // Web push (docs/guides/setup.md, Web push). Both keys unset: push is off. `VAPID_SUBJECT` defaults to
+  // PUBLIC_APP_URL.
+  VAPID_PUBLIC_KEY: optional(z.string().trim()),
+  VAPID_PRIVATE_KEY: optional(z.string().trim()),
+  VAPID_SUBJECT: optional(z.string().regex(/^(mailto:|https:\/\/)\S+$/, 'Must start with mailto: or https://')),
   // Both set by Railway; they name the release and the environment of an error.
   RAILWAY_GIT_COMMIT_SHA: optional(z.string()),
   RAILWAY_ENVIRONMENT_NAME: optional(z.string()),
@@ -155,6 +161,15 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     }
     if (env.SIGN_IN_CODE_SECRET === EXAMPLE_SIGN_IN_CODE_SECRET) {
       problems.push('- SIGN_IN_CODE_SECRET: The example value is not allowed in production');
+    }
+  }
+  const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey } = env;
+  if (publicKey || privateKey) {
+    // Half a pair, or two halves of different pairs, would turn push on and then fail every message.
+    if (!publicKey || !privateKey) {
+      problems.push('- VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY: Set both, or neither to leave web push off');
+    } else if (!vapidKeys(publicKey.trim(), privateKey.trim(), 'mailto:check@invalid')) {
+      problems.push('- VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY: Must be one P-256 key pair, base64url');
     }
   }
   if (result.success && problems.length === 0) {

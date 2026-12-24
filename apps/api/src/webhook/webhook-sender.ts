@@ -40,9 +40,12 @@ export interface SendResult {
 export interface SendRequest {
   readonly url: string;
   /** The exact body: it is what was signed. */
-  readonly body: string;
+  readonly body: string | Buffer;
   /** Headers of the request: the signature, the event and the delivery. */
   readonly headers: Readonly<Record<string, string>>;
+  /** Web push (#704) sends through here too, with bytes and names of its own. */
+  readonly contentType?: string;
+  readonly userAgent?: string;
 }
 
 export interface SenderOptions extends GuardOptions {
@@ -159,9 +162,9 @@ function attempt(
       headers: {
         ...request.headers,
         Host: url.host,
-        'Content-Type': 'application/json; charset=utf-8',
-        'Content-Length': String(Buffer.byteLength(request.body, 'utf8')),
-        'User-Agent': 'Thrustq-Webhooks/1',
+        'Content-Type': request.contentType ?? 'application/json; charset=utf-8',
+        'Content-Length': String(Buffer.byteLength(request.body)),
+        'User-Agent': request.userAgent ?? 'Thrustq-Webhooks/1',
         Connection: 'close',
       },
       // A fresh connection every time, never one from a pool that was opened to another address.
@@ -204,6 +207,6 @@ function attempt(
     };
     if (signal.aborted) return onAbort();
     signal.addEventListener('abort', onAbort, { once: true });
-    outgoing.end(request.body, 'utf8');
+    outgoing.end(request.body);
   });
 }

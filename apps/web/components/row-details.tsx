@@ -4,17 +4,29 @@
  * The properties a row or a card shows only when asked to (#694, display options). Each reads its own data, so a row
  * that doesn't show one doesn't ask for it.
  */
-import { IconCalendar, IconMessage, IconSubtask } from '@tabler/icons-react';
-import { cycleLabel } from '@thrustq/shared';
+import { IconCalendar, IconCalendarExclamation, IconMessage, IconSubtask } from '@tabler/icons-react';
+import { cycleLabel, type IssueStatus } from '@thrustq/shared';
 import { useCommentCount, useSubIssueProgress } from '../lib/board/card-details';
 import { dueLabel } from '../lib/board/format-due';
+import { isOverdue } from '../lib/issue/due-date';
 import { fullDate, listDate } from '../lib/list/format-date';
 import { useRow } from '../lib/store';
 import { CardDetail } from './card-detail';
+import { useToday } from './due-date-picker';
 
-export function DueDateDetail({ dueDate }: { dueDate: string | null }) {
+export function DueDateDetail({ dueDate, status }: { dueDate: string | null; status: IssueStatus }) {
+  const today = useToday();
   if (dueDate === null) return null;
-  return <CardDetail icon={IconCalendar} text={dueLabel(dueDate)} reading={`Due ${dueLabel(dueDate)}`} />;
+  const overdue = isOverdue(dueDate, status, today);
+  return (
+    <CardDetail
+      // A shape of its own too, so that an overdue date doesn't rest on the color (accessibility.md).
+      icon={overdue ? IconCalendarExclamation : IconCalendar}
+      text={dueLabel(dueDate)}
+      reading={overdue ? `Due ${dueLabel(dueDate)}, overdue` : `Due ${dueLabel(dueDate)}`}
+      tone={overdue ? 'danger' : undefined}
+    />
+  );
 }
 
 export function SubIssuesDetail({ issueId }: { issueId: string }) {

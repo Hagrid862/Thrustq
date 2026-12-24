@@ -69,7 +69,7 @@ function CardDetails({ issue, properties }: { issue: SyncRow<'issue'>; propertie
   return (
     // Gone when none of them has anything to say.
     <div className="flex h-16 items-center gap-12 overflow-hidden empty:hidden">
-      {properties.due_date && <DueDateDetail dueDate={issue.due_date} />}
+      {properties.due_date && <DueDateDetail dueDate={issue.due_date} status={issue.status} />}
       {properties.sub_issues && <SubIssuesDetail issueId={issue.id} />}
       {properties.comments && <CommentsDetail issueId={issue.id} />}
       {properties.project && <ProjectDetail projectId={issue.project_id} />}

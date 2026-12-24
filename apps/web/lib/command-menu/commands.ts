@@ -31,6 +31,7 @@ export const commandGroups = {
   assignee: { label: 'Assignee' },
   labels: { label: 'Labels' },
   cycles: { label: 'Cycles' },
+  due: { label: 'Due date' },
   theme: { label: 'Theme' },
 } as const;
 
@@ -61,7 +62,8 @@ export type CommandStep = {
   commands: readonly Command[];
   /**
    * A step that searches instead of listing (`/`, F11): called with the trimmed, non-empty query, and its commands are
-   * listed as they are, not filtered again. With nothing typed the step lists `commands` (the recent searches, #706).
+   * listed as they are, not filtered again. With nothing typed the step lists `commands`, which most leave empty
+   * (the search step lists the recent searches there, #706).
    */
   search?: (query: string) => readonly Command[];
 };

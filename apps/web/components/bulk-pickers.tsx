@@ -10,10 +10,12 @@
  */
 import { issuePrioritySchema, issueStatusSchema, type SyncRow } from '@thrustq/shared';
 import { useMemo } from 'react';
+import { dueLabel } from '../lib/board/format-due';
 import {
   assigneeRequests,
   bulkAnnouncement,
   commonValue,
+  dueDateRequests,
   issuesText,
   labelOnAll,
   labelRequests,
@@ -21,10 +23,12 @@ import {
   statusRequests,
 } from '../lib/issue/bulk';
 import { assigneeChangeText, priorityChangeText, statusChangeText } from '../lib/issue/change-announcement';
+import { dueDateChangeText } from '../lib/issue/due-date';
 import { useBulkChange } from '../lib/issue/use-bulk-change';
 import { personLabel, selectIssueLabels, selectProjectViewers, useLabels, useQuery } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
+import { DueDateChoice } from './due-date-picker';
 import type { IssuePickerProps } from './issue-picker';
 import { labelItems } from './labels-picker';
 import { Picker } from './picker';
@@ -83,6 +87,28 @@ export function BulkPriorityPicker({ issueIds, trigger, open, onOpenChange, retu
       items={priorityItems}
       value={commonValue(issues, (issue) => issue.priority) ?? null}
       onValueChange={pick}
+      trigger={trigger}
+      open={open}
+      onOpenChange={onOpenChange}
+      returnFocusTo={returnFocusTo}
+      disabled={!canEdit}
+    />
+  );
+}
+
+export function BulkDueDatePicker({ issueIds, trigger, open, onOpenChange, returnFocusTo }: BulkPickerProps) {
+  const issues = useIssues(issueIds);
+  const { canEdit, run } = useBulkChange();
+  return (
+    <DueDateChoice
+      label={`Set due date of ${issuesText(issues.length)}`}
+      value={commonValue(issues, (issue) => issue.due_date)}
+      onPick={(date) =>
+        void run(
+          dueDateRequests(issues, date),
+          bulkAnnouncement(dueDateChangeText(date && dueLabel(date)), issues.length),
+        )
+      }
       trigger={trigger}
       open={open}
       onOpenChange={onOpenChange}

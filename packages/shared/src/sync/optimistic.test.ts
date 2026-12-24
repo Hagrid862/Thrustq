@@ -215,6 +215,7 @@ describe('optimistic mutators', () => {
       name: null,
       starts_on: '2026-12-14',
       ends_on: '2026-12-27',
+      description: '',
       created_at: EARLIER,
     });
     const rows = (cycleId: string | null = null) => ({

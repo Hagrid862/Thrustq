@@ -19,11 +19,13 @@ import {
   issue,
   issueGitLink,
   project,
+  team,
   workspaceMember,
 } from '../database/schema.js';
 import { as, startApp } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createCycle,
   createIssue,
   createIssueAlias,
   createProject,
@@ -348,6 +350,21 @@ describe.runIf(hasTestDatabase)('github integration', { timeout: 60_000 }, () =>
       await accept(connection, 'pull_request', opened);
       expect((await linksOf(first.id))[0]?.state).toBe('merged');
       expect(await statusOf(first.id)).toBe('done');
+    });
+
+    it('adds an issue it starts to the running cycle of a team with auto-add on', async () => {
+      const { team: owning, connection, first } = await setup();
+      await database.db.update(team).set({ cyclesEnabled: true, cycleAutoAdd: true }).where(eq(team.id, owning.id));
+      const today = new Date().toISOString().slice(0, 10);
+      const running = await createCycle(database.db, { teamId: owning.id, startsOn: today, endsOn: today });
+      await accept(connection, 'pull_request', pullRequest());
+      const [row] = await database.db.select().from(issue).where(eq(issue.id, first.id));
+      expect(row).toMatchObject({ status: 'in_progress', cycleId: running.id });
+      const [entry] = await database.db
+        .select({ data: activityEvent.data })
+        .from(activityEvent)
+        .where(and(eq(activityEvent.issueId, first.id), eq(activityEvent.kind, 'cycle_changed')));
+      expect(entry?.data).toEqual({ from: null, to: running.id, via: 'github' });
     });
 
     it('finishes an issue only when the last of its pull requests is merged', async () => {

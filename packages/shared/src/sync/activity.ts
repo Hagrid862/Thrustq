@@ -14,7 +14,8 @@ export const mutationActivityKinds = {
   'issue.create': ['issue_created'],
   'issue.set_title': ['title_changed'],
   'issue.set_description': ['description_changed'],
-  'issue.set_status': ['status_changed', 'unarchived'],
+  // `cycle_changed`: the team's cycles add an issue that gets an active status.
+  'issue.set_status': ['status_changed', 'unarchived', 'cycle_changed'],
   'issue.set_priority': ['priority_changed'],
   'issue.set_assignee': ['assignee_changed'],
   'issue.add_label': ['label_added', 'label_removed'],
@@ -73,6 +74,11 @@ export const mutationActivityKinds = {
   'team.set_cycle_settings': [],
   'team.set_lifecycle_settings': [],
   'cycle.rename': [],
+  'team.set_cycle_options': [],
+  'cycle.set_description': [],
+  'cycle.set_dates': [],
+  // The unfinished issues of the ended cycle move on, recorded as the cycle job records it.
+  'cycle.end': ['cycle_rollover'],
   'project.create': [],
   'project.rename': [],
   'project.set_access': ['assignee_changed'],

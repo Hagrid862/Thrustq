@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { cx } from '../lib/cx';
 import { type InitiativeListRow, selectInitiativeList } from '../lib/initiative/select';
 import { initiativeStatusNames } from '../lib/initiative/status';
 import { dayLabel, progressSentence } from '../lib/project/format';
@@ -98,13 +99,15 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
 }
 
 const cell = 'whitespace-nowrap px-8 py-6 text-text-secondary';
+/** A sub-initiative (#810) sits under its parent, a step further in per level. */
+const indents = ['', 'pl-24', 'pl-48', 'pl-64', 'pl-80'];
 
 function Row({ workspace, row }: { workspace: string; row: InitiativeListRow }) {
-  const { initiative, health } = row;
+  const { initiative, health, depth } = row;
   return (
     <tr className="border-border-default border-b hover:bg-surface-hover">
       <th scope="row" className="px-8 py-6 text-left font-normal">
-        <span className="flex items-center gap-8">
+        <span className={cx('flex items-center gap-8', indents[depth])}>
           <ProjectGlyph project={initiative} />
           <Link
             href={routes.initiative(workspace, initiative.id)}

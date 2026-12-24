@@ -89,6 +89,8 @@ async function deleteIssues(db: LocalDatabase, issueIds: string[]): Promise<void
 async function deleteDocuments(db: LocalDatabase, documentIds: string[]): Promise<void> {
   if (documentIds.length === 0) return;
   await db.document_comment.where('document_id').anyOf(documentIds).delete();
+  await db.notification.where('document_id').anyOf(documentIds).delete();
+  await db.page_subscription.where('document_id').anyOf(documentIds).delete();
   await db.document.bulkDelete(documentIds);
 }
 

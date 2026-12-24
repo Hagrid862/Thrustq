@@ -134,7 +134,7 @@ Every [issue template](../product/issue-templates.md), oldest first: `id`, `team
 
 ### `initiatives`
 
-Every [initiative](../product/initiatives.md), oldest first: `id`, `name`, `description` (Markdown), `icon`, `color`, `status` (`planned`, `active`, `completed`), `ownerId` (a `userId` or null), `creatorId`, `targetDate` (`YYYY-MM-DD` or null), `projectIds` (the `id`s of the entries of `projects` in it), `createdAt`.
+Every [initiative](../product/initiatives.md), oldest first: `id`, `name`, `description` (Markdown), `icon`, `color`, `status` (`planned`, `active`, `completed`), `ownerId` (a `userId` or null), `creatorId`, `targetDate` (`YYYY-MM-DD` or null), `parentId` (the initiative it is part of, or null), `projectIds` (the `id`s of the entries of `projects` in it), `createdAt`.
 
 ### `initiativeUpdates`
 

@@ -91,7 +91,7 @@ A member, admin or owner knows everyone in the workspace. A **guest** knows only
 - `GET /api/workspaces/{workspaceId}/members`;
 - avatars.
 
-Someone outside that set who once wrote something the guest can see (they left the team) is not in the guest's copy, so the web app shows no name for them. The issue API and emails still name the author on the content itself, as they do for everyone. Workspace issue templates, initiatives and the documents of the workspace don't reach guests either.
+Someone outside that set who once wrote something the guest can see (they left the team) is not in the guest's copy, so the web app shows no name for them. The issue API and emails still name the author on the content itself, as they do for everyone. Workspace issue templates, initiatives (with the notifications and subscriptions about them, #810) and the documents of the workspace don't reach guests either.
 
 ## Every read and write path
 

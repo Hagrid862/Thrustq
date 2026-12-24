@@ -8,14 +8,16 @@ import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CLOCK, type Clock } from '../common/clock.js';
 import { CONFIG, loadConfig } from '../config/config.js';
-import { notification, workspaceMember } from '../database/schema.js';
+import { notification, pageNotification, workspaceMember } from '../database/schema.js';
 import { MailService } from '../mail/mail.service.js';
 import { MailDeliveryError } from '../mail/mail-transport.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createInitiative,
   createIssue,
   createNotification,
   createNotificationPreference,
+  createPageNotification,
   createProject,
   createProjectMember,
   createTeam,
@@ -110,6 +112,37 @@ describe.runIf(hasTestDatabase)('the notification email digest', { timeout: 30_0
     (
       await database.db.select().from(notification).where(eq(notification.id, id))
     )[0] as typeof notification.$inferSelect;
+
+  it('emails an initiative update with its link, once, where the person asked for those emails (#810)', async () => {
+    const w = await world();
+    const goal = await createInitiative(database.db, {
+      workspaceId: w.workspace.id,
+      creatorId: w.person.id,
+      name: 'Ship it',
+    });
+    await createNotificationPreference(database.db, {
+      userId: w.person.id,
+      workspaceId: w.workspace.id,
+      type: 'initiative_updated',
+      email: true,
+    });
+    const row = await createPageNotification(database.db, {
+      userId: w.person.id,
+      workspaceId: w.workspace.id,
+      initiativeId: goal.id,
+      actorId: ada,
+      createdAt: before(noon, 20),
+    });
+
+    expect(await digest.run(noon)).toEqual({ emailed: 1, notifications: 1, failed: 0 });
+    const [email] = emailsTo(w.person);
+    expect(email?.text).toContain('Ship it');
+    expect(email?.text).toContain(`${appUrl}/${w.workspace.slug}/initiative/${goal.id}`);
+    const [marked] = await database.db.select().from(pageNotification).where(eq(pageNotification.id, row.id));
+    expect(marked?.emailedAt?.toISOString()).toBe(noon.toISOString());
+    await digest.run(new Date(noon.getTime() + 60 * MINUTE));
+    expect(emailsTo(w.person)).toHaveLength(1);
+  });
 
   it('emails a notification that is still unread after 15 minutes, once, and marks it', async () => {
     const w = await world();

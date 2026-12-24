@@ -10,7 +10,7 @@ import { useRegisterCommands } from './command-menu-provider';
 import { IconButton } from './icon-button';
 
 /**
- * The star in the header of an issue, project, saved view or cycle page (#699): adds the page to the person's
+ * The star in the header of an issue, project, saved view, cycle, document or initiative page (#699): adds the page to the person's
  * favorites or takes it out. It also lists that as a command of the command menu while the page is open. While changes
  * can't be made the button stays, disabled with the reason, so the header does not move. Phones have the command only:
  * their header has no room for the button next to the title.

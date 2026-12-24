@@ -51,7 +51,7 @@ describe('the Notifications page (#442)', () => {
   it('lists the types of P7 and reactions in order, each a group with an In-app and an Email switch', () => {
     open();
     expect(screen.getByRole('heading', { level: 1, name: 'Notifications' })).toBeTruthy();
-    expect(screen.getAllByRole('group')).toHaveLength(7);
+    expect(screen.getAllByRole('group')).toHaveLength(8);
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
       'Assigned to you',
       'Mentions',
@@ -60,8 +60,9 @@ describe('the Notifications page (#442)', () => {
       'Reactions',
       'Reminders',
       'Due dates',
+      'Initiative updates',
     ]);
-    expect(screen.getAllByRole('switch')).toHaveLength(14);
+    expect(screen.getAllByRole('switch')).toHaveLength(16);
   });
 
   it('shows the defaults of P11 before anything is set: in-app on, email on for assigned and mentioned only', () => {

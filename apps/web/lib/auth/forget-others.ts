@@ -11,6 +11,7 @@ import { clearKeptForms } from '../kept-forms';
 import { countUnsentChanges, deleteAllLocalDatabases } from '../local-db';
 import { forgetQuick } from '../markdown/quick';
 import { safeReportError } from '../report-error';
+import { forgetRecentSearches } from '../search/recent';
 import { clearIdentityHints, identityHints, signInMark, whileNobodySignsIn } from '../sync/identity-hint';
 import { toast } from '../toast';
 
@@ -35,6 +36,7 @@ async function forget({ userId, workspaceId }: Confirmed, stale: () => boolean):
   clearIdentityHints(kept);
   const own = workspaceId === null ? undefined : { userId, workspaceId };
   clearCommentDrafts(own);
+  forgetRecentSearches(own);
   clearKeptForms(own);
   clearRecentIssues(own);
   clearTrails(own);

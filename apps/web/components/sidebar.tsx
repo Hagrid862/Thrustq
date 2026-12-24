@@ -61,7 +61,7 @@ import { CreateTeamDialog } from './create-team-dialog';
 import { FavoritesSection } from './favorites-section';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
-import { InviteDialog } from './invite-dialog';
+import { LazyInviteDialog } from './lazy-invite-dialog';
 import { LazyShortcutSheet } from './lazy-shortcut-sheet';
 import { DropdownMenu, type MenuItems } from './menu';
 import { projectIconColors, projectIconOf } from './project-icon';
@@ -257,7 +257,7 @@ function InviteButton() {
         unavailable={canInvite ? undefined : needsConnection}
         onClick={() => setOpen(true)}
       />
-      <InviteDialog open={open} onOpenChange={setOpen} scope={scope} returnFocus={row} />
+      <LazyInviteDialog open={open} onOpenChange={setOpen} scope={scope} returnFocus={row} />
     </>
   );
 }

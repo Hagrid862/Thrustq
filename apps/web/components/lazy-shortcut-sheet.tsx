@@ -1,29 +1,13 @@
 'use client';
 
-import { type ComponentProps, useEffect, useState } from 'react';
-import { safeReportError } from '../lib/report-error';
+import type { ComponentProps } from 'react';
 import type { ShortcutSheet } from './shortcut-sheet';
+import { useLazy } from './use-lazy';
 
-type Sheet = typeof ShortcutSheet;
+const load = () => import('./shortcut-sheet').then((module) => module.ShortcutSheet);
 
-/**
- * `ShortcutSheet`, fetched as soon as the page is up: it is not in a first load (#609), and the shell worker still has
- * it offline. A fetch that failed is tried again when the sheet is opened.
- */
-export function LazyShortcutSheet(props: ComponentProps<Sheet>) {
-  const [loaded, setLoaded] = useState<{ Sheet: Sheet }>();
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: opening it is the moment to try again.
-  useEffect(() => {
-    if (loaded) return;
-    import('./shortcut-sheet').then(
-      (module) => setLoaded({ Sheet: module.ShortcutSheet }),
-      (error: unknown) => {
-        // Offline is expected. Anything else is worth knowing.
-        if (navigator.onLine) safeReportError(error);
-      },
-    );
-  }, [loaded, props.open]);
-
-  return loaded ? <loaded.Sheet {...props} /> : null;
+/** `ShortcutSheet`, out of a first load (`useLazy`). Opening it tries a failed fetch again. */
+export function LazyShortcutSheet(props: ComponentProps<typeof ShortcutSheet>) {
+  const Sheet = useLazy(load, props.open);
+  return Sheet ? <Sheet {...props} /> : null;
 }

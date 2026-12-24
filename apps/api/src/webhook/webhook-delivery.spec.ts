@@ -305,7 +305,17 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
       await pushAs(w, w.owner, 'issue.set_status', { issue_id: issueId, status: 'in_progress' });
       await delivery.run();
       expect(types()).toEqual(['issue.updated']);
-      expect(byType('issue.updated').data.changes).toEqual([{ field: 'status', from: 'backlog', to: 'in_progress' }]);
+      expect(byType('issue.updated').data.changes).toEqual([
+        {
+          field: 'status',
+          from: 'backlog',
+          to: 'in_progress',
+          from_status_id: expect.any(String),
+          from_status_name: 'Backlog',
+          to_status_id: expect.any(String),
+          to_status_name: 'In Progress',
+        },
+      ]);
       expect(byType('issue.updated').data.issue).toMatchObject({ id: issueId, status: 'in_progress' });
       hits.length = 0;
 

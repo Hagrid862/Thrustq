@@ -33,6 +33,8 @@ const ONLINE_ONLY = [
   'initiative.create',
   'initiative.delete',
   'initiative.remove_project',
+  'initiative.subscribe',
+  'initiative.unsubscribe',
   'initiative.update',
   'initiative_update.create',
   'initiative_update.delete',

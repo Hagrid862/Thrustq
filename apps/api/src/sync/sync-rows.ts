@@ -29,6 +29,8 @@ import {
   milestone,
   notification,
   notificationPreference,
+  pageNotification,
+  pageSubscription,
   project,
   projectMember,
   projectUpdate,
@@ -79,6 +81,8 @@ export const syncTables: Partial<Record<SyncEntity, PgTable>> = {
   saved_view: savedView,
   dashboard,
   notification,
+  page_notification: pageNotification,
+  page_subscription: pageSubscription,
   issue_subscription: issueSubscription,
   issue_reminder: issueReminder,
   notification_preference: notificationPreference,
@@ -99,15 +103,22 @@ export function syncTableOf(entity: SyncEntity): PgTable {
 
 const toCamel = (key: string) => key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
 
+/** Keys of a row schema that only a client fills in: the table has no column, and the wire never has them. */
+export const CLIENT_KEYS: Partial<Record<SyncEntity, readonly string[]>> = {
+  notification: ['initiative_id', 'document_id'],
+};
+
 /** The table's columns for the wire keys of an entity, keyed by wire key. */
 function wireColumns(entity: SyncEntity): Record<string, PgColumn> {
   const columns = getTableColumns(syncTableOf(entity));
   return Object.fromEntries(
-    Object.keys(syncRowSchemas[entity].shape).map((key) => {
-      const column = columns[toCamel(key)];
-      if (!column) throw new Error(`Sync: ${entity} has no column for ${key}`);
-      return [key, column];
-    }),
+    Object.keys(syncRowSchemas[entity].shape)
+      .filter((key) => !CLIENT_KEYS[entity]?.includes(key))
+      .map((key) => {
+        const column = columns[toCamel(key)];
+        if (!column) throw new Error(`Sync: ${entity} has no column for ${key}`);
+        return [key, column];
+      }),
   );
 }
 

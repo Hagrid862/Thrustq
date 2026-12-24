@@ -194,6 +194,17 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.api_token', 'access exclusive'],
     ['public.workspace', 'share row exclusive'],
   ],
+  // The initiative, the document and the team before the change log, the order a write takes them.
+  '0064_initiatives-documents-notifications': [
+    ['public.initiative', 'access exclusive'],
+    ['public.document', 'share row exclusive'],
+    ['public.favorite', 'access exclusive'],
+    ['public.notification_preference', 'access exclusive'],
+    ['public.team', 'share row exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+    ['public.change', 'access exclusive'],
+  ],
 };
 
 /**

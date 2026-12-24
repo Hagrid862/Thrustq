@@ -43,6 +43,8 @@ import {
   createMilestone,
   createNotification,
   createNotificationPreference,
+  createPageNotification,
+  createPageSubscription,
   createProject,
   createProjectMember,
   createProjectUpdate,
@@ -160,6 +162,16 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const subscription = await createIssueSubscription(db, { issueId: theIssue.id, userId: member.userId });
       const reminder = await createIssueReminder(db, { issueId: theIssue.id, userId: member.userId });
       const preference = await createNotificationPreference(db, { userId: member.userId, workspaceId });
+      const pageNote = await createPageNotification(db, {
+        userId: member.userId,
+        workspaceId,
+        initiativeId: goal.id,
+      });
+      const pageFollow = await createPageSubscription(db, {
+        userId: member.userId,
+        workspaceId,
+        initiativeId: goal.id,
+      });
       const collapse = await createGroupCollapse(db, { userId: member.userId, workspaceId });
       const kept = await createFavorite(db, { userId: member.userId, workspaceId, targetId: theIssue.id });
       const gitLink = await createIssueGitLink(db, { issueId: theIssue.id });
@@ -204,6 +216,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         subscription,
         reminder,
         preference,
+        pageNote,
+        pageFollow,
         collapse,
         kept,
         gitLink,
@@ -441,6 +455,17 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
           scope({ userId: f.member.userId }),
         );
       },
+      // An initiative's names no project: only the person.
+      page_notification: async () => {
+        expect(await upserted('page_notification', f.pageNote.id, f.workspaceId)).toMatchObject(
+          scope({ userId: f.member.userId }),
+        );
+      },
+      page_subscription: async () => {
+        expect(await upserted('page_subscription', f.pageFollow.id, f.workspaceId)).toMatchObject(
+          scope({ userId: f.member.userId }),
+        );
+      },
       // The same (#699): a favorite names no project.
       favorite: async () => {
         expect(await upserted('favorite', f.kept.id, f.workspaceId)).toMatchObject(scope({ userId: f.member.userId }));
@@ -557,13 +582,15 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       expect(byScope('user')).toEqual([
         'assignment_marker',
         'notification',
+        'page_notification',
+        'page_subscription',
         'issue_reminder',
         'issue_subscription',
         'notification_preference',
         'group_collapse',
         'favorite',
       ]);
-      expect(scopeColumnRules.user).toMatchObject({ userId: 'always', teamId: 'never' });
+      expect(scopeColumnRules.user).toMatchObject({ userId: 'always', teamId: 'maybe' });
       expect(scopeColumnRules.shared).toMatchObject({ userId: 'maybe', teamId: 'maybe', refProjectId: 'never' });
     });
 

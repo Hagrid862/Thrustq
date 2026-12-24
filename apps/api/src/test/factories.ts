@@ -70,6 +70,8 @@ import {
   type NewMilestone,
   type NewNotification,
   type NewNotificationPreference,
+  type NewPageNotification,
+  type NewPageSubscription,
   type NewProject,
   type NewProjectMember,
   type NewProjectUpdate,
@@ -85,11 +87,15 @@ import {
   type NotificationPreference,
   notification,
   notificationPreference,
+  type PageNotificationRow,
+  type PageSubscriptionRow,
   type Project,
   type ProjectMember,
   type ProjectUpdateCommentRow,
   type ProjectUpdateReactionRow,
   type ProjectUpdateRow,
+  pageNotification,
+  pageSubscription,
   project,
   projectMember,
   projectUpdate,
@@ -745,6 +751,32 @@ export async function createIssueSubscription(
         ...overrides,
         issueId,
       })
+      .returning(),
+  );
+}
+
+/** A notification about an initiative or a document: an initiative update, unless overridden. */
+export async function createPageNotification(
+  db: Client,
+  overrides: Partial<NewPageNotification> & Pick<NewPageNotification, 'userId' | 'workspaceId'>,
+): Promise<PageNotificationRow> {
+  return one(
+    await db
+      .insert(pageNotification)
+      .values({ type: 'initiative_updated', actorId: (await createUser(db)).id, ...overrides })
+      .returning(),
+  );
+}
+
+/** A person's own choice to follow (or not) an initiative or a document. */
+export async function createPageSubscription(
+  db: Client,
+  overrides: Partial<NewPageSubscription> & Pick<NewPageSubscription, 'userId' | 'workspaceId'>,
+): Promise<PageSubscriptionRow> {
+  return one(
+    await db
+      .insert(pageSubscription)
+      .values({ subscribed: true, ...overrides })
       .returning(),
   );
 }

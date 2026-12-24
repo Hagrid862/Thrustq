@@ -12,6 +12,9 @@ import { z } from 'zod';
  * you follow is near or has passed, #704). The last two are made by a job, not by a person: their `actor_id` is the
  * recipient, and nothing shows it. They also carry triage and SLA notices (#708): a `reminder` with `{ snooze: true }`
  * (an issue you snoozed is back) and a `due_soon` with `{ sla: 'at_risk' | 'breached' }`.
+ *
+ * Documents and initiatives have notifications too (#810): `mentioned` and `commented` on a document, and
+ * `initiative_updated` (a new status update of an initiative you are subscribed to).
  */
 export const notificationTypeSchema = z.enum([
   'assigned',
@@ -21,9 +24,19 @@ export const notificationTypeSchema = z.enum([
   'reacted',
   'reminder',
   'due_soon',
+  'initiative_updated',
 ]);
 
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
+
+/** The types a notification about an issue can have. */
+export const ISSUE_NOTIFICATION_TYPES = notificationTypeSchema.exclude(['initiative_updated']).options;
+/** The types a notification about a document or an initiative can have (#810). */
+export const PAGE_NOTIFICATION_TYPES = notificationTypeSchema.extract([
+  'mentioned',
+  'commented',
+  'initiative_updated',
+]).options;
 
 /** What a person has for one type until they set it: the in-app and the email switch. */
 export interface NotificationPreferenceValues {

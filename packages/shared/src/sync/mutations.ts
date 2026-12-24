@@ -1104,6 +1104,8 @@ const initiativeFields = {
   status: initiativeStatusSchema.optional(),
   owner_id: uuidSchema.nullable().optional(),
   target_date: dateSchema.nullable().optional(),
+  /** The initiative this one is part of (#810). */
+  parent_id: uuidSchema.nullable().optional(),
 };
 
 export const initiativeCreate = defineMutation({
@@ -1123,7 +1125,26 @@ export const initiativeUpdate = defineMutation({
   online: true,
 });
 
-/** By its creator or an owner of the workspace. Its projects stay; its updates go with it. */
+/** The person hears about the initiative's updates, whatever the automatic rules say (#810). */
+export const initiativeSubscribe = defineMutation({
+  name: 'initiative.subscribe',
+  args: z.strictObject({ initiative_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+/** A manual unsubscribe wins over the automatic rules (#810). */
+export const initiativeUnsubscribe = defineMutation({
+  name: 'initiative.unsubscribe',
+  args: z.strictObject({ initiative_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+/**
+ * By its creator or an owner of the workspace. Its projects stay, its sub-initiatives move up to its parent, and its
+ * updates go with it.
+ */
 export const initiativeDelete = defineMutation({
   name: 'initiative.delete',
   args: z.strictObject({ initiative_id: uuidSchema }),
@@ -1514,6 +1535,8 @@ export const mutationRegistry = createMutationRegistry([
   initiativeCreate,
   initiativeUpdate,
   initiativeDelete,
+  initiativeSubscribe,
+  initiativeUnsubscribe,
   initiativeAddProject,
   initiativeRemoveProject,
   initiativeUpdateCreate,

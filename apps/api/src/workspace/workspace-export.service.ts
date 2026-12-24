@@ -397,6 +397,7 @@ export class WorkspaceExportService {
             ownerId: row.ownerId,
             creatorId: row.creatorId,
             targetDate: row.targetDate,
+            parentId: row.parentId,
             projectIds: initiativeLinks.filter((link) => link.initiativeId === row.id).map((link) => link.projectId),
             createdAt: iso(row.createdAt),
           })),

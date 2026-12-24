@@ -1981,7 +1981,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "initiative" | "initiative_project" | "initiative_update" | "project_update_comment" | "project_update_reaction" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "dashboard" | "notification" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template" | "document" | "document_comment";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "initiative" | "initiative_project" | "initiative_update" | "project_update_comment" | "project_update_reaction" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "dashboard" | "notification" | "page_notification" | "page_subscription" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template" | "document" | "document_comment";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -2288,6 +2288,8 @@ export interface components {
                     creator_id: string;
                     /** Format: date */
                     target_date: string | null;
+                    /** @default null */
+                    parent_id: string | null;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -3424,9 +3426,11 @@ export interface components {
                     id: string;
                     workspace_id: string;
                     user_id: string;
-                    issue_id: string;
+                    issue_id: string | null;
+                    initiative_id?: string | null;
+                    document_id?: string | null;
                     /** @enum {string} */
-                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon";
+                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
                     actor_id: string;
                     comment_id: string | null;
                     data: {
@@ -3436,6 +3440,48 @@ export interface components {
                     read_at: string | null;
                     /** Format: date-time */
                     snoozed_until: string | null;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "page_notification";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    user_id: string;
+                    initiative_id: string | null;
+                    document_id: string | null;
+                    /** @enum {string} */
+                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
+                    actor_id: string;
+                    comment_id: string | null;
+                    data: {
+                        [key: string]: unknown;
+                    };
+                    /** Format: date-time */
+                    read_at: string | null;
+                    /** Format: date-time */
+                    snoozed_until: string | null;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "page_subscription";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    user_id: string;
+                    initiative_id: string | null;
+                    document_id: string | null;
+                    subscribed: boolean;
                     /** Format: date-time */
                     created_at: string;
                 };
@@ -3480,7 +3526,7 @@ export interface components {
                     workspace_id: string;
                     user_id: string;
                     /** @enum {string} */
-                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon";
+                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
                     in_app: boolean;
                     email: boolean;
                 };
@@ -3509,7 +3555,7 @@ export interface components {
                     workspace_id: string;
                     user_id: string;
                     /** @enum {string} */
-                    kind: "issue" | "project" | "view" | "cycle" | "document";
+                    kind: "issue" | "project" | "view" | "cycle" | "document" | "initiative";
                     target_id: string;
                     position: number;
                 };
@@ -7344,7 +7390,7 @@ export interface components {
         "SyncMutationResult.issue.unsubscribe": Record<string, never>;
         "SyncMutationArgs.notification_preference.set": {
             /** @enum {string} */
-            type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon";
+            type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
             in_app?: boolean;
             email?: boolean;
         };
@@ -7357,19 +7403,19 @@ export interface components {
         "SyncMutationResult.preference.set_group_collapsed": Record<string, never>;
         "SyncMutationArgs.favorite.add": {
             /** @enum {string} */
-            kind: "issue" | "project" | "view" | "cycle" | "document";
+            kind: "issue" | "project" | "view" | "cycle" | "document" | "initiative";
             target_id: string;
         };
         "SyncMutationResult.favorite.add": Record<string, never>;
         "SyncMutationArgs.favorite.remove": {
             /** @enum {string} */
-            kind: "issue" | "project" | "view" | "cycle" | "document";
+            kind: "issue" | "project" | "view" | "cycle" | "document" | "initiative";
             target_id: string;
         };
         "SyncMutationResult.favorite.remove": Record<string, never>;
         "SyncMutationArgs.favorite.move": {
             /** @enum {string} */
-            kind: "issue" | "project" | "view" | "cycle" | "document";
+            kind: "issue" | "project" | "view" | "cycle" | "document" | "initiative";
             target_id: string;
             before_target_id: string | null;
         };
@@ -7686,6 +7732,7 @@ export interface components {
             owner_id?: string | null;
             /** Format: date */
             target_date?: string | null;
+            parent_id?: string | null;
         };
         "SyncMutationResult.initiative.create": Record<string, never>;
         "SyncMutationArgs.initiative.update": {
@@ -7701,12 +7748,21 @@ export interface components {
             owner_id?: string | null;
             /** Format: date */
             target_date?: string | null;
+            parent_id?: string | null;
         };
         "SyncMutationResult.initiative.update": Record<string, never>;
         "SyncMutationArgs.initiative.delete": {
             initiative_id: string;
         };
         "SyncMutationResult.initiative.delete": Record<string, never>;
+        "SyncMutationArgs.initiative.subscribe": {
+            initiative_id: string;
+        };
+        "SyncMutationResult.initiative.subscribe": Record<string, never>;
+        "SyncMutationArgs.initiative.unsubscribe": {
+            initiative_id: string;
+        };
+        "SyncMutationResult.initiative.unsubscribe": Record<string, never>;
         "SyncMutationArgs.initiative.add_project": {
             initiative_id: string;
             project_id: string;
@@ -14540,7 +14596,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon";
+                            type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
                             issue: {
                                 /** Format: uuid */
                                 id: string;
@@ -17009,6 +17065,8 @@ export interface operations {
                             creator_id: string;
                             /** Format: date */
                             target_date: string | null;
+                            /** @default null */
+                            parent_id: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -17093,6 +17151,7 @@ export interface operations {
                     owner_id?: string | null;
                     /** Format: date */
                     target_date?: string | null;
+                    parent_id?: string | null;
                 };
             };
         };
@@ -17118,6 +17177,8 @@ export interface operations {
                         creator_id: string;
                         /** Format: date */
                         target_date: string | null;
+                        /** @default null */
+                        parent_id: string | null;
                         /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
@@ -17248,6 +17309,8 @@ export interface operations {
                         creator_id: string;
                         /** Format: date */
                         target_date: string | null;
+                        /** @default null */
+                        parent_id: string | null;
                         /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
@@ -17453,6 +17516,7 @@ export interface operations {
                     owner_id?: string | null;
                     /** Format: date */
                     target_date?: string | null;
+                    parent_id?: string | null;
                 };
             };
         };
@@ -17478,6 +17542,8 @@ export interface operations {
                         creator_id: string;
                         /** Format: date */
                         target_date: string | null;
+                        /** @default null */
+                        parent_id: string | null;
                         /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
@@ -17615,6 +17681,8 @@ export interface operations {
                         creator_id: string;
                         /** Format: date */
                         target_date: string | null;
+                        /** @default null */
+                        parent_id: string | null;
                         /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
@@ -17752,6 +17820,8 @@ export interface operations {
                         creator_id: string;
                         /** Format: date */
                         target_date: string | null;
+                        /** @default null */
+                        parent_id: string | null;
                         /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */

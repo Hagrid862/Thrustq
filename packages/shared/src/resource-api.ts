@@ -122,6 +122,8 @@ const initiativeFields = {
   status: initiativeStatusSchema.optional(),
   owner_id: uuidSchema.nullable().optional(),
   target_date: dateSchema.nullable().optional(),
+  /** The initiative this one is part of (#810), up to five levels deep. */
+  parent_id: uuidSchema.nullable().optional(),
 };
 export const createInitiativeBodySchema = z.strictObject({ name: syncNameSchema, ...initiativeFields });
 export const updateInitiativeBodySchema = z

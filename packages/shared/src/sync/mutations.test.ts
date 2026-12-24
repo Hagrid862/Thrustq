@@ -82,6 +82,8 @@ describe('the mutation registry', () => {
       'initiative.create',
       'initiative.update',
       'initiative.delete',
+      'initiative.subscribe',
+      'initiative.unsubscribe',
       'initiative.add_project',
       'initiative.remove_project',
       'initiative_update.create',

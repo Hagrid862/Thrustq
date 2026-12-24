@@ -29,6 +29,8 @@ import {
   milestone,
   notification,
   notificationPreference,
+  pageNotification,
+  pageSubscription,
   project,
   projectMember,
   projectUpdate,
@@ -84,7 +86,8 @@ export const scopeColumnRules: { readonly [S in SyncScope]: { readonly [C in key
   workspace: { projectId: 'never', refProjectId: 'never', teamId: 'never', userId: 'never' },
   team: { projectId: 'never', refProjectId: 'never', teamId: 'always', userId: 'never' },
   project: { projectId: 'always', refProjectId: 'maybe', teamId: 'never', userId: 'never' },
-  user: { projectId: 'maybe', refProjectId: 'never', teamId: 'never', userId: 'always' },
+  // `teamId`: a row about a team's document (#810); at most one of it and `projectId`, which `scopeViolations` checks.
+  user: { projectId: 'maybe', refProjectId: 'never', teamId: 'maybe', userId: 'always' },
   // Either the person's own (`userId` alone), or a team's (`teamId`, and `projectId` for a view of a project), never both:
   // `scopeViolations` checks that pair, the table can only say each column may be set.
   shared: { projectId: 'maybe', refProjectId: 'never', teamId: 'maybe', userId: 'maybe' },
@@ -132,6 +135,8 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   saved_view: 'shared',
   dashboard: 'shared',
   notification: 'user',
+  page_notification: 'user',
+  page_subscription: 'user',
   issue_subscription: 'user',
   issue_reminder: 'user',
   notification_preference: 'user',
@@ -167,7 +172,7 @@ export function scopeViolations(entity: SyncEntity, scope: ChangeScope): (keyof 
   }
   return (Object.keys(rules) as (keyof ChangeScope)[]).filter((column) => {
     const set = scope[column] !== null;
-    if (kind === 'template' && column === 'teamId' && set && scope.projectId !== null) return true;
+    if (column === 'teamId' && set && scope.projectId !== null && (kind === 'template' || kind === 'user')) return true;
     return (rules[column] === 'never' && set) || (rules[column] === 'always' && !set);
   });
 }
@@ -235,6 +240,9 @@ export interface ScopeRows {
   dashboard: { id: string; workspaceId: string; userId: string; sharedWithTeamId: string | null };
   /** The issue's project comes from `issueId`; the row is the person's own. */
   notification: { id: string; issueId: string; userId: string };
+  /** A document's place comes from `documentId`; the row is the person's own. */
+  page_notification: { id: string; workspaceId: string; userId: string; documentId: string | null };
+  page_subscription: { id: string; workspaceId: string; userId: string; documentId: string | null };
   issue_subscription: { id: string; issueId: string; userId: string };
   issue_reminder: { id: string; issueId: string; userId: string };
   notification_preference: { id: string; workspaceId: string; userId: string };
@@ -382,6 +390,34 @@ async function underIssueOfUser(
   return rows.map((row) => {
     const { workspaceId, projectId, deleted } = found(issues, row.issueId, 'issue');
     return target(row.id, workspaceId, { projectId, userId: row.userId }, deleted);
+  });
+}
+
+/**
+ * A row of one person about an initiative or a document (#810): that person's user scope, and for a document its current
+ * place, so who loses the place loses the row. One about a document in the trash is gone until it comes back.
+ */
+async function underPageOfUser(
+  client: Client,
+  rows: readonly { id: string; workspaceId: string; userId: string; documentId: string | null }[],
+): Promise<ChangeTarget[]> {
+  const ids = unique(rows.flatMap((row) => row.documentId ?? []));
+  const documents = ids.length
+    ? await client
+        .select({
+          id: document.id,
+          teamId: document.teamId,
+          projectId: document.projectId,
+          deletedAt: document.deletedAt,
+        })
+        .from(document)
+        .where(isAnyUuid(document.id, ids))
+    : [];
+  const places = new Map(documents.map((row) => [row.id, row]));
+  return rows.map((row) => {
+    if (row.documentId === null) return target(row.id, row.workspaceId, { userId: row.userId });
+    const { teamId, projectId, deletedAt } = found(places, row.documentId, 'document');
+    return target(row.id, row.workspaceId, { teamId, projectId, userId: row.userId }, deletedAt !== null);
   });
 }
 
@@ -747,6 +783,32 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         .where(isAnyUuid(notification.id, ids)),
     targets: (client, rows) => underIssueOfUser(client, rows),
   },
+  page_notification: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: pageNotification.id,
+          workspaceId: pageNotification.workspaceId,
+          userId: pageNotification.userId,
+          documentId: pageNotification.documentId,
+        })
+        .from(pageNotification)
+        .where(isAnyUuid(pageNotification.id, ids)),
+    targets: (client, rows) => underPageOfUser(client, rows),
+  },
+  page_subscription: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: pageSubscription.id,
+          workspaceId: pageSubscription.workspaceId,
+          userId: pageSubscription.userId,
+          documentId: pageSubscription.documentId,
+        })
+        .from(pageSubscription)
+        .where(isAnyUuid(pageSubscription.id, ids)),
+    targets: (client, rows) => underPageOfUser(client, rows),
+  },
   issue_reminder: {
     load: (client, ids) =>
       client
@@ -1031,6 +1093,20 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
       userId: notification.userId,
       gone: inTrash,
     })} ${fromUnderIssue(notification, notification.issueId)}`,
+  page_notification: () =>
+    sql`${scopeColumns(pageNotification.id, pageNotification.workspaceId, {
+      projectId: document.projectId,
+      teamId: document.teamId,
+      userId: pageNotification.userId,
+      gone: sql`${document.deletedAt} is not null`,
+    })} from ${pageNotification} left join ${document} on ${document.id} = ${pageNotification.documentId}`,
+  page_subscription: () =>
+    sql`${scopeColumns(pageSubscription.id, pageSubscription.workspaceId, {
+      projectId: document.projectId,
+      teamId: document.teamId,
+      userId: pageSubscription.userId,
+      gone: sql`${document.deletedAt} is not null`,
+    })} from ${pageSubscription} left join ${document} on ${document.id} = ${pageSubscription.documentId}`,
   issue_reminder: () =>
     sql`${scopeColumns(issueReminder.id, project.workspaceId, {
       projectId: issue.projectId,

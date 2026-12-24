@@ -204,6 +204,8 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'initiative.create': (_, args) => `New initiative${named(text(args.name))}`,
   'initiative.update': () => 'Change of an initiative',
   'initiative.delete': () => 'Deletion of an initiative',
+  'initiative.subscribe': () => 'Subscription to an initiative',
+  'initiative.unsubscribe': () => 'Unsubscription from an initiative',
   'initiative.add_project': () => 'New project of an initiative',
   'initiative.remove_project': () => 'Removal of a project from an initiative',
   'initiative_update.create': () => 'New initiative update',

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { transaction } from '../database/database.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createIssue, createIssueAlias, createTeam, createUser, createWorkspace } from '../test/factories.js';
-import { ROWS_PER_BATCH, readUpsertsBatched, readWireRowsIn, syncTableOf } from './sync-rows.js';
+import { CLIENT_KEYS, ROWS_PER_BATCH, readUpsertsBatched, readWireRowsIn, syncTableOf } from './sync-rows.js';
 
 // The rows of a snapshot read through a cursor (#617), written as JSON by the database (#610), are the rows `select`
 // gives.
@@ -77,7 +77,9 @@ describe.runIf(hasTestDatabase)('reading upsert changes a batch at a time', () =
       expect(whole.length).toBeGreaterThan(0);
       expect(batched).toEqual(whole);
       // The keys in the order of the row's schema, as `select` had them.
-      expect(Object.keys((batched[0] as { row: object }).row)).toEqual(Object.keys(syncRowSchemas[entity].shape));
+      expect(Object.keys((batched[0] as { row: object }).row)).toEqual(
+        Object.keys(syncRowSchemas[entity].shape).filter((key) => !CLIENT_KEYS[entity]?.includes(key)),
+      );
       // A full batch, and the rest.
       if (entity === 'activity_event') expect(sizes).toEqual([ROWS_PER_BATCH, whole.length - ROWS_PER_BATCH]);
     }

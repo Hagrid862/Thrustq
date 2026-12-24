@@ -122,7 +122,7 @@ flowchart TD
 - Email invitation, signed in with a different address: wrong-account state with "Sign out and use the invited address" (D18).
 - Already in that workspace, team or project: goes straight to it.
 
-**Screens:** `[INVITE-ACCEPT]` (valid, invalid, wrong account, blocked), `[SIGNIN]`.
+**Screens:** `[INVITE-ACCEPT]` (valid, invalid, wrong account), `[SIGNIN]`.
 
 ---
 

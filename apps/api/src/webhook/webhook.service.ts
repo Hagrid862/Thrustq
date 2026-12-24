@@ -40,7 +40,7 @@ export function toWebhook(row: Omit<WebhookRow, 'secretEncrypted' | 'workspaceId
 /**
  * Webhooks of a workspace (epic #56, P12 to P14): make, list, change, delete and rotate the secret. Owners only: someone
  * who isn't a member of the workspace gets 404, a member gets 403, and every method runs as the signed-in person in
- * their current workspace (D13). The routes are for a browser session only: no API token reaches them.
+ * the workspace they name (`PermissionService.actingWorkspace`) or in the webhook's (#716). The routes are for a browser session only: no API token reaches them.
  *
  * The signing secret is made here, shown once in the answer of `create` and of `rotateSecret`, and stored only
  * encrypted (`webhook-secret.ts`). No method returns it otherwise, and nothing logs it: the log says that a webhook was

@@ -24,7 +24,7 @@ type IntegrationRow = typeof githubIntegration.$inferSelect;
 
 /**
  * The settings of the integration (docs/guides/github.md). Owners only: someone in no workspace gets 404, a member 403,
- * and everything is of the signed-in person's current workspace (D13).
+ * and everything is of the workspace named (`PermissionService.actingWorkspace`, #716).
  */
 @Injectable()
 export class GithubSettings {

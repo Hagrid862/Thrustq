@@ -127,6 +127,22 @@ describe.runIf(hasTestDatabase)('dashboards', () => {
     expect((await row(id))?.charts).toEqual([...charts.slice(2), charts[0]]);
   });
 
+  it.each([
+    ['U+0000', 'measure=age\u0000'],
+    ['a lone surrogate', 'measure=age\ud800'],
+  ])('refuses a chart with %s, so the push is not tried again', async (_, chart) => {
+    const w = await world();
+    const id = await created(w);
+    for (const [name, args] of [
+      ['dashboard.create', { id: uuid7(), name: 'Bad', charts: [chart] }],
+      ['dashboard.add_chart', { dashboard_id: id, chart }],
+      ['dashboard.remove_chart', { dashboard_id: id, chart }],
+    ] as const) {
+      expect(await run(w, w.creator, name, args)).toMatchObject(rejected('validation_failed'));
+    }
+    expect((await row(id))?.charts).toEqual(['']);
+  });
+
   it('is received by the team it is shared with, changed by its creator only', async () => {
     const w = await world();
     const id = await created(w);

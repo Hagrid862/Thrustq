@@ -85,7 +85,7 @@ describe('grouping by a team’s statuses (#714)', () => {
       status: 'in_review',
       status_id: QA,
     });
-    const source = { data: { issueId: inReview.id, key: 'WEB-1', ...column('in_review'), name: 'In Review' } };
+    const source = { data: { ...column('in_review'), issueId: inReview.id, key: 'WEB-1', name: 'In Review' } };
     expect(dropChange({ canceled: false, source, target: { data: { ...to, name: 'QA' } } })).toEqual({
       issueId: inReview.id,
       to: { grouping: 'status', value: QA, status: { category: 'in_review', id: QA } },

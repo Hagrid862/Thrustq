@@ -1,7 +1,10 @@
 'use client';
 
+import { IconPaperclip } from '@tabler/icons-react';
 import { MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { type FocusEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { carriesFiles } from '../lib/attachment/insert';
+import { useAttach } from '../lib/attachment/use-attach';
 import { cx } from '../lib/cx';
 import { useFindIssues } from '../lib/editor/issue-options';
 import { useIssueArchived, useIssueEditing } from '../lib/issue/use-archived';
@@ -12,9 +15,10 @@ import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import { useNotReady } from '../lib/sync/use-not-ready';
 import { useAfterPress } from '../lib/use-after-press';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
+import { IconButton } from './icon-button';
 import { IssueDescriptionConflict } from './issue-description-conflict';
 import { useParseAhead } from './markdown';
-import { MarkdownEditor } from './markdown-editor';
+import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
 import { MentionMarkdown } from './mention-markdown';
 import { NotReadyLine } from './not-ready-line';
 
@@ -62,6 +66,13 @@ export function IssueDescription({ issue }: Props) {
   const refocus = useRef(false);
   const opener = useRef<HTMLButtonElement>(null);
   const afterPress = useAfterPress();
+  const attach = useAttach({ issueId: issue.id });
+  const files = useRef<MarkdownEditorFiles>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  /** Files chosen or dropped while the description was not being edited: added once the editor is there. */
+  const [pending, setPending] = useState<readonly File[]>();
+  /** A file is on its way: the editor stays, so there is a text for it to go into. */
+  const uploading = useRef(false);
   const session = useRef<Session>({ base: issue.description_version, saved: issue.description });
   /** The newest state the handlers below read: they run from timers and listeners that outlive a render. */
   const live = useRef({ editing, text });
@@ -117,6 +128,13 @@ export function IssueDescription({ issue }: Props) {
     element.setSelectionRange(element.value.length, element.value.length);
   }, [editing]);
 
+  // After the effect above, so the caret is at the end of the text when they go in.
+  useEffect(() => {
+    if (!editing || !pending) return;
+    files.current?.add(pending);
+    setPending(undefined);
+  }, [editing, pending]);
+
   // Out of the field by `⌘Enter` or `Esc`: without this the next `Tab` would start at "Skip to content".
   useEffect(() => {
     if (editing || !refocus.current) return;
@@ -151,8 +169,28 @@ export function IssueDescription({ issue }: Props) {
     if (!document.hasFocus()) return;
     // The editor is taller than the text it gives way to: what a press is aimed at below stays where it is until then.
     afterPress(() => {
-      if (document.activeElement !== field.current) setEditing(false);
+      if (document.activeElement !== field.current && !uploading.current) setEditing(false);
     });
+  };
+
+  const attachable = canEdit && !draft && attach !== undefined;
+
+  const addFiles = (chosen: readonly File[]) => {
+    if (!attachable || chosen.length === 0) return;
+    if (editing) {
+      files.current?.add(chosen);
+      return;
+    }
+    start();
+    setPending(chosen);
+  };
+
+  const onUploadingChange = (next: boolean) => {
+    uploading.current = next;
+    // The person left while the file was on its way: it is in the text now, so save and close as on leaving.
+    if (next || !live.current.editing || document.activeElement === field.current) return;
+    persist(live.current.text);
+    setEditing(false);
   };
 
   const open = (event: MouseEvent) => {
@@ -185,7 +223,19 @@ export function IssueDescription({ issue }: Props) {
   return (
     // The margin and the page's gap make room for what hangs under this box: "Edit description" (24 px) and the line
     // of a field that is not ready (`NotReadyLine`, 16 px).
-    <section aria-labelledby="issue-description-heading" className="relative mb-8 max-md:mb-12">
+    <section
+      aria-labelledby="issue-description-heading"
+      className="relative mb-8 max-md:mb-12"
+      // Files dropped anywhere on the description; the open editor takes its own.
+      onDragOver={(event) => {
+        if (attachable && carriesFiles(event.dataTransfer)) event.preventDefault();
+      }}
+      onDrop={(event) => {
+        if (event.defaultPrevented || !attachable || !carriesFiles(event.dataTransfer)) return;
+        event.preventDefault();
+        addFiles(Array.from(event.dataTransfer.files));
+      }}
+    >
       <h2 id="issue-description-heading" className="sr-only">
         Description
       </h2>
@@ -222,6 +272,9 @@ export function IssueDescription({ issue }: Props) {
           readOnly={!canEdit}
           mentionPeople={mentionPeople}
           findIssues={findIssues}
+          attach={attach}
+          filesRef={files}
+          onUploadingChange={onUploadingChange}
           maxLength={MARKDOWN_MAX_LENGTH}
           headingLevel={3}
         />
@@ -274,6 +327,29 @@ export function IssueDescription({ issue }: Props) {
               Edit description
             </button>
           )}
+        </div>
+      )}
+      {attachable && (
+        <div className="flex justify-end">
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            onChange={(event) => {
+              const chosen = Array.from(event.currentTarget.files ?? []);
+              event.currentTarget.value = '';
+              addFiles(chosen);
+            }}
+          />
+          <IconButton
+            size="small"
+            icon={IconPaperclip}
+            label="Attach a file"
+            // An open field keeps the focus, so it doesn't close and save under the dialog.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => picker.current?.click()}
+          />
         </div>
       )}
       <NotReadyLine message={notReady.message} below />

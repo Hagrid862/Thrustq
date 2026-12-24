@@ -9,11 +9,14 @@ import {
   useCallback,
   useEffect,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
+import { attachmentEdit, carriesFiles, FILES_AT_ONCE, pastedFiles } from '../lib/attachment/insert';
+import type { AttachFile } from '../lib/attachment/use-attach';
 import { caretCoordinates } from '../lib/caret-coordinates';
 import { cx } from '../lib/cx';
 import { commandEdit, editorCommands, matchCommands } from '../lib/editor/commands';
@@ -31,6 +34,7 @@ import {
 } from '../lib/markdown-editing';
 import { type MentionPerson, matchMentionPeople, mentionEdit, mentionQueryAt } from '../lib/mention-picker';
 import { matchesShortcut, type ShortcutId } from '../lib/shortcuts/definitions';
+import { toast } from '../lib/toast';
 import { Avatar } from './avatar';
 import { useFieldControl } from './field';
 import { FormatToolbar } from './format-toolbar';
@@ -40,6 +44,9 @@ import { StatusIcon, statusNames } from './status-icon';
 import { type Suggestion, SuggestionList, suggestionOptionId } from './suggestion-list';
 
 export type MarkdownEditorMode = 'write' | 'preview';
+
+/** What a host can ask of the editor (#701): the system's dialog for files to attach, or to add ones it has. */
+export type MarkdownEditorFiles = { choose: () => void; add: (files: readonly File[]) => void };
 
 type TextareaProps = Omit<
   ComponentPropsWithRef<'textarea'>,
@@ -87,6 +94,15 @@ type Props = TextareaProps & {
   mentionPeople?: readonly MentionPerson[];
   /** The issues `#` and a query offer (#698; `useFindIssues`). Without it `#` is a plain character. */
   findIssues?: (query: string) => readonly IssueOption[];
+  /**
+   * Adds a file (#701; `useAttach`). With it, pasting or dropping files, and `/` "Attach a file", send each one and put
+   * its Markdown where the caret was. Without it files are left to the browser.
+   */
+  attach?: AttachFile;
+  /** Says when files are on their way, so a host doesn't close or send before they are in the text. */
+  onUploadingChange?: (uploading: boolean) => void;
+  /** For a host's own "Attach a file" button. */
+  filesRef?: Ref<MarkdownEditorFiles>;
   /** Layout only, on the box around the switch and the field. */
   className?: string;
 };
@@ -173,6 +189,9 @@ export function MarkdownEditor({
   headingLevel,
   mentionPeople,
   findIssues,
+  attach,
+  onUploadingChange,
+  filesRef,
   className,
   ref,
   onKeyDown,
@@ -250,10 +269,11 @@ export function MarkdownEditor({
       }));
     }
     const offered = editorCommands.filter(
-      ({ id }) => (id !== 'mention' || mentionPeople?.length) && (id !== 'issue' || findIssues),
+      ({ id }) =>
+        (id !== 'mention' || mentionPeople?.length) && (id !== 'issue' || findIssues) && (id !== 'file' || attach),
     );
     return matchCommands(offered, query).map(({ id, label, hint }) => ({ key: id, label, detail: hint, command: id }));
-  }, [trigger, mentionPeople, findIssues, emoji]);
+  }, [trigger, mentionPeople, findIssues, emoji, attach]);
 
   // A field that can't be edited has no list: it is gone, and with it its keys.
   const editable = !textarea.readOnly && !textarea.disabled;
@@ -432,6 +452,7 @@ export function MarkdownEditor({
     }
     show(null);
     apply(element, change);
+    if (item.command === 'file') picker.current?.click();
     // A command that asks for a person leaves the caret after an `@`: its list opens.
     refreshTrigger(element, true);
     rememberSelection(element);
@@ -531,6 +552,12 @@ export function MarkdownEditor({
     if (event.defaultPrevented) return;
     const element = event.currentTarget;
     if (element.readOnly) return;
+    const files = attach ? pastedFiles(event.clipboardData) : [];
+    if (files.length > 0) {
+      event.preventDefault();
+      addFiles(files);
+      return;
+    }
     const edit = linkOnPaste(
       element.value,
       { start: element.selectionStart, end: element.selectionEnd },
@@ -542,6 +569,78 @@ export function MarkdownEditor({
   };
 
   const closeList = () => show(null);
+
+  // Files (#701). One goes at a time, and each is put where the caret was when it was added: the text may have been
+  // typed into since.
+  const picker = useRef<HTMLInputElement>(null);
+  const [waiting, setWaiting] = useState(0);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const present = useRef(true);
+  const valueNow = useRef(value);
+  valueNow.current = value;
+  const reportUploading = useRef(onUploadingChange);
+  reportUploading.current = onUploadingChange;
+  useEffect(() => {
+    present.current = true;
+    return () => {
+      present.current = false;
+    };
+  }, []);
+  const uploading = waiting > 0;
+  useEffect(() => {
+    if (!uploading) return;
+    reportUploading.current?.(true);
+    return () => reportUploading.current?.(false);
+  }, [uploading]);
+
+  const place = (markdown: string, anchor: { text: string; at: number }) => {
+    if (!present.current) {
+      toast('A file wasn’t added to the text: the field was closed.', { kind: 'rollback' });
+      return;
+    }
+    const element = elementRef.current;
+    const text = valueNow.current;
+    const edit = attachmentEdit(text, mapOffset(anchor.text, text, anchor.at), markdown);
+    const next = `${text.slice(0, edit.start)}${edit.insert}${text.slice(edit.end)}`;
+    if (textarea.maxLength !== undefined && next.length > textarea.maxLength) {
+      toast('A file wasn’t added: the text is too long.', { kind: 'rollback' });
+      return;
+    }
+    if (element && document.activeElement === element) apply(element, edit);
+    else {
+      last.current = { text: next, ...edit.selection };
+      changed(next);
+    }
+    valueNow.current = next;
+    anchor.text = next;
+    anchor.at = edit.selection.start;
+  };
+  // The text goes on changing while a file is sent: what places it is read when it has arrived.
+  const placeNow = useRef(place);
+  placeNow.current = place;
+
+  const addFiles = (files: readonly File[]) => {
+    if (!attach || !editable || files.length === 0) return;
+    if (files.length > FILES_AT_ONCE) toast(`Only ${FILES_AT_ONCE} files can be added at once.`);
+    const text = valueNow.current;
+    const anchor = { text, at: elementRef.current?.selectionEnd ?? text.length };
+    for (const file of files.slice(0, FILES_AT_ONCE)) {
+      setWaiting((count) => count + 1);
+      queue.current = queue.current.then(async () => {
+        const markdown = await attach(file);
+        if (markdown !== null) placeNow.current(markdown, anchor);
+        setWaiting((count) => count - 1);
+      });
+    }
+  };
+
+  const addNow = useRef(addFiles);
+  addNow.current = addFiles;
+  useImperativeHandle(
+    filesRef,
+    () => ({ choose: () => picker.current?.click(), add: (files) => addNow.current(files) }),
+    [],
+  );
 
   const changeMode = (next: MarkdownEditorMode) => {
     if (modeProp === undefined) setOwnMode(next);
@@ -615,6 +714,14 @@ export function MarkdownEditor({
           }}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
+          onDragOver={(event) => {
+            if (attach && editable && carriesFiles(event.dataTransfer)) event.preventDefault();
+          }}
+          onDrop={(event) => {
+            if (!attach || !editable || !carriesFiles(event.dataTransfer)) return;
+            event.preventDefault();
+            addFiles(Array.from(event.dataTransfer.files));
+          }}
           className={cx(
             'block max-h-480 min-h-120 w-full resize-none overflow-y-auto px-12 py-8 field-sizing-content',
             'rounded-6 border border-border-input bg-surface-raised text-reading text-text-primary placeholder:text-text-tertiary',
@@ -646,6 +753,25 @@ export function MarkdownEditor({
           />
         )}
       </div>
+      {attach && (
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? []);
+            // The same file can be chosen again.
+            event.currentTarget.value = '';
+            addFiles(files);
+          }}
+        />
+      )}
+      {waiting > 0 && (
+        <p role="status" className="text-small text-text-secondary">
+          {waiting === 1 ? 'Attaching a file…' : `Attaching ${waiting} files…`}
+        </p>
+      )}
       {/* Rendered only while previewing: typing never re-renders it. */}
       {mode === 'preview' && Preview && (
         <section

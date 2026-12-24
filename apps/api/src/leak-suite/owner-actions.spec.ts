@@ -539,6 +539,14 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'project_update.edit', args: (w) => ({ project_update_id: w.ids.updateS, body: 'zq-planted edit' }) },
       { name: 'project_update.delete', args: (w) => ({ project_update_id: w.ids.updateS }) },
       {
+        name: 'initiative.add_project',
+        args: (w) => ({ initiative_id: w.ids.initiativeId, project_id: w.ids.projectS }),
+      },
+      {
+        name: 'initiative.remove_project',
+        args: (w) => ({ initiative_id: w.ids.initiativeId, project_id: w.ids.projectS }),
+      },
+      {
         name: 'issue_template.create',
         args: (w) => ({ ...template(w), id: uuid7(), team_id: w.ids.teamT }),
       },

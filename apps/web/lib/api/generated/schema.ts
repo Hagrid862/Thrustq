@@ -2497,6 +2497,13 @@ export interface components {
                     content_version: number;
                     creator_id: string;
                     updated_by: string;
+                    icon: string | null;
+                    /** @enum {string|null} */
+                    color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                    reactions: {
+                        emoji: string;
+                        user_id: string;
+                    }[];
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -2612,6 +2619,20 @@ export interface components {
         "SyncMutationResult.document.set_content": {
             content_version: number;
         };
+        "SyncMutationArgs.document.set_appearance": {
+            document_id: string;
+            /** @enum {string|null} */
+            icon?: "folder" | "rocket" | "target" | "flag" | "star" | "bolt" | "bulb" | "bug" | "code" | "database" | "globe" | "device-mobile" | "shield" | "tool" | "chart-bar" | "users" | null;
+            /** @enum {string|null} */
+            color?: "red" | "blue" | "purple" | "orange" | "green" | null;
+        };
+        "SyncMutationResult.document.set_appearance": Record<string, never>;
+        "SyncMutationArgs.document.react": {
+            document_id: string;
+            emoji: string;
+            reacted: boolean;
+        };
+        "SyncMutationResult.document.react": Record<string, never>;
         "SyncMutationArgs.document.move": {
             document_id: string;
             team_id: string | null;

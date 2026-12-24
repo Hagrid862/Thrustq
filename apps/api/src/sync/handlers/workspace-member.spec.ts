@@ -815,6 +815,8 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'document.create',
       'document.set_title',
       'document.set_content',
+      'document.set_appearance',
+      'document.react',
       'document.move',
       'document.delete',
       'document.restore',

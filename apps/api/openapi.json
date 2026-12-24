@@ -28995,6 +28995,41 @@
                                   "type": "string",
                                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                 },
+                                "icon": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "color": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "enum": [
+                                    "red",
+                                    "blue",
+                                    "purple",
+                                    "orange",
+                                    "green"
+                                  ]
+                                },
+                                "reactions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "emoji": {
+                                        "type": "string"
+                                      },
+                                      "user_id": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "emoji",
+                                      "user_id"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "created_at": {
                                   "type": "string",
                                   "format": "date-time",
@@ -29017,6 +29052,9 @@
                                 "content_version",
                                 "creator_id",
                                 "updated_by",
+                                "icon",
+                                "color",
+                                "reactions",
                                 "created_at",
                                 "updated_at"
                               ],
@@ -29571,6 +29609,83 @@
         "required": [
           "content_version"
         ],
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.document.set_appearance": {
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "icon": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "folder",
+              "rocket",
+              "target",
+              "flag",
+              "star",
+              "bolt",
+              "bulb",
+              "bug",
+              "code",
+              "database",
+              "globe",
+              "device-mobile",
+              "shield",
+              "tool",
+              "chart-bar",
+              "users"
+            ]
+          },
+          "color": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "red",
+              "blue",
+              "purple",
+              "orange",
+              "green"
+            ]
+          }
+        },
+        "required": [
+          "document_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document.set_appearance": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.document.react": {
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "emoji": {
+            "type": "string"
+          },
+          "reacted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document_id",
+          "emoji",
+          "reacted"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document.react": {
+        "type": "object",
+        "properties": {},
         "additionalProperties": false
       },
       "SyncMutationArgs.document.move": {

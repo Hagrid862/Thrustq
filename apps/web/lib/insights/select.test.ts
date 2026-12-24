@@ -7,7 +7,7 @@ import { APP_TASK, KEYS, LOGIN, listRows, listStore, OPS_TASK } from '../store/l
 import { ANA, BEN, SECURITY } from '../store/sidebar-fixture';
 import type { TableRows } from '../store/tables';
 import { parseInsight } from './model';
-import { type BarsResult, formatDays, type InsightResult, selectInsight } from './select';
+import { type BarsResult, formatDays, type InsightResult, type ScatterResult, selectInsight } from './select';
 
 const TODAY = '2026-12-20';
 
@@ -190,5 +190,67 @@ describe('a chart from the local copy', () => {
       '3.5 days',
       '13 days',
     ]);
+  });
+});
+
+describe('issue age, time in status and the scatter plot', () => {
+  const NOW = '2026-12-20T09:00:00.000Z';
+  const at = (search: string, overrides: TableRows = finished) =>
+    selectInsight(
+      new Query(listStore(overrides)),
+      BEN,
+      parseInsight(new URLSearchParams(search)),
+      EMPTY_FILTERS,
+      TODAY,
+      NOW,
+    );
+
+  it('ages the open issues only, leaving out the archived ones', () => {
+    // Of the five Ben sees, LOGIN and KEYS are done.
+    const open = at('measure=age') as BarsResult;
+    expect(open.unit).toBe('days');
+    expect(open.issues).toBe(3);
+    const archived = {
+      ...finished,
+      issue: [...(finished.issue as SyncRow<'issue'>[])].map((issue) =>
+        issue.status === 'done' ? issue : { ...issue, archived_at: '2026-12-19T00:00:00.000Z' },
+      ),
+    };
+    expect((at('measure=age', archived) as BarsResult).issues).toBe(0);
+  });
+
+  it('adds up the time in one status, over the issues that were ever in it', () => {
+    const progress = at('measure=status_time&slice=project') as BarsResult;
+    // LOGIN was In Progress for two days, and is the only one that ever was.
+    expect(progress.records.map((record) => record.id)).toContain(LOGIN);
+    expect(progress.records.find((record) => record.id === LOGIN)).toMatchObject({ value: 2, date: '2026-12-05' });
+    expect(progress.issues).toBe(1);
+    // A stay that ended before the range is not in it.
+    const old = {
+      ...finished,
+      activity_event: [
+        changed(1, LOGIN, '2026-01-03', 'todo', 'in_progress'),
+        changed(2, LOGIN, '2026-01-05', 'in_progress', 'done'),
+      ],
+    };
+    expect((at('measure=status_time&range=4w', old) as BarsResult).records.map((record) => record.id)).not.toContain(
+      LOGIN,
+    );
+  });
+
+  it('draws a dot per issue, oldest first, coloured by the segment', () => {
+    const plot = at('measure=lead_time&chart=scatter&segment=priority') as ScatterResult;
+    expect(plot.kind).toBe('scatter');
+    expect(plot.points.map((point) => point.date)).toEqual(['2026-12-05', '2026-12-15']);
+    expect(plot.points.every((point) => point.segment !== null && point.color.startsWith('bg-'))).toBe(true);
+    expect(plot.stats.issues).toBe(2);
+    // The axis starts with the range, not with the first dot.
+    expect([plot.from, plot.to]).toEqual(['2026-09-28', TODAY]);
+  });
+
+  it('keeps what is behind each bar', () => {
+    const ben = at('slice=assignee') as BarsResult;
+    expect(ben.records).toHaveLength(ben.issues);
+    expect(ben.records.find((record) => record.id === LOGIN)?.slices).toEqual([BEN]);
   });
 });

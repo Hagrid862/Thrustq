@@ -395,6 +395,7 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
         icon: IconTriangle,
         reference,
         keywords: ['points', 'size'],
+        shortcut: 'issue.set-estimate',
         opensStep: true,
         run: () =>
           estimateStep({
@@ -413,6 +414,7 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
       icon: IconCalendar,
       reference,
       keywords: ['deadline'],
+      shortcut: 'issue.set-due-date',
       opensStep: true,
       run: () =>
         dueDateStep({

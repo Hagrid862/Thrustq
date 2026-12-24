@@ -61,6 +61,8 @@ export function IssueProperties({ issue, workspace, className }: Props) {
   useShortcut('issue.set-priority', toggle('priority'), { enabled: canEdit });
   useShortcut('issue.assign', toggle('assignee'), { enabled: canEdit });
   useShortcut('issue.add-labels', toggle('labels'), { enabled: canEdit });
+  const estimates = useEstimateScale(issue.project_id) !== 'none';
+  useShortcut('issue.set-estimate', toggle('estimate'), { enabled: canEdit && estimates });
   // `I` assigns to you without a picker. It declines the key when it would do nothing, like the picker's own row.
   const canAssignMe = canEdit && !!myId && issue.assignee_id !== myId && viewers.some((user) => user.id === myId);
   useShortcut(
@@ -256,7 +258,7 @@ function EstimateRow({
         issueId={issue.id}
         {...picker}
         trigger={
-          <ValueButton name="Estimate" text={text} muted={issue.estimate === null}>
+          <ValueButton name="Estimate" text={text} muted={issue.estimate === null} shortcut="issue.set-estimate">
             <Icon as={IconTriangle} className="shrink-0 text-text-secondary" />
             <span className="truncate">{text}</span>
           </ValueButton>
@@ -332,6 +334,21 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
   const { canEdit, mutate } = useIssueEditing(issueId);
   const [draft, setDraft] = useState(value ?? '');
   const [editing, setEditing] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const dueKeys = useAriaKeyShortcuts('issue.set-due-date');
+  // `⇧D` goes to the field and opens the browser's calendar (#775).
+  useShortcut(
+    'issue.set-due-date',
+    () => {
+      input.current?.focus();
+      try {
+        input.current?.showPicker();
+      } catch {
+        // Not every browser opens it from a key: the field has the focus, to type in.
+      }
+    },
+    { enabled: canEdit },
+  );
 
   // Not typing: follow the stored date (a pull, a rollback).
   useEffect(() => {
@@ -350,8 +367,10 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
       <span className="flex items-center gap-8 px-8">
         <Icon as={IconCalendar} className="shrink-0 text-text-secondary" />
         <input
+          ref={input}
           type="date"
           aria-label="Due date"
+          aria-keyshortcuts={dueKeys}
           value={draft}
           disabled={!canEdit}
           onFocus={() => setEditing(true)}

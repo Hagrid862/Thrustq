@@ -91,10 +91,10 @@ function ProjectDetail({ projectId }: { projectId: string }) {
   return <span className="truncate text-small text-text-tertiary">{project.name}</span>;
 }
 
-const PICKERS: readonly RowPicker[] = ['status', 'priority', 'assignee', 'labels'];
+const PICKERS: readonly RowPicker[] = ['status', 'priority', 'assignee', 'labels', 'estimate', 'due_date'];
 
 /**
- * The pickers of the selected card (F8, #191), for `S P A L`. A card has no cells to click, so each picker is anchored
+ * The pickers of the selected card (F8, #191), for `S P A L ⇧E ⇧D`. A card has no cells to click, so each picker is anchored
  * to an invisible button over the whole card and opens below it. They are the list's own pickers: a pick is one
  * mutation, optimistic and offline capable, and closing puts focus back on the card.
  */

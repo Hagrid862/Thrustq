@@ -105,7 +105,7 @@ describe('IssueCommands in the command menu', () => {
       'A',
       'I',
       'L',
-      null,
+      'Shift+D',
       null,
       null,
       'Shift+H',

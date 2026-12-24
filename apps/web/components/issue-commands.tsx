@@ -405,6 +405,7 @@ export function issueCommands({
       icon: IconTriangle,
       reference: displayId,
       keywords: ['points', 'size'],
+      shortcut: 'issue.set-estimate',
       opensStep: true,
       run: () =>
         estimateStep({
@@ -425,6 +426,7 @@ export function issueCommands({
       icon: IconCalendar,
       reference: displayId,
       keywords: ['deadline'],
+      shortcut: 'issue.set-due-date',
       opensStep: true,
       run: () =>
         dueDateStep({

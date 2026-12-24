@@ -343,6 +343,10 @@ await this.database.transaction(async (tx) => {
 
 The day is the UTC date of the API's clock, so a run is at most an hour after a cycle ends. It is idempotent and catches up: a run after downtime creates every missing cycle and moves the issues of every cycle that ended meanwhile, to that cycle in one step, one entry per issue. On a day between two cycles (after a start day was changed) it only adds the cycles that are missing at the end and leaves the planned ones as they are. With several API instances, pg-boss claims each occurrence once, and the team row's lock keeps two runs that overlap from moving an issue twice. Each team has its own transactions (500 issues at most in one), so a team that fails doesn't hold back the others: the failure is logged and the run ends as failed, and pg-boss retries it (twice, then the next hour's run). A team that has cycles on but no `cycle_settings_by` (it is set whenever cycles are turned on) gets its cycles but no rollover, and a warning in the log.
 
+### The recurring issues job
+
+`template.recur` ([#703](https://github.com/Hagrid862/Thrustq/issues/703), `apps/api/src/jobs/recurring-issues.ts`) runs every 15 minutes, UTC (`RECURRING_ISSUES_CRON`; not a variable), one run at a time. For every issue template with a schedule whose next date is today or earlier it makes the issue and its sub-issues and moves the date on, both in one transaction, so a run that repeats or overlaps makes nothing twice. After downtime it makes one issue per schedule, not one per date missed. It passes a date over, with a warning in the log, while the project is archived or the person who saved the schedule can't see it, and leaves a workspace scheduled for deletion alone ([data model](../architecture/data-model.md#issue_template)).
+
 ### The lifecycle job
 
 `issue.lifecycle` ([#697](https://github.com/Hagrid862/Thrustq/issues/697), `apps/api/src/jobs/issue-lifecycle.ts`, [issue lifecycle](../product/issue-lifecycle.md)) runs every hour at minute 23, UTC (`ISSUE_LIFECYCLE_CRON`; not a variable), one run at a time. It:

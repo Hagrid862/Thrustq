@@ -42,6 +42,7 @@ import {
   createIssueRelation,
   createIssueReminder,
   createIssueSubscription,
+  createIssueTemplate,
   createLabel,
   createMilestone,
   createNotification,
@@ -176,6 +177,7 @@ export interface World {
     /** The milestone and the update of S. */
     readonly milestoneS: string;
     readonly updateS: string;
+    readonly templateS: string;
   };
 }
 
@@ -446,6 +448,31 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     });
     track('project_update', report.id, `update of ${tag}`, to, { needles: [report.body], projects: [label] });
     updates[tag] = report.id;
+  }
+
+  // Issue templates (#703): the workspace's, a team's, or those of a project. Their names and texts are what a leak
+  // would show.
+  const templates: Record<string, string> = {};
+  for (const [tag, teamId, project, label, to] of [
+    ['workspace', null, null, null, currentMembers],
+    ['team-t', teamT.id, null, null, inP],
+    ['team-b', teamB.id, null, null, inB],
+    ['in-open', teamT.id, projectP, 'P', inP],
+    ['in-secret', teamT.id, projectS, 'S', inS],
+  ] as const) {
+    const made = await createIssueTemplate(db, {
+      workspaceId,
+      createdBy: owner.userId,
+      teamId,
+      projectId: project?.id ?? null,
+      name: `Template zq-template-${tag}`,
+      description: `Preset zq-preset-${tag}`,
+    });
+    track('issue_template', made.id, `template ${tag}`, to, {
+      needles: [made.name, made.description],
+      projects: label === null ? [] : [label],
+    });
+    templates[tag] = made.id;
   }
 
   /** An issue with a comment, a label, and everything `createIssue` and `createComment` write under it. */
@@ -841,6 +868,7 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
       commentS: secret.comment.id,
       milestoneS: milestones.S as string,
       updateS: updates.S as string,
+      templateS: templates['in-secret'] as string,
       labelId: workspaceLabel.id,
     },
   };

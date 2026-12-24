@@ -53,6 +53,7 @@ describe.runIf(config)('applyMigrations', { timeout: 30_000 }, () => {
       'issue_reminder',
       'issue_search',
       'issue_subscription',
+      'issue_template',
       'label',
       'milestone',
       'notification',

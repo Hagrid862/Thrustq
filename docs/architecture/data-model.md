@@ -57,6 +57,8 @@ erDiagram
   issue ||--o{ issue_alias : "IDs it ever had"
   project ||--o{ issue_alias : "prefix of"
   workspace ||--o{ label : has
+  workspace ||--o{ issue_template : has
+  team ||--o{ issue_template : "has (optional)"
   issue ||--o{ issue_label : has
   label ||--o{ issue_label : "applied as"
   issue ||--o{ issue_relation : "blocks, related, duplicate of"
@@ -313,6 +315,33 @@ Index `(project_id)`. A project's health is the health of its newest update.
 - The issue ID (`WEB-42`) is not stored. It's `project.prefix || '-' || issue.number`.
 - One level of sub-issues: a parent can't have a parent. The mutation checks it.
 - Deleting is soft: `deleted_at`. Every reader leaves such an issue out, and the [lifecycle job](../guides/setup.md#the-lifecycle-job) removes it, with every row under it, 30 days later.
+
+#### `issue_template`
+
+A preset of an issue and its sub-issues (#703), of the workspace or of one team. Deleted for real.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `team_id` | `uuid` | Null for a workspace template. FK `team` |
+| `name` | `text` | 1–80 |
+| `title`, `description` | `text` | The preset title (may be empty) and description, with the issue's limits |
+| `status`, `priority` | `text` | Null presets nothing |
+| `assignee_id` | `uuid` | Null. FK `user` |
+| `label_ids` | `uuid[]` | No foreign keys: the server stores labels as `issue.create` puts them on an issue (no group, one of each group), and `label.merge` and `label.delete` rewrite them, on sub-issues too |
+| `project_id` | `uuid` | Null. FK `project`. A project of the team; only a team template has one |
+| `due_in_days` | `integer` | Null. The issue is due this many days after it is made (0–365) |
+| `estimate` | `smallint` | Null. 1–100 (check). Used where the scale of the issue's team has it, else left out, so changing a scale never blocks a template |
+| `sub_issues` | `jsonb` | At most 20 of `{ title, description, status, priority, estimate, assignee_id, label_ids }` |
+| `repeat_unit`, `repeat_every`, `repeat_from` | `text`, `integer`, `date` | The schedule, or all null: every 1–99 days, weeks, months or years from a day, 1970 or later. Needs `project_id` |
+| `repeat_next` | `date` | The day of the next issue (UTC). Set with the schedule |
+| `repeat_last` | `date` | Null. The day the job last made one |
+| `repeat_by` | `uuid` | FK `user`. Who saved the schedule: the job makes the issues as them |
+| `created_by` | `uuid` | FK `user` |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+**Recurring issues.** A job (`template.recur`, every 15 minutes) takes each template whose `repeat_next` is today or earlier and, in one transaction, locks the project and the template, makes the issue and its sub-issues as `repeat_by` with the `issue.create` handler, and moves `repeat_next` past today. The issues and the new date commit together, so running twice never makes a date's issue twice. After downtime **one** issue is made, of the latest date missed, not one for each. Labels that are gone, assignees who can't see the project and estimates off the team's scale are left out. A date is passed over, with no issue, while the project is archived or `repeat_by` can't see it (for the second, someone who sees the project takes the schedule over by saving the template). A workspace scheduled for deletion is left alone. At most 200 templates a workspace.
 
 #### `issue_alias`
 
@@ -1065,9 +1094,9 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 
 | Scope | Columns set | Rows it carries | Who gets them |
 | --- | --- | --- | --- |
-| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings` | Every current member |
-| **Team** | `team_id` | `team`, `team_member`, `cycle` | Members of the team, and owners |
-| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
+| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings`, `issue_template` of the workspace | Every current member |
+| **Team** | `team_id` | `team`, `team_member`, `cycle`, `issue_template` of the team that names no project | Members of the team, and owners |
+| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link`, `issue_template` that names the project | People who can see the project. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
 | **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `favorite`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 | **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
@@ -1149,6 +1178,16 @@ All offline, and all about the person's own rows only: another person's notifica
 | `favorite.add` | `kind`, `target_id` | yes | Adds something the person sees to the end of their favorites (at most 100) |
 | `favorite.remove` | `kind`, `target_id` | yes | Takes it out. Needs no access to the target |
 | `favorite.move` | `kind`, `target_id`, `before_target_id` | yes | Puts it before another one, or last |
+
+### Issue templates: online
+
+A workspace template is the owners'; a team template is anyone's who sees its team, and one that names a project anyone's who sees that project too. Using a template is `issue.create`, not a mutation of its own. Details: [sync protocol, decision 72](sync-protocol.md#decisions-made-here).
+
+| Mutation | Arguments | Notes |
+| --- | --- | --- |
+| `issue_template.create` | `id`, `team_id` or null, the template's fields | A named project must be of the team; a schedule needs one |
+| `issue_template.update` | `template_id`, the template's fields | Replaces them. The workspace or team stays |
+| `issue_template.delete` | `template_id` | |
 
 ### Your own account: any member, online
 

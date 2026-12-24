@@ -11,6 +11,7 @@ import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
+import { repeatUnitSchema, templateSubIssueRowSchema } from '../issue-template.js';
 import { lifecycleMonthsSchema } from '../lifecycle.js';
 import { notificationTypeSchema } from '../notification.js';
 import { projectAccessSchema, workspaceRoleSchema } from '../organization.js';
@@ -364,6 +365,37 @@ export const syncRowSchemas = {
     id,
     workspace_id: uuidSchema,
     branch_format: z.string(),
+  }),
+  // Issue templates (#703). Workspace scope without a team or project, team scope with a team only, project scope when
+  // the template names a project.
+  issue_template: z.object({
+    id,
+    workspace_id: uuidSchema,
+    team_id: uuidSchema.nullable(),
+    name: z.string(),
+    title: z.string(),
+    description: z.string(),
+    status: issueStatusSchema.nullable(),
+    priority: issuePrioritySchema.nullable(),
+    assignee_id: uuidSchema.nullable(),
+    label_ids: z.array(uuidSchema),
+    project_id: uuidSchema.nullable(),
+    due_in_days: z.int().nullable(),
+    estimate: z.int().nullable(),
+    sub_issues: z.array(templateSubIssueRowSchema),
+    /** The schedule of a repeating template; all `null` for one that doesn't repeat. */
+    repeat_unit: repeatUnitSchema.nullable(),
+    repeat_every: z.int().nullable(),
+    repeat_from: dateSchema.nullable(),
+    /** The day of the next issue the job makes. */
+    repeat_next: dateSchema.nullable(),
+    /** The day of the last one, kept when the schedule is changed or removed. */
+    repeat_last: dateSchema.nullable(),
+    /** Whom the job makes the issues as: who last saved the schedule. */
+    repeat_by: uuidSchema.nullable(),
+    created_by: uuidSchema,
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
   }),
 } as const;
 

@@ -14,6 +14,7 @@ import {
   IconStack2,
   IconStar,
   IconTag,
+  IconTemplate,
   IconTrash,
   IconUserCircle,
   IconUsers,
@@ -203,6 +204,14 @@ export function navigationCommands(options: NavigationOptions): Command[] {
       icon: IconTag,
       keywords: ['tags', 'label groups'],
       run: open(routes.labels(workspace)),
+    },
+    {
+      id: 'go:templates',
+      title: 'Go to Templates',
+      group: 'navigation',
+      icon: IconTemplate,
+      keywords: ['recurring', 'repeat'],
+      run: open(routes.templates(workspace)),
     },
   ];
   if (targets.teams.length > 0) {

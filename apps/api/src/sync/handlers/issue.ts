@@ -34,7 +34,7 @@ async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, iss
 }
 
 /** The labels a new issue asks for, in the order asked, each found in the workspace and held against being moved. */
-async function lockNewLabels(
+export async function lockNewLabels(
   { tx, actor }: Pick<MutationContext, 'tx' | 'actor'>,
   labelIds: readonly string[],
 ): Promise<{ id: string; parentId: string | null; isGroup: boolean }[]> {
@@ -76,7 +76,7 @@ async function lockNewLabels(
  * A group is left out: only a client that doesn't know groups asks for one, and its issue is still made. Of two labels
  * of one group the later one asked for stays, as an add would.
  */
-function oneOfEachGroup(labels: readonly { id: string; parentId: string | null; isGroup: boolean }[]): string[] {
+export function oneOfEachGroup(labels: readonly { id: string; parentId: string | null; isGroup: boolean }[]): string[] {
   const slots = new Map<string, string>();
   for (const found of labels) {
     if (found.isGroup) continue;

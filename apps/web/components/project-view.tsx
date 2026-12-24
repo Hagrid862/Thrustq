@@ -21,6 +21,7 @@ import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { FirstRunEmptyState } from './first-run-empty-state';
 import { ListStateBody } from './list-state-body';
 import { ProjectBoard } from './project-board';
+import { ProjectCsvMenu } from './project-csv-menu';
 import { ProjectActions, ProjectBreadcrumb, ProjectTabs, ProjectViews } from './project-header';
 import { ProjectIssueList } from './project-issue-list';
 import { SaveViewButton } from './save-view-button';
@@ -167,6 +168,10 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
               display={<DisplayButton display={display} kind="project" layout={layout} onLayoutChange={setLayout} />}
             >
               <FavoriteButton kind="project" targetId={project.id} />
+              <ProjectCsvMenu
+                project={project}
+                view={{ scope, options: display.options, filters: filterState.filters }}
+              />
             </ProjectActions>
           )
         }

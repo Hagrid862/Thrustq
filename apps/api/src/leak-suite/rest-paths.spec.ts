@@ -1,13 +1,23 @@
+import { createHmac } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import { apiErrorSchema, currentUserSchema, userSessionListSchema } from '@thrustq/shared';
-import { isNotNull } from 'drizzle-orm';
+import {
+  apiErrorSchema,
+  currentPictureSchema,
+  currentUserSchema,
+  githubIntegrationWithSecretSchema,
+  userSessionListSchema,
+} from '@thrustq/shared';
+import { eq, isNotNull } from 'drizzle-orm';
+import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { SessionService } from '../auth/session.service.js';
-import { session } from '../database/schema.js';
+import { issue, issueGitLink, project, session } from '../database/schema.js';
 import { createInvitationToken, hashInvitationToken } from '../invitation/invitation-token.js';
 import { deriveUnsubscribeKey, signUnsubscribeToken } from '../notification-digest/unsubscribe-token.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createInvitation } from '../test/factories.js';
+import { pngBytes } from '../test/pictures.js';
 import {
   as,
   createWorld,
@@ -316,6 +326,63 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
     });
   });
 
+  describe('PUT /api/me/avatar, DELETE /api/me/avatar, PUT /api/workspaces/{workspaceId}/logo, DELETE /api/workspaces/{workspaceId}/logo and GET /api/pictures/{pictureId}', () => {
+    const inW = (viewer: Viewer) =>
+      ['owner', 'teamMember', 'projectMember', 'nonMember', 'otherTeamMember'].includes(viewer);
+    /** Who is or was in W, so their picture is named there. */
+    const namedInW = (viewer: Viewer) => inW(viewer) || viewer === 'former';
+    const put = (viewer: Viewer | null, path: string) => {
+      const call = request(app.getHttpServer()).put(path).set('Content-Type', 'image/png');
+      if (viewer) call.set(TEST_USER_HEADER, world.people[viewer]);
+      return call.send(pngBytes());
+    };
+    const idOf = (body: unknown) => currentPictureSchema.parse(body).pictureId as string;
+    const logoPath = () => `/api/workspaces/${world.workspaceId}/logo`;
+
+    it('gives a logo to the workspace’s members only, and an avatar to its person and those who share a workspace', async () => {
+      const logo = idOf((await put('owner', logoPath()).expect(200)).body);
+      const foreignLogo = idOf(
+        (await put('outsider', `/api/workspaces/${world.otherWorkspaceId}/logo`).expect(200)).body,
+      );
+      const avatars = new Map<Viewer, string>();
+      for (const viewer of viewers) {
+        avatars.set(viewer, idOf((await put(viewer, '/api/me/avatar').expect(200)).body));
+      }
+      const status = async (viewer: Viewer, id: string) => (await as_(viewer).get(`/api/pictures/${id}`)).status;
+
+      for (const viewer of viewers) {
+        expect(await status(viewer, logo), `${label(viewer)}: the logo`).toBe(inW(viewer) ? 200 : 404);
+        expect(await status(viewer, foreignLogo), `${label(viewer)}: the other logo`).toBe(
+          viewer === 'outsider' ? 200 : 404,
+        );
+        for (const [person, id] of avatars) {
+          const may = person === viewer || (inW(viewer) && namedInW(person));
+          expect(await status(viewer, id), `${label(viewer)}: the avatar of ${person}`).toBe(may ? 200 : 404);
+        }
+      }
+      expect((await as_(null).get(`/api/pictures/${logo}`)).status).toBe(401);
+      // A guess is the same answer as a picture that may not be seen.
+      expect((await as_('owner').get(`/api/pictures/${world.workspaceId}`)).status).toBe(404);
+    });
+
+    it('lets only an owner of the workspace change its logo, and only a person their own avatar', async () => {
+      for (const viewer of viewers) {
+        const expected = inW(viewer) ? 403 : 404;
+        if (viewer !== 'owner') {
+          expect((await put(viewer, logoPath())).status, `${label(viewer)} setting the logo`).toBe(expected);
+          expect((await as_(viewer).delete(logoPath())).status, `${label(viewer)} removing the logo`).toBe(expected);
+        }
+        // The route names nobody: it is always the caller's own.
+        expect((await as_(viewer).delete('/api/me/avatar')).status, label(viewer)).toBe(200);
+      }
+      expect((await put(null, logoPath())).status).toBe(401);
+      expect((await put(null, '/api/me/avatar')).status).toBe(401);
+      expect((await as_(null).delete('/api/me/avatar')).status).toBe(401);
+      expect((await as_(null).delete(logoPath())).status).toBe(401);
+      expect((await as_('owner').delete(logoPath())).status).toBe(200);
+    });
+  });
+
   describe('GET /api/auth/me', () => {
     it('names the person’s own workspace and role, and never another workspace’s, a former one’s or a private row', async () => {
       for (const viewer of viewers) {
@@ -329,6 +396,65 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
         expectNothingHidden(viewer, response.text);
         if (viewer !== 'outsider') expectAbsent(response.text, 'zq-foreign', 'answer');
       }
+    });
+  });
+
+  describe('POST /api/integrations/github/{integrationId}/webhook', () => {
+    it('writes only in the integration’s workspace, and answers nothing about any issue', async () => {
+      const connect = async (viewer: Viewer) => {
+        const response = await as_(viewer).post('/api/integrations/github');
+        expect(response.status, label(viewer)).toBe(201);
+        const { integration, secret } = githubIntegrationWithSecretSchema.parse(response.body);
+        return { path: new URL(integration.webhookUrl).pathname, secret };
+      };
+      // Workspace X, whose owner names everything of W it can think of.
+      const theirs = await connect('outsider');
+      const words = world.rows.filter((row) => row.workspace === 'W').flatMap((row) => row.needles);
+      const keys = (await database.db.select({ prefix: project.prefix, id: project.id }).from(project)).flatMap(
+        ({ prefix }) => [1, 2, 3, 4, 5].map((number) => `${prefix}-${number}`),
+      );
+      const payload = JSON.stringify({
+        action: 'closed',
+        repository: { full_name: 'acme/app', default_branch: 'main' },
+        pull_request: {
+          number: 77,
+          title: 'zq-hostile',
+          body: `fixes ${keys.join(', ')}`,
+          state: 'closed',
+          merged: true,
+          html_url: 'https://github.com/acme/app/pull/77',
+          updated_at: '2026-06-01T00:00:00Z',
+          user: { login: 'someone' },
+          head: { ref: 'x' },
+          base: { ref: 'main' },
+        },
+      });
+      const ofW = () =>
+        database.db
+          .select({ id: issue.id, status: issue.status })
+          .from(issue)
+          .innerJoin(project, eq(project.id, issue.projectId))
+          .where(eq(project.workspaceId, world.workspaceId))
+          .orderBy(issue.id);
+      const linksOfW = () =>
+        database.db.select().from(issueGitLink).where(eq(issueGitLink.workspaceId, world.workspaceId));
+      const before = { issues: await ofW(), links: await linksOfW() };
+
+      const send = (path: string, secret: string) =>
+        as_(null)
+          .raw(path, payload)
+          .set('content-type', 'application/json')
+          .set('x-github-event', 'pull_request')
+          .set('x-hub-signature-256', `sha256=${createHmac('sha256', secret).update(payload).digest('hex')}`);
+      const accepted = await send(theirs.path, theirs.secret);
+      expect(accepted.status).toBe(200);
+      expect(accepted.body).toEqual({ status: 'ok' });
+      for (const needle of words) expectAbsent(accepted.text, needle, 'answer');
+
+      // And W's own endpoint doesn't take X's secret.
+      const ours = await connect('owner');
+      expect((await send(ours.path, theirs.secret)).status).toBe(401);
+      expect({ issues: await ofW(), links: await linksOfW() }).toEqual(before);
     });
   });
 });

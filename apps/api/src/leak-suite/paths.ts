@@ -59,6 +59,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'DELETE /api/tokens/{tokenId}': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },
   'POST /api/sync/pull': { reach: 'cookie', kind: 'read', testedIn: 'pull-paths.spec.ts' },
   'POST /api/sync/push': { reach: 'cookie', kind: 'write', testedIn: 'owner-actions.spec.ts' },
+  // Avatars and workspace logos (#700).
+  'PUT /api/me/avatar': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'DELETE /api/me/avatar': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'PUT /api/workspaces/{workspaceId}/logo': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
+  'DELETE /api/workspaces/{workspaceId}/logo': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
+  'GET /api/pictures/{pictureId}': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/export': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/members/{userId}/removal-impact': {
     reach: 'cookie',
@@ -98,6 +104,21 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     testedIn: 'owner-actions.spec.ts',
   },
   'POST /api/webhooks/{webhookId}/take-over': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  // The GitHub integration (#693): the settings are owners only, browser session only. The webhook itself is public and
+  // proven by GitHub's signature: it answers with nothing of the workspace.
+  'GET /api/integrations/github': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/integrations/github': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'PATCH /api/integrations/github': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'DELETE /api/integrations/github': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/integrations/github/rotate-secret': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'PUT /api/git/settings': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'GET /api/teams/{teamId}/git-automation': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'PUT /api/teams/{teamId}/git-automation': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/integrations/github/{integrationId}/webhook': {
+    reach: 'public',
+    kind: 'token',
+    testedIn: 'rest-paths.spec.ts',
+  },
   // The one-click unsubscribe of the email digest (#445): a signed token, no session, and nothing but `{ status }` back.
   'POST /api/notifications/unsubscribe': { reach: 'public', kind: 'token', testedIn: 'rest-paths.spec.ts' },
   // The issue endpoints for tokens and agents (#405). Reads open to any token, writes to a `read_write` token.
@@ -232,6 +253,9 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'favorite.move': 'own',
   'user.set_name': 'own',
   'workspace.rename': 'owner',
+  'workspace.leave': 'own',
+  'workspace.delete': 'owner',
+  'workspace.restore': 'owner',
   'workspace_member.set_role': 'owner',
   'workspace_member.remove': 'owner',
   'team.create': 'owner',

@@ -7,7 +7,6 @@ import {
   IconFilter2,
   IconInbox,
   IconRefresh,
-  IconSquareRounded,
   IconStarOff,
 } from '@tabler/icons-react';
 import { usePathname } from 'next/navigation';
@@ -17,10 +16,18 @@ import { useFavoriteActions, useFavorites } from '../lib/favorite/use-favorites'
 import { restoreLostFocus } from '../lib/focus';
 import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItems } from './menu';
+import { projectIconColors, projectIconOf } from './project-icon';
 import { SidebarItem } from './sidebar-item';
 import { StatusIcon } from './status-icon';
 
-const icons = { project: IconSquareRounded, view: IconFilter2, cycle: IconRefresh };
+const icons = { view: IconFilter2, cycle: IconRefresh };
+
+/** A row's icon: a project's own, as in "Your teams"; an issue has its status instead. */
+function iconOf({ kind, triage, look }: FavoriteEntry) {
+  if (kind === 'issue') return undefined;
+  if (kind !== 'project') return icons[kind];
+  return triage && !look?.icon ? IconInbox : projectIconOf({ icon: look?.icon ?? null });
+}
 
 /**
  * "Favorites" in the sidebar (#699), in the person's order; hidden while there is none. A row's menu moves it up or
@@ -109,7 +116,8 @@ export function FavoritesSection({ workspace }: { workspace: string }) {
             className="group/row relative flex flex-col"
           >
             <SidebarItem
-              icon={entry.kind === 'issue' ? undefined : entry.triage ? IconInbox : icons[entry.kind]}
+              icon={iconOf(entry)}
+              iconClassName={entry.look?.color ? projectIconColors[entry.look.color] : undefined}
               leading={entry.status ? <StatusIcon status={entry.status} /> : undefined}
               label={entry.label}
               href={entry.href}

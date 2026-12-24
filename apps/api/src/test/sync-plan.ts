@@ -5,7 +5,9 @@ import { syncTableOf } from '../sync/sync-rows.js';
 import {
   createComment,
   createFavorite,
+  createGitSettings,
   createIssue,
+  createIssueGitLink,
   createIssueLabel,
   createIssueSubscription,
   createLabel,
@@ -103,6 +105,8 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
         issueIds.push(issue.id);
         if (rng.chance(0.4)) await createComment(db, { issueId: issue.id, authorId: rng.pick(owners) });
         if (rng.chance(0.3)) await createIssueLabel(db, { issueId: issue.id, labelId: rng.pick(labels) });
+        // Not drawn from `rng`, so the fixed seeds still cover what they covered.
+        if (n === 1) await createIssueGitLink(db, { issueId: issue.id });
         // Notifications and subscriptions of members, whether or not they can see the issue: made by the server
         // (#434) and not by a mutation, so the runs have some to read, mark and lose.
         for (const userId of rng.subset(members, 0.25)) {
@@ -136,8 +140,10 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
       await createFavorite(db, { userId, workspaceId, targetId, position: index + 1 });
     }
   }
+  await createGitSettings(db, { workspaceId });
 
   const other = await createWorkspace(db);
+  await createGitSettings(db, { workspaceId: other.id });
   const otherOwner = await createWorkspaceMember(db, { workspaceId: other.id, role: 'owner' });
   const otherTeam = await createTeam(db, { workspaceId: other.id });
   const otherIssue = await createIssue(db, {
@@ -905,6 +911,15 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [2, (p) => ({ name: 'workspace.rename', args: { name: `Workspace ${p.rng.hex(4)}` } })],
+  [1, () => ({ name: 'workspace.leave', args: {} })],
+  [
+    2,
+    (p) => ({
+      name: 'workspace.delete',
+      args: { name: p.world.rows.workspace.find((row) => row.id === p.workspaceId)?.name ?? '' },
+    }),
+  ],
+  [2, () => ({ name: 'workspace.restore', args: {} })],
 ];
 
 /** Things that name rows of another workspace, or are not valid at all. None may ever be applied. */

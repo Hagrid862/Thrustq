@@ -8,6 +8,7 @@ import { ApiExceptionFilter, validationPipe } from './common/errors.js';
 import { ConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ExampleModule } from './example/example.module.js';
+import { GithubModule } from './github/github.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InvitationModule } from './invitation/invitation.module.js';
 import { InvitationAcceptModule } from './invitation/invitation-accept.module.js';
@@ -17,6 +18,7 @@ import { CycleRolloverModule } from './jobs/cycle-rollover.js';
 import { JobsModule } from './jobs/jobs.js';
 import { MailModule } from './mail/mail.module.js';
 import { NotificationDigestModule } from './notification-digest/notification-digest.module.js';
+import { PictureModule } from './picture/picture.module.js';
 import { ProjectModule } from './project/project.module.js';
 import { SyncModule } from './sync/sync.module.js';
 import { TeamModule } from './team/team.module.js';
@@ -42,7 +44,9 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     ProjectModule,
     TeamModule,
     WebhookModule,
+    GithubModule,
     WorkspaceModule,
+    PictureModule,
     ExampleModule,
   ],
   providers: [

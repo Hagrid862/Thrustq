@@ -28,6 +28,7 @@ const list = (...favorites: ReturnType<typeof favorite>[]) =>
             shared_with_team_id: null,
             filters: {},
             layout: 'list',
+            display: null,
             created_at: '2026-12-08T09:00:00.000Z',
             updated_at: '2026-12-08T09:00:00.000Z',
           },

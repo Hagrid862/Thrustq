@@ -48,6 +48,10 @@ const allowed: Record<string, string> = {
   'invitation/invitation-accept.spec.ts': 'checks the memberships accepting an invitation writes',
   'workspace/workspace.service.ts': "creating a workspace writes the owner's workspace and team memberships",
   'workspace/workspace.spec.ts': 'checks the memberships a new workspace gets',
+  'workspace/workspace-purge.ts':
+    'removes a workspace that is due for deletion, its membership rows with it (no access decision)',
+  'workspace/workspace-purge.spec.ts':
+    'checks that a purge removes the membership rows of its workspace and keeps those of another',
   'workspace/workspace-export.spec.ts':
     "names the leak fixture's people (`teamMember`, `projectMember`, …) as who may export, and demotes an owner",
   'sync/handlers/issue-create.spec.ts':
@@ -81,6 +85,7 @@ const allowed: Record<string, string> = {
     'removes a person from their workspace to test that a person who left is not emailed',
   'webhook/webhook-manual.spec.ts':
     'demotes the creator of a webhook to test that an owner who turns it on again becomes its creator',
+  'github/github.spec.ts': 'demotes the owner who connected GitHub to test that their secret stops working',
   'webhook/webhook-delivery.spec.ts':
     'removes an owner from the workspace and demotes them to test that a webhook of someone who is no longer an owner is turned off',
   'sync/handlers/saved-view.spec.ts':

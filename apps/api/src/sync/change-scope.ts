@@ -9,9 +9,11 @@ import {
   comment,
   cycle,
   favorite,
+  gitSettings,
   groupCollapse,
   issue,
   issueAlias,
+  issueGitLink,
   issueLabel,
   issueRelation,
   issueSubscription,
@@ -109,6 +111,8 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   notification_preference: 'user',
   group_collapse: 'user',
   favorite: 'user',
+  issue_git_link: 'project',
+  git_settings: 'workspace',
 };
 
 /**
@@ -198,6 +202,8 @@ export interface ScopeRows {
   notification_preference: { id: string; workspaceId: string; userId: string };
   group_collapse: { id: string; workspaceId: string; userId: string };
   favorite: { id: string; workspaceId: string; userId: string };
+  issue_git_link: { id: string; issueId: string };
+  git_settings: { id: string; workspaceId: string };
 }
 
 // Every synced entity has a scope rule: this fails to compile when the shared list gains one.
@@ -288,7 +294,7 @@ async function workspacesOfUsers(client: Client, ids: readonly string[]): Promis
 }
 
 /** A row under an issue: the issue's current project. */
-function underIssue<E extends 'issue_label' | 'comment' | 'reaction' | 'activity_event'>(
+function underIssue<E extends 'issue_label' | 'comment' | 'reaction' | 'activity_event' | 'issue_git_link'>(
   load: EntityScope<E>['load'],
 ): EntityScope<E> {
   return {
@@ -498,6 +504,20 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
   comment: underIssue((client, ids) =>
     client.select({ id: comment.id, issueId: comment.issueId }).from(comment).where(isAnyUuid(comment.id, ids)),
   ),
+  issue_git_link: underIssue((client, ids) =>
+    client
+      .select({ id: issueGitLink.id, issueId: issueGitLink.issueId })
+      .from(issueGitLink)
+      .where(isAnyUuid(issueGitLink.id, ids)),
+  ),
+  git_settings: {
+    load: (client, ids) =>
+      client
+        .select({ id: gitSettings.id, workspaceId: gitSettings.workspaceId })
+        .from(gitSettings)
+        .where(isAnyUuid(gitSettings.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId)),
+  },
   reaction: underIssue((client, ids) =>
     client.select({ id: reaction.id, issueId: reaction.issueId }).from(reaction).where(isAnyUuid(reaction.id, ids)),
   ),
@@ -760,6 +780,9 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
   group_collapse: () =>
     sql`${scopeColumns(groupCollapse.id, groupCollapse.workspaceId, { userId: groupCollapse.userId })} from ${groupCollapse}`,
   favorite: () => sql`${scopeColumns(favorite.id, favorite.workspaceId, { userId: favorite.userId })} from ${favorite}`,
+  issue_git_link: (also) =>
+    sql`${scopeColumns(issueGitLink.id, project.workspaceId, { projectId: issue.projectId }, also)} ${fromUnderIssue(issueGitLink, issueGitLink.issueId)}`,
+  git_settings: () => sql`${scopeColumns(gitSettings.id, gitSettings.workspaceId)} from ${gitSettings}`,
 };
 
 /**

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { displayOptionsSchema } from '../display-options.js';
 import { favoriteKindSchema } from '../favorite.js';
+import { gitLinkKindSchema, gitLinkRelationSchema, gitLinkStateSchema } from '../git.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
 import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter.js';
 import { issuePrioritySchema } from '../issue-priority.js';
@@ -35,11 +36,15 @@ export const syncRowSchemas = {
     id,
     name: z.string(),
     slug: z.string(),
+    /** The workspace's logo (#700), read at `/api/pictures/{id}`. Missing in a copy from before it. */
+    logo_id: uuidSchema.nullable().optional(),
+    /** When the workspace will be deleted (#700), `null` while it is not scheduled. Missing in an older copy. */
+    delete_after: timestampSchema.nullable().optional(),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
-  /** Only `id`, `email`, `name`. */
-  user: z.object({ id, email: z.string(), name: z.string().nullable() }),
+  /** Only `id`, `email`, `name` and the picture (#700), which a copy from before it has not. */
+  user: z.object({ id, email: z.string(), name: z.string().nullable(), avatar_id: uuidSchema.nullable().optional() }),
   workspace_member: z.object({
     id,
     workspace_id: uuidSchema,
@@ -294,6 +299,34 @@ export const syncRowSchemas = {
     target_id: uuidSchema,
     /** The place in the person's list, from 1 (`compareFavorites`). */
     position: z.number().int(),
+  }),
+  // The GitHub integration (#693). Both are written by the server alone.
+  /**
+   * A pull request or commit linked to an issue, in the issue's project scope. `number` is a pull request's, `sha` a
+   * commit's; `branch` is the pull request's head branch or the branch the commit was pushed to.
+   */
+  issue_git_link: z.object({
+    id,
+    workspace_id: uuidSchema,
+    issue_id: uuidSchema,
+    kind: gitLinkKindSchema,
+    relation: gitLinkRelationSchema,
+    repository: z.string(),
+    number: z.int().positive().nullable(),
+    sha: z.string().nullable(),
+    title: z.string(),
+    url: z.string(),
+    state: gitLinkStateSchema,
+    author: z.string().nullable(),
+    branch: z.string().nullable(),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  /** The workspace's branch name format. No row means `DEFAULT_GIT_BRANCH_FORMAT`. */
+  git_settings: z.object({
+    id,
+    workspace_id: uuidSchema,
+    branch_format: z.string(),
   }),
 } as const;
 

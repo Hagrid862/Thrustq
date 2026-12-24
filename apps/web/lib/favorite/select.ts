@@ -3,7 +3,14 @@
  * target. A favorite whose target is not in the local copy, that the person can't see, or that is an archived project
  * (F20: it leaves the navigation) is left out: the row holds only the kind and id of what they chose (sync-protocol.md, decision 67).
  */
-import { compareFavorites, cycleLabel, type FavoriteKind, hasIssueNumber, type IssueStatus } from '@thrustq/shared';
+import {
+  compareFavorites,
+  cycleLabel,
+  type FavoriteKind,
+  hasIssueNumber,
+  type IssueStatus,
+  type SyncRow,
+} from '@thrustq/shared';
 import { issueKey } from '../issue/issue-key';
 import { routes } from '../routes';
 import {
@@ -26,6 +33,8 @@ export type FavoriteEntry = {
   status: IssueStatus | null;
   /** A team's Triage project has the inbox icon. */
   triage: boolean;
+  /** A project's own icon and color. */
+  look?: Pick<SyncRow<'project'>, 'icon' | 'color'>;
 };
 
 export function selectFavorites(query: Query, userId: string, workspace: string): FavoriteEntry[] {
@@ -64,7 +73,8 @@ export function selectFavorites(query: Query, userId: string, workspace: string)
       const project = visibleProject(targetId);
       if (!project || project.archived_at !== null) return [];
       const triage = teams.some((team) => team.default_project_id === project.id);
-      return [{ ...entry, label: project.name, triage, href: routes.project(workspace, project.prefix) }];
+      const look = { icon: project.icon, color: project.color };
+      return [{ ...entry, label: project.name, triage, look, href: routes.project(workspace, project.prefix) }];
     }
     if (kind === 'view') {
       const view = views?.get(targetId);

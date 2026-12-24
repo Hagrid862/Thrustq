@@ -165,7 +165,6 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
               onToggleFilters={panel.toggle}
               panelOpen={panel.open}
               display={<DisplayButton display={display} kind="project" layout={layout} onLayoutChange={setLayout} />}
-            />
             >
               <FavoriteButton kind="project" targetId={project.id} />
             </ProjectActions>

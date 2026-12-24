@@ -110,7 +110,9 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
           {label}
         </span>
         <span className="min-w-0 shrink-0 truncate text-small text-text-tertiary max-md:max-w-full">
-          {[where, expiryText(invitation.expiresAt)].filter(Boolean).join(' · ')}
+          {[invitation.role === 'owner' ? 'Owner' : null, where, expiryText(invitation.expiresAt)]
+            .filter(Boolean)
+            .join(' · ')}
         </span>
       </div>
       <div className="flex shrink-0 items-center gap-12 max-md:ml-auto">

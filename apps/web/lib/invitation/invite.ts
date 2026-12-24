@@ -4,6 +4,7 @@ import {
   INVITATION_MAX_EMAILS,
   type Invitation,
   type InvitationScope,
+  type WorkspaceRole,
 } from '@thrustq/shared';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
@@ -67,7 +68,8 @@ function named(...names: [name: string, kind: string][]): string[] {
  * What joining does, in the three rules of F2 step 3. Shown in the dialog before anything is sent, because the owner
  * decides what the invited person sees.
  */
-export function scopeExplanation(scope: InviteScope, workspaceName: string): string {
+export function scopeExplanation(scope: InviteScope, workspaceName: string, role: WorkspaceRole = 'member'): string {
+  if (role === 'owner') return ownerExplanation(scope, workspaceName);
   switch (scope.kind) {
     case 'workspace':
       return `They join ${workspaceName} and see nothing until you add them to a team.`;
@@ -83,6 +85,19 @@ export function scopeExplanation(scope: InviteScope, workspaceName: string): str
       );
       return `They join ${workspace}, ${team} and ${project}. They see ${project} and the team’s public projects.`;
     }
+  }
+}
+
+/** For an owner the scope only says what they are added to: they see all of the workspace (D10). */
+function ownerExplanation(scope: InviteScope, workspaceName: string): string {
+  const owner = `They join ${workspaceName} as an owner and can see and change everything in it.`;
+  switch (scope.kind) {
+    case 'workspace':
+      return owner;
+    case 'team':
+      return `${owner} They are added to the ${scope.teamName} team.`;
+    case 'project':
+      return `${owner} They are added to the ${scope.teamName} team and the ${scope.projectName} project.`;
   }
 }
 
@@ -166,12 +181,27 @@ async function attempt<T>(run: () => Promise<T>): Promise<Attempt<T>> {
   }
 }
 
-/** `POST /api/invitations`. Never throws. */
+/** `POST /api/invitations`. Without `role` a resend keeps the one the invitation has. Never throws. */
 export function inviteByEmail(
   emails: string[],
   scope: InvitationScope,
+  role?: WorkspaceRole,
 ): Promise<Attempt<CreateEmailInvitationsResult>> {
-  return attempt(() => api('post', '/api/invitations', { body: { emails, ...scope } }));
+  return attempt(() => api('post', '/api/invitations', { body: { emails, ...scope, ...(role ? { role } : {}) } }));
+}
+
+/** What the dialog says about the role chosen. */
+export const ROLE_EXPLANATION: Record<WorkspaceRole, string> = {
+  member: 'Members see the teams and projects they are in.',
+  owner: 'Owners can see and change everything, members and settings included.',
+};
+
+/** Why "Copy invitation link" is off while Owner is chosen: a link is for whoever holds it. */
+export const LINK_IS_MEMBER_TEXT = 'A link always invites a member. Send an email to invite an owner.';
+
+/** The hint for an address that is in the workspace already: inviting doesn't change their role. */
+export function keptRoleText(email: string): string {
+  return `${email} is in the workspace already. Change their role on the Members page.`;
 }
 
 /** `POST /api/invitations/link`: a link for one person, shown once. Never throws. */

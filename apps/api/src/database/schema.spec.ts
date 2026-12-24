@@ -323,7 +323,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts and the invitation of a sign-in request, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the pictures, the GitHub integration and the invitation of a sign-in request, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
@@ -346,6 +346,10 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('cycle_workspace_id_workspace_id_fk', 'r'),
         key('favorite_user_id_user_id_fk', 'r'),
         key('favorite_workspace_id_workspace_id_fk', 'r'),
+        key('git_settings_workspace_id_workspace_id_fk', 'c'),
+        key('github_integration_created_by_user_id_fk', 'r'),
+        key('github_integration_workspace_id_workspace_id_fk', 'c'),
+        key('github_pull_request_workspace_id_workspace_id_fk', 'c'),
         key('group_collapse_user_id_user_id_fk', 'r'),
         key('group_collapse_workspace_id_workspace_id_fk', 'r'),
         key('invitation_accepted_by_id_user_id_fk', 'r'),
@@ -358,6 +362,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('issue_assignee_id_user_id_fk', 'r'),
         key('issue_creator_id_user_id_fk', 'r'),
         key('issue_cycle_id_cycle_id_fk', 'r'),
+        key('issue_git_link_issue_id_issue_id_fk', 'c'),
+        key('issue_git_link_workspace_id_workspace_id_fk', 'c'),
         key('issue_label_issue_id_issue_id_fk', 'c'),
         key('issue_label_label_id_label_id_fk', 'c'),
         key('issue_milestone_fk', 'r'),
@@ -399,9 +405,11 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('sign_in_request_invitation_id_invitation_id_fk', 'n'),
         key('team_cycle_settings_by_user_id_fk', 'r'),
         key('team_default_project_fk', 'r', true),
+        key('team_git_automation_team_id_team_id_fk', 'c'),
         key('team_member_team_id_team_id_fk', 'c'),
         key('team_member_user_id_user_id_fk', 'r'),
         key('team_workspace_id_workspace_id_fk', 'r'),
+        key('user_avatar_id_picture_id_fk', 'n'),
         key('webhook_created_by_user_id_fk', 'r'),
         key('webhook_delivery_webhook_id_webhook_id_fk', 'c'),
         key('webhook_secret_set_by_user_id_fk', 'r'),
@@ -409,6 +417,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('webhook_url_set_by_user_id_fk', 'r'),
         key('webhook_workspace_id_workspace_id_fk', 'r'),
         key('workspace_counter_workspace_id_workspace_id_fk', 'r'),
+        key('workspace_logo_id_picture_id_fk', 'n'),
         key('workspace_member_user_id_user_id_fk', 'r'),
         key('workspace_member_workspace_id_workspace_id_fk', 'r'),
       ]);
@@ -440,6 +449,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'issue USING btree (cycle_id) WHERE (cycle_id IS NOT NULL)',
         "issue USING btree (COALESCE(due_date, '-infinity'::date), id)",
         "issue USING btree (COALESCE(due_date, 'infinity'::date), id)",
+        'issue_git_link USING btree (workspace_id, repository, number)',
         'issue_label USING btree (label_id)',
         'issue USING btree (milestone_id) WHERE (milestone_id IS NOT NULL)',
         'issue USING btree (parent_id) WHERE (parent_id IS NOT NULL)',

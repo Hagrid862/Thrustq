@@ -1,3 +1,4 @@
+import type { WorkspaceRole } from '@thrustq/shared';
 import { escapeHtml, font } from './email-html.js';
 import type { MailMessage } from './mail-transport.js';
 
@@ -9,6 +10,8 @@ export interface InvitationEmailContent {
   workspaceName: string;
   /** The team or project the invitation leads to, or null for the workspace alone. */
   scopeName: string | null;
+  /** The role the invitation gives. Named in the email when it is `owner`. */
+  role?: WorkspaceRole;
   /** How long the link works. */
   expiresInDays: number;
 }
@@ -44,7 +47,9 @@ export function invitationEmail(content: InvitationEmailContent): Pick<MailMessa
 
   const subject = `${inviter} invited you to ${workspace} on Thrustq`;
   const what = scope === null ? `the workspace ${workspace}` : `${scope} in the workspace ${workspace}`;
-  const intro = `${inviter} invited you to join ${what} on Thrustq.`;
+  // Said of the workspace: after a team or project, "as an owner" alone would read as owning that.
+  const as = content.role === 'owner' ? ', as an owner of the workspace' : '';
+  const intro = `${inviter} invited you to join ${what} on Thrustq${as}.`;
   const days = `${expiresInDays} ${expiresInDays === 1 ? 'day' : 'days'}`;
   const validity = `The invitation expires in ${days} and works once, for this address only.`;
 

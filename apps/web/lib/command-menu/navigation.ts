@@ -9,8 +9,8 @@ import {
   IconInbox,
   IconSettings,
   IconSquareRounded,
-  IconStar,
   IconStack2,
+  IconStar,
   IconUserCircle,
   IconUsers,
 } from '@tabler/icons-react';

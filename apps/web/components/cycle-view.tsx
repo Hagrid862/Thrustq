@@ -139,7 +139,6 @@ export function CycleView({ workspace, teamId, number }: Props) {
             onToggleFilters={panel.toggle}
             panelOpen={panel.open}
             display={<DisplayButton display={display} kind="cycle" layout={layout} onLayoutChange={setLayout} />}
-          />
           >
             {shown && <FavoriteButton kind="cycle" targetId={shown.id} />}
           </ListActions>

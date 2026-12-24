@@ -246,6 +246,14 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'favorite',
     rows.favorite.filter((row) => row.user_id === userId && row.workspace_id === workspaceId),
   );
+  add(
+    'issue_git_link',
+    rows.issue_git_link.filter((row) => issues.has(row.issue_id)),
+  );
+  add(
+    'git_settings',
+    rows.git_settings.filter((row) => row.workspace_id === workspaceId),
+  );
   return out;
 }
 
@@ -332,6 +340,7 @@ export class LocalCopy {
       for (const child of [
         'issue_alias',
         'issue_label',
+        'issue_git_link',
         'comment',
         'reaction',
         'activity_event',
@@ -392,6 +401,8 @@ function outOfScope(
   switch (entity) {
     case 'workspace':
       return row.id === workspaceId ? null : 'another workspace';
+    case 'git_settings':
+      return row.workspace_id === workspaceId ? null : 'another workspace';
     case 'user':
       return world.rows.workspace_member.some((m) => m.workspace_id === workspaceId && m.user_id === row.id)
         ? null
@@ -422,6 +433,7 @@ function outOfScope(
         ? null
         : 'an issue in a project the person cannot see';
     case 'issue_label':
+    case 'issue_git_link':
     case 'comment':
     case 'reaction':
     case 'activity_event':

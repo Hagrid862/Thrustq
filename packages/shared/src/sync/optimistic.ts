@@ -3,6 +3,7 @@
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
 import { FAVORITE_LIMIT, reorderFavorites } from '../favorite.js';
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
+import { isClosedStatus } from '../issue-status.js';
 import { notificationPreferenceOf, typesWithInAppOff } from '../notification.js';
 import type { MutationResult, OfflineMutationName, ParsedMutationArgs } from './mutations.js';
 import type { SyncEntity, SyncRow } from './rows.js';
@@ -127,7 +128,8 @@ type IssueField =
   | 'due_date'
   | 'parent_id'
   | 'cycle_id'
-  | 'milestone_id';
+  | 'milestone_id'
+  | 'archived_at';
 
 /** Sets one field of an issue. Setting the value it has is a no-op, as on the server (spec, No-ops). */
 function setIssueField<F extends IssueField>(
@@ -308,6 +310,7 @@ export const optimisticMutators: OptimisticMutators = {
       due_date: args.due_date ?? null,
       cycle_id: args.cycle_id != null && canBeInCycle(view, args.project_id, args.cycle_id) ? args.cycle_id : null,
       milestone_id: null,
+      archived_at: null,
       created_at: at,
       updated_at: at,
     });
@@ -324,7 +327,13 @@ export const optimisticMutators: OptimisticMutators = {
       updated_at: at,
     });
   },
-  'issue.set_status': (view, args, { at }) => setIssueField(view, args.issue_id, 'status', args.status, at),
+  // Reopening an archived issue takes it out of the archive, as the server does.
+  'issue.set_status': (view, args, { at }) => {
+    setIssueField(view, args.issue_id, 'status', args.status, at);
+    if (!isClosedStatus(args.status) && view.get('issue', args.issue_id)?.archived_at) {
+      setIssueField(view, args.issue_id, 'archived_at', null, at);
+    }
+  },
   'issue.set_priority': (view, args, { at }) => setIssueField(view, args.issue_id, 'priority', args.priority, at),
   'issue.set_assignee': (view, args, { at }) => setIssueField(view, args.issue_id, 'assignee_id', args.assignee_id, at),
   'issue.add_label': (view, args, { mutationId, at }) => {
@@ -351,6 +360,35 @@ export const optimisticMutators: OptimisticMutators = {
     if (!issue) return;
     if (args.milestone_id !== null && view.get('milestone', args.milestone_id)?.project_id !== issue.project_id) return;
     setIssueField(view, args.issue_id, 'milestone_id', args.milestone_id, at);
+  },
+  // Only the issue leaves the view: the rows under it are never read without it. Its sub-issues lose their parent.
+  'issue.delete': (view, args, { at }) => {
+    if (!view.get('issue', args.issue_id)) return;
+    const children = [...view.rows('issue')].filter((row) => row.parent_id === args.issue_id);
+    for (const child of children) view.put('issue', { ...child, parent_id: null, updated_at: at });
+    // Everything under the issue goes with it, as when the pull's `delete` arrives.
+    for (const entity of [
+      'comment',
+      'reaction',
+      'issue_label',
+      'issue_git_link',
+      'assignment_marker',
+      'notification',
+    ] as const) {
+      for (const row of [...view.rows(entity)]) if (row.issue_id === args.issue_id) view.delete(entity, row.id);
+    }
+    for (const row of [...view.rows('issue_relation')]) {
+      if (row.issue_id === args.issue_id || row.related_issue_id === args.issue_id)
+        view.delete('issue_relation', row.id);
+    }
+    view.delete('issue', args.issue_id);
+  },
+  'issue.archive': (view, args, { at }) => {
+    const issue = view.get('issue', args.issue_id);
+    if (issue && !issue.archived_at) view.put('issue', { ...issue, archived_at: at, updated_at: at });
+  },
+  'issue.unarchive': (view, args, { at }) => {
+    if (view.get('issue', args.issue_id)?.archived_at) setIssueField(view, args.issue_id, 'archived_at', null, at);
   },
   // A relation needs both issues in the view: one the person can't see is `not_found` on the server, and the dangling
   // rule drops the entry.

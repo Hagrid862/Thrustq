@@ -197,14 +197,14 @@ Synced entities and the columns sent. Types follow the [data model](data-model.m
 | `user` | workspace | `id`, `email`, `name`, `avatar_id` (#700) only |
 | `workspace_member` | workspace | `id`, `workspace_id`, `user_id`, `role`, `removed_at`, `created_at`, `updated_at` |
 | `label` | workspace | `id`, `workspace_id`, `name`, `color`, `created_at`, `updated_at` |
-| `team` | team | `id`, `workspace_id`, `name`, `default_project_id`, `cycles_enabled`, `cycle_length_weeks`, `cycle_start_weekday`, `cycle_settings_by`, `created_at`, `updated_at` |
+| `team` | team | `id`, `workspace_id`, `name`, `default_project_id`, `cycles_enabled`, `cycle_length_weeks`, `cycle_start_weekday`, `cycle_settings_by`, `auto_close_months`, `auto_archive_months`, `lifecycle_settings_by`, `created_at`, `updated_at` |
 | `cycle` | team | `id`, `workspace_id`, `team_id`, `number`, `name`, `starts_on`, `ends_on`, `created_at` |
 | `team_member` | team | `id`, `team_id`, `user_id`, `created_at` |
 | `project` | project | `id`, `workspace_id`, `team_id`, `name`, `prefix`, `access`, `archived_at`, `description`, `icon`, `color`, `status`, `priority`, `lead_id`, `start_date`, `target_date`, `created_at`, `updated_at`. **Not** `next_issue_number` |
 | `project_member` | project | `id`, `project_id`, `user_id`, `created_at` |
 | `milestone` | project | All columns |
 | `project_update` | project | All columns |
-| `issue` | project | All columns, `cycle_id` ([cycles](../product/cycles.md), P2) and `milestone_id` included |
+| `issue` | project | All columns, `cycle_id` ([cycles](../product/cycles.md), P2) `milestone_id` and `archived_at` included. **Not** `deleted_at`, `deleted_by` or `detached_parent_id`: an issue in the trash is not sent at all |
 | `issue_alias` | project, plus `ref_project_id` when `project_id` differs from the issue's | All columns |
 | `issue_label` | project | All columns |
 | `issue_relation` | project, plus `ref_project_id` when the project of `related_issue_id` differs from that of `issue_id` | All columns |
@@ -221,6 +221,8 @@ Synced entities and the columns sent. Types follow the [data model](data-model.m
 | `favorite` | user ([decision 67](#decisions-made-here)) | All columns |
 | `issue_git_link` | project | All columns |
 | `git_settings` | workspace | All columns |
+
+**An issue in the trash** ([issue lifecycle](../product/issue-lifecycle.md)) is in no scope. A snapshot leaves it and every row under it out, and any change written for one of those rows while the issue is in the trash is a `delete`, whatever wrote it. So no client gets a deleted issue back, from any pull.
 
 The scope of a row under an issue is always the issue's **current** project. Taking an issue number (`project.next_issue_number`) is not a change of the `project` row: it doesn't touch `updated_at` and writes no `change`, so creating or moving an issue doesn't re-send its project. Not synced: `sign_in_request`, `session`, `rate_limit_counter`, `invitation`, `workspace_counter`, `change`, `client_mutation_result`, `api_token`, `webhook`, `webhook_delivery`, `github_integration`, `github_pull_request`, `team_git_automation`, `issue_search`, `comment_search`.
 
@@ -501,6 +503,10 @@ Issues, comments, labels, markers:
 | `issue.set_cycle` | `issue_id: uuid`, `cycle_id: uuid \| null` | `{}` |
 | `issue.set_milestone` | `issue_id: uuid`, `milestone_id: uuid \| null` | `{}` |
 | `issue.move` | `issue_id: uuid`, `project_id: uuid` | `{ "number": integer }`, the number in the new project |
+| `issue.delete` | `issue_id: uuid` | `{}` |
+| `issue.restore` (online) | `issue_id: uuid` | `{}` |
+| `issue.archive` | `issue_id: uuid` | `{}` |
+| `issue.unarchive` | `issue_id: uuid` | `{}` |
 | `comment.create` | `id: uuid7`, `issue_id: uuid`, `body: body`, `parent_id?: uuid \| null` (a reply) | `{}` |
 | `comment.edit` | `comment_id: uuid`, `body: body` | `{}` |
 | `comment.delete` | `comment_id: uuid` | `{}` |
@@ -569,6 +575,7 @@ Workspace, teams, projects, members (online; owners only, except `workspace.leav
 | `team_member.add` | `team_id: uuid`, `user_id: uuid` | `{}` |
 | `team_member.remove` | `team_id: uuid`, `user_id: uuid` | `{}` |
 | `team.set_cycle_settings` | `team_id: uuid`, and at least one of `cycles_enabled?: boolean`, `cycle_length_weeks?: 1..4`, `cycle_start_weekday?: 0..6` | `{}` |
+| `team.set_lifecycle_settings` | `team_id: uuid`, and at least one of `auto_close_months?`, `auto_archive_months?`: `1`, `3`, `6`, `9`, `12` or `null` (off) | `{}` |
 | `cycle.rename` | `cycle_id: uuid`, `name: name \| null` | `{}` |
 | `project.create` | `id: uuid7`, `team_id: uuid`, `name: name`, `prefix: prefix`, `access: access`, `member_ids?: uuid[]` (only when `access` is `private`) | `{}` |
 | `project.rename` | `project_id: uuid`, `name: name` | `{}` |
@@ -614,6 +621,7 @@ These are `applied` with `{}` (or their usual result) and write no `change` and 
 - `user.set_name` with the name the person already has.
 - `team.set_cycle_settings` that leaves every setting as it is; `cycle.rename` to the name the cycle already has.
 - `project.set_overview`, `milestone.update` and `project_update.edit` that leave every value as it is; `issue.set_milestone` to the milestone the issue has; `project.unarchive` of a project that is not archived.
+- `issue.delete` of an issue in the trash already; `issue.restore` of one that isn't; `issue.archive` of an archived one and `issue.unarchive` of one that isn't; `team.set_lifecycle_settings` that changes nothing.
 
 ## Rejection codes
 
@@ -830,7 +838,7 @@ What a client shows for an offline mutation before the server confirms it. The m
 
 After every applied pull and after every rejection or local drop, the client (while it has a confirmed copy, that is a stored cursor) walks the queue in order, keeping a set `C` of IDs created by the entries it keeps (`id` of `issue.create`, `comment.create`, `label.create`, `saved_view.create`, `team.create` and its `default_project.id`, `project.create`).
 
-An entry is **dangling** when one of its **anchors** is neither in the confirmed copy nor in `C`. A dangling entry is dropped, rolled back, and its notice shown (one per issue). Anchors are the IDs in its arguments that name an issue, comment, notification, project, team, cycle or saved view: `issue_id`, `related_issue_id`, `comment_id`, `notification_id`, `project_id`, `team_id`, `cycle_id`, `saved_view_id`, `parent_id` when not null. Not anchors: label and user IDs (the server checks those), the IDs an entry creates, `team_id: null`, and `project_id` / `team_id` of `saved_view.create` (a view of a lost project simply matches nothing). The `team_id` of `saved_view.set_sharing` is one: a person who lost the team can't share a view with it.
+An entry is **dangling** when one of its **anchors** is neither in the confirmed copy nor in `C`. A dangling entry is dropped, rolled back, and its notice shown (one per issue). Anchors are the IDs in its arguments that name an issue, comment, notification, project, team, cycle or saved view: `issue_id`, `related_issue_id`, `comment_id`, `notification_id`, `project_id`, `team_id`, `cycle_id`, `saved_view_id`, `parent_id` when not null. Not anchors: label and user IDs (the server checks those), the IDs an entry creates, `team_id: null`, and `project_id` / `team_id` of `saved_view.create` (a view of a lost project simply matches nothing). `issue.delete` and `issue.restore` have no anchors at all: the delete's own optimistic change takes the issue out of the view, and an issue being restored is in no copy, so the server alone decides. The `team_id` of `saved_view.set_sharing` is one: a person who lost the team can't share a view with it.
 
 Without a confirmed copy (before the first pull, after a `reset` or a schema change) every anchor would look missing, so the rule does not run: a rejection removes only the rejected entry, the server answers `not_found` for its dependants, and the next pull runs the rule.
 
@@ -981,6 +989,7 @@ Open points the earlier documents left, decided for protocol version 1.
 66. **Leaving and deleting a workspace** (#700). `workspace.leave`, `workspace.delete` and `workspace.restore` are online mutations. Leaving is a removal the person does to themselves, so their next pull is `404 not_found` and the client drops the copy, as for any removal. Deleting only **schedules**: `delete_after` on the `workspace` row, 14 days ahead, which syncs to every member as an upsert; until then nothing else changes. The typed name is checked on the server, so a stale or mistaken client can't delete by a click. The removal itself is the cleanup job's and writes **no** `change` rows: it deletes the workspace's change log with everything else, and a client's next pull gets `404 not_found`, as for a person who is no longer a member. The change writer is bypassed only there.
 67. **Favorites: `favorite.add`, `favorite.remove` and `favorite.move`** (#699). Offline, no Activity. A favorite is the person's **own row** in the user scope, `favorite { id, workspace_id, user_id, kind, target_id, position }`: the change has `user_id` and no project or team, also for a favorite of an issue. The row holds only the kind and id of something the person chose while they could see it, so it carries nothing of the target; a client lists a favorite only while the target is in its copy and visible to the person. So a lost project needs no purge of favorites, and a favorite comes back with the access. **Checks.** `favorite.add` needs the target visible to the person in this workspace (an issue or a project through its project, a saved view as they would receive it, a cycle through its team): else `not_found`. A target that is a favorite already is a [no-op](#no-ops); a list of 100 takes no more (`validation_failed`). `favorite.remove` needs no access to the target, and one that is no favorite is a no-op. `favorite.move` puts the favorite before the one of `before_target_id`, or last when that is `null` or gone, and numbers the list from 1; only rows whose `position` changes are written, and moving a favorite removed meanwhile is a [no-op](#no-ops). Deleting a saved view or an empty upcoming cycle deletes everyone's favorites of it, with their `delete`: nobody could remove them otherwise. A person's favorite mutations run one after another, so the limit and the numbering hold. An archived project is not listed. The web refuses a 101st itself and says why. Two with the same position (added on two devices at once) are ordered by id. **Older clients** ignore the entity; the web client's local schema version went to 15. It is not in the workspace export. The vector is [`31-favorites.json`](../../packages/shared/sync-vectors/31-favorites.json).
 68. **Nested filters in saved views** (#706). `saved_view.filters` has a third shape, `version: 3`, with groups, custom date ranges and the fields `team`, `milestone`, `parent` and `relation` ([data model](data-model.md#filters-version-3)). No new mutation, entity or rejection code: `saved_view.create` and `.update` take it in `filters`, and the server checks its limits there. A client writes `version: 2` whenever that can say the filter. A server from before #706 rejects a mutation with a v3 filter as `validation_failed` and the client rolls it back, so the server is deployed before the web app, as always. A client from before it reads a v3 row as `filters: {}` and applies no filter; the protocol version stays 1 and the web client's local schema version went up, so a persisted copy is read again. Vector 32.
+69. **Delete, restore and archive** (#697; [issue lifecycle](../product/issue-lifecycle.md)). Deleting is soft: `issue.deleted_at`. `issue.delete` (offline) sets it, detaches the sub-issues (`detached_parent_id` remembers the parent) and writes a `delete` for the issue and every row under it; `issue.restore` (online, because the trash is read from the server) writes an `upsert` for all of them again. There is no new message and no new `op`, so an older client drops and regains the rows as it does on a move, and the protocol version stays 1. The change writer is what keeps a deleted issue gone: it turns every change of its rows into a `delete`. The client's optimistic `issue.delete` removes the rows under the issue too. After 30 days a job removes the rows without writing changes: no copy holds them. `archived_at` is on the `issue` row: an archived issue stays in every copy, and clients leave it out of lists. `issue.set_status` with an open status also unarchives, with an `unarchived` entry. New Activity kinds: `archived`, `unarchived`, `deleted`, `restored`; an older web client reads them as invalid rows until it is reloaded, as decision 52 describes, and the local schema version went up. The team row carries `auto_close_months`, `auto_archive_months` and `lifecycle_settings_by`; `team.set_lifecycle_settings` is online and for owners. Vector `29-issue-lifecycle`.
 
 ## Left open
 

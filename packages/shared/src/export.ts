@@ -180,6 +180,8 @@ export const exportedIssueSchema = z.object({
   cycleId: z.uuid().nullable().default(null),
   /** The `id` of an entry of `milestones`. */
   milestoneId: z.uuid().nullable().default(null),
+  /** When the issue was archived. A file made before archiving has none: null. Issues in the trash are not exported. */
+  archivedAt: timestamp.nullable().default(null),
   createdAt: timestamp,
   updatedAt: timestamp,
   comments: z.array(exportedCommentSchema),

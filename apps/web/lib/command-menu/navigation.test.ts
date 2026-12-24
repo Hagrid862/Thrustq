@@ -26,6 +26,8 @@ describe('navigation commands', () => {
       'Go to Inbox',
       'Go to Search',
       'Go to My issues',
+      'Go to Archive',
+      'Go to Trash',
       'Go to team…',
       'Go to project…',
       'Go to Projects',
@@ -63,6 +65,8 @@ describe('navigation commands', () => {
       'Go to Inbox',
       'Go to Search',
       'Go to My issues',
+      'Go to Archive',
+      'Go to Trash',
       'Go to Projects',
       'Go to Members',
     ]);

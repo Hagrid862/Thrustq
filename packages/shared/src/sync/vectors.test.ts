@@ -38,6 +38,7 @@ describe('the sync test vectors', () => {
       '30-delete-workspace.json',
       '31-favorites.json',
       '32-saved-view-nested-filters.json',
+      '33-issue-lifecycle.json',
       '4-moved-into-private.json',
       '5-concurrent-status.json',
       '6-offline-create.json',

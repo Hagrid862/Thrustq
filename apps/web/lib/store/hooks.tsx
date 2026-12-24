@@ -23,6 +23,7 @@ import {
   Query,
   type ReactionGroup,
   Selection,
+  selectArchivedIssueIds,
   selectCommentAuthor,
   selectCycleByNumber,
   selectCycleProgress,
@@ -152,6 +153,11 @@ export function useProjectByPrefix(prefix: string, userId: string | null | undef
   return useQuery(`project-prefix:${prefix}:${userId}`, (query) =>
     userId ? selectProjectByPrefix(query, prefix, userId) : undefined,
   );
+}
+
+/** The archived issues of every project the person sees, the last archived first. */
+export function useArchivedIssueIds(): string[] {
+  return useQuery('archived-issues', selectArchivedIssueIds);
 }
 
 /** How many issues a project holds, in every status. */

@@ -157,6 +157,13 @@ export const ownerCases: readonly OwnerCase[] = [
     namesRow: true,
   },
   {
+    name: 'team.set_lifecycle_settings',
+    denied: (world) => ({ team_id: world.ids.teamT, auto_close_months: 1 }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, auto_archive_months: 3 }),
+    namesRow: true,
+  },
+  {
     name: 'cycle.rename',
     denied: (world) => ({ cycle_id: world.ids.cycleT, name: 'zq-hijacked cycle name' }),
     sees: () => inTeamT,

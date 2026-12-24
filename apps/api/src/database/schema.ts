@@ -32,6 +32,8 @@ import {
   issueRelationTypeSchema,
   issueStatusSchema,
   type LabelColor,
+  LIFECYCLE_MONTHS,
+  type LifecycleMonths,
   labelColorSchema,
   MARKDOWN_MAX_LENGTH,
   NAME_MAX_LENGTH,
@@ -256,6 +258,12 @@ export const team = pgTable(
     cycleStartWeekday: smallint().notNull().default(CYCLE_DEFAULT_START_WEEKDAY),
     /** The owner who last changed the cycle settings: the person named by a rollover's Activity entry (P3). */
     cycleSettingsBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    /** Close open issues after this many months without activity; null is off (`team.set_lifecycle_settings`). */
+    autoCloseMonths: smallint().$type<LifecycleMonths>(),
+    /** Archive closed issues after this many months without activity; null is off. */
+    autoArchiveMonths: smallint().$type<LifecycleMonths>(),
+    /** The owner who last changed them: the actor of the job's Activity entries. */
+    lifecycleSettingsBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -266,6 +274,8 @@ export const team = pgTable(
       sql`${t.cycleLengthWeeks} between ${number(CYCLE_LENGTH_WEEKS_MIN)} and ${number(CYCLE_LENGTH_WEEKS_MAX)}`,
     ),
     check('team_cycle_start_weekday_check', sql`${t.cycleStartWeekday} between 0 and 6`),
+    check('team_auto_close_months_check', sql`${t.autoCloseMonths} in (${sql.raw(LIFECYCLE_MONTHS.join(', '))})`),
+    check('team_auto_archive_months_check', sql`${t.autoArchiveMonths} in (${sql.raw(LIFECYCLE_MONTHS.join(', '))})`),
     // The target of the composite foreign key that keeps a project in its team's workspace.
     unique('team_id_workspace_id_unique').on(t.id, t.workspaceId),
     // The Triage project belongs to this team. Deferred in the migration.
@@ -538,7 +548,8 @@ export const dueDateKey = (dueDate: SQLWrapper, none: 'infinity' | '-infinity'):
 
 /**
  * The issue ID (`WEB-42`) is the project's prefix and `number`, and is not stored. The writer takes `number` from
- * `project.nextIssueNumber` and inserts the matching `issueAlias` in the same transaction. Issues are never deleted.
+ * `project.nextIssueNumber` and inserts the matching `issueAlias` in the same transaction. A deleted issue keeps its row, with
+ * `deletedAt`, until the purge job removes it; its number is never given out again.
  */
 export const issue = pgTable(
   'issue',
@@ -571,6 +582,19 @@ export const issue = pgTable(
     cycleId: uuid().references(() => cycle.id, { onDelete: 'restrict' }),
     /** One of the project's milestones: `issue_milestone_fk`. */
     milestoneId: uuid(),
+    /** Set while the issue is archived: it leaves the lists and boards, and stays readable. */
+    archivedAt: timestamp({ withTimezone: true }),
+    /**
+     * Set while the issue is in the trash (`issue.delete`). It is then gone for every read but the trash's, and the
+     * purge job removes it after `ISSUE_TRASH_DAYS`.
+     */
+    deletedAt: timestamp({ withTimezone: true }),
+    deletedBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    /**
+     * The parent the issue lost because that parent went to the trash: restoring either puts the link back. No foreign
+     * key: the parent may be purged.
+     */
+    detachedParentId: uuid(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -583,6 +607,9 @@ export const issue = pgTable(
       foreignColumns: [milestone.id, milestone.projectId],
     }).onDelete('restrict'),
     index('issue_milestone_id_idx').on(t.milestoneId).where(sql`${t.milestoneId} is not null`),
+    // The trash, newest first, and what the purge takes.
+    index('issue_deleted_at_id_idx').on(t.deletedAt, t.id).where(sql`${t.deletedAt} is not null`),
+    index('issue_detached_parent_id_idx').on(t.detachedParentId).where(sql`${t.detachedParentId} is not null`),
     // The target of the parent foreign key.
     unique('issue_id_project_id_unique').on(t.id, t.projectId),
     foreignKey({

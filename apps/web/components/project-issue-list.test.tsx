@@ -15,6 +15,11 @@ import { fakeEngine, pulled } from './list-view-testing';
 import { ProjectIssueList } from './project-issue-list';
 
 const createIssue = vi.hoisted(() => ({ open: vi.fn() }));
+// The "⋯" menu and `⌘K` can leave the page (deleting and duplicating an issue), so they ask for the router.
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => createIssue }));
 
 const issueId = (n: number) => id(`1${n.toString(16).padStart(5, '0')}`);

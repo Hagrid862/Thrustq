@@ -4,6 +4,7 @@
  * they can see, not archived). "Invite people" is an action, not a page: it is in `command-menu-navigation.tsx`.
  */
 import {
+  IconArchive,
   IconBell,
   IconFilter2,
   IconInbox,
@@ -12,6 +13,7 @@ import {
   IconSquareRounded,
   IconStack2,
   IconStar,
+  IconTrash,
   IconUserCircle,
   IconUsers,
 } from '@tabler/icons-react';
@@ -176,6 +178,22 @@ export function navigationCommands(options: NavigationOptions): Command[] {
       shortcut: 'go.my-issues',
       keywords: ['assigned', 'mine'],
       run: open(routes.myIssues(workspace)),
+    },
+    {
+      id: 'go:archive',
+      title: 'Go to Archive',
+      group: 'navigation',
+      icon: IconArchive,
+      keywords: ['archived'],
+      run: open(routes.archive(workspace)),
+    },
+    {
+      id: 'go:trash',
+      title: 'Go to Trash',
+      group: 'navigation',
+      icon: IconTrash,
+      keywords: ['deleted', 'restore'],
+      run: open(routes.trash(workspace)),
     },
   ];
   if (targets.teams.length > 0) {

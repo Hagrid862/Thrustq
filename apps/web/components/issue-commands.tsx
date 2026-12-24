@@ -1,11 +1,14 @@
 'use client';
 
 import {
+  IconArchive,
+  IconArchiveOff,
   IconArrowsExchange,
   IconBell,
   IconBellOff,
   IconCircleDashed,
   IconCopy,
+  IconCopyPlus,
   IconFlag,
   IconGitBranch,
   IconInbox,
@@ -15,6 +18,7 @@ import {
   IconSparkles,
   IconSquareRounded,
   IconTag,
+  IconTrash,
   IconUser,
   IconUserPlus,
 } from '@tabler/icons-react';
@@ -26,7 +30,7 @@ import {
   type MutationName,
   type SyncRow,
 } from '@thrustq/shared';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type {
   Command,
   CommandGroupId,
@@ -44,6 +48,7 @@ import {
 import { issueKey } from '../lib/issue/issue-key';
 import { useIssueArchived } from '../lib/issue/use-archived';
 import { type IssueCopy, useIssueCopy } from '../lib/issue/use-issue-copy';
+import { type IssueLifecycle, useIssueLifecycle } from '../lib/issue/use-issue-lifecycle';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { subscriptionText, useIsSubscribed } from '../lib/notification/use-subscription';
 import { useShortcut } from '../lib/shortcuts/hooks';
@@ -61,6 +66,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
 import { useRegisterCommands } from './command-menu-provider';
 import { useCycleChoices } from './cycle-picker';
+import { DeleteIssueDialog } from './delete-issue-dialog';
 import { Icon } from './icon';
 import { parentCommands, useParentSteps } from './issue-parent-commands';
 import { relationCommands, useRelationSteps } from './issue-relation-commands';
@@ -436,6 +442,57 @@ export function issueCommands({
 }
 
 /**
+ * Duplicate, archive and delete (#697). Each acts on `Enter` (delete after its question), so only the start of its
+ * title finds it: never a word of an issue's title.
+ */
+export function lifecycleCommands({
+  displayId,
+  lifecycle,
+  requestDelete,
+}: {
+  displayId: string;
+  lifecycle: IssueLifecycle;
+  /** Opens the confirmation, once the menu is gone. */
+  requestDelete: () => void;
+}): Command[] {
+  const command = (id: string, title: string, icon: Command['icon'], action: () => void): Command => ({
+    id: `issue-actions:${id}`,
+    title,
+    group: 'issue',
+    icon,
+    reference: displayId,
+    titleStartOnly: true,
+    run: (menu) => {
+      menu.close();
+      action();
+    },
+  });
+  const duplicate = command('duplicate', 'Duplicate issue', IconCopyPlus, () => lifecycle.duplicate(false));
+  const withSubIssues = command('duplicate-all', 'Duplicate with sub-issues', IconCopyPlus, () =>
+    lifecycle.duplicate(true),
+  );
+  return [
+    duplicate,
+    ...(lifecycle.subIssues > 0 ? [withSubIssues] : []),
+    lifecycle.archived
+      ? command('unarchive', 'Unarchive issue', IconArchiveOff, lifecycle.unarchive)
+      : command('archive', 'Archive issue', IconArchive, lifecycle.archive),
+    {
+      id: 'issue-actions:delete',
+      title: 'Delete issue…',
+      group: 'issue',
+      icon: IconTrash,
+      reference: displayId,
+      titleStartOnly: true,
+      run: (menu) => {
+        menu.close();
+        menu.afterClose(requestDelete);
+      },
+    },
+  ];
+}
+
+/**
  * Copy issue ID, Copy link, Copy git branch name and Copy prompt (F18, #127; #693): they read the local copy, so unlike
  * the edits they are listed offline and while sync is stopped. Copy issue ID and the branch name are left out until the
  * server has numbered the issue.
@@ -501,6 +558,9 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
   const { canEdit, mutate } = useIssueMutation();
   const archived = useIssueArchived(issueId);
   const moving = useMoveIssue(issueId ?? '');
+  const lifecycle = useIssueLifecycle(issueId ?? '', workspace);
+  // The issue the question was asked about, so a change of the selected row can't move it to another.
+  const [deleting, setDeleting] = useState<{ id: string; key: string } | null>(null);
   const choices = useCycleChoices(issue?.project_id, issue?.cycle_id ?? null);
 
   const copy = useIssueCopy(issueId, workspace);
@@ -530,6 +590,11 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
           }),
           ...(relationSteps ? relationCommands({ displayId, steps: relationSteps }) : []),
           ...(parentSteps ? parentCommands({ displayId, steps: parentSteps }) : []),
+          ...lifecycleCommands({
+            displayId,
+            lifecycle,
+            requestDelete: () => setDeleting({ id: issue.id, key: displayId }),
+          }),
         ]
       : [];
     // An archived project is read-only; following an issue changes nothing in it, so that stays.
@@ -554,7 +619,23 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
     moving.request,
     relationSteps,
     parentSteps,
+    lifecycle,
   ]);
 
-  return { source, copy, dialog: moving.dialog };
+  const dialog = (
+    <>
+      {moving.dialog}
+      <DeleteIssueDialog
+        open={deleting !== null && deleting.id === issueId}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+        title={`Delete ${deleting?.key}?`}
+        count={1}
+        subIssues={lifecycle.subIssues}
+        onConfirm={lifecycle.remove}
+      />
+    </>
+  );
+  return { source, copy, dialog };
 }

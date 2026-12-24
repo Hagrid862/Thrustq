@@ -25,6 +25,7 @@ const libs = sources('lib');
 const ONLINE_ONLY = [
   'cycle.rename',
   'issue.move',
+  'issue.restore',
   'label.create',
   'milestone.create',
   'milestone.delete',
@@ -43,6 +44,7 @@ const ONLINE_ONLY = [
   'team.create',
   'team.rename',
   'team.set_cycle_settings',
+  'team.set_lifecycle_settings',
   'team_member.add',
   'team_member.remove',
   'user.set_name',

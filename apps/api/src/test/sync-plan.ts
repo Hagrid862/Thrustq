@@ -176,7 +176,8 @@ export interface Planned {
   readonly mustReject?: boolean;
 }
 
-type Maker = (p: Planner, userId: string) => Omit<Planned, 'userId'> | null;
+/** A maker may name the sender itself, for a mutation that only one person can make: an author, a view's owner. */
+type Maker = (p: Planner, userId: string) => (Omit<Planned, 'userId'> & { userId?: string }) | null;
 
 const STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'] as const;
 const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
@@ -248,10 +249,15 @@ class Planner {
     return this.world.rows.team_member.filter((row) => row.team_id === teamId).map((row) => row.user_id);
   }
 
-  /** An issue the person can see (nine times in ten), else any issue of the workspace. */
+  /** The issues that are not in the trash: what a client holds. */
+  live() {
+    return this.issues().filter((row) => !this.world.deletedIssueIds.has(row.id));
+  }
+
+  /** An issue the person can see and that is not in the trash (nine times in ten), else any issue of the workspace. */
   issueFor(userId: string) {
     const seen = this.sees(userId);
-    const own = this.issues().filter((row) => seen.has(row.project_id));
+    const own = this.live().filter((row) => seen.has(row.project_id));
     return this.rng.maybePick(this.rng.chance(0.9) && own.length > 0 ? own : this.issues());
   }
 
@@ -276,6 +282,11 @@ class Planner {
 
   title() {
     return `Title ${this.rng.hex(6)}`;
+  }
+
+  /** The one who owns the row (eight times in ten), if a current member; else whoever was going to send. */
+  asOwner(ownerId: string, userId: string): string {
+    return this.rng.chance(0.8) && this.members.includes(ownerId) ? ownerId : userId;
   }
 }
 
@@ -309,6 +320,28 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [4, field('issue.set_title', (p) => ({ title: p.title() }))],
+  // The life of an issue (#697): deleted and restored, archived and unarchived. Restore mostly names one in the trash,
+  // and unarchive one that is archived.
+  [3, field('issue.delete', () => ({}))],
+  [
+    4,
+    (p, userId) => {
+      const seen = p.sees(userId);
+      const trashed = p.issues().filter((row) => p.world.deletedIssueIds.has(row.id) && seen.has(row.project_id));
+      const target = p.rng.chance(0.9) && trashed.length > 0 ? p.rng.pick(trashed) : p.issueFor(userId);
+      return target ? { name: 'issue.restore', args: { issue_id: target.id } } : null;
+    },
+  ],
+  [3, field('issue.archive', () => ({}))],
+  [
+    2,
+    (p, userId) => {
+      const seen = p.sees(userId);
+      const archived = p.issues().filter((row) => row.archived_at !== null && seen.has(row.project_id));
+      const target = p.rng.chance(0.85) && archived.length > 0 ? p.rng.pick(archived) : p.issueFor(userId);
+      return target ? { name: 'issue.unarchive', args: { issue_id: target.id } } : null;
+    },
+  ],
   [
     4,
     field('issue.set_description', (p, issueId) => {
@@ -431,16 +464,22 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
   [
     3,
     (p, userId) => {
-      const comments = p.world.rows.comment.filter((row) => p.issues().some((issue) => issue.id === row.issue_id));
+      const comments = p.world.rows.comment.filter((row) => p.live().some((issue) => issue.id === row.issue_id));
       const own = comments.filter((row) => row.author_id === userId);
       const target = p.rng.maybePick(p.rng.chance(0.7) && own.length > 0 ? own : comments);
-      return target ? { name: 'comment.edit', args: { comment_id: target.id, body: `Edited ${p.rng.hex(6)}` } } : null;
+      return target
+        ? {
+            userId: p.asOwner(target.author_id, userId),
+            name: 'comment.edit',
+            args: { comment_id: target.id, body: `Edited ${p.rng.hex(6)}` },
+          }
+        : null;
     },
   ],
   [
     2,
     (p, userId) => {
-      const comments = p.world.rows.comment.filter((row) => p.issues().some((issue) => issue.id === row.issue_id));
+      const comments = p.world.rows.comment.filter((row) => p.live().some((issue) => issue.id === row.issue_id));
       const own = comments.filter((row) => row.author_id === userId);
       const target = p.rng.maybePick(p.rng.chance(0.7) && own.length > 0 ? own : comments);
       return target ? { name: 'comment.delete', args: { comment_id: target.id } } : null;
@@ -464,7 +503,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
   [
     2,
     (p) => {
-      const comments = p.world.rows.comment.filter((row) => p.issues().some((issue) => issue.id === row.issue_id));
+      const comments = p.world.rows.comment.filter((row) => p.live().some((issue) => issue.id === row.issue_id));
       const target = p.rng.maybePick(comments.filter((row) => row.parent_id === null));
       return target
         ? { name: 'comment.set_resolved', args: { comment_id: target.id, resolved: p.rng.chance(0.7) } }
@@ -635,7 +674,8 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     (p, userId) => {
       const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
       const own = views.filter((row) => row.user_id === userId);
-      const target = p.rng.maybePick(p.rng.chance(0.9) && own.length > 0 ? own : views);
+      // Without a view of their own, mostly something else: another's is `not_found`.
+      const target = p.rng.maybePick(p.rng.chance(0.9) ? own : views);
       if (!target) return null;
       const display = p.rng.chance(0.2)
         ? null
@@ -654,12 +694,17 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     (p, userId) => {
       const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
       const own = views.filter((row) => row.user_id === userId);
-      const target = p.rng.maybePick(p.rng.chance(0.9) && own.length > 0 ? own : views);
+      // Mostly one with a team of its own to share with: a my_issues view has none.
+      const homed = own.filter((row) => row.scope !== 'my_issues');
+      const target = p.rng.maybePick(
+        p.rng.chance(0.8) && homed.length > 0 ? homed : p.rng.chance(0.5) && own.length > 0 ? own : views,
+      );
       if (!target) return null;
       const projectTeam = p.world.rows.project.find((row) => row.id === target.project_id)?.team_id;
       const home = target.scope === 'team' ? target.team_id : projectTeam;
       const team = p.rng.chance(0.85) ? home : p.rng.maybePick(p.teams())?.id;
       return {
+        userId: p.asOwner(target.user_id, userId),
         name: 'saved_view.set_sharing',
         args: { saved_view_id: target.id, team_id: p.rng.chance(0.3) ? null : (team ?? null) },
       };
@@ -752,9 +797,11 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    1,
+    2,
     (p, userId) => {
-      const target = p.inProjectFor(userId, p.world.rows.project_update);
+      // Mostly the person's own: another's is for owners.
+      const own = p.world.rows.project_update.filter((row) => row.author_id === userId);
+      const target = p.inProjectFor(userId, p.rng.chance(0.8) && own.length > 0 ? own : p.world.rows.project_update);
       return target ? { name: 'project_update.delete', args: { project_update_id: target.id } } : null;
     },
   ],
@@ -911,6 +958,18 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [2, (p) => ({ name: 'workspace.rename', args: { name: `Workspace ${p.rng.hex(4)}` } })],
+  [
+    1,
+    (p) => {
+      const team = p.rng.maybePick(p.teams());
+      if (!team) return null;
+      const months = () => p.rng.pick([null, 1, 3, 6] as const);
+      return {
+        name: 'team.set_lifecycle_settings',
+        args: { team_id: team.id, auto_close_months: months(), auto_archive_months: months() },
+      };
+    },
+  ],
   [1, () => ({ name: 'workspace.leave', args: {} })],
   [
     2,

@@ -73,18 +73,34 @@ const issueOrder = { compare: compareIssues, watch: ['priority', 'created_at'] }
  */
 export const INDEX_DEFINITIONS = {
   /** `project_id:status`. */
-  issuesByProjectStatus: group({ entity: 'issue', key: (row) => `${row.project_id}:${row.status}`, ...issueOrder }),
+  issuesByProjectStatus: group({
+    entity: 'issue',
+    key: (row) => (row.archived_at ? null : `${row.project_id}:${row.status}`),
+    ...issueOrder,
+  }),
   /** `assignee_id:status`; unassigned issues are left out. */
   issuesByAssigneeStatus: group({
     entity: 'issue',
-    key: (row) => (row.assignee_id ? `${row.assignee_id}:${row.status}` : null),
+    key: (row) => (row.assignee_id && !row.archived_at ? `${row.assignee_id}:${row.status}` : null),
     ...issueOrder,
   }),
   /** `cycle_id:status`; issues in no cycle are left out. A cycle's list, board and progress read these groups. */
   issuesByCycleStatus: group({
     entity: 'issue',
-    key: (row) => (row.cycle_id ? `${row.cycle_id}:${row.status}` : null),
+    key: (row) => (row.cycle_id && !row.archived_at ? `${row.cycle_id}:${row.status}` : null),
     ...issueOrder,
+  }),
+  // Archived issues (#697) are in none of the three groups above, so no list or board shows them. They still count in
+  // progress, and the Archive lists them.
+  /** `project_id:status`. */
+  archivedByProjectStatus: group({
+    entity: 'issue',
+    key: (row) => (row.archived_at ? `${row.project_id}:${row.status}` : null),
+  }),
+  /** `cycle_id:status`. */
+  archivedByCycleStatus: group({
+    entity: 'issue',
+    key: (row) => (row.archived_at && row.cycle_id ? `${row.cycle_id}:${row.status}` : null),
   }),
   /** Sub-issues of an issue, oldest first: the order they were broken down in, and where the next one is added. */
   issuesByParent: group({ entity: 'issue', key: (row) => row.parent_id, compare: compareCreated }),

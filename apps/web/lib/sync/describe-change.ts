@@ -77,6 +77,10 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'issue.set_cycle': (query, args) => `Cycle of ${issueName(query, args.issue_id)}`,
   'issue.set_milestone': (query, args) => `Milestone of ${issueName(query, args.issue_id)}`,
   'issue.move': (query, args) => `Move of ${issueName(query, args.issue_id)} to another project`,
+  'issue.delete': (query, args) => `Deletion of ${issueName(query, args.issue_id)}`,
+  'issue.restore': (query, args) => `Restoring of ${issueName(query, args.issue_id)}`,
+  'issue.archive': (query, args) => `Archiving of ${issueName(query, args.issue_id)}`,
+  'issue.unarchive': (query, args) => `Unarchiving of ${issueName(query, args.issue_id)}`,
   'issue_relation.add': (query, args) => `New relation of ${issueName(query, args.issue_id)}`,
   'issue_relation.remove': (query, args) => `Removal of a relation of ${issueName(query, args.issue_id)}`,
   'comment.create': (query, args) =>
@@ -118,6 +122,7 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'team_member.add': () => 'New member of a team',
   'team_member.remove': () => 'Removal of a team member',
   'team.set_cycle_settings': () => 'Cycle settings of a team',
+  'team.set_lifecycle_settings': () => 'Auto-close and auto-archive of a team',
   'cycle.rename': () => 'New name of a cycle',
   'project.create': (_, args) => `New project${named(text(args.name))}`,
   'project.rename': () => 'New name of a project',

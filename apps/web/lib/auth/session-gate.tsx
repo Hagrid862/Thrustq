@@ -4,6 +4,7 @@ import { type ReactNode, useEffect } from 'react';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
 import { registerShellWorker } from '../offline/register';
+import { pushOwner } from '../push/owner';
 import { safeReportError } from '../report-error';
 import { askAndForgetOthers, tellDiscarded } from './forget-others';
 import { signInRoute } from './return-to';
@@ -20,6 +21,8 @@ type Props = {
   navigate?: (path: string) => void;
   /** For tests. Starts the offline shell (#457) for a confirmed session. Defaults to `registerShellWorker`. */
   keepShell?: () => unknown;
+  /** For tests. Keeps this browser's web push (#704) with the confirmed session. Defaults to `refreshPush`. */
+  keepPush?: (userId: string) => unknown;
   children: ReactNode;
 };
 
@@ -28,6 +31,14 @@ const replace = (path: string) => window.location.replace(path);
 /** The answer of `GET /api/auth/me` for someone signed in but in no workspace. */
 const hasNoWorkspace = (me: unknown) =>
   typeof me === 'object' && me !== null && 'workspace' in me && me.workspace === null;
+
+/** The person of the answer of `GET /api/auth/me`. */
+const userIdOf = (me: unknown) => (me as { user?: { id?: string } } | null)?.user?.id;
+
+/** Only a browser with push on loads the code for it. */
+function keepPushCurrent(userId: string) {
+  if (pushOwner()) void import('../push/push').then((push) => push.refreshPush(userId));
+}
 
 /**
  * `GET /api/auth/me`: a 401 sends the person to sign-in, back to this page afterwards (`redirectToSignIn`). A session
@@ -51,6 +62,7 @@ export function SessionGate({
   check = checkSession,
   navigate = replace,
   keepShell = registerShellWorker,
+  keepPush = keepPushCurrent,
   children,
 }: Props) {
   useEffect(() => {
@@ -63,6 +75,8 @@ export function SessionGate({
         tellDiscarded();
         // Signed in, in a workspace: from now on a reload opens this app without the network (#457).
         keepShell();
+        const userId = userIdOf(me);
+        if (userId) keepPush(userId);
       },
       (error: unknown) => {
         // Signed out is handled by the client. Offline or a server error must not lock the person out.
@@ -72,7 +86,7 @@ export function SessionGate({
     return () => {
       active = false;
     };
-  }, [check, navigate, keepShell]);
+  }, [check, navigate, keepShell, keepPush]);
 
   // Signed out in another tab: this tab's copy is deleted under it, so leave at once instead of at the next request.
   useEffect(() => onSignedOutElsewhere(() => navigate(signInRoute)), [navigate]);

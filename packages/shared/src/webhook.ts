@@ -18,6 +18,14 @@ export const webhookEventSchema = z.enum([
 
 export type WebhookEvent = z.infer<typeof webhookEventSchema>;
 
+/**
+ * What is sent: Thrustq's signed JSON, or a short message in the shape a Slack, Discord or Microsoft Teams incoming
+ * webhook takes (#707). It is chosen when the webhook is made and never changes.
+ */
+export const webhookFormatSchema = z.enum(['json', 'slack', 'discord', 'teams']);
+
+export type WebhookFormat = z.infer<typeof webhookFormatSchema>;
+
 /** The longest `url`, in characters. */
 export const WEBHOOK_URL_MAX_LENGTH = 2048;
 
@@ -45,11 +53,16 @@ const webhookEventsSchema = z
   .max(webhookEventSchema.options.length)
   .refine((events) => new Set(events).size === events.length, 'Each event can be listed once');
 
-/** `POST /api/webhooks`. `teamId` null (or left out) is the whole workspace. */
+/**
+ * `POST /api/webhooks`. `teamId` null (or left out) is the whole workspace, `format` left out is `json`. A chat webhook
+ * leaves out private projects unless `includePrivate` is true; a `json` one sends what its maker sees, as ever.
+ */
 export const createWebhookSchema = z.strictObject({
   url: webhookUrlSchema,
   events: webhookEventsSchema,
   teamId: z.uuid().nullable().optional(),
+  format: webhookFormatSchema.optional(),
+  includePrivate: z.boolean().optional(),
 });
 
 export type CreateWebhook = z.infer<typeof createWebhookSchema>;
@@ -67,6 +80,7 @@ export const updateWebhookSchema = z
     events: webhookEventsSchema,
     teamId: z.uuid().nullable(),
     enabled: z.boolean(),
+    includePrivate: z.boolean(),
     /** Not a field of the webhook: see above. */
     confirmedUrl: z.string().max(WEBHOOK_URL_MAX_LENGTH),
   })
@@ -85,7 +99,11 @@ export const WEBHOOK_EDITOR_NOT_OWNER_REASON =
 /** One webhook as an owner sees it. Never the secret, in any form. */
 export const webhookSchema = z.object({
   id: z.uuid(),
+  /** The address of a chat webhook holds its secret: only its host, last 4 characters and a fingerprint are here. */
   url: z.string(),
+  format: webhookFormatSchema,
+  /** Whether a chat webhook sends issues of private projects. False for `json`, which this does not narrow. */
+  includePrivate: z.boolean(),
   events: z.array(webhookEventSchema),
   /** Null: the whole workspace. */
   teamId: z.uuid().nullable(),

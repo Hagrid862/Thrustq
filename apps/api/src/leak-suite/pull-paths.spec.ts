@@ -72,7 +72,7 @@ const READ_PATHS: readonly ReadPath[] = [
   { name: 'saved views: the owner’s, or the people of the team they are shared with', reads: entities('saved_view') },
   {
     name: 'Inbox, subscriptions and notification switches: the person’s own, and only about issues they see',
-    reads: entities('notification', 'issue_subscription', 'notification_preference'),
+    reads: entities('notification', 'issue_subscription', 'issue_reminder', 'notification_preference'),
   },
   { name: 'collapsed list groups: the person’s own setting', reads: entities('group_collapse') },
   { name: 'favorites: the person’s own list', reads: entities('favorite') },

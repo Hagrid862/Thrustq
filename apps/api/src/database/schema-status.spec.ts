@@ -1,4 +1,4 @@
-// Team statuses (#714) in the database: what the two triggers of `0050_team-statuses` hold for every writer, the sync
+// Team statuses (#714) in the database: what the two triggers of `0054_team-statuses` hold for every writer, the sync
 // handlers or not (GitHub automation, auto-close, imports, moves).
 import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';

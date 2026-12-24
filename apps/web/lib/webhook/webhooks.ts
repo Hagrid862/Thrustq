@@ -5,6 +5,7 @@ import type {
   WebhookDelivery,
   WebhookDeliveryEvent,
   WebhookEvent,
+  WebhookFormat,
   WebhookWithSecret,
 } from '@thrustq/shared';
 import { api } from '../api/client';
@@ -29,6 +30,24 @@ export const EVENT_CHOICES: readonly { value: WebhookEvent; label: string; hint:
   { value: 'comment.updated', label: 'Comment edited', hint: 'A comment is edited.' },
   { value: 'comment.deleted', label: 'Comment deleted', hint: 'A comment is deleted.' },
 ];
+
+/** What a webhook can send, in the order of the form. */
+export const FORMAT_CHOICES: readonly { value: WebhookFormat; label: string }[] = [
+  { value: 'json', label: 'JSON' },
+  { value: 'slack', label: 'Slack' },
+  { value: 'discord', label: 'Discord' },
+  { value: 'teams', label: 'Teams' },
+];
+
+/** Where the address of a chat webhook comes from. */
+export const CHAT_URL_HINTS: Record<Exclude<WebhookFormat, 'json'>, string> = {
+  slack: 'The incoming webhook URL of a Slack app. It is stored and not shown again.',
+  discord: 'The webhook URL from a Discord channel’s Integrations settings. It is stored and not shown again.',
+  teams: 'The URL of a Teams “Workflows” webhook for a channel. It is stored and not shown again.',
+};
+
+export const formatLabel = (format: WebhookFormat) =>
+  FORMAT_CHOICES.find((choice) => choice.value === format)?.label ?? format;
 
 /** The name of an event in the log: the six events, and the test event. */
 export function eventLabel(type: WebhookDeliveryEvent): string {
@@ -181,6 +200,7 @@ const SKIPPED: Record<string, string> = {
   left_team: 'the issue has left the webhook’s team',
   gone: 'the event no longer exists',
   not_visible: 'the person who made the webhook can’t see it',
+  private_project: 'the issue is in a private project',
 };
 
 function skipText(error: string | null): string {

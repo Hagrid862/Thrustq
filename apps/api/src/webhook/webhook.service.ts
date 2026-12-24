@@ -16,13 +16,15 @@ import { type Actor, PermissionService } from '../permission/permission.service.
 import { WebhookDelivery } from './webhook-delivery.service.js';
 import { formerOwners } from './webhook-owners.js';
 import { createWebhookSecret, encryptWebhookSecret, WEBHOOK_SECRET_KEY } from './webhook-secret.js';
-import { webhookUrlProblem } from './webhook-url.js';
+import { shownWebhookUrl, webhookUrlProblem } from './webhook-url.js';
 
 /** The row as the API shows it: no secret in any form, dates as ISO strings. */
 export function toWebhook(row: Omit<WebhookRow, 'secretEncrypted' | 'workspaceId'>): Webhook {
   return {
     id: row.id,
-    url: row.url,
+    url: shownWebhookUrl(row.url, row.format),
+    format: row.format,
+    includePrivate: row.includePrivate,
     events: row.events,
     teamId: row.teamId,
     enabled: row.enabled,
@@ -84,6 +86,8 @@ export class WebhookService {
         url,
         events: input.events,
         teamId,
+        format: input.format ?? 'json',
+        includePrivate: (input.format ?? 'json') !== 'json' && input.includePrivate === true,
         secretEncrypted: encryptWebhookSecret(this.key, id, secret),
         // Delivery (#443) sends what happens from now on, never the history.
         changeSeq: await this.currentSeq(tx, actor.workspaceId),
@@ -117,8 +121,11 @@ export class WebhookService {
   async update(userId: string, webhookId: string, input: UpdateWebhook): Promise<Webhook> {
     return this.database.transaction(async (tx) => {
       const actor = await this.ownerActor(tx, userId);
-      const url = input.url === undefined ? undefined : this.canonicalUrl(input.url);
       const current = await this.lock(tx, actor, webhookId);
+      // A chat webhook's address is answered masked: sent back as it was read, it is not a new address.
+      const masked = current.format !== 'json' && input.url === shownWebhookUrl(current.url, current.format);
+      const sent = masked ? undefined : input.url;
+      const url = sent === undefined ? undefined : this.canonicalUrl(sent);
       if (input.teamId) await this.permissions.assertCanSeeTeam(tx, actor, input.teamId);
       if (input.enabled === false && current.enabled) await this.delivery.queueBeforePause(tx, webhookId);
       // A webhook turned back on sends what happens from then on: what happened while it was off is not replayed.
@@ -127,7 +134,7 @@ export class WebhookService {
       // visibility from the first event on. They also stand in for a former owner who had set its address or secret.
       // Without that the delivery job would turn it off again within 10 seconds.
       const former = resumed ? await formerOwners(this.permissions, tx, current) : [];
-      if (former.length > 0 && input.confirmedUrl !== (url ?? current.url)) {
+      if (former.length > 0 && input.confirmedUrl !== shownWebhookUrl(url ?? current.url, current.format)) {
         throw new ConflictException(
           'Someone who made this webhook or set its address or secret is no longer an owner. Check the address, then confirm to turn it on.',
         );
@@ -144,20 +151,21 @@ export class WebhookService {
         await this.delivery.giveUpWaiting(tx, webhookId);
       // Another address, or a fresh start: a `429`'s wait and the slowness were about what was there before.
       const startsAfresh = resumed || moved;
-      const [row] = await tx
-        .update(webhook)
-        .set({
-          ...this.standIn(current, former, userId),
-          ...(url !== undefined && { url }),
-          ...(moved && { urlSetBy: userId }),
-          ...(input.events !== undefined && { events: input.events }),
-          ...(input.teamId !== undefined && { teamId: input.teamId }),
-          ...(input.enabled !== undefined && { enabled: input.enabled, disabledReason: null }),
-          ...(resumed && { changeSeq: await this.currentSeq(tx, actor.workspaceId), consecutiveFailures: 0 }),
-          ...(startsAfresh && { heldUntil: null, limitedSince: null, slow: false }),
-        })
-        .where(eq(webhook.id, webhookId))
-        .returning();
+      const values = {
+        ...this.standIn(current, former, userId),
+        ...(url !== undefined && { url }),
+        ...(moved && { urlSetBy: userId }),
+        ...(input.events !== undefined && { events: input.events }),
+        ...(input.includePrivate !== undefined &&
+          current.format !== 'json' && { includePrivate: input.includePrivate }),
+        ...(input.teamId !== undefined && { teamId: input.teamId }),
+        ...(input.enabled !== undefined && { enabled: input.enabled, disabledReason: null }),
+        ...(resumed && { changeSeq: await this.currentSeq(tx, actor.workspaceId), consecutiveFailures: 0 }),
+        ...(startsAfresh && { heldUntil: null, limitedSince: null, slow: false }),
+      };
+      // Nothing left to set: a chat webhook's masked address sent back, or a choice a JSON webhook has no use for.
+      if (Object.keys(values).length === 0) return toWebhook(current);
+      const [row] = await tx.update(webhook).set(values).where(eq(webhook.id, webhookId)).returning();
       if (!row) throw new NotFoundException();
       this.logger.log(`webhook ${row.id} ${adopted ? 'taken over and turned on' : 'changed'}`);
       return toWebhook(row);

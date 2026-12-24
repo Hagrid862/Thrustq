@@ -10,10 +10,12 @@ import {
   activityEventRef,
   assignmentMarker,
   comment,
+  dueNotice,
   issue,
   issueAlias,
   issueGitLink,
   issueRelation,
+  issueReminder,
   issueSubscription,
   notification,
   project,
@@ -192,6 +194,8 @@ async function removeIssues(tx: Transaction, ids: readonly string[]): Promise<vo
   await tx.delete(assignmentMarker).where(isAnyUuid(assignmentMarker.issueId, ids));
   await tx.delete(notification).where(isAnyUuid(notification.issueId, ids));
   await tx.delete(issueSubscription).where(isAnyUuid(issueSubscription.issueId, ids));
+  await tx.delete(issueReminder).where(isAnyUuid(issueReminder.issueId, ids));
+  await tx.delete(dueNotice).where(isAnyUuid(dueNotice.issueId, ids));
   await tx
     .delete(issueRelation)
     .where(or(isAnyUuid(issueRelation.issueId, ids), isAnyUuid(issueRelation.relatedIssueId, ids)));

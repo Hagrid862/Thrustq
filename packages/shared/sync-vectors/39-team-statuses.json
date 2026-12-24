@@ -1,7 +1,7 @@
 {
   "format": 1,
   "protocol_version": 1,
-  "name": "38-team-statuses",
+  "name": "39-team-statuses",
   "title": "A team's own statuses, and the status of its issues",
   "source": "#714",
   "actors": {

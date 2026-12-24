@@ -80,7 +80,7 @@ Written out, with the layout of the dates and the open points: [cycles](product/
 - **P8.** Visibility is checked when a notification is made and when it is read: a notification about an issue you can no longer see never shows. A mention notifies only a person who can see the issue, and the mention picker lists only them.
 - **P9.** A mention is stored in Markdown as `[@Name](mention:<user id>)` and shown with the person's current name.
 - **P10.** A notification is unread or read; "Mark all as read" exists. The cleanup job deletes notifications older than 90 days.
-- **P11.** Email goes through the existing mail module (Resend in production, #78): a digest of notifications still unread after 15 minutes, at most one email per person per 15 minutes. Per type an in-app and an email switch; email defaults on for "assigned" and "mentioned", off for the others. Every email has a one-click unsubscribe. No push: web push is "not planned" in the [platform differences](product/platform-differences.md), native push comes with the native apps.
+- **P11.** Email goes through the existing mail module (Resend in production, #78): a digest of notifications still unread after 15 minutes, at most one email per person per 15 minutes. Per type an in-app and an email switch; email defaults on for "assigned" and "mentioned", off for the others. Every email has a one-click unsubscribe. No push in P11 itself; [#704](https://github.com/Hagrid862/Thrustq/issues/704) later added optional [web push](guides/setup.md#web-push), off unless the server has VAPID keys. Native push comes with the native apps.
 
 ### Webhooks and API (#56)
 
@@ -121,7 +121,7 @@ Decided by the owner on 2026-12-22 ([#527](https://github.com/Hagrid862/Thrustq/
 
 Nothing here blocks the waves. Details are in [needs-nikodem.md](needs-nikodem.md#post-mvp-plan).
 
-- Decide: whether issues of an archived project leave My issues and search, and whether archived projects can be listed and unarchived; the first-user rule (D17); whether web push is ever wanted (it needs VAPID keys).
+- Decide: whether issues of an archived project leave My issues and search, and whether archived projects can be listed and unarchived; the first-user rule (D17).
 - Look: the new screens have no Figma frames (inbox, cycles, webhooks, notification settings, relations, bulk bar, filter controls). Draw them or accept the build; the remaining pixel comparison of #373 needs the Figwright plugin open.
 - Run: the Linear and Jira importers against real accounts, with your own keys, if you want that data.
 - Production: nothing new. Email notifications use the Resend setup of #78; webhooks derive their key from `SIGN_IN_CODE_SECRET`.

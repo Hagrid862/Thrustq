@@ -6,8 +6,10 @@
 import {
   IconArchive,
   IconBell,
+  IconChartBar,
   IconFilter2,
   IconInbox,
+  IconLayoutDashboard,
   IconSearch,
   IconSettings,
   IconSquareRounded,
@@ -21,6 +23,7 @@ import {
 } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { type FavoriteEntry, selectFavorites } from '../favorite/select';
+import { dashboardHref } from '../insights/model';
 import { routes } from '../routes';
 import { type Query, selectSavedViews, selectSidebarProjects, selectSidebarTeams, selectTeamViews } from '../store';
 import type { Command, CommandRunContext, CommandStep } from './commands';
@@ -180,6 +183,22 @@ export function navigationCommands(options: NavigationOptions): Command[] {
       shortcut: 'go.my-issues',
       keywords: ['assigned', 'mine'],
       run: open(routes.myIssues(workspace)),
+    },
+    {
+      id: 'go:insights',
+      title: 'Go to Insights',
+      group: 'navigation',
+      icon: IconChartBar,
+      keywords: ['analytics', 'charts', 'cycle time', 'lead time', 'throughput', 'burn-up', 'reports'],
+      run: open(routes.insights(workspace)),
+    },
+    {
+      id: 'go:dashboard',
+      title: 'Go to Dashboard',
+      group: 'navigation',
+      icon: IconLayoutDashboard,
+      keywords: ['charts', 'insights'],
+      run: open(dashboardHref(workspace)),
     },
     {
       id: 'go:archive',

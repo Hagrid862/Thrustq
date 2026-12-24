@@ -5,6 +5,7 @@ import {
   mutationRegistry,
   mutationResultSchema,
   type PushRequest,
+  uuid7Timestamp,
 } from '@thrustq/shared';
 import { and, eq, gt, lt, type SQL, sql } from 'drizzle-orm';
 import { unionAll } from 'drizzle-orm/pg-core';
@@ -190,6 +191,8 @@ export class PushService {
           actor,
           permissions: this.permissions,
           now,
+          // A queued change is judged as the person saw things then: a snooze may have ended since.
+          madeAt: new Date(Math.min(Date.parse(uuid7Timestamp(mutationId)), now.getTime())),
           direct,
         });
         // A result that doesn't match the registry is a bug: thrown, so nothing is stored.

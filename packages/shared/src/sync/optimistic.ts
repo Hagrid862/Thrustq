@@ -278,15 +278,22 @@ function setRead(
   readAt: string | null,
   notificationId?: string,
   hiddenTypes: readonly string[] = [],
+  snoozedAsOf?: string,
 ): void {
   const changed: SyncRow<'notification'>[] = [];
   for (const row of view.rows('notification')) {
     if (row.user_id !== userId || (notificationId !== undefined && row.id !== notificationId)) continue;
     if (hiddenTypes.includes(row.type)) continue;
+    if (snoozedAsOf !== undefined && isSnoozed(row, snoozedAsOf)) continue;
     // Marking as read touches only unread ones, marking as unread only read ones: the same value is a no-op.
     if ((readAt === null) !== (row.read_at === null)) changed.push(row);
   }
   for (const row of changed) view.put('notification', { ...row, read_at: readAt });
+}
+
+/** Whether the notification is snoozed at `at`: the Inbox leaves it out (#704). Times in one format compare as text. */
+export function isSnoozed(row: Pick<SyncRow<'notification'>, 'snoozed_until'>, at: string): boolean {
+  return row.snoozed_until !== null && row.snoozed_until > at;
 }
 
 /** The types the person's Inbox hides in the workspace: their in-app switch is off in the view (the queue before it included). */
@@ -465,6 +472,7 @@ export const optimisticMutators: OptimisticMutators = {
       'issue_git_link',
       'assignment_marker',
       'notification',
+      'issue_reminder',
     ] as const) {
       for (const row of [...view.rows(entity)]) if (row.issue_id === args.issue_id) view.delete(entity, row.id);
     }
@@ -610,7 +618,50 @@ export const optimisticMutators: OptimisticMutators = {
   'notification.mark_unread': (view, args, { userId }) => setRead(view, userId, null, args.notification_id),
   // Only what the Inbox shows: a type with in-app off stays unread, as on the server (#491).
   'notification.mark_all_read': (view, _args, { userId, workspaceId, at }) =>
-    setRead(view, userId, at, undefined, hiddenTypes(view, userId, workspaceId)),
+    setRead(view, userId, at, undefined, hiddenTypes(view, userId, workspaceId), at),
+  'notification.snooze': (view, args, { userId }) => {
+    const row = view.get('notification', args.notification_id);
+    if (row?.user_id !== userId) return;
+    // A snoozed one comes back unread.
+    const readAt = args.until === null ? row.read_at : null;
+    if (row.snoozed_until === args.until && row.read_at === readAt) return;
+    view.put('notification', { ...row, snoozed_until: args.until, read_at: readAt });
+  },
+  'notification.delete': (view, args, { userId }) => {
+    if (view.get('notification', args.notification_id)?.user_id === userId) {
+      view.delete('notification', args.notification_id);
+    }
+  },
+  // Only what the Inbox shows, as on the server: a hidden type and a snoozed row stay.
+  'notification.delete_all': (view, args, { userId, workspaceId, at }) => {
+    const hidden: readonly string[] = hiddenTypes(view, userId, workspaceId);
+    const gone: string[] = [];
+    for (const row of view.rows('notification')) {
+      if (row.user_id !== userId || hidden.includes(row.type) || isSnoozed(row, at)) continue;
+      if (row.created_at > args.before || (args.read_only && row.read_at === null)) continue;
+      gone.push(row.id);
+    }
+    for (const id of gone) view.delete('notification', id);
+  },
+  'issue.set_reminder': (view, args, { userId, workspaceId, mutationId, at }) => {
+    const current = [...view.rows('issue_reminder')].find(
+      (row) => row.user_id === userId && row.issue_id === args.issue_id,
+    );
+    if (args.remind_at === null) {
+      if (current) view.delete('issue_reminder', current.id);
+    } else if (current) {
+      if (current.remind_at !== args.remind_at) view.put('issue_reminder', { ...current, remind_at: args.remind_at });
+    } else if (view.get('issue', args.issue_id)) {
+      view.put('issue_reminder', {
+        id: optimisticNotificationSettingId(mutationId),
+        workspace_id: workspaceId,
+        user_id: userId,
+        issue_id: args.issue_id,
+        remind_at: args.remind_at,
+        created_at: at,
+      });
+    }
+  },
   'issue.subscribe': (view, args, context) => setSubscribed(view, context, args.issue_id, true),
   'issue.unsubscribe': (view, args, context) => setSubscribed(view, context, args.issue_id, false),
   'notification_preference.set': (view, args, { userId, workspaceId, mutationId }) => {

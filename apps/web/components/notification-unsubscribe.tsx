@@ -33,6 +33,8 @@ const typeWords: Record<NotificationType, string> = {
   commented: 'comments',
   status_changed: 'status changes',
   reacted: 'reactions',
+  reminder: 'your reminders',
+  due_soon: 'due dates',
 };
 
 const what = (scope: NotificationType | 'all') =>

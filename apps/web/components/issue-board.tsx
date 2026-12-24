@@ -92,6 +92,7 @@ const countMarked = (keys: ReadonlySet<string>) => issuesOfItemKeys([...keys]).l
 function memoryKeyOf(scope: IssueScope): string {
   if ('projectId' in scope) return `board:${scope.projectId}`;
   if ('cycleId' in scope) return `board:cycle:${scope.cycleId}`;
+  if ('tab' in scope) return `board:my:${scope.tab}`;
   return 'teamId' in scope ? `board:team:${scope.teamId}` : `board:assignee:${scope.assigneeId}`;
 }
 

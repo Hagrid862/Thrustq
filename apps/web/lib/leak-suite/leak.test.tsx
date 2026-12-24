@@ -634,12 +634,14 @@ describe('client leak suite: losing access and being removed', () => {
     const ana = await openClient(server, ANA);
     expect([...ana.store.confirmed.notification.keys()]).toEqual([NOTIFICATIONS.anaSecret]);
     expect([...ana.store.confirmed.issue_subscription.keys()]).toEqual([NOTIFICATIONS.anaSubscription]);
+    expect([...ana.store.confirmed.issue_reminder.keys()]).toEqual([NOTIFICATIONS.anaReminder]);
     expect([...ana.store.confirmed.notification_preference.keys()]).toEqual([NOTIFICATIONS.anaSwitch]);
     expect(textOf(ana.store)).not.toContain('zq-note-ben');
     server.removeFromProject(SECRET, ANA);
     expect((await ana.engine.pull()).status).toBe('pulled');
     expect([...ana.store.confirmed.notification.values()]).toEqual([]);
     expect([...ana.store.confirmed.issue_subscription.values()]).toEqual([]);
+    expect([...ana.store.confirmed.issue_reminder.values()]).toEqual([]);
     expect([...ana.store.confirmed.notification_preference.keys()]).toEqual([NOTIFICATIONS.anaSwitch]);
     expect(textOf(ana.store)).not.toContain('zq-note-secret');
   });

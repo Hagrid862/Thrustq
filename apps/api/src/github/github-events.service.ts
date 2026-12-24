@@ -12,6 +12,7 @@ import {
 } from '@thrustq/shared';
 import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { CLOCK, type Clock } from '../common/clock.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import {
@@ -26,6 +27,7 @@ import {
 } from '../database/schema.js';
 import { changes } from '../sync/change-writer.js';
 import { writeActivity } from '../sync/handlers/activity.js';
+import { cycleToJoin } from '../sync/handlers/cycle-layout.js';
 import { type PullRequestEvent, type PushEvent, type PushedCommit, pushedCommitSchema } from './github-payload.js';
 import { isFromOutside } from './github-trust.js';
 import { hasOpenPullRequest, issueStage, linksAtStage } from './issue-stage.js';
@@ -52,6 +54,7 @@ interface TargetIssue {
   readonly id: string;
   readonly projectId: string;
   status: IssueStatus;
+  cycleId: string | null;
   archivedAt: Date | null;
 }
 
@@ -83,6 +86,7 @@ export class GithubEvents {
   constructor(
     private readonly database: Database,
     @Inject(CONFIG) config: Config,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {
     this.appUrl = config.PUBLIC_APP_URL;
   }
@@ -332,7 +336,13 @@ export class GithubEvents {
       .for('update');
     // Read after the lock, so a move or a change of status that was ahead of this one is seen.
     return tx
-      .select({ id: issue.id, projectId: issue.projectId, status: issue.status, archivedAt: issue.archivedAt })
+      .select({
+        id: issue.id,
+        projectId: issue.projectId,
+        status: issue.status,
+        cycleId: issue.cycleId,
+        archivedAt: issue.archivedAt,
+      })
       .from(issue)
       .innerJoin(project, eq(project.id, issue.projectId))
       .where(
@@ -408,7 +418,8 @@ export class GithubEvents {
 
   /**
    * As `issue.set_status`, with `via: 'github'` in the Activity entry so it doesn't read as the owner's own doing, and
-   * without a notification: an automation is nobody's action (decision 51). A canceled issue stays canceled.
+   * without a notification: an automation is nobody's action (decision 51). A canceled issue stays canceled. A started
+   * issue with no cycle joins the running one when the team adds them by itself (#705).
    */
   private async setStatus(
     tx: Transaction,
@@ -420,9 +431,12 @@ export class GithubEvents {
     if (status === 'none' || status === target.status || target.status === 'canceled') return;
     // An open status unarchives the issue, as `issue.set_status` does.
     const reopened = target.archivedAt !== null && !isClosedStatus(status);
+    const now = this.clock.now();
+    const joins =
+      target.cycleId === null ? await cycleToJoin({ tx, now }, target.projectId, target.status, status) : null;
     await tx
       .update(issue)
-      .set({ status, ...(reopened && { archivedAt: null }) })
+      .set({ status, ...(reopened && { archivedAt: null }), ...(joins && { cycleId: joins }) })
       .where(eq(issue.id, target.id));
     const context = { tx, actor: { userId: delivery.actorId, workspaceId: delivery.workspaceId } };
     if (reopened) {
@@ -432,6 +446,12 @@ export class GithubEvents {
     written.events.push(
       await writeActivity(context, target.id, 'status_changed', { from: target.status, to: status, via: 'github' }),
     );
+    if (joins) {
+      written.events.push(
+        await writeActivity(context, target.id, 'cycle_changed', { from: null, to: joins, via: 'github' }),
+      );
+      target.cycleId = joins;
+    }
     written.issues.push(target.id);
     target.status = status;
   }

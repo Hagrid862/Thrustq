@@ -10,7 +10,7 @@ import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CLOCK } from '../../common/clock.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
-import { change, cycle, issue, team } from '../../database/schema.js';
+import { activityEvent, change, cycle, issue, team } from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import {
   createCycle,
@@ -23,7 +23,7 @@ import {
 } from '../../test/factories.js';
 import { createPinnedClock } from '../../test/fixed-clock.js';
 
-// The cycle mutations (#419): `team.set_cycle_settings` and `cycle.rename`, through the real push endpoint with the
+// The cycle mutations (#419, #705) and auto-add, through the real push endpoint with the
 // clock pinned to Wednesday 2026-12-16. Dates are whole days in UTC; Monday is weekday 1.
 
 let counter = 0;
@@ -355,7 +355,7 @@ describe.runIf(hasTestDatabase)('cycle mutations', () => {
 
       it.each([
         ['a length of 0', { cycle_length_weeks: 0 }],
-        ['a length of 5', { cycle_length_weeks: 5 }],
+        ['a length of 9', { cycle_length_weeks: 9 }],
         ['a start day of 7', { cycle_start_weekday: 7 }],
         ['nothing to change', {}],
         ['an unknown key', { cycles_enabled: true, color: 'red' }],
@@ -436,6 +436,271 @@ describe.runIf(hasTestDatabase)('cycle mutations', () => {
     ])('refuses %s as validation_failed', async (_, name) => {
       const { w, cycleId } = await withCycle();
       expect(await rename(w, w.owner, cycleId, name)).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+    });
+  });
+
+  /** Cycles on, with the current cycle (12-14 to 12-27) and the next two, as `cyclesOf` reads them. */
+  async function cycling() {
+    const w = await world();
+    await settings(w, { cycles_enabled: true });
+    const [current, next, later] = await cyclesOf(w.teamId);
+    if (!current || !next || !later) throw new Error('expected three cycles');
+    return { w, current, next, later };
+  }
+  const options = (w: World, args: Record<string, unknown>, userId = w.owner) =>
+    run(w, userId, 'team.set_cycle_options', { team_id: w.teamId, ...args });
+
+  describe('team.set_cycle_options', () => {
+    it('leaves the weeks of a new cooldown after each cycle that has not started', async () => {
+      const { w } = await cycling();
+      expect(await options(w, { cooldown_weeks: 1 })).toMatchObject({ status: 'applied' });
+      expect(await dates(w.teamId)).toEqual([
+        [1, '2026-12-14', '2026-12-27'],
+        [2, '2027-01-04', '2027-01-17'],
+        [3, '2027-01-25', '2027-02-07'],
+      ]);
+      expect((await teamRow(w.teamId)).cycleCooldownWeeks).toBe(1);
+    });
+
+    it('stores auto-add, writes nothing for what is already so, and refuses a member', async () => {
+      const { w } = await cycling();
+      expect(await options(w, { auto_add: true })).toMatchObject({ status: 'applied' });
+      expect((await teamRow(w.teamId)).cycleAutoAdd).toBe(true);
+      const seq = await lastSeq(w);
+      await options(w, { auto_add: true, cooldown_weeks: 0 });
+      expect(await lastSeq(w)).toBe(seq);
+      expect(await options(w, { auto_add: false }, w.member)).toMatchObject({ status: 'rejected', code: 'forbidden' });
+    });
+
+    it.each([
+      ['a cooldown of 5', { cooldown_weeks: 5 }],
+      ['nothing to change', {}],
+    ])('refuses %s as validation_failed', async (_, args) => {
+      const { w } = await cycling();
+      expect(await options(w, args)).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+    });
+  });
+
+  describe('cycle.set_description', () => {
+    it('stores the text as written, and writes nothing for the text it has', async () => {
+      const { w, current } = await cycling();
+      const args = { cycle_id: current.id, description: '## Goal\n\nShip it' };
+      expect(await run(w, w.owner, 'cycle.set_description', args)).toMatchObject({ status: 'applied' });
+      const [row] = await database.db.select().from(cycle).where(eq(cycle.id, current.id));
+      expect(row?.description).toBe(args.description);
+      const seq = await lastSeq(w);
+      await run(w, w.owner, 'cycle.set_description', args);
+      expect(await lastSeq(w)).toBe(seq);
+      expect(await run(w, w.member, 'cycle.set_description', args)).toMatchObject({ code: 'forbidden' });
+    });
+  });
+
+  describe('cycle.set_dates', () => {
+    const setDates = (w: World, cycleId: string, startsOn: string, endsOn: string) =>
+      run(w, w.owner, 'cycle.set_dates', { cycle_id: cycleId, starts_on: startsOn, ends_on: endsOn });
+
+    it('gives a cycle that has not started new dates and moves the ones after it along', async () => {
+      const { w, next } = await cycling();
+      expect(await setDates(w, next.id, '2027-01-04', '2027-01-20')).toMatchObject({ status: 'applied' });
+      expect(await dates(w.teamId)).toEqual([
+        [1, '2026-12-14', '2026-12-27'],
+        [2, '2027-01-04', '2027-01-20'],
+        [3, '2027-01-25', '2027-02-07'],
+      ]);
+    });
+
+    it('keeps the dates set by hand when the length changes, and moves them only when they would overlap', async () => {
+      const { w, later } = await cycling();
+      await setDates(w, later.id, '2027-02-01', '2027-02-10');
+      await settings(w, { cycle_length_weeks: 1 });
+      expect(await dates(w.teamId)).toEqual([
+        [1, '2026-12-14', '2026-12-27'],
+        [2, '2026-12-28', '2027-01-03'],
+        [3, '2027-02-01', '2027-02-10'],
+      ]);
+      // The cycle before grows past it: it follows, and stays as long as it was.
+      const [, next] = await cyclesOf(w.teamId);
+      await setDates(w, next?.id ?? '', '2026-12-28', '2027-02-03');
+      expect((await dates(w.teamId))[2]).toEqual([3, '2027-02-04', '2027-02-13']);
+    });
+
+    it.each([
+      ['a first day that has come', '2026-12-16', '2026-12-30'],
+      ['an overlap with the cycle before', '2026-12-27', '2027-01-10'],
+      ['a first day more than two years ahead', '9999-12-20', '9999-12-31'],
+    ])('refuses %s as invalid_cycle', async (_, startsOn, endsOn) => {
+      const { w, next } = await cycling();
+      expect(await setDates(w, next.id, startsOn, endsOn)).toMatchObject({ status: 'rejected', code: 'invalid_cycle' });
+    });
+
+    it('refuses the running cycle as invalid_cycle, and dates the wrong way round or too long', async () => {
+      const { w, current, next } = await cycling();
+      expect(await setDates(w, current.id, '2027-03-01', '2027-03-14')).toMatchObject({ code: 'invalid_cycle' });
+      expect(await setDates(w, next.id, '2027-01-10', '2027-01-04')).toMatchObject({ code: 'validation_failed' });
+      expect(await setDates(w, next.id, '2027-01-04', '2027-03-01')).toMatchObject({ code: 'validation_failed' });
+    });
+  });
+
+  describe('cycle.end', () => {
+    const end = (w: World, cycleId: string, userId = w.owner) => run(w, userId, 'cycle.end', { cycle_id: cycleId });
+
+    it('makes yesterday the last day, starts the next cycle today and moves the unfinished issues', async () => {
+      const { w, current, next } = await cycling();
+      const project = await createProject(database.db, { teamId: w.teamId });
+      const open = await createIssue(database.db, { projectId: project.id, cycleId: current.id });
+      const done = await createIssue(database.db, { projectId: project.id, cycleId: current.id, status: 'done' });
+
+      expect(await end(w, current.id)).toMatchObject({ status: 'applied' });
+      expect(await dates(w.teamId)).toEqual([
+        [1, '2026-12-14', '2026-12-15'],
+        [2, '2026-12-16', '2027-01-03'],
+        [3, '2027-01-04', '2027-01-17'],
+        [4, '2027-01-18', '2027-01-31'],
+      ]);
+      const rows = await database.db.select().from(issue).where(eq(issue.projectId, project.id));
+      expect(rows.find((row) => row.id === open.id)?.cycleId).toBe(next.id);
+      expect(rows.find((row) => row.id === done.id)?.cycleId).toBe(current.id);
+      const events = await database.db
+        .select()
+        .from(activityEvent)
+        .where(and(eq(activityEvent.issueId, open.id), eq(activityEvent.kind, 'cycle_rollover')));
+      expect(events).toMatchObject([
+        { kind: 'cycle_rollover', actorId: w.owner, data: { from: current.id, to: next.id } },
+      ]);
+    });
+
+    it('leaves archived and trashed issues in the ended cycle', async () => {
+      const { w, current } = await cycling();
+      const project = await createProject(database.db, { teamId: w.teamId });
+      const at = new Date('2026-12-15T10:00:00.000Z');
+      const archived = await createIssue(database.db, { projectId: project.id, cycleId: current.id, archivedAt: at });
+      const trashed = await createIssue(database.db, {
+        projectId: project.id,
+        cycleId: current.id,
+        deletedAt: at,
+        deletedBy: w.owner,
+      });
+
+      expect(await end(w, current.id)).toMatchObject({ status: 'applied' });
+      const rows = await database.db.select().from(issue).where(eq(issue.projectId, project.id));
+      expect(rows.find((row) => row.id === archived.id)?.cycleId).toBe(current.id);
+      expect(rows.find((row) => row.id === trashed.id)?.cycleId).toBe(current.id);
+    });
+
+    it('waits out the cooldown before the next cycle starts', async () => {
+      const { w, current } = await cycling();
+      await options(w, { cooldown_weeks: 1 });
+      expect(await end(w, current.id)).toMatchObject({ status: 'applied' });
+      expect(await dates(w.teamId)).toEqual([
+        [1, '2026-12-14', '2026-12-15'],
+        [2, '2026-12-28', '2027-01-10'],
+        [3, '2027-01-18', '2027-01-31'],
+      ]);
+    });
+
+    it('keeps the last day of a next cycle with hand-set dates, or its length when the day is too far', async () => {
+      const near = await cycling();
+      await run(near.w, near.w.owner, 'cycle.set_dates', {
+        cycle_id: near.next.id,
+        starts_on: '2027-01-04',
+        ends_on: '2027-01-20',
+      });
+      await end(near.w, near.current.id);
+      expect((await dates(near.w.teamId))[1]).toEqual([2, '2026-12-16', '2027-01-20']);
+
+      const far = await cycling();
+      await run(far.w, far.w.owner, 'cycle.set_dates', {
+        cycle_id: far.next.id,
+        starts_on: '2027-03-01',
+        ends_on: '2027-04-25',
+      });
+      await end(far.w, far.current.id);
+      // 56 days, as long as it was set, not 131.
+      expect((await dates(far.w.teamId))[1]).toEqual([2, '2026-12-16', '2027-02-09']);
+    });
+
+    it('never makes the next cycle longer than 56 days', async () => {
+      const w = await world();
+      await settings(w, { cycles_enabled: true, cycle_length_weeks: 8 });
+      const [current] = await cyclesOf(w.teamId);
+      await end(w, current?.id ?? '');
+      // A full 8 weeks from Monday 12-21 would end on 02-14, 61 days from today.
+      expect((await dates(w.teamId)).slice(0, 2)).toEqual([
+        [1, '2026-12-14', '2026-12-15'],
+        [2, '2026-12-16', '2027-02-07'],
+      ]);
+    });
+
+    it('refuses a cycle that is not running, one on its first day, and a member', async () => {
+      const { w, current, next } = await cycling();
+      expect(await end(w, next.id)).toMatchObject({ status: 'rejected', code: 'invalid_cycle' });
+      expect(await end(w, current.id, w.member)).toMatchObject({ status: 'rejected', code: 'forbidden' });
+      clock.pin('2026-12-14');
+      try {
+        expect(await end(w, current.id)).toMatchObject({ status: 'rejected', code: 'invalid_cycle' });
+      } finally {
+        clock.pin(TODAY);
+      }
+    });
+  });
+
+  describe('turning cycles on again with a hand-set cycle that holds an issue', () => {
+    it('makes it the current one and no longer counts its dates as set by hand', async () => {
+      const { w, next } = await cycling();
+      await run(w, w.owner, 'cycle.set_dates', { cycle_id: next.id, starts_on: '2027-03-01', ends_on: '2027-03-14' });
+      const project = await createProject(database.db, { teamId: w.teamId });
+      await createIssue(database.db, { projectId: project.id, cycleId: next.id });
+      await settings(w, { cycles_enabled: false });
+      clock.pin('2027-01-05');
+      try {
+        await settings(w, { cycles_enabled: true });
+      } finally {
+        clock.pin(TODAY);
+      }
+      const [row] = await database.db.select().from(cycle).where(eq(cycle.id, next.id));
+      expect(row).toMatchObject({ startsOn: '2027-01-04', endsOn: '2027-01-17', datesManual: false });
+    });
+  });
+
+  describe('auto-add', () => {
+    async function withIssue(autoAdd: boolean, status: 'todo' | 'in_progress' = 'todo') {
+      const { w, current } = await cycling();
+      if (autoAdd) await options(w, { auto_add: true });
+      const project = await createProject(database.db, { teamId: w.teamId });
+      const made = await createIssue(database.db, { projectId: project.id, status });
+      return { w, current, project, made };
+    }
+    const cycleOf = async (issueId: string) =>
+      (await database.db.select().from(issue).where(eq(issue.id, issueId)))[0]?.cycleId;
+
+    it('adds an issue to the running cycle when it starts, with its own entry', async () => {
+      const { w, current, made } = await withIssue(true);
+      await run(w, w.owner, 'issue.set_status', { issue_id: made.id, status: 'in_progress' });
+      expect(await cycleOf(made.id)).toBe(current.id);
+      const events = await database.db.select().from(activityEvent).where(eq(activityEvent.issueId, made.id));
+      expect(events.map((event) => event.kind).sort()).toEqual(['cycle_changed', 'issue_created', 'status_changed']);
+    });
+
+    it('adds an issue created as started', async () => {
+      const { w, current, project } = await withIssue(true);
+      const id = uuid7();
+      await run(w, w.owner, 'issue.create', { id, project_id: project.id, title: 'Now', status: 'in_review' });
+      expect(await cycleOf(id)).toBe(current.id);
+    });
+
+    it('adds nothing with auto-add off, for a status that is not active, or one that already was', async () => {
+      const off = await withIssue(false);
+      await run(off.w, off.w.owner, 'issue.set_status', { issue_id: off.made.id, status: 'in_progress' });
+      expect(await cycleOf(off.made.id)).toBeNull();
+
+      const done = await withIssue(true);
+      await run(done.w, done.w.owner, 'issue.set_status', { issue_id: done.made.id, status: 'done' });
+      expect(await cycleOf(done.made.id)).toBeNull();
+
+      // Taken out of the cycle while in progress: moving on to review doesn't put it back.
+      const running = await withIssue(true, 'in_progress');
+      await run(running.w, running.w.owner, 'issue.set_status', { issue_id: running.made.id, status: 'in_review' });
+      expect(await cycleOf(running.made.id)).toBeNull();
     });
   });
 });

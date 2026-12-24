@@ -1,4 +1,4 @@
-import type { MutationName } from '@thrustq/shared';
+import { addDays, type MutationName, utcDate } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import { workspace } from '../database/schema.js';
 import {
@@ -47,6 +47,11 @@ const prefix = () =>
 
 async function spareTeam(world: World) {
   return createTeam(world.db, { workspaceId: world.workspaceId });
+}
+
+/** A spare team with cycles on, for the changes that need them. */
+async function cyclingTeam(world: World) {
+  return createTeam(world.db, { workspaceId: world.workspaceId, cyclesEnabled: true });
 }
 
 export const ownerCases: readonly OwnerCase[] = [
@@ -190,6 +195,55 @@ export const ownerCases: readonly OwnerCase[] = [
     allowed: async (world) => ({
       cycle_id: (await createCycle(world.db, { teamId: (await spareTeam(world)).id })).id,
       name: 'Spare cycle, renamed',
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'team.set_cycle_options',
+    denied: (world) => ({ team_id: world.ids.teamT, auto_add: true }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, auto_add: true }),
+    namesRow: true,
+  },
+  {
+    name: 'cycle.set_description',
+    denied: (world) => ({ cycle_id: world.ids.cycleT, description: 'zq-hijacked cycle description' }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({
+      cycle_id: (await createCycle(world.db, { teamId: (await spareTeam(world)).id })).id,
+      description: 'Spare cycle, described',
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'cycle.set_dates',
+    denied: (world) => ({ cycle_id: world.ids.cycleT, starts_on: '2099-02-02', ends_on: '2099-02-15' }),
+    sees: () => inTeamT,
+    // Days ahead of whenever the suite runs: only a cycle that has not started can get new dates, at most two years on.
+    allowed: async (world) => {
+      const ahead = (days: number) => addDays(utcDate(new Date()), days);
+      const { id } = await createCycle(world.db, {
+        teamId: (await cyclingTeam(world)).id,
+        startsOn: ahead(30),
+        endsOn: ahead(43),
+      });
+      return { cycle_id: id, starts_on: ahead(60), ends_on: ahead(73) };
+    },
+    namesRow: true,
+  },
+  {
+    name: 'cycle.end',
+    denied: (world) => ({ cycle_id: world.ids.cycleT }),
+    sees: () => inTeamT,
+    // A cycle that runs on whatever day the suite does: only the running one can be ended.
+    allowed: async (world) => ({
+      cycle_id: (
+        await createCycle(world.db, {
+          teamId: (await cyclingTeam(world)).id,
+          startsOn: '2020-01-06',
+          endsOn: '2099-01-18',
+        })
+      ).id,
     }),
     namesRow: true,
   },

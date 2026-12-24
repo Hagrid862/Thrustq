@@ -24,6 +24,7 @@ import {
   project,
   reaction,
   team as team_,
+  teamStatus,
   workspaceMember,
 } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -197,11 +198,17 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
       assignee_id: null,
       label_ids: [],
     };
+    const [queued] = await database.db
+      .insert(teamStatus)
+      .values({ workspaceId, teamId: team.id, category: 'todo', name: 'Queued' })
+      .returning({ id: teamStatus.id });
     const template = await createIssueTemplate(database.db, {
       workspaceId,
       createdBy: userId,
       teamId: team.id,
       title: 'Weekly report',
+      status: 'todo',
+      statusId: queued?.id,
       subIssues: [subIssue],
     });
     const notes = await createDocumentTemplate(database.db, {
@@ -244,6 +251,8 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
         id: template.id,
         teamId: team.id,
         title: 'Weekly report',
+        status: 'todo',
+        statusId: queued?.id,
         subIssues: [subIssue],
         repeat: null,
       }),

@@ -353,6 +353,8 @@ export const exportedTemplateSchema = z.object({
   /** Markdown. */
   description: z.string(),
   status: issueStatusSchema.nullable(),
+  /** The team's status inside that category, one of its team's `statuses`. */
+  statusId: z.uuid().nullable().default(null),
   priority: issuePrioritySchema.nullable(),
   assigneeId: z.uuid().nullable(),
   labelIds: z.array(z.uuid()),

@@ -130,6 +130,7 @@ export async function purgeScopes(db: LocalDatabase, purge: PullChanges['purge']
     // Dashboards shared with the team, the same way (#777).
     await db.dashboard.where('shared_with_team_id').anyOf(teams).delete();
     await db.issue_template.where('team_id').anyOf(teams).delete();
+    await db.document_template.where('team_id').anyOf(teams).delete();
     await deleteDocuments(db, await db.document.where('team_id').anyOf(teams).primaryKeys());
     await db.team.bulkDelete(teams);
   }

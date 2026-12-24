@@ -2030,7 +2030,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "initiative" | "initiative_project" | "initiative_update" | "project_update_comment" | "project_update_reaction" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "dashboard" | "notification" | "page_notification" | "page_subscription" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template" | "document" | "document_comment";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "team_status" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "initiative" | "initiative_project" | "initiative_update" | "project_update_comment" | "project_update_reaction" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "dashboard" | "notification" | "page_notification" | "page_subscription" | "issue_reminder" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings" | "issue_template" | "document" | "document_comment" | "document_template";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -3753,6 +3753,28 @@ export interface components {
                     /** Format: date-time */
                     created_at: string;
                 };
+            } | {
+                /** @enum {string} */
+                entity: "document_template";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    team_id: string | null;
+                    name: string;
+                    title: string;
+                    content: string;
+                    icon: string | null;
+                    /** @enum {string|null} */
+                    color: "red" | "blue" | "purple" | "orange" | "green" | null;
+                    created_by: string;
+                    /** Format: date-time */
+                    created_at: string;
+                    /** Format: date-time */
+                    updated_at: string;
+                };
             }))[];
         } | {
             /** @enum {string} */
@@ -3867,6 +3889,41 @@ export interface components {
             document_id: string;
         };
         "SyncMutationResult.document.restore": Record<string, never>;
+        "SyncMutationArgs.document.subscribe": {
+            document_id: string;
+        };
+        "SyncMutationResult.document.subscribe": Record<string, never>;
+        "SyncMutationArgs.document.unsubscribe": {
+            document_id: string;
+        };
+        "SyncMutationResult.document.unsubscribe": Record<string, never>;
+        "SyncMutationArgs.document_template.create": {
+            id: string;
+            team_id: string | null;
+            name: string;
+            title: string;
+            content: string;
+            /** @enum {string|null} */
+            icon: "folder" | "rocket" | "target" | "flag" | "star" | "bolt" | "bulb" | "bug" | "code" | "database" | "globe" | "device-mobile" | "shield" | "tool" | "chart-bar" | "users" | null;
+            /** @enum {string|null} */
+            color: "red" | "blue" | "purple" | "orange" | "green" | null;
+        };
+        "SyncMutationResult.document_template.create": Record<string, never>;
+        "SyncMutationArgs.document_template.update": {
+            template_id: string;
+            name: string;
+            title: string;
+            content: string;
+            /** @enum {string|null} */
+            icon: "folder" | "rocket" | "target" | "flag" | "star" | "bolt" | "bulb" | "bug" | "code" | "database" | "globe" | "device-mobile" | "shield" | "tool" | "chart-bar" | "users" | null;
+            /** @enum {string|null} */
+            color: "red" | "blue" | "purple" | "orange" | "green" | null;
+        };
+        "SyncMutationResult.document_template.update": Record<string, never>;
+        "SyncMutationArgs.document_template.delete": {
+            template_id: string;
+        };
+        "SyncMutationResult.document_template.delete": Record<string, never>;
         "SyncMutationArgs.document_comment.create": {
             id: string;
             document_id: string;

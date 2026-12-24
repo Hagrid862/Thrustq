@@ -25,6 +25,7 @@ import {
   createDashboard,
   createDocument,
   createDocumentComment,
+  createDocumentTemplate,
   createFavorite,
   createGitSettings,
   createGroupCollapse,
@@ -494,6 +495,20 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         const everyones = await createIssueTemplate(database.db, { workspaceId: f.workspaceId, createdBy });
         expect(await upserted('issue_template', everyones.id, f.workspaceId)).toMatchObject(scope());
       },
+      // The team's, else the workspace's (#810).
+      document_template: async () => {
+        const createdBy = f.owner.userId;
+        const teams = await createDocumentTemplate(database.db, {
+          workspaceId: f.workspaceId,
+          createdBy,
+          teamId: f.team.id,
+        });
+        expect(await upserted('document_template', teams.id, f.workspaceId)).toMatchObject(
+          scope({ teamId: f.team.id }),
+        );
+        const everyones = await createDocumentTemplate(database.db, { workspaceId: f.workspaceId, createdBy });
+        expect(await upserted('document_template', everyones.id, f.workspaceId)).toMatchObject(scope());
+      },
       // A document is where its place is: a project, a team, or the workspace (#710).
       document: async () => {
         expect(await upserted('document', f.document.id, f.workspaceId)).toMatchObject(
@@ -578,7 +593,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       ]);
       expect(byScope('team')).toEqual(['team', 'team_member', 'team_status', 'cycle']);
       expect(byScope('shared')).toEqual(['saved_view', 'dashboard']);
-      expect(byScope('template')).toEqual(['issue_template', 'document', 'document_comment']);
+      expect(byScope('template')).toEqual(['issue_template', 'document', 'document_comment', 'document_template']);
       expect(byScope('user')).toEqual([
         'assignment_marker',
         'notification',

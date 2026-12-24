@@ -141,6 +141,20 @@ export const exportedProjectUpdateSchema = z.object({
   reactions: z.array(exportedReactionSchema).default([]),
 });
 
+/** A document template (#810): of the workspace (`teamId` null) or of a team. */
+export const exportedDocumentTemplateSchema = z.object({
+  id: z.uuid(),
+  teamId: z.uuid().nullable(),
+  name: z.string(),
+  title: z.string(),
+  content: z.string(),
+  icon: z.string().nullable(),
+  color: z.string().nullable(),
+  createdBy: z.uuid(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+
 export const exportedInitiativeSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -387,6 +401,8 @@ export const workspaceExportSchema = z.object({
   projectUpdates: z.array(exportedProjectUpdateSchema).default([]),
   /** Before `issues`, with the small lists. A file made before templates were exported has none. */
   templates: z.array(exportedTemplateSchema).default([]),
+  /** A file made before document templates has none. */
+  documentTemplates: z.array(exportedDocumentTemplateSchema).default([]),
   /** A file made before initiatives has none. */
   initiatives: z.array(exportedInitiativeSchema).default([]),
   initiativeUpdates: z.array(exportedInitiativeUpdateSchema).default([]),

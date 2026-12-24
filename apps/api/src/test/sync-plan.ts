@@ -4,6 +4,7 @@ import {
   DISPLAY_GROUPINGS,
   DISPLAY_ORDERINGS,
   estimateScaleSchema,
+  formatMention,
   syncEntities,
 } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
@@ -44,6 +45,17 @@ import { currentMembership, knownPeople, visibleProjectIds, visibleTeamIds, type
 // planner that turns the database as it is now (a `World`) and a seed into the next mutation. The planner mostly
 // plans what is valid, so the interesting paths run, and sometimes what is stale, forbidden, in another workspace or
 // malformed, so the rejections are exercised too. `mustReject` marks the plans that must never be applied.
+
+/** What a person edits of a document template. */
+function documentTemplateFields(p: { rng: Random }) {
+  return {
+    name: `Doc template ${p.rng.hex(3)}`,
+    title: `Title ${p.rng.hex(3)}`,
+    content: `Preset ${p.rng.hex(5)}`,
+    icon: p.rng.pick([null, 'rocket', 'bug']),
+    color: null,
+  };
+}
 
 /** A second workspace that nobody in the first one may see or touch. */
 export interface Decoy {
@@ -246,7 +258,7 @@ const LABEL_NAMES = ['bug', 'Bug', 'feature', 'chore', 'Docs', 'docs'] as const;
 class Planner {
   readonly members: string[];
   readonly owners: string[];
-  private readonly admins: string[];
+  readonly admins: string[];
   private readonly visible = new Map<string, Set<string>>();
 
   constructor(
@@ -1317,6 +1329,46 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       return target ? { name: 'issue_template.delete', args: { template_id: target.id } } : null;
     },
   ],
+  // Following a document and document templates (#810).
+  [
+    6,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.documents(userId));
+      if (!target) return null;
+      const name = p.rng.chance(0.6) ? 'document.subscribe' : 'document.unsubscribe';
+      return { name, args: { document_id: target.id } };
+    },
+  ],
+  [
+    4,
+    (p) => {
+      const team = p.rng.chance(0.5) ? p.rng.maybePick(p.teams())?.id : undefined;
+      return {
+        name: 'document_template.create',
+        args: { id: p.rng.uuid7(), team_id: team ?? null, ...documentTemplateFields(p) },
+      };
+    },
+  ],
+  [
+    6,
+    (p, userId) => {
+      const target = p.rng.maybePick(p.world.rows.document_template);
+      if (!target) return null;
+      return {
+        // A workspace template is the admins' to change.
+        userId: target.team_id === null ? (p.rng.maybePick(p.admins) ?? userId) : userId,
+        name: 'document_template.update',
+        args: { template_id: target.id, ...documentTemplateFields(p) },
+      };
+    },
+  ],
+  [
+    2,
+    (p) => {
+      const target = p.rng.maybePick(p.world.rows.document_template);
+      return target ? { name: 'document_template.delete', args: { template_id: target.id } } : null;
+    },
+  ],
   // Documents (#710): their scope follows their place, and a move takes the tree and its comments along.
   [
     9,
@@ -1422,9 +1474,12 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
         (row) => row.document_id === target.id && row.parent_id === null && !p.world.goneDocumentRowIds.has(row.id),
       );
       const parent = p.rng.chance(0.3) ? p.rng.maybePick(roots)?.id : undefined;
+      // Sometimes with a mention, of anyone: one who can't see the document hears nothing (#810).
+      const someone = p.rng.chance(0.4) ? p.rng.maybePick(p.world.rows.workspace_member)?.user_id : undefined;
+      const body = `C ${p.rng.hex(5)}${someone ? ` ${formatMention('them', someone)}` : ''}`;
       return {
         name: 'document_comment.create',
-        args: { id: p.rng.uuid7(), document_id: target.id, body: `C ${p.rng.hex(5)}`, parent_id: parent ?? null },
+        args: { id: p.rng.uuid7(), document_id: target.id, body, parent_id: parent ?? null },
       };
     },
   ],

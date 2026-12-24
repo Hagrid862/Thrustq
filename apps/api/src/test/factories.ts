@@ -18,6 +18,7 @@ import {
   dashboard,
   document,
   documentComment,
+  documentTemplate,
   type Favorite,
   favorite,
   type GroupCollapse,
@@ -843,6 +844,19 @@ export async function createFavorite(
 }
 
 /** A workspace template with nothing preset, unless overridden. */
+export async function createDocumentTemplate(
+  db: Client,
+  overrides: Partial<typeof documentTemplate.$inferInsert> &
+    Pick<typeof documentTemplate.$inferInsert, 'workspaceId' | 'createdBy'>,
+) {
+  return one(
+    await db
+      .insert(documentTemplate)
+      .values({ name: `Template ${nextSequence()}`, title: 'Untitled', ...overrides })
+      .returning(),
+  );
+}
+
 export async function createIssueTemplate(
   db: Client,
   overrides: Partial<typeof issueTemplate.$inferInsert> &

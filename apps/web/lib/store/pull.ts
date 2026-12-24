@@ -80,6 +80,7 @@ function purgeScopes(tx: StoreTransaction, purge: PullChanges['purge']): void {
     deleteWhere(tx, 'team_status', (row) => teams.has(row.team_id as string));
     deleteWhere(tx, 'cycle', (row) => teams.has(row.team_id as string));
     deleteDocuments(tx, (row) => teams.has(row.team_id as string));
+    deleteWhere(tx, 'document_template', (row) => teams.has(row.team_id as string));
     // The views shared with the team, the person's own included: they are delivered with the team (#444).
     deleteWhere(tx, 'saved_view', (row) => teams.has(row.shared_with_team_id as string));
     // Dashboards shared with the team, the same way (#777).

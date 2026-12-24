@@ -144,6 +144,7 @@ describe.runIf(hasTestDatabase)('several workspaces per person', () => {
       sub_issues: [],
       repeat: null,
     };
+    const documentTemplate = { name: 'Planted', title: 'Planted', content: '', icon: null, color: null };
     const create = (args: Record<string, unknown>) => ({
       name: 'issue.create',
       args: { id: uuid7(), project_id: own.project, title: 'Planted', ...args },
@@ -214,6 +215,10 @@ describe.runIf(hasTestDatabase)('several workspaces per person', () => {
       { name: 'initiative.create', args: { id: uuid7(), name: 'Planted', owner_id: user } },
       { name: 'initiative.update', args: { initiative_id: ids.initiativeId, name: 'Planted' } },
       { name: 'initiative.add_project', args: { initiative_id: ids.initiativeId, project_id: own.project } },
+      { name: 'document.subscribe', args: { document_id: ids.documentS } },
+      { name: 'document_template.create', args: { ...documentTemplate, id: uuid7(), team_id: ids.teamT } },
+      { name: 'document_template.update', args: { ...documentTemplate, template_id: ids.documentTemplateT } },
+      { name: 'document_template.delete', args: { template_id: ids.documentTemplateT } },
       { name: 'issue_template.create', args: { ...template, id: uuid7(), team_id: ids.teamT } },
       { name: 'issue_template.create', args: { ...template, id: uuid7(), team_id: null, assignee_id: user } },
       { name: 'issue_template.create', args: { ...template, id: uuid7(), team_id: null, label_ids: [ids.labelId] } },

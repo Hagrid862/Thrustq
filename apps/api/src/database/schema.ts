@@ -1911,8 +1911,7 @@ export const change = pgTable(
     // The pull's look at one row's newest change before the cursor (sync-protocol.md, decision 55).
     index('change_row_idx').on(t.workspaceId, t.entity, t.entityId, t.seq),
     check('change_seq_check', sql`${t.seq} > 0`),
-    // `document_template` ahead of its entity (#810): one migration for the stack.
-    check('change_entity_check', isOneOf(t.entity, [...syncEntities, 'document_template'])),
+    check('change_entity_check', isOneOf(t.entity, syncEntities)),
     check('change_op_check', isOneOf(t.op, syncChangeOpSchema.options)),
   ],
 );

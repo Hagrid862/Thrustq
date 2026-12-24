@@ -11,6 +11,7 @@ import {
   dashboard,
   document,
   documentComment,
+  documentTemplate,
   favorite,
   gitSettings,
   groupCollapse,
@@ -147,6 +148,7 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   issue_template: 'template',
   document: 'template',
   document_comment: 'template',
+  document_template: 'template',
 };
 
 /**
@@ -261,6 +263,7 @@ export interface ScopeRows {
   };
   /** The scope is its document's **current** place. */
   document_comment: { id: string; documentId: string; deletedAt?: Date | null };
+  document_template: { id: string; workspaceId: string; teamId: string | null };
 }
 
 // Every synced entity has a scope rule: this fails to compile when the shared list gains one.
@@ -873,6 +876,19 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         target(row.id, row.workspaceId, row.projectId !== null ? { projectId: row.projectId } : { teamId: row.teamId }),
       ),
   },
+  // A document template: who sees its team, else the workspace.
+  document_template: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: documentTemplate.id,
+          workspaceId: documentTemplate.workspaceId,
+          teamId: documentTemplate.teamId,
+        })
+        .from(documentTemplate)
+        .where(isAnyUuid(documentTemplate.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { teamId: row.teamId })),
+  },
   // A document: who sees its project, else who sees its team, else the workspace. In the trash, in no copy.
   document: {
     load: (client, ids) =>
@@ -1132,6 +1148,8 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
       projectId: issueTemplate.projectId,
       teamId: sql`case when ${issueTemplate.projectId} is null then ${issueTemplate.teamId} end`,
     })} from ${issueTemplate}`,
+  document_template: () =>
+    sql`${scopeColumns(documentTemplate.id, documentTemplate.workspaceId, { teamId: documentTemplate.teamId })} from ${documentTemplate}`,
   document: (also) =>
     sql`${scopeColumns(
       document.id,

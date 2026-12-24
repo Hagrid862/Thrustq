@@ -38,6 +38,7 @@ import {
   createDashboard,
   createDocument,
   createDocumentComment,
+  createDocumentTemplate,
   createFavorite,
   createGitSettings,
   createGroupCollapse,
@@ -197,6 +198,7 @@ export interface World {
     readonly initiativeId: string;
     /** The document of S and its comment, and the document of P. */
     readonly documentS: string;
+    readonly documentTemplateT: string;
     readonly documentCommentS: string;
     readonly documentP: string;
   };
@@ -556,6 +558,23 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     const note = await createDocumentComment(db, { documentId: made.id, body: `Remark zq-remark-${tag}` });
     track('document_comment', note.id, `comment on the document ${tag}`, to, { needles: [note.body], projects });
     documents[tag] = { id: made.id, commentId: note.id };
+  }
+  // Document templates (#810): the workspace's, or a team's.
+  const documentTemplates: Record<string, string> = {};
+  for (const [tag, teamId, to] of [
+    ['workspace', null, currentMembers],
+    ['team-t', teamT.id, inP],
+    ['team-b', teamB.id, inB],
+  ] as const) {
+    const made = await createDocumentTemplate(db, {
+      workspaceId,
+      createdBy: owner.userId,
+      teamId,
+      name: `Doc template zq-doc-template-${tag}`,
+      content: `Preset zq-doc-preset-${tag}`,
+    });
+    track('document_template', made.id, `document template ${tag}`, to, { needles: [made.name, made.content] });
+    documentTemplates[tag] = made.id;
   }
   // One in the trash: who saw it is told it is gone, and nobody gets the row.
   const trashed = await createDocument(db, {
@@ -1053,6 +1072,7 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
       templateS: templates['in-secret'] as string,
       initiativeId: goal.id,
       documentS: documents['in-secret']?.id as string,
+      documentTemplateT: documentTemplates['team-t'] as string,
       documentCommentS: documents['in-secret']?.commentId as string,
       documentP: documents['in-open']?.id as string,
       labelId: workspaceLabel.id,

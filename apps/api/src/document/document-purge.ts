@@ -1,7 +1,7 @@
 import { DOCUMENT_TRASH_DAYS } from '@thrustq/shared';
 import { and, asc, eq, isNull, lt } from 'drizzle-orm';
 import { type Db, isAnyUuid } from '../database/database.js';
-import { document, project } from '../database/schema.js';
+import { document, pageNotification, pageSubscription, project } from '../database/schema.js';
 import { changes } from '../sync/change-writer.js';
 import { dropFavoritesOf } from '../sync/handlers/favorite.js';
 
@@ -26,6 +26,9 @@ export async function purgeDocuments(db: Db, now: Date, batchSize: number, signa
       const ids = found.map((row) => row.id);
       if (ids.length === 0) return 0;
       const favorites = await dropFavoritesOf(tx, 'document', ids);
+      // What was about them; every local copy dropped these when the document was deleted.
+      await tx.delete(pageNotification).where(isAnyUuid(pageNotification.documentId, ids));
+      await tx.delete(pageSubscription).where(isAnyUuid(pageSubscription.documentId, ids));
       await tx.delete(document).where(isAnyUuid(document.id, ids));
       // Last: the change writer's counter comes after every other lock.
       if (favorites.length > 0) await changes.delete(tx, 'favorite', favorites);

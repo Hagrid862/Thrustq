@@ -582,6 +582,8 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       },
       { name: 'document.delete', args: (w) => ({ document_id: w.ids.documentS }) },
       { name: 'document.restore', args: (w) => ({ document_id: w.ids.documentS }) },
+      { name: 'document.subscribe', args: (w) => ({ document_id: w.ids.documentS }) },
+      { name: 'document.unsubscribe', args: (w) => ({ document_id: w.ids.documentS }) },
       {
         name: 'document_comment.create',
         args: (w) => ({ id: uuid7(), document_id: w.ids.documentS, body: 'zq-planted' }),

@@ -27,6 +27,8 @@ import {
   documentSetAppearance,
   documentSetContent,
   documentSetTitle,
+  documentSubscribe,
+  documentUnsubscribe,
 } from './document.js';
 import {
   documentCommentCreate,
@@ -35,6 +37,7 @@ import {
   documentCommentReact,
   documentCommentSetResolved,
 } from './document-comment.js';
+import { documentTemplateCreate, documentTemplateDelete, documentTemplateUpdate } from './document-template.js';
 import { favoriteAdd, favoriteMove, favoriteRemove } from './favorite.js';
 import { preferenceSetGroupCollapsed } from './group-collapse.js';
 import {
@@ -191,6 +194,11 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'favorite.remove': favoriteRemove,
   'favorite.move': favoriteMove,
   'document.create': documentCreate,
+  'document.subscribe': documentSubscribe,
+  'document.unsubscribe': documentUnsubscribe,
+  'document_template.create': documentTemplateCreate,
+  'document_template.update': documentTemplateUpdate,
+  'document_template.delete': documentTemplateDelete,
   'document.set_title': documentSetTitle,
   'document.set_content': documentSetContent,
   'document.set_appearance': documentSetAppearance,

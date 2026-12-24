@@ -462,6 +462,8 @@ U `(id, workspace_id)`. Index `(workspace_id)`, `(parent_id)`.
 
 `document_version`: `id`, `document_id` (`ON DELETE CASCADE`), `title`, `content`, `author_id`, `client_id` (the device that saved it), `created_at`, `updated_at`. At most 200 a document.
 
+`document_template` (#810, synced): `id`, `workspace_id`, `team_id` (null for a workspace template), `name`, `title`, `content`, `icon`, `color`, `created_by`, `created_at`, `updated_at`. Deleted for real; at most 100 a workspace. A team's scope, else the workspace's; a guest gets no workspace template.
+
 The advisory lock `documents:{workspace_id}` is taken before any document row by what changes the tree (create under a parent, move, delete, restore), so two such changes can't make a loop.
 
 #### `issue_template`
@@ -857,7 +859,7 @@ The notifications and the follow choices that are about an initiative or a docum
 
 `page_notification`: `id`, `workspace_id`, `user_id`, `initiative_id`, `document_id`, `type` (`mentioned`, `commented`, `initiative_updated`), `actor_id`, `comment_id` (a document comment or an initiative update, no FK), `data`, `read_at`, `snoozed_until`, `emailed_at`, `pushed_at`, `created_at`. Read, snoozed, emailed, pushed and expired like `notification`.
 
-`page_subscription`: `id`, `workspace_id`, `user_id`, `initiative_id`, `document_id`, `subscribed`, `created_at`. The person's own choice; U `(user_id, initiative_id)` and `(user_id, document_id)`. Without a row, an initiative's creator, owner and update authors follow it.
+`page_subscription`: `id`, `workspace_id`, `user_id`, `initiative_id`, `document_id`, `subscribed`, `created_at`. The person's own choice; U `(user_id, initiative_id)` and `(user_id, document_id)`. Without a row, an initiative's creator, owner and update authors follow it, and a document's creator and commenters.
 
 #### `notification_preference`
 
@@ -1317,8 +1319,8 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 
 | Scope | Columns set | Rows it carries | Who gets them |
 | --- | --- | --- | --- |
-| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings`, `initiative`, `initiative_update`, `issue_template` of the workspace, `document` of the workspace with its `document_comment` rows | Every current member. A guest gets no initiative, no initiative update, no workspace template and no document of the workspace, and only the `user` and `workspace_member` rows of the people they may know of ([permissions](permissions.md#guests-and-people)) |
-| **Team** | `team_id` | `team`, `team_member`, `team_status`, `cycle`, `issue_template` of the team that names no project, `document` of the team with its comments | People who can see the team (`visible_team`) |
+| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings`, `initiative`, `initiative_update`, `issue_template` and `document_template` of the workspace, `document` of the workspace with its `document_comment` rows | Every current member. A guest gets no initiative, no initiative update, no workspace template and no document of the workspace, and only the `user` and `workspace_member` rows of the people they may know of ([permissions](permissions.md#guests-and-people)) |
+| **Team** | `team_id` | `team`, `team_member`, `team_status`, `cycle`, `issue_template` of the team that names no project, `document_template` of the team, `document` of the team with its comments | People who can see the team (`visible_team`) |
 | **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, `project_update_comment`, `project_update_reaction`, `initiative_project` (so only who sees a project learns that an initiative holds it), and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link`, `issue_template` that names the project, `document` of the project with its comments | People who can see the project; a guest gets no `initiative_project`. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
 | **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` and `dashboard` while personal; `notification_preference`; `group_collapse`; `favorite`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project); `page_notification` and `page_subscription` (a document's with its project or team) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
@@ -1429,7 +1431,7 @@ A workspace template is the owners' and admins' (guests don't receive it); a tea
 
 ### Documents and their comments: anyone who sees the place
 
-`document.create`, `.set_title`, `.set_content`, `.set_appearance`, `.react`, `.delete`, `document_comment.create`, `.edit`, `.delete` (author), `.set_resolved` and `.react` are offline; `document.move` and `document.restore` are online. Arguments: [sync protocol](sync-protocol.md#arguments-and-results).
+`document.create`, `.set_title`, `.set_content`, `.set_appearance`, `.react`, `.delete`, `document_comment.create`, `.edit`, `.delete` (author), `.set_resolved` and `.react` are offline; `document.move` and `document.restore` are online. `document.subscribe` and `.unsubscribe` (the person's own choice) and `document_template.create`, `.update` and `.delete` (workspace templates: owners and admins; a team's: anyone who sees the team) are online too. Arguments: [sync protocol](sync-protocol.md#arguments-and-results).
 
 ### Your own account: any member, online
 

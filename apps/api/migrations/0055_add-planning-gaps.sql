@@ -45,10 +45,11 @@ ALTER TABLE "issue_template" ADD CONSTRAINT "issue_template_status_id_team_statu
 ALTER TABLE "change" ADD CONSTRAINT "change_entity_check" CHECK ("change"."entity" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'team_status', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'project_update_comment', 'project_update_reaction', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_reminder', 'issue_subscription', 'notification_preference', 'group_collapse', 'favorite', 'issue_git_link', 'git_settings', 'issue_template'));--> statement-breakpoint
 ALTER TABLE "milestone" ADD CONSTRAINT "milestone_description_check" CHECK (char_length("milestone"."description") <= 100000);--> statement-breakpoint
 -- Hand written. The issues that are Done: the last change into Done that the Activity has, else when they were made
--- (an issue created as Done has no such entry). Before the trigger below, and no `updated_at` changes.
+-- (an issue created as Done has no such entry). A move between two Done statuses of a team is no way into Done.
+-- Before the trigger below, and no `updated_at` changes.
 UPDATE "issue" AS i SET "completed_at" = coalesce(
   (SELECT max(a."created_at") FROM "activity_event" a
-   WHERE a."issue_id" = i."id" AND a."kind" = 'status_changed' AND a."data"->>'to' = 'done'),
+   WHERE a."issue_id" = i."id" AND a."kind" = 'status_changed' AND a."data"->>'to' = 'done' AND a."data"->>'from' IS DISTINCT FROM 'done'),
   i."created_at"
 )
 WHERE i."status" = 'done';--> statement-breakpoint

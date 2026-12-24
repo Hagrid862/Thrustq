@@ -244,6 +244,26 @@ describe.runIf(hasTestDatabase)('planning gaps (#775)', () => {
     expect(await stored()).toMatchObject({ name: 'Check again', statusId });
     expect((await stored())?.subIssues).toMatchObject([{ status_id: statusId }]);
 
+    // The same client removes the first of two sub-issues: the one left does not take its status.
+    const sub = { ...preset, status: 'in_progress' };
+    const save = (subIssues: Record<string, unknown>[]) =>
+      run(w, w.author, 'issue_template.update', {
+        template_id: id,
+        ...older,
+        name: 'Check again',
+        status: 'in_progress',
+        sub_issues: subIssues,
+      });
+    applied(
+      await save([
+        { ...sub, title: 'Sub', status_id: statusId },
+        { ...sub, title: 'Second', status_id: null },
+      ]),
+    );
+    applied(await save([{ ...sub, title: 'Second' }]));
+    expect((await stored())?.subIssues[0]).not.toHaveProperty('status_id');
+    applied(await save([{ ...sub, title: 'Sub', status_id: statusId }]));
+
     applied(await run(w, w.owner, 'team_status.delete', { id: statusId }));
     const statuses = await database.db.select().from(teamStatus).where(eq(teamStatus.teamId, w.teamId));
     const fallback = statuses.find((row) => row.category === 'in_progress')?.id;

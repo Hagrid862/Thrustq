@@ -100,7 +100,7 @@ export const teamStatusDelete: MutationHandler<'team_status.delete'> = async ({ 
     throw new MutationRejection('validation_failed', 'Issues can only move to another status of the same category');
   }
   // The templates first, then the status: the order `issue_template.*` takes them in.
-  const templates = await lockTeamTemplates(tx, current.teamId);
+  await lockTeamTemplates(tx, current.teamId);
   // Waits for a writer that is putting an issue on this status, and keeps a new one off until the commit.
   await tx.select({ id: teamStatus.id }).from(teamStatus).where(eq(teamStatus.id, id)).for('update');
   const moved = await tx
@@ -108,7 +108,8 @@ export const teamStatusDelete: MutationHandler<'team_status.delete'> = async ({ 
     .set({ statusId: target.id, updatedAt: sql`${issue.updatedAt}` })
     .where(eq(issue.statusId, id))
     .returning({ id: issue.id, deletedAt: issue.deletedAt });
-  const preset = await moveTemplateStatus(tx, templates, id, target.id);
+  // Read again: a template saved while this waited for the status may preset it.
+  const preset = await moveTemplateStatus(tx, await lockTeamTemplates(tx, current.teamId), id, target.id);
   const deleted = await tx.delete(teamStatus).where(eq(teamStatus.id, id)).returning();
   await changes.upsert(
     tx,

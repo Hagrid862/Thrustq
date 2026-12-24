@@ -1,5 +1,4 @@
 import {
-  ISSUE_FILTER_CONTENT_SEARCHED,
   ISSUE_FILTER_RELATION_VALUES,
   type IssueFilterAgeValue,
   type IssueFilterClock,
@@ -12,8 +11,18 @@ import {
 import { type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { isAnyUuid } from '../database/database.js';
-import { comment, cycle, issue, issueLabel, issueRelation, issueSubscription, project } from '../database/schema.js';
+import {
+  comment,
+  cycle,
+  issue,
+  issueLabel,
+  issueRelation,
+  issueSearch,
+  issueSubscription,
+  project,
+} from '../database/schema.js';
 import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
+import { ownTextWhere } from './fold-sql.js';
 
 // The SQL of an issue filter v2 (#428, product rule P4). `compileIssueFilter` in `packages/shared/src/issue-filter.ts`
 // is the definition of what a filter means: this file says the same thing to PostgreSQL, and the test in
@@ -181,15 +190,19 @@ function subscribed(userId: string): SQL {
   )`;
 }
 
-/** The title or the searched part of the description has one of the texts, folded as the search folds them. */
+/**
+ * The title or the searched part of the description has one of the texts. Both are read folded from `issue_search`
+ * (migration 0031), so that no description is folded again for each value of each condition.
+ */
 function contentHolds(values: readonly string[]): SQL {
   const alternatives = values.map((value) => {
     // Folding leaves `\`, `%` and `_` as they are, so they are escaped first.
     const escaped = value.replace(/[\\%_]/g, (character) => `\\${character}`);
     const pattern = sql`'%' || "public"."thrustq_fold"(${escaped}) || '%'`;
-    return sql`("public"."thrustq_fold"(${issue.title}) like ${pattern} or "public"."thrustq_fold"(left(${issue.description}, ${sql.raw(String(ISSUE_FILTER_CONTENT_SEARCHED))})) like ${pattern})`;
+    return sql`${issueSearch.title} like ${pattern} or ${issueSearch.description} like ${pattern}`;
   });
-  return sql`(${sql.join(alternatives, sql` or `)})`;
+  // With several texts the description is decompressed once for all of them.
+  return ownTextWhere([sql`(${sql.join(alternatives, sql` or `)})`], values.length > 1);
 }
 
 /** A field with a test of its own and a way to say "none": the four operators built from the two. */

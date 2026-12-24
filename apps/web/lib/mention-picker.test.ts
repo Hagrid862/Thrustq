@@ -46,6 +46,15 @@ describe('mentionQueryAt', () => {
     expect(at(`[@Ada](mention:${ADA}) and @be|`)).toEqual({ start: 57, query: 'be' });
   });
 
+  it('does not open in code, as the other lists don’t', () => {
+    expect(at('`@ad|`')).toBeNull();
+    expect(at('run `npm i @ty|')).toBeNull();
+    expect(at('```\n@Inject|\n```')).toBeNull();
+    expect(at('~~~\n@ad|')).toBeNull();
+    expect(at('`code` and @ad|')).toEqual({ start: 11, query: 'ad' });
+    expect(at('```\ncode\n```\n@ad|')).toEqual({ start: 13, query: 'ad' });
+  });
+
   it('is not a mention in an e-mail address or a word', () => {
     expect(at('write to ada@acme.de|')).toBeNull();
     expect(at('a@|')).toBeNull();

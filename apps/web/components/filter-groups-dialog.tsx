@@ -8,7 +8,7 @@ import {
   MAX_ISSUE_FILTER_GROUPS,
   parseIssueFilterDateRange,
 } from '@thrustq/shared';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { FIELD_NAMES, rangeName } from '../lib/filters/chips';
 import {
@@ -130,8 +130,20 @@ function RowValues({
     onChange(isSingleChoice(row.field) ? [value] : [...row.values, value]);
   };
 
+  /** Typed for "Contains" and not added with `Enter`: the field goes with the popover, so closing it adds the text. */
+  const typed = useRef('');
+  const addContent = (text: string) => {
+    if (text !== '' && !row.values.includes(text)) toggle(text);
+  };
+
   return (
     <Popover
+      onOpenChange={(open) => {
+        if (open) return;
+        const text = typed.current.trim();
+        typed.current = '';
+        addContent(text);
+      }}
       label={`${fieldName} values`}
       className="flex max-h-[min(320px,60dvh)] w-240 flex-col overflow-y-auto p-4"
       trigger={
@@ -168,7 +180,14 @@ function RowValues({
       {listed.length === 0 && row.field !== 'content' && (
         <p className="m-0 px-8 py-4 text-small text-text-tertiary">Nothing to choose.</p>
       )}
-      {row.field === 'content' && <ContentFilterField onAdd={(text) => !row.values.includes(text) && toggle(text)} />}
+      {row.field === 'content' && (
+        <ContentFilterField
+          onAdd={addContent}
+          onType={(text) => {
+            typed.current = text;
+          }}
+        />
+      )}
       {isDateField(row.field) && (
         <DateRangeFields
           name={fieldName}

@@ -28,7 +28,7 @@ const before = /^[\s([{"'“‘]?$/;
 const fenceLine = /^ {0,3}(?:```|~~~)/gm;
 
 /** Whether the offset is in code: after an odd number of fence lines, or of backticks on its line. */
-function inCode(text: string, offset: number): boolean {
+export function inCode(text: string, offset: number): boolean {
   if ((text.slice(0, offset).match(fenceLine)?.length ?? 0) % 2 === 1) return true;
   let ticks = 0;
   for (let i = text.lastIndexOf('\n', offset - 1) + 1; i < offset; i++) if (text[i] === '`') ticks++;

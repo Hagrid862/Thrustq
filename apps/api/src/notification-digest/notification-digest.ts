@@ -74,10 +74,11 @@ export function notificationPath(row: {
   initiativeId?: string | null;
   documentId?: string | null;
 }): string {
-  if (row.documentId) return `documents/${encodeURIComponent(row.documentId)}`;
+  // An initiative's `commentId` is the id of one of its updates, not a comment to scroll to.
   if (row.initiativeId) return `initiative/${encodeURIComponent(row.initiativeId)}`;
-  // The comment's permalink (#695): the issue page scrolls to it.
+  // The comment's permalink (#695): the issue or document page scrolls to it.
   const anchor = row.commentId ? `#comment-${row.commentId}` : '';
+  if (row.documentId) return `documents/${encodeURIComponent(row.documentId)}${anchor}`;
   return `issue/${encodeURIComponent(row.issueKey)}${anchor}`;
 }
 

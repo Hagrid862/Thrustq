@@ -100,6 +100,18 @@ describe('CycleDetailsDialog', () => {
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Edit description' }));
   });
 
+  it('keeps a description being written when Esc is pressed', async () => {
+    const { dialog, user } = await open(CURRENT, { userId: ANA, overrides: { cycle: described } });
+    await user.click(within(dialog).getByRole('button', { name: 'Edit description' }));
+    await user.type(within(dialog).getByRole('textbox', { name: 'Description' }), ' today{Escape}');
+    const editor = screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement;
+    expect(editor.value).toBe('Ship it today');
+    // With nothing changed, Esc closes the dialog as before.
+    await user.clear(editor);
+    await user.type(editor, 'Ship it{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('shows a member the description, with nothing to edit', async () => {
     const { dialog } = await open(CURRENT, { overrides: { cycle: described } });
     expect(await within(dialog).findByText('Ship it')).toBeTruthy();

@@ -49,10 +49,11 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
   // The list leaves out what the person can't see; a row that went in the meantime is left out here too.
   if (!notification) return null;
   // What it is about (#810): an issue with its ID, or an initiative or a document with the word for it.
+  // The comment's permalink (#695), on an issue or a document.
+  const hash = notification.comment_id ? commentHash(notification.comment_id) : '';
   let subject: { key: string; title: string; href: string } | undefined;
   if (issue && project) {
     const key = issueKey(project.prefix, issue);
-    const hash = notification.comment_id ? commentHash(notification.comment_id) : '';
     subject = {
       key,
       title: issue.title,
@@ -61,7 +62,7 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
   } else if (initiative) {
     subject = { key: 'Initiative', title: initiative.name, href: routes.initiative(workspace, initiative.id) };
   } else if (document) {
-    subject = { key: 'Document', title: document.title, href: routes.document(workspace, document.id) };
+    subject = { key: 'Document', title: document.title, href: `${routes.document(workspace, document.id)}${hash}` };
   }
   if (!subject) return null;
   const { key, title } = subject;

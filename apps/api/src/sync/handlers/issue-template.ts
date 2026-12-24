@@ -117,6 +117,7 @@ function columnsOf(context: MutationContext, fields: IssueTemplateFields, curren
     labelIds: fields.label_ids,
     projectId: fields.project_id,
     dueInDays: fields.due_in_days,
+    estimate: fields.estimate,
     subIssues: fields.sub_issues,
     repeatUnit: repeat?.unit ?? null,
     repeatEvery: repeat?.every ?? null,

@@ -93,6 +93,8 @@ async function makeIssues(context: MutationContext, template: IssueTemplate, pro
       assignee_id: assignee(template.assigneeId),
       label_ids: template.labelIds.filter((id) => labels.has(id)),
       due_date: template.dueInDays === null ? null : addDays(on, template.dueInDays),
+      // `issue.create` leaves out one the team's scale doesn't have (any more).
+      estimate: template.estimate,
     },
     context,
   );
@@ -106,6 +108,7 @@ async function makeIssues(context: MutationContext, template: IssueTemplate, pro
         description: sub.description,
         status: sub.status ?? undefined,
         priority: sub.priority ?? undefined,
+        estimate: sub.estimate,
         assignee_id: assignee(sub.assignee_id),
         label_ids: sub.label_ids.filter((id) => labels.has(id)),
       },

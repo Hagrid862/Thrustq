@@ -65,6 +65,7 @@ describe('issue_template.create', () => {
     label_ids: [],
     project_id: null,
     due_in_days: null,
+    estimate: null,
     sub_issues: [],
     repeat: null,
   };

@@ -93,6 +93,15 @@ export const teamRename: MutationHandler<'team.rename'> = async ({ team_id, name
   return {};
 };
 
+/** `team.set_estimate_scale`. Estimates already set are kept, whatever the new scale. The same scale is a no-op. */
+export const teamSetEstimateScale: MutationHandler<'team.set_estimate_scale'> = async ({ team_id, scale }, context) => {
+  const current = await lockVisibleTeam(context, team_id);
+  if (current.estimateScale === scale) return {};
+  await context.tx.update(team).set({ estimateScale: scale }).where(eq(team.id, team_id));
+  await changes.upsert(context.tx, 'team', team_id);
+  return {};
+};
+
 /**
  * `team_member.add`. Checks: the team visible (step 3), the actor an owner (step 4), the person a current member of
  * the workspace (`membership_invalid`), locked until the commit. Adding a member is a no-op. Gaining access needs no

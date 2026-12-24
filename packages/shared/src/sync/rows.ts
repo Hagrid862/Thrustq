@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { cycleCooldownWeeksSchema, cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { displayOptionsSchema } from '../display-options.js';
+import { estimateScaleSchema } from '../estimate.js';
 import { favoriteKindSchema } from '../favorite.js';
 import { gitLinkKindSchema, gitLinkRelationSchema, gitLinkStateSchema } from '../git.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
@@ -85,6 +86,8 @@ export const syncRowSchemas = {
     // A row without these two, from a server before them, has no cooldown and adds nothing by itself.
     cycle_cooldown_weeks: cycleCooldownWeeksSchema.default(0),
     cycle_auto_add: z.boolean().default(false),
+    /** Which estimates the team's issues take; `none` is off. A row from a server before estimates reads as off. */
+    estimate_scale: estimateScaleSchema.default('none'),
     // The lifecycle automations (#697); null while off. A row without the key, from before them, reads as off.
     auto_close_months: lifecycleMonthsSchema.nullable().default(null),
     auto_archive_months: lifecycleMonthsSchema.nullable().default(null),
@@ -168,6 +171,8 @@ export const syncRowSchemas = {
     cycle_id: uuidSchema.nullable(),
     /** The issue's milestone, one of its project's. */
     milestone_id: uuidSchema.nullable().default(null),
+    /** The issue's size, on its team's `estimate_scale`. */
+    estimate: z.int().positive().nullable().default(null),
     /** Set while the issue is archived (#697). A row without the key reads as not archived. */
     archived_at: timestampSchema.nullable().default(null),
     created_at: timestampSchema,
@@ -362,6 +367,7 @@ export const syncRowSchemas = {
     label_ids: z.array(uuidSchema),
     project_id: uuidSchema.nullable(),
     due_in_days: z.int().nullable(),
+    estimate: z.int().nullable(),
     sub_issues: z.array(templateSubIssueRowSchema),
     /** The schedule of a repeating template; all `null` for one that doesn't repeat. */
     repeat_unit: repeatUnitSchema.nullable(),

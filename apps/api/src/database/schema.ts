@@ -13,6 +13,9 @@ import {
   CYCLE_LENGTH_WEEKS_MAX,
   CYCLE_LENGTH_WEEKS_MIN,
   type DisplayOptions,
+  ESTIMATE_MAX,
+  type EstimateScale,
+  estimateScaleSchema,
   type FavoriteKind,
   favoriteKindSchema,
   GIT_BRANCH_FORMAT_MAX_LENGTH,
@@ -270,6 +273,8 @@ export const team = pgTable(
     cycleAutoAdd: boolean().notNull().default(false),
     /** The owner who last changed the cycle settings: the person named by a rollover's Activity entry (P3). */
     cycleSettingsBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    /** Which estimates the team's issues take; `none` is off: `team.set_estimate_scale`. */
+    estimateScale: text().$type<EstimateScale>().notNull().default('none'),
     /** Close open issues after this many months without activity; null is off (`team.set_lifecycle_settings`). */
     autoCloseMonths: smallint().$type<LifecycleMonths>(),
     /** Archive closed issues after this many months without activity; null is off. */
@@ -302,6 +307,7 @@ export const team = pgTable(
     }).onDelete('restrict'),
     index('team_workspace_id_idx').on(t.workspaceId),
     check('team_name_check', isName(t.name)),
+    check('team_estimate_scale_check', isOneOf(t.estimateScale, estimateScaleSchema.options)),
   ],
 );
 
@@ -596,6 +602,8 @@ export const issue = pgTable(
     parentId: uuid(),
     /** `YYYY-MM-DD`, without a time zone. */
     dueDate: date({ mode: 'string' }),
+    /** A value of the estimate scale of the team that owns the project, or of one it had before. */
+    estimate: smallint(),
     /**
      * The issue's cycle, in the team that owns its project (P2). Set from #421 on; not on the wire until then.
      * Restrict: a cycle with issues is never deleted.
@@ -652,6 +660,7 @@ export const issue = pgTable(
     check('issue_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
     check('issue_status_check', isOneOf(t.status, issueStatusSchema.options)),
     check('issue_priority_check', isOneOf(t.priority, issuePrioritySchema.options)),
+    check('issue_estimate_check', sql`${t.estimate} between 1 and ${number(ESTIMATE_MAX)}`),
   ],
 );
 
@@ -1180,6 +1189,8 @@ export const issueTemplate = pgTable(
     labelIds: uuid().array().notNull(),
     projectId: uuid().references(() => project.id, { onDelete: 'restrict' }),
     dueInDays: integer(),
+    /** Used where the scale of the issue's team has it, else left out. */
+    estimate: smallint(),
     subIssues: jsonb().$type<TemplateSubIssue[]>().notNull(),
     repeatUnit: text().$type<RepeatUnit>(),
     repeatEvery: integer(),
@@ -1203,6 +1214,7 @@ export const issueTemplate = pgTable(
     check('issue_template_status_check', isOneOf(t.status, issueStatusSchema.options)),
     check('issue_template_priority_check', isOneOf(t.priority, issuePrioritySchema.options)),
     check('issue_template_due_in_days_check', sql`${t.dueInDays} between 0 and ${number(TEMPLATE_DUE_IN_DAYS_MAX)}`),
+    check('issue_template_estimate_check', sql`${t.estimate} between 1 and ${number(ESTIMATE_MAX)}`),
     check(
       'issue_template_sub_issues_check',
       sql`jsonb_typeof(${t.subIssues}) = 'array' and jsonb_array_length(${t.subIssues}) <= ${number(TEMPLATE_SUB_ISSUE_LIMIT)}`,

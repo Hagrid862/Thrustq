@@ -1,7 +1,7 @@
 {
   "format": 1,
   "protocol_version": 1,
-  "name": "36-issue-templates",
+  "name": "37-issue-templates",
   "title": "Issue templates: workspace and team templates, a project one only for who sees the project, and issues made from one while offline",
   "source": "Linear parity (#703)",
   "today": "2026-12-09",
@@ -88,7 +88,8 @@
         "cycle_start_weekday": 1,
         "cycle_settings_by": null,
         "created_at": "2026-12-01T08:00:00.000Z",
-        "updated_at": "2026-12-01T08:00:00.000Z"
+        "updated_at": "2026-12-01T08:00:00.000Z",
+        "estimate_scale": "none"
       }
     ],
     "team_member": [
@@ -289,7 +290,8 @@
                 "auto_archive_months": null,
                 "lifecycle_settings_by": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
-                "updated_at": "2026-12-01T08:00:00.000Z"
+                "updated_at": "2026-12-01T08:00:00.000Z",
+                "estimate_scale": "none"
               }
             },
             {
@@ -396,6 +398,7 @@
               "description": "",
               "status": "todo",
               "priority": "high",
+              "estimate": null,
               "assignee_id": null,
               "label_ids": [],
               "project_id": null,
@@ -415,6 +418,7 @@
               "description": "",
               "status": null,
               "priority": null,
+              "estimate": null,
               "assignee_id": null,
               "label_ids": [],
               "project_id": "01939000-0000-7000-8000-0000000000c3",
@@ -463,6 +467,7 @@
           "description": "",
           "status": null,
           "priority": null,
+          "estimate": null,
           "assignee_id": null,
           "label_ids": [],
           "project_id": "01939000-0000-7000-8000-0000000000c1",
@@ -473,6 +478,7 @@
               "description": "",
               "status": null,
               "priority": null,
+              "estimate": null,
               "assignee_id": null,
               "label_ids": []
             },
@@ -481,6 +487,7 @@
               "description": "",
               "status": null,
               "priority": "urgent",
+              "estimate": null,
               "assignee_id": null,
               "label_ids": []
             }
@@ -512,6 +519,7 @@
               "description": "",
               "status": null,
               "priority": null,
+              "estimate": null,
               "assignee_id": null,
               "label_ids": [],
               "project_id": "01939000-0000-7000-8000-0000000000c1",
@@ -522,6 +530,7 @@
                   "description": "",
                   "status": null,
                   "priority": null,
+                  "estimate": null,
                   "assignee_id": null,
                   "label_ids": []
                 },
@@ -530,6 +539,7 @@
                   "description": "",
                   "status": null,
                   "priority": "urgent",
+                  "estimate": null,
                   "assignee_id": null,
                   "label_ids": []
                 }
@@ -597,6 +607,7 @@
                 "description": "",
                 "status": "todo",
                 "priority": "high",
+                "estimate": null,
                 "assignee_id": null,
                 "label_ids": [],
                 "project_id": null,
@@ -626,6 +637,7 @@
                 "description": "",
                 "status": null,
                 "priority": null,
+                "estimate": null,
                 "assignee_id": null,
                 "label_ids": [],
                 "project_id": "01939000-0000-7000-8000-0000000000c1",
@@ -635,6 +647,7 @@
                     "title": "Write the notes",
                     "status": null,
                     "priority": null,
+                    "estimate": null,
                     "label_ids": [],
                     "assignee_id": null,
                     "description": ""
@@ -643,6 +656,7 @@
                     "title": "Tag the version",
                     "status": null,
                     "priority": "urgent",
+                    "estimate": null,
                     "label_ids": [],
                     "assignee_id": null,
                     "description": ""
@@ -702,6 +716,7 @@
           "description": "",
           "status": null,
           "priority": null,
+          "estimate": null,
           "assignee_id": null,
           "label_ids": [],
           "project_id": null,
@@ -724,6 +739,7 @@
           "description": "",
           "status": null,
           "priority": null,
+          "estimate": null,
           "assignee_id": null,
           "label_ids": [],
           "project_id": null,
@@ -763,6 +779,7 @@
               "description": "",
               "status": null,
               "priority": null,
+              "estimate": null,
               "assignee_id": null,
               "label_ids": [],
               "project_id": null,
@@ -781,6 +798,7 @@
               "description": "",
               "status": null,
               "priority": null,
+              "estimate": null,
               "assignee_id": null,
               "label_ids": [],
               "project_id": null,
@@ -964,6 +982,7 @@
                 "description_version": 0,
                 "status": "backlog",
                 "priority": "none",
+                "estimate": null,
                 "assignee_id": null,
                 "creator_id": "01939000-0000-7000-8000-0000000000a1",
                 "parent_id": null,
@@ -1014,6 +1033,7 @@
                 "description_version": 0,
                 "status": "backlog",
                 "priority": "none",
+                "estimate": null,
                 "assignee_id": null,
                 "creator_id": "01939000-0000-7000-8000-0000000000a1",
                 "parent_id": "01939000-0000-7000-8000-000000000d01",
@@ -1073,6 +1093,7 @@
               "description": "",
               "status": null,
               "priority": null,
+              "estimate": null,
               "assignee_id": null,
               "label_ids": [],
               "project_id": "01939000-0000-7000-8000-0000000000c3",

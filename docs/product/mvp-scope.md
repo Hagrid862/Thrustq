@@ -160,7 +160,7 @@ These are out of scope for the MVP. Some are out of scope for good.
 - **Cycles and sprints.**
 - **Notifications by email or push**, and any in-app inbox page (D7, D24). Email is only for sign-in and invitations (D25).
 - **Real-time multi-cursor collaboration.** Others' changes appear on refresh or sync, not character by character.
-- **File attachments and image uploads.** Need storage, quotas and access control per project. Links in Markdown are enough for now.
+- **File attachments and image uploads.** Need storage, quotas and access control per project. Links in Markdown are enough for now. Built after the MVP ([#701](https://github.com/Hagrid862/Thrustq/issues/701), [setup](../guides/setup.md#attachments)).
 - **Integrations** (GitHub PR linking, Slack, email-to-issue).
 - **Estimates, time tracking, roadmaps, Gantt charts, reports and analytics.**
 - **Several workspaces per user** (D13), public signup, billing, marketing site.

@@ -1,10 +1,11 @@
 'use client';
 
+import { IconAlarm, IconCalendarDue } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { memo } from 'react';
 import { cx } from '../lib/cx';
-import { inboxTime, notificationPhrase, notificationWhat } from '../lib/inbox/describe';
+import { inboxTime, isSystemNotification, notificationPhrase, notificationWhat } from '../lib/inbox/describe';
 import { commentHash } from '../lib/issue/comment-anchor';
 import { issueKey } from '../lib/issue/issue-key';
 import { fullDate } from '../lib/list/format-date';
@@ -12,6 +13,7 @@ import { routes } from '../lib/routes';
 import { personLabel, useIssue, useRow, useUser } from '../lib/store';
 import type { SelectionItemProps } from '../lib/use-selection';
 import { Avatar } from './avatar';
+import { Icon } from './icon';
 
 type Props = {
   notificationId: string;
@@ -37,17 +39,25 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, item
   const notification = useRow('notification', notificationId);
   const issue = useIssue(notification?.issue_id);
   const project = useRow('project', issue?.project_id);
-  const actor = useUser(notification?.actor_id);
+  const author = useUser(notification?.actor_id);
   // The list leaves out what the person can't see; a row that went in the meantime is left out here too.
   if (!notification || !issue || !project) return null;
   const key = issueKey(project.prefix, issue);
+  const system = isSystemNotification(notification.type);
+  // A reminder and a due date have no one behind them: their `actor_id` is the person reading.
+  const actor = system ? undefined : author;
   const who = actor ? personLabel(actor) : 'Someone';
+  // One that was snoozed and came back shows when it did (#704).
+  const shownAt =
+    notification.snoozed_until && notification.snoozed_until <= new Date().toISOString()
+      ? notification.snoozed_until
+      : notification.created_at;
   const unread = notification.read_at === null;
   const summary = [
     notificationPhrase(who, notification),
     `${key}: ${issue.title}`,
     unread ? 'unread' : 'read',
-    fullDate(notification.created_at),
+    fullDate(shownAt),
   ].join(', ');
 
   return (
@@ -77,9 +87,19 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, item
       )}
       <span className="flex max-w-[45%] shrink-0 items-center gap-8 text-body max-md:col-start-1 max-md:row-start-1 max-md:min-w-0 max-md:max-w-none">
         {actor && <Avatar name={who} userId={actor.id} size={18} />}
+        {system && (
+          <Icon
+            as={notification.type === 'reminder' ? IconAlarm : IconCalendarDue}
+            className="shrink-0 text-text-secondary"
+          />
+        )}
         <span className="flex min-w-0 items-baseline gap-4 whitespace-nowrap">
-          <span className={cx('truncate', unread ? 'text-text-primary' : 'text-text-secondary')}>{who}</span>
-          <span className="shrink-0 text-text-secondary">{notificationWhat(notification)}</span>
+          {!system && (
+            <span className={cx('truncate', unread ? 'text-text-primary' : 'text-text-secondary')}>{who}</span>
+          )}
+          <span className={cx('shrink-0', system && unread ? 'text-text-primary' : 'text-text-secondary')}>
+            {notificationWhat(notification)}
+          </span>
         </span>
       </span>
       <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums max-md:hidden">
@@ -100,11 +120,11 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, item
         {issue.title}
       </Link>
       <time
-        dateTime={notification.created_at}
-        title={fullDate(notification.created_at)}
+        dateTime={shownAt}
+        title={fullDate(shownAt)}
         className="w-col-date shrink-0 whitespace-nowrap text-right text-small text-text-tertiary max-md:col-start-2 max-md:row-start-1 max-md:w-auto"
       >
-        {inboxTime(notification.created_at)}
+        {inboxTime(shownAt)}
       </time>
     </div>
   );

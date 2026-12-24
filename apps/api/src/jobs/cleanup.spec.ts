@@ -166,7 +166,10 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       mutationResults: 1,
       webhookDeliveries: 2,
       notifications: 0,
+      dueNotices: 0,
       workspaces: 0,
+      unclaimedAttachments: 0,
+      attachmentFiles: 0,
     });
     expect(await remaining()).toEqual({
       webhookDeliveries: ['recent'],
@@ -208,7 +211,10 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       mutationResults: 0,
       webhookDeliveries: 0,
       notifications: 0,
+      dueNotices: 0,
       workspaces: 0,
+      unclaimedAttachments: 0,
+      attachmentFiles: 0,
     });
     expect(await remaining()).toEqual(after);
   });

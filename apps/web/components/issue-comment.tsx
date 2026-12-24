@@ -5,11 +5,13 @@ import {
   IconCircleCheck,
   IconDots,
   IconLink,
+  IconPaperclip,
   IconQuote,
   IconRotateClockwise,
 } from '@tabler/icons-react';
 import { bodySchema, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import { useAttach } from '../lib/attachment/use-attach';
 import { cx } from '../lib/cx';
 import { useFindIssues } from '../lib/editor/issue-options';
 import { commentElementId, commentHash, quoteOf } from '../lib/issue/comment-anchor';
@@ -29,7 +31,7 @@ import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { IconButton } from './icon-button';
 import { useParseAhead } from './markdown';
-import { MarkdownEditor } from './markdown-editor';
+import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
 import { MentionMarkdown } from './mention-markdown';
 import { DropdownMenu, type MenuItem } from './menu';
 import { OnFirstPress } from './on-first-press';
@@ -58,7 +60,11 @@ const threadOf = (article: HTMLElement | null) => article?.closest<HTMLElement>(
 function CommentEditor({
   issueId,
   ...props
-}: { issueId: string } & Pick<ComponentProps<typeof MarkdownEditor>, 'ref' | 'value' | 'onChange' | 'onSubmit'>) {
+}: { issueId: string } & Pick<
+  ComponentProps<typeof MarkdownEditor>,
+  'ref' | 'value' | 'onChange' | 'onSubmit' | 'filesRef' | 'onUploadingChange'
+>) {
+  const attach = useAttach({ issueId });
   const mentionPeople = useIssueMentionPeople(issueId);
   const findIssues = useFindIssues();
   return (
@@ -68,6 +74,7 @@ function CommentEditor({
       findIssues={findIssues}
       preview={MentionMarkdown}
       headingLevel={3}
+      attach={attach}
       {...props}
     />
   );
@@ -96,6 +103,9 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
   const [deleting, setDeleting] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const files = useRef<MarkdownEditorFiles>(null);
+  /** A comment saved now would leave the file that is on its way behind. */
+  const uploading = useRef(false);
   const own = myId !== null && comment.author_id === myId;
   const writable = open && canEdit;
   const actions = own && writable;
@@ -204,6 +214,10 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
   const unchanged = draft === comment.body;
   const valid = bodySchema.safeParse(draft).success;
   const save = () => {
+    if (uploading.current) {
+      toast('Wait for the file to finish attaching.');
+      return;
+    }
     if (unchanged) return stopEditing();
     if (!valid) {
       // An empty text has a disabled button; a too long one says why it was not saved.
@@ -297,7 +311,17 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
         </header>
         {editing ? (
           <div className="flex flex-col gap-8">
-            <CommentEditor ref={field} issueId={comment.issue_id} value={draft} onChange={setDraft} onSubmit={save} />
+            <CommentEditor
+              ref={field}
+              issueId={comment.issue_id}
+              value={draft}
+              onChange={setDraft}
+              onSubmit={save}
+              filesRef={files}
+              onUploadingChange={(next) => {
+                uploading.current = next;
+              }}
+            />
             <div className="flex items-center gap-8">
               <Button variant="primary" size="small" aria-disabled={!unchanged && draft.trim() === ''} onClick={save}>
                 Save comment
@@ -305,6 +329,13 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
               <Button variant="text" size="small" onClick={stopEditing}>
                 Cancel
               </Button>
+              <IconButton
+                size="small"
+                icon={IconPaperclip}
+                label="Attach a file"
+                className="ml-auto"
+                onClick={() => files.current?.choose()}
+              />
             </div>
           </div>
         ) : (

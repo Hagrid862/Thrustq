@@ -1,0 +1,197 @@
+'use client';
+
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useCallback } from 'react';
+import { writeFilters } from '../lib/filters/model';
+import { useFiltersPanel } from '../lib/filters/use-filters-panel';
+import { useIssueFilters } from '../lib/filters/use-issue-filters';
+import { addChart } from '../lib/insights/dashboard';
+import {
+  DIMENSION_NAMES,
+  DIMENSIONS,
+  dashboardHref,
+  defaultRange,
+  hasSegment,
+  hasSlice,
+  type InsightConfig,
+  insightTitle,
+  MEASURE_NAMES,
+  MEASURES,
+  type Measure,
+  parseInsight,
+  RANGE_LABELS,
+  RANGE_NAMES,
+  RANGES,
+  writeInsight,
+} from '../lib/insights/model';
+import { useInsight } from '../lib/insights/use-insight';
+import { useStoreStatus } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
+import { Button } from './button';
+import { Field } from './field';
+import { FilterBar } from './filter-bar';
+import { FilterToggle } from './filter-toggle';
+import { FiltersLayout, FiltersPanel } from './filters-panel';
+import { headerLink } from './header-link';
+import { InsightChart } from './insight-chart';
+import { Select } from './select';
+import { ShellContent } from './shell-content';
+import { ShellHeader } from './shell-header';
+import { SkeletonList } from './skeleton-list';
+
+/** The panel offers the values of every issue the person sees. */
+const EVERYTHING = { everything: true } as const;
+
+/** The chart the address names, and a change to it written back without a history entry, as the filters are. */
+function useInsightConfig(): [InsightConfig, (change: Partial<InsightConfig>) => void] {
+  const config = parseInsight(useSearchParams());
+  const update = useCallback((change: Partial<InsightConfig>) => {
+    const { pathname, search, hash } = window.location;
+    const current = parseInsight(new URLSearchParams(search));
+    const next = { ...current, ...change };
+    // A range that was the measure's own default follows the measure; a chosen one stays.
+    if (change.measure && current.range === defaultRange(current.measure)) next.range = defaultRange(change.measure);
+    const text = writeInsight(search, next).toString();
+    window.history.replaceState(null, '', `${pathname}${text ? `?${text}` : ''}${hash}`);
+  }, []);
+  return [config, update];
+}
+
+type ChoiceProps<T extends string> = {
+  label: string;
+  value: T | '';
+  options: readonly (readonly [T | '', string])[];
+  onChange: (value: T | '') => void;
+};
+
+function Choice<T extends string>({ label, value, options, onChange }: ChoiceProps<T>) {
+  return (
+    <Field label={label} className="min-w-0 flex-1 basis-160">
+      <Select value={value} onChange={(event) => onChange(event.currentTarget.value as T | '')}>
+        {options.map(([option, name]) => (
+          <option key={option} value={option}>
+            {name}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+}
+
+/**
+ * Insights (#711, docs/product/insights.md), `/{workspace}/insights`: one chart over the issues of the local copy, so it
+ * works offline and counts only what the person can see. The measure, slice, segment, range and filters are the address.
+ */
+export function InsightsView({ workspace }: { workspace: string }) {
+  const identity = useSyncIdentity();
+  const ready = useStoreStatus() === 'ready';
+  const [config, update] = useInsightConfig();
+  const filterState = useIssueFilters();
+  const panel = useFiltersPanel();
+  const result = useInsight(config, filterState.filters);
+  const title = insightTitle(config);
+
+  const pin = () => {
+    if (!identity) return;
+    const chart = writeFilters(writeInsight('', config), filterState.filters).toString();
+    const added = addChart(identity, chart);
+    toast(
+      {
+        added: 'Added to your dashboard.',
+        there: 'This chart is on your dashboard already.',
+        full: 'Your dashboard is full. Remove a chart first.',
+        failed: 'This browser couldn’t save it.',
+      }[added],
+    );
+  };
+
+  return (
+    <FiltersLayout
+      find={false}
+      panel={
+        <FiltersPanel
+          state={filterState}
+          scope={EVERYTHING}
+          matchCount={result.kind === 'loading' ? 0 : result.issues}
+          open={panel.open}
+          onClose={panel.close}
+          onOpen={panel.show}
+        />
+      }
+    >
+      <ShellHeader
+        title="Insights"
+        actions={
+          <>
+            <Link href={dashboardHref(workspace)} className={headerLink}>
+              Dashboard
+            </Link>
+            <FilterToggle
+              onClick={panel.toggle}
+              count={filterState.count}
+              pressed={panel.open}
+              active={panel.open || filterState.active}
+            />
+          </>
+        }
+      />
+      <ShellContent>
+        <div className="flex flex-wrap gap-8 p-12">
+          <Choice<Measure>
+            label="Measure"
+            value={config.measure}
+            options={MEASURES.map((measure) => [measure, MEASURE_NAMES[measure]])}
+            onChange={(measure) => measure && update({ measure })}
+          />
+          {hasSlice(config.measure) && (
+            <Choice
+              label="Slice by"
+              value={config.slice}
+              options={DIMENSIONS.map((dimension) => [dimension, DIMENSION_NAMES[dimension]])}
+              onChange={(slice) => slice && update({ slice })}
+            />
+          )}
+          {hasSegment(config.measure) && (
+            <Choice
+              label="Segment by"
+              value={config.segment ?? ''}
+              options={[
+                ['', 'Nothing'],
+                ...DIMENSIONS.filter((dimension) => !hasSlice(config.measure) || dimension !== config.slice).map(
+                  (dimension) => [dimension, DIMENSION_NAMES[dimension]] as const,
+                ),
+              ]}
+              onChange={(segment) => update({ segment: segment || null })}
+            />
+          )}
+          <Choice
+            label={RANGE_LABELS[config.measure]}
+            value={config.range}
+            options={RANGES.map((range) => [range, RANGE_NAMES[range]])}
+            onChange={(range) => range && update({ range })}
+          />
+        </div>
+        <FilterBar state={filterState} onOpenPanel={panel.show} />
+        {!ready ? (
+          <SkeletonList />
+        ) : (
+          <section aria-label={title} className="flex flex-col gap-16 p-12">
+            <div className="flex flex-wrap items-center justify-between gap-8">
+              <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
+              <Button variant="secondary" size="small" onClick={pin}>
+                Add to dashboard
+              </Button>
+            </div>
+            <InsightChart
+              result={result}
+              slice={hasSlice(config.measure) ? DIMENSION_NAMES[config.slice] : 'Period'}
+              title={title}
+            />
+          </section>
+        )}
+      </ShellContent>
+    </FiltersLayout>
+  );
+}

@@ -66,6 +66,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'PUT /api/workspaces/{workspaceId}/logo': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
   'DELETE /api/workspaces/{workspaceId}/logo': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
   'GET /api/pictures/{pictureId}': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
+  // Attached files (#701).
+  'POST /api/issues/{issueId}/attachments': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
+  'POST /api/workspaces/{workspaceId}/attachments': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
+  'GET /api/attachments/{attachmentId}': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
+  'DELETE /api/attachments/{attachmentId}': { reach: 'cookie', kind: 'write', testedIn: 'rest-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/export': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/members/{userId}/removal-impact': {
     reach: 'cookie',
@@ -273,6 +278,10 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'notification.mark_all_read': 'own',
   'issue.subscribe': 'own',
   'issue.unsubscribe': 'own',
+  'notification.snooze': 'own',
+  'notification.delete': 'own',
+  'notification.delete_all': 'own',
+  'issue.set_reminder': 'own',
   'notification_preference.set': 'own',
   'preference.set_group_collapsed': 'own',
   'favorite.add': 'own',

@@ -98,6 +98,7 @@ Sign-in requests are limited per address and per client IP, confirmations per cl
 | `SIGN_IN_CONFIRM_IP_LIMIT` | `60` | Confirmations (link or code) per client IP per `SIGN_IN_IP_WINDOW_MINUTES`. Code guessing is capped separately: 5 wrong codes use the email up, and 20 wrong codes of one address stop its codes until the next day (UTC). |
 | `PERSON_REQUEST_LIMIT` | `600` | Requests per minute of one signed-in person, over every route that needs a session (`sync/push` and `sync/pull` too). The browser and API tokens are counted apart, each up to this number, so a token that polls hard never stops the web app, where it can be revoked. Over it the API answers 429 `rate_limited` with `Retry-After`; other people are not affected. All API tokens of one person share one counter: more tokens do not raise the limit. A valid token refused for its scope counts as well. Public routes and requests with no valid session are not counted here. No variable is needed in production: the default applies. |
 | — | `20` | Pictures one person may upload in ten minutes, avatar and workspace logos together (`picture_upload:user`). Not configurable. |
+| — | `60` | Files one person may attach in ten minutes (`attachment_upload:user`). Not configurable. |
 | `TRUSTED_PROXY_HOPS` | `0` | How many entries at the end of `X-Forwarded-For` were written by proxies we trust. Required in production. |
 
 Windows are fixed, not sliding: they start at multiples of their length, so up to twice a limit can pass around a boundary. Counters older than a day are deleted by the API. An address is counted trimmed and lowercased; `+tags` and dots are not folded.
@@ -146,13 +147,27 @@ The framework's `X-Powered-By` is off.
 1. `style-src-attr 'unsafe-inline'`: a `style="…"` that the server renders can't have a nonce. The sidebar's remembered width (a cookie, `sidebar-dock.tsx`) is one. A style attribute can't run script, and `<style>` elements still need the nonce.
 2. Development only: `'unsafe-eval'` in `script-src` (React's debugging information) and `'unsafe-inline'` in `style-src` (the dev server's hot-reload `<style>` elements have no nonce).
 
-Markdown never renders an image or raw HTML, so no image host needs to be allowed. If a later feature has to load something from another origin (uploads, an avatar CDN), add that origin to the one directive that needs it in `lib/security-headers.ts`, and list it here.
+Markdown never renders raw HTML, and renders only the images attached to this instance (`/api/attachments/…`, see [Attachments](#attachments)), so no image host needs to be allowed. If a later feature has to load something from another origin (uploads, an avatar CDN), add that origin to the one directive that needs it in `lib/security-headers.ts`, and list it here.
 
 **API** (`apps/api/src/common/security-headers.ts`): every response, errors and 404s too, has `Content-Security-Policy: default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, the same `Permissions-Policy`, and `Strict-Transport-Security` when `PUBLIC_APP_URL` is https. `X-Powered-By` is off.
 
 **Cookies.** The session cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`, and over https `Secure` and `__Host-` prefixed ([Sessions](#sessions)); sign-out clears it with the same attributes. The only other cookies are the sidebar's width and collapsed state: plain UI preferences, `SameSite=Lax`, and `Secure` on an https page.
 
 **Tests.** `apps/api/src/common/security-headers.spec.ts` (headers on a success, a 401, a 404, a refused Origin and a 400; HSTS only over https; the cookie's flags), `apps/web/lib/security-headers.test.ts` (the policy, the nonce, the proxy, the matcher, `next.config`), and the smoke job in CI, which fetches a page and an API route from the production images. To check the policy in a browser, run the app, open the main screens with the console open and look for "violates the following Content Security Policy"; there should be none.
+
+## Attachments
+
+Files attached to issues and comments ([data model](../architecture/data-model.md#attachment-attachment_blob-attachment_trash)) are at most 10 MB each. By default their bytes are in the database, so the database's backups hold them. With an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO) new files go to the bucket instead; files stored before stay in the database. The bucket stays **private**: files are only read through the API, which checks who asks. The database's [backup](backups.md) does not hold the bucket's files.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ATTACHMENT_WORKSPACE_LIMIT_MB` | `1024` | The most one workspace keeps, in MB. |
+| `S3_ENDPOINT` | — | The bucket's endpoint, such as `https://<account>.r2.cloudflarestorage.com` or `https://s3.eu-central-1.amazonaws.com`. Addressed path-style. |
+| `S3_BUCKET` | — | The bucket. |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | — | A key that may put, get and delete objects of that bucket, and nothing more. |
+| `S3_REGION` | `auto` | The region to sign for. `auto` suits R2; AWS needs the bucket's region. |
+
+The endpoint, the bucket and both keys are set together, or the API refuses to start. Removing them later leaves the files in the bucket unreadable until they are set again.
 
 ## Database
 
@@ -332,7 +347,7 @@ await this.database.transaction(async (tx) => {
 
 ### The cleanup
 
-`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, client mutation results older than 30 days, entries of the webhooks' delivery log older than 30 days (#527), and notifications older than 90 days (P10). It also removes a workspace whose deletion date has passed, whole, in one transaction (#700, [deletion](../architecture/data-model.md#deletion)). A notification is a synced row, so it goes in batches that each write a `delete` change in the same transaction and a client holding it drops it. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
+`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, client mutation results older than 30 days, entries of the webhooks' delivery log older than 30 days (#527), notifications older than 90 days (P10; a snoozed one counts from the end of its snooze), and records of due date notices older than 90 days. It also removes a workspace whose deletion date has passed, whole, in one transaction (#700, [deletion](../architecture/data-model.md#deletion)). A notification is a synced row, so it goes in batches that each write a `delete` change in the same transaction and a client holding it drops it. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
 
 ### The cycle job
 
@@ -366,6 +381,15 @@ It takes 200 issues in a transaction, skips the ones another transaction holds (
 - **Only recent rows.** A notification older than 24 hours is never emailed, so the first run after a deploy, or a person turning an email switch on, does not email a backlog. More than 50 ready rows go in the next digest.
 - **In development** the email, with its `List-Unsubscribe` headers, is written to the API's log (local transport); the unsubscribe links point at `PUBLIC_APP_URL`. Without `SIGN_IN_CODE_SECRET` the key of the links is random per process, so a link in an email from before a restart stops working.
 - **Unsubscribe.** Every link carries a signed token (`v1.<user>.<workspace or all>.<type or all>.<MAC>`). The MAC is HMAC-SHA-256, keyed with a key derived (HKDF-SHA-256) from `SIGN_IN_CODE_SECRET` with its own purpose label, so no new variable is needed and the key differs from the sign-in code key and from the webhook key (#440). The body's links open `/unsubscribe#token=…` (the token in the fragment), whose button POSTs it; the `List-Unsubscribe` header's URL is `POST /api/notifications/unsubscribe?token=…`, which a mail provider calls with `List-Unsubscribe=One-Click` (RFC 8058). The route is public (no session, no API token is read), POST only (a GET changes nothing, since mail scanners open links), limited to 300 requests per IP and 10 minutes, and answers 404 to any token the API did not sign. It turns the **email** switch off for the person and scope in the token and records a `notification_preference` change; it never touches the in-app switch.
+
+### Reminders and due date notices
+
+Two jobs of `apps/api/src/jobs/inbox-notices.ts` (#704), with fixed schedules in UTC:
+
+- `notification.reminders`, every minute, turns each due `issue_reminder` into a `reminder` notification and deletes the reminder.
+- `notification.due-dates`, every hour at minute 37, tells an issue's subscribers that it is due today or tomorrow ("due soon") or was due in the last 3 days ("overdue"), once per issue, person, date and kind. Only open issues (not Done or Canceled), not archived or in the trash, in projects that are not archived. Days are UTC dates.
+
+Both respect the person's switches for the type and whether they can still see the issue.
 
 ### In tests
 
@@ -480,6 +504,7 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `api` | `LOG_LEVEL`, `MAIL_TRANSPORT`, `SIGN_IN_EMAIL_INTERVAL_SECONDS`, `SIGN_IN_EMAIL_LIMIT`, `SIGN_IN_EMAIL_WINDOW_MINUTES`, `SIGN_IN_IP_LIMIT`, `SIGN_IN_IP_WINDOW_MINUTES`, `SIGN_IN_CONFIRM_IP_LIMIT`, `PERSON_REQUEST_LIMIT`, `FIRST_SYNC_CONCURRENCY`, `FIRST_SYNC_WAIT_SECONDS`, `JOBS_RUNNER`, `JOBS_STOP_TIMEOUT_SECONDS`, `CLEANUP_CRON`, `CLEANUP_TIME_ZONE` | nobody | Optional, with defaults that production uses ([Rate limits](#rate-limits), [First syncs at once](#first-syncs-at-once), [Background jobs](#settings)). Set one only to change it. |
 | `api`, `web`, `db-backup` | `RAILWAY_DOCKERFILE_PATH` | `railway.ts` | The Dockerfile each service builds. |
 | `web` | `API_URL` | `railway.ts` | `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3001`, read when `web` is built (`next.config.ts`). |
+| `api` | `ATTACHMENT_WORKSPACE_LIMIT_MB`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | **you** | Optional: the room for attached files and their bucket ([Attachments](#attachments)). |
 | `api`, `web` | `SENTRY_DSN` | **you** | Optional: the DSN of the service's own project in Sentry ([Monitoring](monitoring.md#error-tracking)). Without it nothing is sent. `web` reads it when it is built. |
 | `api`, `web` | `RAILWAY_GIT_COMMIT_SHA`, `RAILWAY_ENVIRONMENT_NAME` | Railway | The release and the environment of an error ([Monitoring](monitoring.md#error-tracking)). |
 | `db-backup` | `DATABASE_URL` | `railway.ts` | A reference to the `postgres` service. |

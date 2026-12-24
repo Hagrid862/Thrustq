@@ -86,6 +86,7 @@ export const NOTIFICATIONS = {
   benOpen: nid(98),
   anaSubscription: nid(99),
   anaSwitch: nid(100),
+  anaReminder: nid(115),
 } as const;
 
 /** The collapsed list groups (#449): Ana's own, and Ben's, which Ana never receives. */
@@ -450,6 +451,10 @@ export function createWorld(): LeakServer {
     { user: BEN, project: OPEN },
   );
   server.add('issue_subscription', base.subscription(NOTIFICATIONS.anaSubscription, ISSUES.mineSecret), {
+    user: ANA,
+    project: SECRET,
+  });
+  server.add('issue_reminder', base.reminder(NOTIFICATIONS.anaReminder, ISSUES.mineSecret), {
     user: ANA,
     project: SECRET,
   });

@@ -3,6 +3,7 @@ import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { ActorGuard } from './actor/actor.guard.js';
 import { ActorModule } from './actor/actor.module.js';
 import { OriginGuard } from './actor/origin.guard.js';
+import { AttachmentModule } from './attachment/attachment.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ApiExceptionFilter, validationPipe } from './common/errors.js';
 import { ConfigModule } from './config/config.module.js';
@@ -15,6 +16,7 @@ import { InvitationAcceptModule } from './invitation/invitation-accept.module.js
 import { IssueApiModule } from './issue-api/issue-api.module.js';
 import { CleanupModule } from './jobs/cleanup.js';
 import { CycleRolloverModule } from './jobs/cycle-rollover.js';
+import { InboxNoticesModule } from './jobs/inbox-notices.js';
 import { IssueLifecycleModule } from './jobs/issue-lifecycle.js';
 import { JobsModule } from './jobs/jobs.js';
 import { RecurringIssuesModule } from './jobs/recurring-issues.js';
@@ -35,6 +37,7 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     JobsModule,
     CleanupModule,
     CycleRolloverModule,
+    InboxNoticesModule,
     RecurringIssuesModule,
     IssueLifecycleModule,
     MailModule,
@@ -53,6 +56,7 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     SentryModule,
     WorkspaceModule,
     PictureModule,
+    AttachmentModule,
     ExampleModule,
   ],
   providers: [

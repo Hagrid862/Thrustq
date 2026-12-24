@@ -231,6 +231,13 @@ export const INDEX_DEFINITIONS = {
     entity: 'notification',
     key: (row) => (row.read_at === null ? row.user_id : null),
   }),
+  /** A person's notifications that have a snooze, running or past (#704): the only ones time changes. */
+  snoozedNotificationsByUser: group({
+    entity: 'notification',
+    key: (row) => (row.snoozed_until === null ? null : row.user_id),
+  }),
+  /** A person's reminder on an issue (`user_id:issue_id`): at most one. */
+  reminderByUserIssue: unique('issue_reminder', (row) => subscriptionKey(row.user_id, row.issue_id)),
   // Subscribing to an issue (#442).
   /** A person's own subscription row for an issue (`user_id:issue_id`): at most one, flipped in place. */
   subscriptionByUserIssue: unique('issue_subscription', (row) => subscriptionKey(row.user_id, row.issue_id)),

@@ -281,6 +281,20 @@ export const syncRowSchemas = {
     comment_id: uuidSchema.nullable(),
     data: z.record(z.string(), z.unknown()),
     read_at: timestampSchema.nullable(),
+    /** While it is in the future the Inbox leaves the row out. Once it passed, the row is ordered by it (#704). */
+    snoozed_until: timestampSchema.nullable(),
+    created_at: timestampSchema,
+  }),
+  /**
+   * The person's reminder on an issue (#704): at `remind_at` the server makes a `reminder` notification and removes the
+   * row. At most one per person and issue. Delivered only while the person can see the issue.
+   */
+  issue_reminder: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    issue_id: uuidSchema,
+    remind_at: timestampSchema,
     created_at: timestampSchema,
   }),
   /**

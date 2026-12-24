@@ -8,7 +8,7 @@ Both work in the web app, on the local copy. Offline they work once their code h
 
 - A project's header: the **⋯** menu → **Export as CSV**, or `⌘K` → "Export as CSV".
 - A saved view's header: the **⋯** menu → **Export as CSV**.
-- My issues, a team's page and a cycle have no export of their own: **Save view** there, then export the view.
+- My issues (each of its tabs), a team's page and a cycle: the **⋯** menu → **Export as CSV**, or `⌘K`.
 
 The file holds the issues the page lists at that moment: its filters and its display options (with "show completed" off, no Done and no Canceled issues), in the order of the list, closed groups included. An issue shown under two labels is one line. "Find in view" does not narrow it, and archived and deleted issues are not in it.
 
@@ -19,7 +19,7 @@ The file holds the issues the page lists at that moment: its filters and its dis
 | ID | `WEB-42` |
 | Title, Description | The text, Markdown as written |
 | Status, Priority | The names the app shows (`In Progress`, `No priority`); Status is the category |
-| Team status | The team's own name for the status ([statuses](../product/statuses.md)). The importer does not read it |
+| Team status | The team's own name for the status ([statuses](../product/statuses.md)) |
 | Assignee | The name, or the email address of a person without one |
 | Labels | Names, separated by `, ` |
 | Project | The project's name |
@@ -28,8 +28,10 @@ The file holds the issues the page lists at that moment: its filters and its dis
 | Estimate | As the team's scale reads (`M`, `5`) |
 | Cycle, Milestone | Their names |
 | Created, Updated | UTC timestamps |
+| Blocks, Blocked by, Related to, Duplicate of | The IDs of the issues this one relates to that way, separated by `, ` |
+| Comments | Every comment, each under a line `--- Comment by Ana on 2026-12-01T10:00:00.000Z ---`, a thread's replies (`--- Reply by …`) after its first comment. A line of a comment that looks like one of these has a `\` in front |
 
-Comments, relations, reactions and the Activity are not in it.
+Reactions, attached files and the Activity are not in it (the [owner's export](workspace-export.md) has the files). While the app is still loading its first copy, the export waits.
 
 The file is UTF-8 with a byte order mark (so Excel reads accents), every cell quoted, lines ended with CRLF.
 
@@ -56,16 +58,27 @@ A project's header: **⋯** → **Import CSV**, or `⌘K` → "Import CSV". Any 
 | Estimate | Estimate, Story Points, Points | A value of the project team's scale, else left empty |
 | Parent issue | Parent, Parent task, Parent issue, Parent ID | The other row with that ID or that title. One level: a parent has no parent |
 
-Two more columns are read without being offered: **Completed At** or **Completed** (Asana: a date or `yes` makes the issue Done) and **Archived** (Trello: the row is skipped).
+More columns are read without being offered:
 
-Comments, attachments, checklists, start dates and created dates are not imported. **Importing a file twice makes its issues twice.** Assignees and mentioned people are notified as for any new issue.
+| Column | How it is read |
+| --- | --- |
+| Completed At, Completed | Asana: a date or `yes` makes the issue Done |
+| Archived | Trello: the row is skipped |
+| Team status | A status of the project's team with that name (ignoring case) sets the issue's status, whatever the Status column says. A name the team doesn't have is counted in the summary, and the Status column decides |
+| Created, Created At, Date Created | The issue's creation date. A day without a time is read as its noon (UTC); a date to come as now |
+| Comments | The export's format: each comment is made by the person who imports, with `**Ana** commented on 2026-12-01:` above it, replies in their threads. A cell without a heading line is one comment, and a number alone none. At most 2,000 comments a file |
+| Blocks, Blocked by, Related to, Duplicate of | Relations between issues of the file, by the `ID` column. A relation to an issue that isn't in the file is left out. At most 1,000 |
+
+Attachments, checklists and start dates are not imported. Assignees and mentioned people are notified as for any new issue, and an issue ID written in a description or a comment relates the two issues ([data model](../architecture/data-model.md#issue_relation)): an ID of another system that matches one of yours does too.
+
+**A file imported twice.** A row is taken to be an issue of the project already when the title is the same and so is the creation date or the description (with a creation date in the file, two empty descriptions don't count). Such rows are skipped, and the dialog says how many; **Import them again** makes them anyway. A skipped row can still be the parent of a new one, or the other end of its relation; nothing changes between two skipped rows, and their comments are not added.
 
 ### Limits
 
-A file of at most **2 MB**, **500 rows** and 100 columns. Split a bigger export into parts, each with the header line. A parent and its sub-issues belong in the same part.
+A file of at most **5 MB**, **500 rows** and 100 columns. Split a bigger export into parts, each with the header line. A parent and its sub-issues belong in the same part.
 
-The issues are made as ordinary `issue.create` and `label.create` mutations ([sync protocol](../architecture/sync-protocol.md)), so the server checks each like one made by hand. New labels are sent first and the issues only once the server has them: if a label is refused (somebody else just made one with that name), no issue is made and pressing Import again uses the existing label. Refused issues are rolled back, with one notice for the import.
+The import is made of ordinary `label.create`, `issue.create`, `comment.create` and `issue_relation.add` mutations ([sync protocol](../architecture/sync-protocol.md)), so the server checks each like one made by hand. New labels are sent first and the issues only once the server has them: if a label is refused (somebody else just made one with that name), no issue is made and pressing Import again uses the existing label. Refused issues are rolled back, with one notice for the import.
 
 ## Code
 
-`apps/web/lib/csv/` (`csv.ts`, `export-issues.ts`, `import-issues.ts`), `components/project-csv-menu.tsx` and `components/import-csv-dialog.tsx`. The export and import code is loaded when it is asked for, so it is in no page's first load.
+`apps/web/lib/csv/` (`csv.ts`, `comments.ts`, `export-issues.ts`, `import-issues.ts`), `components/project-csv-menu.tsx` and `components/import-csv-dialog.tsx`. The export and import code is loaded when it is asked for, so it is in no page's first load.

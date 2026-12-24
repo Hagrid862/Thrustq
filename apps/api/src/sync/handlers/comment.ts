@@ -8,6 +8,7 @@ import { writeActivity } from './activity.js';
 import { assertProjectNotArchived } from './checks.js';
 import { notifyMentions, recordMentions } from './mention.js';
 import { createNotifications, recordNotifications } from './notify.js';
+import { recordReferences, relateReferences } from './references.js';
 
 // Comments (#119; data-model.md "comment", sync-protocol.md "Order of checks"): append-only, only the author edits or
 // deletes, and a delete wins over a later edit. Deleting removes the row, so a deleted comment is known only by its
@@ -124,6 +125,7 @@ export const commentCreate: MutationHandler<'comment.create'> = async (
     commentId: id,
     ...(parentId !== null && { data: { parent_id: parentId } }),
   });
+  const referenced = await relateReferences(context, issueId, '', body);
   const mentioned = await notifyMentions(context, {
     issueId,
     projectId: current.projectId,
@@ -135,6 +137,7 @@ export const commentCreate: MutationHandler<'comment.create'> = async (
   await changes.upsert(tx, 'activity_event', eventId);
   await recordNotifications(tx, notified);
   await recordMentions(tx, mentioned);
+  await recordReferences(tx, referenced);
   return {};
 };
 

@@ -16,6 +16,7 @@ export * from './issue.js';
 export * from './issue-api.js';
 export * from './issue-filter.js';
 export * from './issue-priority.js';
+export * from './issue-references.js';
 export * from './issue-relation.js';
 export * from './issue-search.js';
 export * from './issue-status.js';

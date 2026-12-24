@@ -66,6 +66,8 @@ export const issueCreate = defineMutation({
     parent_id: uuidSchema.nullable().optional(),
     cycle_id: uuidSchema.nullable().optional(),
     estimate: estimateSchema.nullable().optional(),
+    /** When the issue was first written, for an import (#776). A time still to come is read as now. */
+    created_at: z.iso.datetime().optional(),
   }),
   result: createdIssue,
   online: false,

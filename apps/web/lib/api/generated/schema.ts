@@ -2494,6 +2494,8 @@ export interface components {
             parent_id?: string | null;
             cycle_id?: string | null;
             estimate?: number | null;
+            /** Format: date-time */
+            created_at?: string;
         };
         "SyncMutationResult.issue.create": {
             number: number;

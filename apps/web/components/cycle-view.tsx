@@ -30,6 +30,7 @@ import { IssueList } from './issue-list';
 import { LazyIssueBoard } from './lazy-issue-board';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
+import { ListCsvMenu } from './project-csv-menu';
 import { ProjectViews } from './project-header';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -143,6 +144,12 @@ export function CycleView({ workspace, teamId, number }: Props) {
             display={<DisplayButton display={display} kind="cycle" layout={layout} onLayoutChange={setLayout} />}
           >
             {shown && <FavoriteButton kind="cycle" targetId={shown.id} />}
+            {shown && (
+              <ListCsvMenu
+                name={`${team?.name ?? 'team'} cycle ${shown.number}`}
+                view={{ scope, options: display.options, filters: filterState.filters }}
+              />
+            )}
           </ListActions>
         }
       />

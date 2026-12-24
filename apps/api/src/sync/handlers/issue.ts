@@ -24,6 +24,7 @@ import { cycleToJoin } from './cycle-layout.js';
 import { unassignLostAccess } from './lost-access.js';
 import { notifyMentions, recordMentions } from './mention.js';
 import { createNotifications, recordNotifications } from './notify.js';
+import { recordReferences, relateReferences } from './references.js';
 import { chosenStatus, forgetStatusNames, statusChangeNames } from './status.js';
 
 /** Locks the issue row, then checks visibility (step 3) and `archived` (step 5). Returns the issue as it is now. */
@@ -198,6 +199,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
       creatorId: actor.userId,
       parentId,
       dueDate: args.due_date ?? null,
+      // An import's issues keep the day they were written (#776); nothing is dated after now.
+      ...(args.created_at !== undefined && { createdAt: earlier(new Date(args.created_at), context.now) }),
       cycleId: joins,
       estimate: estimateDropped ? null : estimate,
     })
@@ -244,6 +247,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
           type: 'assigned',
           to: { userId: assigneeId },
         });
+  const referenced = await relateReferences(context, id, '', args.description ?? '');
   const mentioned = await notifyMentions(context, {
     issueId: id,
     projectId,
@@ -264,6 +268,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   await changes.upsert(tx, 'activity_event', eventId);
   await recordNotifications(tx, notified);
   await recordMentions(tx, mentioned);
+  await recordReferences(tx, referenced);
   return { number, ...(estimateDropped && { estimate_dropped: true as const }) };
 };
 
@@ -294,6 +299,9 @@ function assertCycleInTeam(cycleRow: { teamId: string }, teamId: string): void {
     throw new MutationRejection('invalid_cycle', "The cycle belongs to another team than the issue's project");
   }
 }
+
+/** `at`, unless it is after `now`. A year before 1970 is nobody's issue either: PostgreSQL has no year 0. */
+const earlier = (at: Date, now: Date) => (at < now && at.getTime() >= 0 ? at : now);
 
 /** The parent of a new issue, locked `for share` so a move or an edit of it commits first. Not visible is not found. */
 async function lockVisibleParent({ tx, actor, permissions }: MutationContext, parentId: string) {
@@ -388,6 +396,7 @@ export const issueSetDescription: MutationHandler<'issue.set_description'> = asy
   const version = current.descriptionVersion + 1;
   await context.tx.update(issue).set({ description, descriptionVersion: version }).where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'description_changed', { version });
+  const referenced = await relateReferences(context, issue_id, current.description, description);
   const mentioned = await notifyMentions(context, {
     issueId: issue_id,
     projectId: current.projectId,
@@ -397,6 +406,7 @@ export const issueSetDescription: MutationHandler<'issue.set_description'> = asy
   await changes.upsert(context.tx, 'issue', issue_id);
   await changes.upsert(context.tx, 'activity_event', eventId);
   await recordMentions(context.tx, mentioned);
+  await recordReferences(context.tx, referenced);
   return { description_version: version };
 };
 

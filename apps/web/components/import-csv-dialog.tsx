@@ -21,6 +21,7 @@ import {
 import { cx } from '../lib/cx';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { safeReportError } from '../lib/report-error';
+import { selectTeamStatuses } from '../lib/status/team-statuses';
 import { Query, selectLabels, selectProjectViewers, useStore } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { claimRollbackNotices } from '../lib/sync/rollbacks';
@@ -41,6 +42,8 @@ export type ImportCsvDialogProps = {
 
 const count = (number: number, one: string, other = `${one}s`) => `${number} ${number === 1 ? one : other}`;
 
+const commentTotal = ({ issues }: ImportPlan) => issues.reduce((sum, issue) => sum + issue.comments.length, 0);
+
 /** What the file holds that the issues will not, a line each. */
 function leftLines({ left }: ImportPlan): string[] {
   return (
@@ -53,10 +56,18 @@ function leftLines({ left }: ImportPlan): string[] {
       [left.parents, 'parent', 'can’t be kept: a top-level issue', 'can’t be kept: top-level issues'],
       [left.labels, 'label', 'is left off', 'are left off'],
       [left.shortened, 'title or description', 'is cut to the limit', 'are cut to the limit'],
+      [left.teamStatuses, 'team status', 'is not one of this team’s', 'are not of this team’s statuses'],
+      [left.created, 'created date', 'can’t be read: today is used', 'can’t be read: today is used'],
+      [left.comments, 'comment', 'is over the limit and left out', 'are over the limit and left out'],
+      [left.relations, 'relation', 'names an issue that isn’t in the file', 'name issues that aren’t in the file'],
     ] as const
   ).flatMap(([number, noun, one, other]) => {
     if (number === 0) return [];
-    const many = noun === 'row without a title' ? 'rows without a title' : `${noun}s`;
+    const plurals: Record<string, string> = {
+      'row without a title': 'rows without a title',
+      'team status': 'team statuses',
+    };
+    const many = plurals[noun] ?? `${noun}s`;
     return [`${count(number, noun, many)} ${number === 1 ? one : other}.`];
   });
 }
@@ -83,7 +94,7 @@ export function ImportCsvDialog({ open, onOpenChange, project, returnFocus }: Im
           <Dialog.Title className="text-section text-text-primary">Import CSV</Dialog.Title>
           <Dialog.Description className="mt-8 mb-16 text-reading text-text-secondary">
             Makes issues in {project.name} from a CSV file, such as an export of Thrustq, Asana or Trello, with at most{' '}
-            {IMPORT_MAX_ROWS} rows. Assignees are notified. Importing a file twice makes its issues twice.
+            {IMPORT_MAX_ROWS} rows. Assignees are notified. Rows that are issues of the project already are skipped.
           </Dialog.Description>
           {/* Mounted only while open, so the next opening starts with no file. */}
           <ImportForm project={project} onClose={() => onOpenChange(false)} />
@@ -109,6 +120,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
   const [problem, setProblem] = useState<string | null>(null);
   const [mapping, setMapping] = useState<Mapping | null>(null);
   const [choices, setChoices] = useState<Record<string, IssueStatus>>({});
+  const [includeDuplicates, setIncludeDuplicates] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const contextNow = () => {
@@ -118,12 +130,14 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
       people: selectProjectViewers(query, project.id),
       labels: selectLabels(query),
       scale: team?.estimate_scale ?? ('none' as const),
+      statuses: selectTeamStatuses(query, team?.id),
+      existing: query.rows('issue').filter((issue) => issue.project_id === project.id),
     };
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: the summary is of the copy as it was; the import reads it again.
   const plan = useMemo(
-    () => (file && mapping ? planImport(file, mapping, choices, contextNow()) : null),
-    [file, mapping, choices, project.id, store],
+    () => (file && mapping ? planImport(file, mapping, choices, contextNow(), { includeDuplicates }) : null),
+    [file, mapping, choices, includeDuplicates, project.id, store],
   );
   const values = useMemo(() => (file && mapping ? statusValues(file, mapping) : []), [file, mapping]);
 
@@ -132,10 +146,11 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
     setFile(null);
     setMapping(null);
     setChoices({});
+    setIncludeDuplicates(false);
     setProblem(null);
     if (!chosen) return;
     if (chosen.size > IMPORT_MAX_BYTES) {
-      setProblem('The file is over 2 MB. Split it and import the parts.');
+      setProblem('The file is over 5 MB. Split it and import the parts.');
       return;
     }
     let read: ReturnType<typeof readCsv>;
@@ -169,7 +184,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
     setBusy(true);
     setProblem(null);
     const context = contextNow();
-    const planned = planImport(file, mapping, choices, context);
+    const planned = planImport(file, mapping, choices, context, { includeDuplicates });
     const requests = importRequests(planned, project.id, context.labels, () => uuid7());
     const labelCount = planned.newLabels.length;
     // Claimed before the first push answer: one notice for the import, not one for each refused change.
@@ -201,9 +216,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
       onClose();
       void refused.then((number) => {
         if (number > 0) {
-          toast(`${number} of ${count(planned.issues.length, 'imported issue')} couldn’t be saved.`, {
-            kind: 'rollback',
-          });
+          toast(`${count(number, 'change')} of the import couldn’t be saved.`, { kind: 'rollback' });
         }
       });
     } catch (error) {
@@ -279,6 +292,27 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
             {count(plan.issues.length, 'issue')}
             {plan.newLabels.length > 0 && ` and ${count(plan.newLabels.length, 'new label')}`} will be made.
           </p>
+          {(commentTotal(plan) > 0 || plan.relations.length > 0) && (
+            <p>
+              With {count(commentTotal(plan), 'comment')} and {count(plan.relations.length, 'relation')}.
+            </p>
+          )}
+          {plan.duplicates > 0 && (
+            <>
+              <p>
+                {plan.duplicates === 1 ? '1 row is' : `${plan.duplicates} rows are`} in this project already
+                {includeDuplicates ? '.' : ' and skipped.'}
+              </p>
+              <label className="flex items-center gap-8">
+                <input
+                  type="checkbox"
+                  checked={includeDuplicates}
+                  onChange={(event) => setIncludeDuplicates(event.target.checked)}
+                />
+                Import them again
+              </label>
+            </>
+          )}
           {needsConnection && <p>New labels need a connection. Go online, or leave the Labels column out.</p>}
           {leftLines(plan).map((line) => (
             <p key={line}>{line}</p>

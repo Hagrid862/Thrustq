@@ -450,6 +450,8 @@ A relation between two issues (post-MVP, decision P15 of the [roadmap](../roadma
 
 U `(issue_id, related_issue_id, type)`. Index `(related_issue_id)`. Checks: `issue_id <> related_issue_id` (an issue is not related to itself), and for `related` `issue_id < related_issue_id`: a related pair has no direction, so it is put in id order and `A related B` and `B related A` are one row. `blocks` and `duplicate_of` keep their direction, and the opposite direction is another row. The other side reads `blocks` as "blocked by" and `duplicate_of` as "duplicated by". Issues are in any project or team of the workspace; a person receives the row only when they can see **both** issues ([sync scopes](#sync-scopes)). The ids of the issues never change, so a move keeps the relations. Nothing deletes an issue, so the foreign keys restrict. `issue_relation.add` and `issue_relation.remove` write and delete the rows, each with an Activity entry on both issues.
 
+**Named in a text** (#776): an issue ID written in a description or a comment (`issue.create`, `issue.set_description`, `comment.create`, `comment.edit`) adds a `related` relation, with its Activity, when the writer can see the named issue, neither project is archived, the two have no relation of any type yet, and the text did not already name it. Removing the relation therefore holds. IDs in code, in links and in addresses don't count, at most 20 relations come from one write, and a write through the [issue API](../guides/api.md) (REST, MCP, the importers) adds none: it often carries the IDs of another system.
+
 #### `comment`
 
 | Column | Type | Notes |

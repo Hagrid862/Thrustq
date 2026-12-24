@@ -79,10 +79,10 @@ export class PermissionService {
   }
 
   /**
-   * Where a person stands relative to a place they might be invited to (F2): `in_scope` when they already see it (any
-   * member for the workspace; a team, or a project, by the permission rule, so a public team is in scope for every
-   * member who is not a guest), `in_workspace` when they are in the workspace without that, `outside` when they are not a
-   * current member of it.
+   * Where a person stands relative to a place they might be invited to (F2): `in_scope` when they are there already (any
+   * member for the workspace; an owner everywhere; a team's members; for a project, whoever sees it), `in_workspace`
+   * when they are in the workspace without that, `outside` when they are not a current member of it. Seeing a public team
+   * is not being in it, so inviting such a person adds them.
    */
   async placementIn(
     client: Client,
@@ -94,10 +94,14 @@ export class PermissionService {
     const membership = await this.findMembership(client, actor);
     if (!membership) return 'outside';
     if (membership.role === 'owner' || !place.teamId) return 'in_scope';
-    const sees = place.project
-      ? await this.canSeeProject(client, actor, place.project.id)
-      : await this.canSeeTeam(client, actor, place.teamId);
-    return sees ? 'in_scope' : 'in_workspace';
+    if (place.project) {
+      return (await this.canSeeProject(client, actor, place.project.id)) ? 'in_scope' : 'in_workspace';
+    }
+    const [inTeam] = await client
+      .select({ id: teamMember.id })
+      .from(teamMember)
+      .where(and(eq(teamMember.teamId, place.teamId), eq(teamMember.userId, userId)));
+    return inTeam ? 'in_scope' : 'in_workspace';
   }
 
   /** Whether the person is a current member of a workspace other than `workspaceId` (D13, D19). */

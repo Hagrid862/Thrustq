@@ -1,11 +1,20 @@
 import type { INestApplication } from '@nestjs/common';
 import { currentPictureSchema, type WorkspaceRole } from '@thrustq/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { ApiTokenService } from '../auth/api-token.service.js';
-import { rateLimitCounter, teamMember, workspaceMember } from '../database/schema.js';
+import type { Transaction } from '../database/database.js';
+import {
+  issueTemplate,
+  projectMember,
+  rateLimitCounter,
+  teamMember,
+  user,
+  workspace,
+  workspaceMember,
+} from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createIssue,
@@ -380,6 +389,136 @@ describe.runIf(hasTestDatabase)('leak suite: roles, public teams and sub-teams',
       await who('guest').get(`/api/pictures/${teammate}`).expect(200);
       await who('guest').get(`/api/pictures/${stranger}`).expect(404);
       await who('member').get(`/api/pictures/${teammate}`).expect(200);
+    });
+  });
+
+  describe('what a change of roles must not open', () => {
+    /** Holds what `lock` takes while the push starts and waits, then commits and returns the push's answer. */
+    const whileLocked = async <T>(lock: (tx: Transaction) => PromiseLike<unknown>, start: () => Promise<T>) => {
+      let running: Promise<T> | undefined;
+      await database.db.transaction(async (tx) => {
+        await lock(tx);
+        running = start();
+        await expect
+          .poll(async () => {
+            const { rows } = await database.db.execute(
+              sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+            );
+            return rows.length;
+          })
+          .toBe(1);
+      });
+      return running as Promise<T>;
+    };
+    const membership = (person: Person) =>
+      and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, people[person]));
+    const inTeam = async (person: Person, teamId: string) =>
+      (
+        await database.db
+          .select()
+          .from(teamMember)
+          .where(and(eq(teamMember.teamId, teamId), eq(teamMember.userId, people[person])))
+      ).length > 0;
+
+    it('adds an admin to the team they create, which they would not see otherwise', async () => {
+      const id = uuid7();
+      await applied('admin', 'team.create', {
+        id,
+        name: 'made-by-admin',
+        default_project: { id: uuid7(), prefix: 'ADM' },
+        member_ids: [],
+      });
+      expect(await inTeam('admin', id)).toBe(true);
+      const ownersId = uuid7();
+      await applied('owner', 'team.create', {
+        id: ownersId,
+        name: 'made-by-owner',
+        default_project: { id: uuid7(), prefix: 'OWN' },
+        member_ids: [],
+      });
+      expect(await inTeam('owner', ownersId)).toBe(false);
+    });
+
+    it('keeps an admin on the private project they create, and refuses one of a team they are not in', async () => {
+      const args = (teamId: string, prefix: string) => ({
+        id: uuid7(),
+        team_id: teamId,
+        name: prefix,
+        prefix,
+        access: 'private',
+        member_ids: [],
+      });
+      await refused('admin', 'project.create', args(teams.o, 'NOTIN'), 'membership_invalid');
+      await applied('admin', 'team.join', { team_id: teams.o });
+      const made = args(teams.o, 'MINE');
+      await applied('admin', 'project.create', made);
+      const members = await database.db.select().from(projectMember).where(eq(projectMember.projectId, made.id));
+      expect(members.map((row) => row.userId)).toEqual([people.admin]);
+      await applied('admin', 'team.leave', { team_id: teams.o });
+    });
+
+    it('adds a member who is invited to a public team they are not in', async () => {
+      const [row] = await database.db.select({ email: user.email }).from(user).where(eq(user.id, people.member));
+      const answer = await who('owner')
+        .post('/api/invitations', { emails: [row?.email], teamId: teams.o })
+        .expect(201);
+      expect(answer.body.results).toMatchObject([{ status: 'in_workspace' }]);
+    });
+
+    it('lets no admin take over or read a pending owner invitation', async () => {
+      const email = `zq-owner-invite-${uuid7().slice(-8)}@example.test`;
+      const made = await who('owner')
+        .post('/api/invitations', { emails: [email], role: 'owner' })
+        .expect(201);
+      for (const role of ['member', 'admin', undefined]) {
+        await who('admin')
+          .post('/api/invitations', { emails: [email], ...(role ? { role } : {}) })
+          .expect(403);
+      }
+      const listed = await who('admin').get('/api/invitations').expect(200);
+      expect(JSON.stringify(listed.body)).not.toContain(email);
+      const owners = await who('owner').get('/api/invitations').expect(200);
+      expect(JSON.stringify(owners.body)).toContain(email);
+      await who('owner').delete(`/api/invitations/${made.body.results[0].invitation.id}`).expect(200);
+    });
+
+    it('answers a guest about a workspace template as one that does not exist', async () => {
+      const [template] = await database.db
+        .select({ id: issueTemplate.id })
+        .from(issueTemplate)
+        .where(eq(issueTemplate.workspaceId, workspaceId));
+      await refused('guest', 'issue_template.delete', { template_id: template?.id }, 'not_found');
+      await refused('member', 'issue_template.delete', { template_id: template?.id }, 'forbidden');
+    });
+
+    it('does not let an owner who is demoted while their change waits still make an owner', async () => {
+      await database.db.update(workspaceMember).set({ role: 'owner' }).where(membership('teammate'));
+      const result = await whileLocked(
+        async (tx) => {
+          await tx.select().from(workspace).where(eq(workspace.id, workspaceId)).for('no key update');
+          await tx.update(workspaceMember).set({ role: 'admin' }).where(membership('teammate'));
+        },
+        () => one('teammate', 'workspace_member.set_role', { user_id: people.member, role: 'owner' }),
+      );
+      expect(result).toMatchObject({ status: 'rejected', code: 'forbidden' });
+      const [row] = await database.db
+        .select({ role: workspaceMember.role })
+        .from(workspaceMember)
+        .where(membership('member'));
+      expect(row?.role).toBe('member');
+      await database.db.update(workspaceMember).set({ role: 'member' }).where(membership('teammate'));
+    });
+
+    it('does not let someone who is made a guest while joining a public team get in', async () => {
+      const result = await whileLocked(
+        async (tx) => {
+          await tx.update(workspaceMember).set({ role: 'guest' }).where(membership('member'));
+        },
+        () => one('member', 'team.join', { team_id: teams.o }),
+      );
+      expect(result).toMatchObject({ status: 'rejected', code: 'not_found' });
+      expect(await inTeam('member', teams.o)).toBe(false);
+      await database.db.update(workspaceMember).set({ role: 'member' }).where(membership('member'));
     });
   });
 

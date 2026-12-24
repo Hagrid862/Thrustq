@@ -74,10 +74,31 @@ export async function assertTeamMembers(
 }
 
 /**
+ * The member list of a project that is or goes private: the people picked, and the actor when they are not an owner.
+ * Anyone else sees a private project only as its member, so an admin would shut themself out. They must be in its team.
+ */
+async function privateMemberIds(
+  { tx, actor, permissions }: MutationContext,
+  teamId: string,
+  picked: readonly string[],
+): Promise<string[]> {
+  const { role } = await permissions.assertMember(tx, actor);
+  if (role === 'owner') return [...new Set(picked)].sort();
+  const [own] = await tx
+    .select({ id: teamMember.id })
+    .from(teamMember)
+    .where(and(eq(teamMember.teamId, teamId), eq(teamMember.userId, actor.userId)));
+  if (!own) {
+    throw new MutationRejection('membership_invalid', 'Join the team first, or you would not see the private project');
+  }
+  return [...new Set([...picked, actor.userId])].sort();
+}
+
+/**
  * `project.create`. Checks: the team visible (step 3), the actor an owner or admin (step 4), then `id_conflict`,
  * `membership_invalid` for someone in `member_ids` who isn't in the team, `prefix_taken`. A private project starts
- * with the members given, possibly none: then only the owners see it. Owners need no membership (D20), and the creator
- * doesn't become one unless listed.
+ * with the members given, possibly none: then only the owners see it. Owners need no membership (D20) and don't become
+ * members unless listed; an admin who creates one is added (`privateMemberIds`).
  *
  * Lock order: the team row (so `team_member.remove` can't take a listed person out of the team meanwhile, nor miss the
  * new project), the members' workspace memberships, then the change writer's counter.
@@ -88,7 +109,7 @@ export const projectCreate: MutationHandler<'project.create'> = async (args, con
   await lockVisibleTeam(context, team_id);
   const [taken] = await tx.select({ id: project.id }).from(project).where(eq(project.id, id));
   if (taken) throw new MutationRejection('id_conflict', 'This id is already in use');
-  const memberIds = args.access === 'private' ? [...new Set(args.member_ids)].sort() : [];
+  const memberIds = args.access === 'private' ? await privateMemberIds(context, team_id, args.member_ids) : [];
   await assertTeamMembers(context, team_id, memberIds);
 
   await insertProject(context, { id, workspaceId: actor.workspaceId, teamId: team_id, name, prefix, access });
@@ -158,7 +179,7 @@ export interface AccessChange {
  * the team (D2). Asking for the access the project has is a no-op: a private project's members change with
  * `project_member.add` and `remove`.
  *
- * Going private writes the members who stay (owners need no membership, D20); going public deletes every member row
+ * Going private writes the members who stay (`privateMemberIds`; owners need no membership, D20); going public deletes every member row
  * (D20: a public project has no list). Nothing else changes: the caller unassigns (D9) and writes the changes.
  *
  * Lock order: the project row, as every change that reduces access (README, "Concurrency"): a move into the project
@@ -189,7 +210,8 @@ export async function changeAccess(
   const unchanged = { changed: false, addedMemberIds: [], removedMembers: [], lostAccessUserIds: [] } as const;
   if (current.access === request.access) return unchanged;
 
-  const memberIds = request.access === 'private' ? [...new Set(request.member_ids)].sort() : [];
+  const memberIds =
+    request.access === 'private' ? await privateMemberIds(context, current.teamId, request.member_ids) : [];
   await assertTeamMembers(context, current.teamId, memberIds);
 
   const before = await permissions.projectViewerIds(tx, projectId);

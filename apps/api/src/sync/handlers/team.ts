@@ -101,8 +101,8 @@ async function writeTeamMembers(tx: Transaction, ids: readonly string[]): Promis
  * `id_conflict` for either id, `invalid_team` for a parent that has a parent or a public sub-team of a private team,
  * `membership_invalid` for someone in `member_ids` who isn't a current workspace member, `prefix_taken` for a prefix
  * used in the workspace (D4). The team and its Triage project ("Triage", public, D8, D21) point at each other: both
- * ids come with the mutation, and the team's foreign key to the project is deferred to the commit. The creator
- * doesn't have to be a member (F4).
+ * ids come with the mutation, and the team's foreign key to the project is deferred to the commit. An owner who
+ * creates a team doesn't have to be a member (F4); an admin is made one.
  */
 export const teamCreate: MutationHandler<'team.create'> = async (
   { id, name, default_project, member_ids, access = 'private', parent_id = null },
@@ -117,8 +117,11 @@ export const teamCreate: MutationHandler<'team.create'> = async (
   if (teamTaken || projectTaken) throw new MutationRejection('id_conflict', 'This id is already in use');
   if (parent?.parentId) throw invalidTeam('A sub-team can’t have sub-teams');
   if (parent?.access === 'private' && access === 'public') throw invalidTeam(PRIVATE_PARENT);
-  const memberIds = [...new Set(member_ids)].sort();
-  await lockCurrentMembers(context, memberIds);
+  await lockCurrentMembers(context, [...new Set([...member_ids, actor.userId])].sort());
+  // Read again under the lock. A new team is private unless said otherwise: a creator who is not an owner is added, or
+  // they would not see what they made.
+  const { role } = await permissions.assertAdmin(tx, actor);
+  const memberIds = [...new Set(role === 'owner' ? member_ids : [...member_ids, actor.userId])].sort();
 
   // As in `insertProject`: an id taken by a creation that commits first is found by the insert, not by an error.
   const createdTeam = await tx
@@ -200,8 +203,9 @@ export const teamJoin: MutationHandler<'team.join'> = async ({ team_id }, contex
     .from(team)
     .where(and(eq(team.id, team_id), eq(team.workspaceId, actor.workspaceId)))
     .for('no key update');
-  const current = await permissions.assertCanSeeTeam(tx, actor, team_id);
+  // The membership first: a demotion to guest that runs meanwhile is then seen by the visibility check.
   await lockCurrentMembers(context, [actor.userId]);
+  const current = await permissions.assertCanSeeTeam(tx, actor, team_id);
   await writeTeamMembers(tx, await addToTeam(context, current, [actor.userId]));
   return {};
 };

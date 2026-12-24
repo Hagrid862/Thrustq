@@ -207,7 +207,9 @@ export const workspaceMemberSetRole: MutationHandler<'workspace_member.set_role'
     await lockForInvitationRevocation(tx, actor.workspaceId);
     await lockVisibleProjects(tx, actor.workspaceId, user_id);
   }
-  const { member } = await lockMember(context, user_id);
+  const { member, actorRole: roleNow } = await lockMember(context, user_id);
+  // Once more: an owner demoted to admin while this waited for the lock must not still make an owner.
+  if (!canManageRole(roleNow, role)) throw new ForbiddenException('Only an owner can make an owner');
   if (member.removedAt) throw new MutationRejection('membership_invalid', 'The person is no longer in the workspace');
   if (member.role === role) return {};
   if (role !== 'owner') await assertAnotherOwner(tx, actor.workspaceId, member);

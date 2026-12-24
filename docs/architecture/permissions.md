@@ -29,6 +29,8 @@ The order of checks does not change: **visibility first, then the role**. Someth
 
 An admin does **not** see private teams or private projects they are not in, and can't add themselves to them; an owner adds them. (Linear shows private teams to admins in settings and lets them join; here the stricter rule holds.)
 
+So that an admin can't shut themself out: a team they create has them as a member, a private project they create or make private keeps them on its list (they must be in its team), and they can't make a team private that they are not in.
+
 ### What each role may do
 
 | Action | Owner | Admin | Member | Guest |
@@ -103,6 +105,6 @@ Someone outside that set who once wrote something the guest can see (they left t
 
 ## Invitations
 
-An invitation holds only while its sender could still send it: an owner, or an admin for a role below `owner`, who still sees the team, its parent and the project it names. A guest invitation must name a team or a project. Links give the role `member`.
+An invitation holds only while its sender could still send it: an owner, or an admin for a role below `owner`, who still sees the team, its parent and the project it names. An admin doesn't see pending `owner` invitations and can't revoke or resend one. A guest invitation must name a team or a project. Links give the role `member`.
 
 A new or former member gets the invitation's role. Accepting never changes the role of someone already in the workspace.

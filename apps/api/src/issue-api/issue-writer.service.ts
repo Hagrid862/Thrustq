@@ -197,6 +197,8 @@ export class IssueWriter {
     const print = fingerprint(['team_status.create', workspaceId, teamId], body);
     const made: Made = { part: 'team_status.create', row: 'team_status' };
     const { id, replayed } = await this.make(user, workspaceId, ids, made, { ...body, team_id: teamId }, print);
+    // A repeated request is answered from what is stored: the team is checked as it is now.
+    await this.permissions.assertCanSeeTeam(this.database.db, { userId: user.userId, workspaceId }, teamId);
     const [row] = await this.database.db
       .select({
         id: teamStatus.id,
@@ -207,7 +209,8 @@ export class IssueWriter {
       })
       .from(teamStatus)
       .where(and(eq(teamStatus.id, id), eq(teamStatus.workspaceId, workspaceId)));
-    if (!row) throw new InternalServerErrorException('Something went wrong');
+    // Deleted since it was made.
+    if (!row) throw new NotFoundException();
     return { value: row, replayed };
   }
 

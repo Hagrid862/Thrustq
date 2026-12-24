@@ -34,7 +34,7 @@ export function formatReport(report: Report): string[] {
   const { statuses, estimates } = report;
   if (statuses.made + statuses.notMade > 0) {
     lines.push(
-      `Team statuses: ${statuses.made} ${would ? 'would be made' : 'made'}, ${statuses.notMade} not made (those issues keep the category; only the workspace's owner can make one)`,
+      `Team statuses: ${statuses.made} ${would ? 'would be made' : 'made'}, ${statuses.notMade} not made (those issues keep the category${statuses.why ? `: ${statuses.why}` : ''})`,
     );
   }
   if (estimates.set + estimates.left > 0) {

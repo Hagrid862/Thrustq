@@ -576,11 +576,11 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         );
         continue;
       }
-      const statusId =
-        planned.statusName === undefined
-          ? undefined
-          : await teamStatuses.idFor(teamId, planned.statusName, planned.status);
       try {
+        const statusId =
+          planned.statusName === undefined
+            ? undefined
+            : await teamStatuses.idFor(teamId, planned.statusName, planned.status);
         const body: Record<string, unknown> = {
           title: planned.title,
           description: planned.description,
@@ -982,10 +982,9 @@ async function importComments(
       else report.comments.created++;
       tracker.ok();
     } catch (error) {
-      // Made by an earlier run with another first line (a renamed issue changes the link in it), so it was not found.
-      const id = madeBefore(error);
-      if (id !== null) {
-        threads.set(comment.id, id);
+      // Made by an earlier run and not among the comments now: deleted in Thrustq. No thread to reply in: a reply to
+      // it comes in as a comment of its own.
+      if (madeBefore(error) !== null) {
         report.comments.skipped++;
         tracker.ok();
         continue;

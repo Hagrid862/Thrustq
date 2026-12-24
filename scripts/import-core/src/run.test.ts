@@ -1361,7 +1361,23 @@ describe('team statuses, estimates and comment threads', () => {
     );
     expect(fake.issues[1]).toMatchObject({ status: 'in_review' });
     expect(fake.issues[1]?.status_id).toBeUndefined();
-    expect(report.statuses).toEqual({ made: 0, notMade: 1 });
+    expect(report.statuses).toEqual({ made: 0, notMade: 1, why: "only the workspace's owner can make one" });
+  });
+
+  it('leaves an issue for a later run when its status could not be asked for', async () => {
+    const { fake, deps } = setup();
+    // As a run alongside: the name is taken by the time it is asked for.
+    fake.teamStatuses.push = () => {
+      throw new Error('unreachable');
+    };
+    const first = await runImport(source(named, []), OPTIONS, deps);
+    expect(first.failures.length).toBeGreaterThan(0);
+    expect(fake.issues.map((entry) => entry.title)).not.toContain('Issue ENG-2');
+    delete (fake.teamStatuses as { push?: unknown }).push;
+
+    const again = await runImport(source(named, []), OPTIONS, deps);
+    expect(again.failures).toEqual([]);
+    expect(fake.issues.find((entry) => entry.title === 'Issue ENG-2')?.status_id).toBeDefined();
   });
 
   it('writes nothing in a dry run', async () => {

@@ -603,7 +603,7 @@ export type CreateLabelBody = z.infer<typeof createLabelBodySchema>;
 
 /** `POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses` (#776): owners only, as in the team's settings. */
 export const createTeamStatusBodySchema = z.strictObject({
-  name: teamStatusNameSchema,
+  name: teamStatusNameSchema.refine(isStorableText, 'Must be Unicode text without U+0000'),
   category: issueStatusSchema,
   color: labelColorSchema.nullable().optional(),
 });

@@ -83,6 +83,36 @@ describe.runIf(hasTestDatabase)('webhooks', { timeout: 30_000 }, () => {
     return webhookWithSecretSchema.parse(response.body);
   };
 
+  describe('a chat webhook (#707)', () => {
+    const address = 'https://hooks.slack.test/services/T00/B00/zqSecretToken1234';
+
+    it('never answers its address, and keeps it when the masked one is sent back', async () => {
+      const w = await setup();
+      const made = await make(w.owner, { url: address, events: ['issue.created'], format: 'slack' });
+      expect(made.webhook).toMatchObject({
+        url: 'https://hooks.slack.test/…1234',
+        format: 'slack',
+        includePrivate: false,
+      });
+      const listed = await as(w.owner).list();
+      expect(listed.text).not.toContain('zqSecretToken');
+
+      const changed = await as(w.owner).update(made.webhook.id, { url: made.webhook.url, includePrivate: true });
+      expect(changed.status, changed.text).toBe(200);
+      expect(changed.text).not.toContain('zqSecretToken');
+      expect(changed.body).toMatchObject({ includePrivate: true });
+      expect((await row(made.webhook.id))?.url).toBe(address);
+    });
+
+    it('does not take the choice of private projects for a JSON webhook', async () => {
+      const w = await setup();
+      const made = await make(w.owner, { url: URL_OK, events: ['issue.created'], includePrivate: true });
+      expect(made.webhook).toMatchObject({ format: 'json', includePrivate: false, url: URL_OK });
+      const changed = await as(w.owner).update(made.webhook.id, { includePrivate: true });
+      expect(changed.body).toMatchObject({ includePrivate: false });
+    });
+  });
+
   describe('POST /api/webhooks', () => {
     it('makes a webhook for the workspace and returns its secret once', async () => {
       const w = await setup();
@@ -106,7 +136,9 @@ describe.runIf(hasTestDatabase)('webhooks', { timeout: 30_000 }, () => {
         'disabledReason',
         'enabled',
         'events',
+        'format',
         'id',
+        'includePrivate',
         'signingKeySetById',
         'teamId',
         'updatedAt',

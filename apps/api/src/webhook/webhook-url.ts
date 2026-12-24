@@ -1,4 +1,4 @@
-import { WEBHOOK_URL_MAX_LENGTH } from '@thrustq/shared';
+import { WEBHOOK_URL_MAX_LENGTH, type WebhookFormat } from '@thrustq/shared';
 
 /**
  * Why `value` can't be the address of a webhook, or null when it can (#440, P13): at most 2,048 characters, and `https`
@@ -19,6 +19,15 @@ export function webhookUrlProblem(value: string, production: boolean): string | 
   if (url.protocol === 'https:') return null;
   if (!production && url.protocol === 'http:' && url.hostname === 'localhost') return null;
   return production ? 'Must start with https://' : 'Must start with https://, or http://localhost in development';
+}
+
+/**
+ * The address as the API shows it. A chat service's incoming webhook address is itself the secret (anyone who has it can
+ * post to the channel), so only the server and the last 4 characters are ever answered.
+ */
+export function shownWebhookUrl(url: string, format: WebhookFormat): string {
+  if (format === 'json') return url;
+  return `${URL.parse(url)?.origin ?? ''}/…${url.slice(-4)}`;
 }
 
 function hasLenientCharacter(value: string): boolean {

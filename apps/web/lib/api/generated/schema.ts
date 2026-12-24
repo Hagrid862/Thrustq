@@ -11714,6 +11714,9 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             url: string;
+                            /** @enum {string} */
+                            format: "json" | "slack" | "discord" | "teams";
+                            includePrivate: boolean;
                             events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
                             /** Format: uuid */
                             teamId: string | null;
@@ -11796,6 +11799,9 @@ export interface operations {
                     events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
                     /** Format: uuid */
                     teamId?: string | null;
+                    /** @enum {string} */
+                    format?: "json" | "slack" | "discord" | "teams";
+                    includePrivate?: boolean;
                 };
             };
         };
@@ -11810,6 +11816,9 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             url: string;
+                            /** @enum {string} */
+                            format: "json" | "slack" | "discord" | "teams";
+                            includePrivate: boolean;
                             events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
                             /** Format: uuid */
                             teamId: string | null;
@@ -11908,6 +11917,9 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         url: string;
+                        /** @enum {string} */
+                        format: "json" | "slack" | "discord" | "teams";
+                        includePrivate: boolean;
                         events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
                         /** Format: uuid */
                         teamId: string | null;
@@ -12001,6 +12013,7 @@ export interface operations {
                     /** Format: uuid */
                     teamId?: string | null;
                     enabled?: boolean;
+                    includePrivate?: boolean;
                     confirmedUrl?: string;
                 };
             };
@@ -12015,6 +12028,9 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         url: string;
+                        /** @enum {string} */
+                        format: "json" | "slack" | "discord" | "teams";
+                        includePrivate: boolean;
                         events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
                         /** Format: uuid */
                         teamId: string | null;
@@ -12112,6 +12128,9 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             url: string;
+                            /** @enum {string} */
+                            format: "json" | "slack" | "discord" | "teams";
+                            includePrivate: boolean;
                             events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
                             /** Format: uuid */
                             teamId: string | null;
@@ -12210,6 +12229,9 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         url: string;
+                        /** @enum {string} */
+                        format: "json" | "slack" | "discord" | "teams";
+                        includePrivate: boolean;
                         events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
                         /** Format: uuid */
                         teamId: string | null;

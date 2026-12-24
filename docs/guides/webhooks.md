@@ -4,6 +4,24 @@
 
 A webhook makes Thrustq send an HTTPS `POST` to an address of yours when something happens in the workspace, or in one team. This page is for the person who writes the receiver: the request, how to prove it came from Thrustq, what happens when your receiver is down, and what Thrustq refuses to call.
 
+## Slack, Discord and Microsoft Teams
+
+A webhook can post a short message to a chat channel instead of the signed JSON ([#707](https://github.com/Hagrid862/Thrustq/issues/707)). Choose the **Format** when you create it; it can't be changed later.
+
+| Format | The URL to paste |
+| --- | --- |
+| Slack | The **incoming webhook** URL of a Slack app (*api.slack.com/apps → your app → Incoming Webhooks*) |
+| Discord | **Channel settings → Integrations → Webhooks → Copy webhook URL** |
+| Teams | A **Workflows** webhook of a channel (*⋯ → Workflows → Post to a channel when a webhook request is received*) |
+
+A message says who did what, names the issue with a link to it, and quotes a new or edited comment (up to 280 characters). Nobody is pinged by it. Delivery, retries, the log and the address rules are those of every webhook. A chat service checks no signature, so there is no secret to copy.
+
+- **The URL is a secret** (whoever has it can post to your channel). It is shown this once; afterwards only the server and the last 4 characters are. To replace it, edit the webhook and enter the new one.
+- **Private projects are left out** unless you tick **Include private projects**: everyone in the channel reads the message, not only those who can see the project. It is checked when the message is sent, so an issue moved into a private project stops being named.
+- A webhook of one team posts only that team's events. The move that takes an issue out of the team posts nothing.
+
+The rest of this page is about the JSON format.
+
 ## The events
 
 | `type` | When | `data` |

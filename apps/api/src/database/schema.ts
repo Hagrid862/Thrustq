@@ -77,11 +77,13 @@ import {
   type WebhookDeliveryEvent,
   type WebhookDeliveryOrigin,
   type WebhookEvent,
+  type WebhookFormat,
   WORKSPACE_SLUG_PATTERN,
   type WorkspaceRole,
   webhookDeliveryEventSchema,
   webhookDeliveryOriginSchema,
   webhookEventSchema,
+  webhookFormatSchema,
   workspaceRoleSchema,
 } from '@thrustq/shared';
 import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
@@ -1578,6 +1580,10 @@ export const webhook = pgTable(
     urlSetBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
     secretSetBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
     events: text().array().$type<WebhookEvent[]>().notNull(),
+    /** What is sent (#707): Thrustq's JSON, or a message for a chat service. Never changes. */
+    format: text().$type<WebhookFormat>().notNull().default('json'),
+    /** A chat webhook sends issues of private projects only when an owner chose it (#707). */
+    includePrivate: boolean().notNull().default(false),
     /** Null: the whole workspace. */
     teamId: uuid(),
     /** `v1`, the 12-byte IV, the ciphertext and the 16-byte tag. Never leaves the server. */
@@ -1618,6 +1624,7 @@ export const webhook = pgTable(
       sql`cardinality(${t.events}) between 1 and ${number(webhookEventSchema.options.length)}
         and ${t.events} <@ array[${sql.join(webhookEventSchema.options.map(literal), sql`, `)}]::text[]`,
     ),
+    check('webhook_format_check', isOneOf(t.format, webhookFormatSchema.options)),
     check('webhook_secret_encrypted_check', sql`octet_length(${t.secretEncrypted}) > 0`),
     check('webhook_change_seq_check', sql`${t.changeSeq} is null or ${t.changeSeq} >= 0`),
     check('webhook_consecutive_failures_check', sql`${t.consecutiveFailures} >= 0`),

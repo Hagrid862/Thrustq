@@ -10,6 +10,7 @@ import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import {
   deleteWebhook,
   eventsText,
+  formatLabel,
   listWebhooks,
   sendTestEvent,
   takeOverWebhook,
@@ -114,8 +115,8 @@ function Webhooks({ userId }: { userId: string }) {
       <ShellContent>
         <div className="flex max-w-760 flex-col gap-16 p-24 pt-16">
           <p className="m-0 max-w-560 text-reading text-text-secondary">
-            A webhook sends a signed request to an address of yours when something happens in the workspace, or in one
-            team. It sees what the owner who made it sees.
+            A webhook sends a signed request to an address of yours, or a message to a Slack, Discord or Teams channel,
+            when something happens in the workspace, or in one team. It sees what the owner who made it sees.
           </p>
           <WebhookList
             state={state}
@@ -133,6 +134,10 @@ function Webhooks({ userId }: { userId: string }) {
     </>
   );
 }
+
+/** A chat webhook has no secret of ours to rotate. */
+const rotateToo = (webhook: Webhook, who: string) =>
+  webhook.format === 'json' ? `, and rotate the secret, which ${who} may know` : '';
 
 type ClickFrom = { currentTarget: HTMLElement };
 
@@ -328,7 +333,9 @@ function WebhookItem({
           {webhook.url}
         </h2>
         <p className="m-0 text-small text-text-secondary">
+          {webhook.format !== 'json' && `${formatLabel(webhook.format)} · `}
           {scope} · {eventsText(webhook.events)}
+          {webhook.includePrivate && ' · Private projects included'}
         </p>
         <p className="m-0 text-small text-text-secondary">
           <span className={webhook.enabled ? 'text-text-primary' : 'text-danger-text'}>
@@ -382,8 +389,8 @@ function WebhookItem({
             }
           >
             {editorLost
-              ? 'A former owner set its address or secret, and you answer for them from now on. Check that you trust the address, and rotate the secret, which they may know.'
-              : 'Its maker is no longer an owner, so you become its maker: it sends what you can see (an owner sees every project) to this address. Check that you trust the address, and rotate the secret, which the maker may know.'}
+              ? `A former owner set its address or secret, and you answer for them from now on. Check that you trust the address${rotateToo(webhook, 'they')}.`
+              : `Its maker is no longer an owner, so you become its maker: it sends what you can see (an owner sees every project${webhook.format === 'json' || webhook.includePrivate ? '' : ', private ones left out'}) to this address. Check that you trust the address${rotateToo(webhook, 'the maker')}.`}
           </ConfirmDialog>
         ) : (
           <Button
@@ -397,15 +404,17 @@ function WebhookItem({
             {webhook.enabled ? 'Turn off' : 'Turn on'}
           </Button>
         )}
-        <Button
-          type="button"
-          variant="text"
-          size="small"
-          aria-label={`Rotate secret of ${webhook.url}`}
-          onClick={(event) => onRotate(event)}
-        >
-          Rotate secret
-        </Button>
+        {webhook.format === 'json' && (
+          <Button
+            type="button"
+            variant="text"
+            size="small"
+            aria-label={`Rotate secret of ${webhook.url}`}
+            onClick={(event) => onRotate(event)}
+          >
+            Rotate secret
+          </Button>
+        )}
         {!mine && (
           <ConfirmDialog
             title={`Take over ${webhook.url}?`}

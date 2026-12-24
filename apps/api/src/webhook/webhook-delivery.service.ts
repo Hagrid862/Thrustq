@@ -8,11 +8,13 @@ import {
 import { and, asc, eq, gt, isNotNull, isNull, lte, min, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { CLOCK, type Clock } from '../common/clock.js';
-import type { Config } from '../config/config.js';
+import { CONFIG, type Config } from '../config/config.js';
 import { type Client, Database, type Transaction } from '../database/database.js';
 import {
   activityEvent,
   change,
+  issue,
+  project,
   type WebhookRow,
   webhook,
   webhookDelivery,
@@ -25,6 +27,7 @@ import { MailService } from '../mail/mail.service.js';
 import { captureError } from '../monitoring/monitoring.js';
 import { PermissionService } from '../permission/permission.service.js';
 import { systemResolver } from './ssrf-guard.js';
+import { chatBody } from './webhook-chat.js';
 import { eventOfKind } from './webhook-events.js';
 import { type LaneCandidate, WebhookLanes } from './webhook-lanes.js';
 import { formerOwners } from './webhook-owners.js';
@@ -167,6 +170,7 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
   slowMs = WEBHOOK_SLOW_MS;
   runBudgetMs = WEBHOOK_RUN_BUDGET_MS;
   private attempted = 0;
+  private readonly appUrl: string;
   private readonly lanes = new WebhookLanes({
     lanes: WEBHOOK_LANES,
     slowLanes: WEBHOOK_SLOW_LANES,
@@ -184,7 +188,10 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(WEBHOOK_SECRET_KEY) private readonly key: Buffer,
     @Inject(WEBHOOK_SENDER) private readonly sender: WebhookSender,
-  ) {}
+    @Inject(CONFIG) config: Config,
+  ) {
+    this.appUrl = config.PUBLIC_APP_URL;
+  }
 
   onModuleInit() {
     this.jobs.register(webhookDispatchJob, async (_payload, { signal }) => void (await this.run(signal)), {
@@ -539,7 +546,13 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
       return null;
     }
 
-    const body = JSON.stringify(payload);
+    const message =
+      hook.format === 'json' ? { body: JSON.stringify(payload) } : await this.chatMessageOf(hook, payload);
+    if ('skipped' in message) {
+      await this.close(delivery, `skipped:${message.skipped}`);
+      return null;
+    }
+    const { body } = message;
     const timestamp = Math.floor(this.clock.now().getTime() / 1000);
     const attemptedAt = this.clock.now();
     const result = await this.sender({
@@ -553,6 +566,42 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
     });
     await this.record(hook, delivery, result, attemptedAt);
     return result;
+  }
+
+  /**
+   * The payload as a chat message (#707). A chat channel has readers the webhook's maker did not pick one by one, so an
+   * issue of a private project is left out unless an owner chose to include it, asked of the project the issue is in
+   * now. The move that took an issue out of a team names no issue to say anything about, and is left out too.
+   */
+  private async chatMessageOf(
+    hook: WebhookRow,
+    payload: Exclude<Awaited<ReturnType<WebhookDelivery['payloadOf']>>, { skipped: string }>,
+  ): Promise<{ body: string } | { skipped: 'left_team' | 'private_project' }> {
+    const format = hook.format as Exclude<WebhookRow['format'], 'json'>;
+    if (payload.type === 'ping') return { body: chatBody(format, { type: 'ping', actor: null, issue: null }) };
+    const data = payload.data as {
+      issue: { id: string; key: string; title?: string };
+      changes?: readonly { field: string; to?: unknown }[];
+      comment?: { body?: string };
+    };
+    const { id, key, title } = data.issue;
+    if (title === undefined) return { skipped: 'left_team' };
+    const [found] = await this.database.db
+      .select({ access: project.access, slug: workspace.slug })
+      .from(issue)
+      .innerJoin(project, eq(project.id, issue.projectId))
+      .innerJoin(workspace, eq(workspace.id, project.workspaceId))
+      .where(eq(issue.id, id));
+    if (!found || (found.access === 'private' && !hook.includePrivate)) return { skipped: 'private_project' };
+    return {
+      body: chatBody(format, {
+        type: payload.type,
+        actor: payload.actor?.name ?? null,
+        issue: { key, title, url: `${this.appUrl}/${found.slug}/issue/${key}` },
+        changes: data.changes,
+        comment: data.comment?.body,
+      }),
+    };
   }
 
   /**

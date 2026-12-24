@@ -41,6 +41,9 @@ import {
   createIssueTemplate,
   createLabel,
   createProject,
+  createProjectUpdate,
+  createProjectUpdateComment,
+  createProjectUpdateReaction,
   createTeam,
   createTeamMember,
   createWorkspace,
@@ -334,6 +337,34 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
         reactions: [{ userId, emoji: '👍', createdAt: at(3).toISOString() }],
       }),
       expect.objectContaining({ id: second.id, parentId: first.id, resolvedAt: null, reactions: [] }),
+    ]);
+  });
+
+  it('carries the comments and reactions of project updates (#775)', async () => {
+    const owner = await createWorkspaceMember(database.db, { role: 'owner' });
+    const { workspaceId, userId } = owner;
+    const team = await createTeam(database.db, { workspaceId });
+    await createTeamMember(database.db, { teamId: team.id, userId });
+    const home = await createProject(database.db, { teamId: team.id, workspaceId });
+    const report = await createProjectUpdate(database.db, { projectId: home.id, authorId: userId });
+    const reply = await createProjectUpdateComment(database.db, { projectUpdateId: report.id });
+    await createProjectUpdateReaction(database.db, { projectUpdateId: report.id, emoji: '🚀' });
+    await createProjectUpdateReaction(database.db, { projectUpdateId: report.id, commentId: reply.id, emoji: '👍' });
+
+    const answer = await download(workspaceId, userId);
+    const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    expect(file.projectUpdates).toEqual([
+      expect.objectContaining({
+        id: report.id,
+        reactions: [expect.objectContaining({ userId, emoji: '🚀' })],
+        comments: [
+          expect.objectContaining({
+            id: reply.id,
+            body: reply.body,
+            reactions: [expect.objectContaining({ userId, emoji: '👍' })],
+          }),
+        ],
+      }),
     ]);
   });
 

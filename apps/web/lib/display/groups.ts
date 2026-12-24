@@ -8,6 +8,7 @@ import {
   type DisplayGrouping,
   type DisplayOptions,
   ESTIMATE_SCALE_VALUES,
+  type EstimateScale,
   type IssuePriority,
   type IssueStatus,
   issuePrioritySchema,
@@ -50,6 +51,8 @@ export type GroupRef = {
    * category's first status, so hidden columns and closed groups keep their keys; another status goes by its id.
    */
   status?: { category: IssueStatus; id: string };
+  /** The estimate scales of the page's teams: what an estimate group is named on. */
+  scales?: readonly EstimateScale[];
 };
 
 /** What a new issue made in a group starts with, so that it lands there. */
@@ -161,6 +164,9 @@ function teamOfScope(query: Query, scope: IssueScope): string | null {
   return null;
 }
 
+const scalesOf = (query: Query, teamIds: readonly string[]): EstimateScale[] =>
+  teamIds.map((id) => query.row('team', id)?.estimate_scale ?? 'none');
+
 /** Every value the page could have a group for, "none" included: what "Show empty groups" shows. */
 function possibleValues(
   query: Query,
@@ -186,10 +192,15 @@ function possibleValues(
       return teamIds().flatMap((id) => selectSidebarProjects(query, id, userId).map((project) => project.id));
     case 'cycle':
       return [...teamIds().flatMap((id) => selectCyclesOf(query, id).map((cycle) => cycle.id)), null];
-    case 'estimate': {
-      const scales = teamIds().map((id) => query.row('team', id)?.estimate_scale ?? 'none');
-      return [...new Set(scales.flatMap((scale) => ESTIMATE_SCALE_VALUES[scale]).map(String)), null];
-    }
+    case 'estimate':
+      return [
+        ...new Set(
+          scalesOf(query, teamIds())
+            .flatMap((scale) => ESTIMATE_SCALE_VALUES[scale])
+            .map(String),
+        ),
+        null,
+      ];
     case 'none':
       return [null];
   }
@@ -224,7 +235,7 @@ function valuesOf(query: Query, grouping: DisplayGrouping, issue: SyncRow<'issue
 }
 
 /** The name of a group: its header's text, the column's title and what a screen reader hears. */
-export function selectGroupName(query: Query, { grouping, value, status }: GroupRef): string {
+export function selectGroupName(query: Query, { grouping, value, status, scales }: GroupRef): string {
   switch (grouping) {
     case 'status':
       return (
@@ -254,10 +265,7 @@ export function selectGroupName(query: Query, { grouping, value, status }: Group
     }
     case 'estimate':
       if (value === null) return 'No estimate';
-      return sharedEstimateName(
-        query.rows('team').map((team) => team.estimate_scale ?? 'none'),
-        Number(value),
-      );
+      return sharedEstimateName(scales ?? [], Number(value));
     case 'none':
       return 'Issues';
   }
@@ -418,10 +426,16 @@ export function selectDisplayGroups(
       if (!buckets.has(value)) buckets.set(value, []);
     }
   }
+  const teamId = teamOfScope(query, scope);
+  const scales =
+    grouping === 'estimate'
+      ? scalesOf(query, teamId !== null ? [teamId] : selectSidebarTeams(query, userId).map((team) => team.id))
+      : undefined;
   return sortValues(query, grouping, [...buckets.keys()], statuses, userId).map((value) => ({
     key: groupKey(grouping, value),
     grouping,
     value,
+    ...(scales && { scales }),
     issueIds: sorted(buckets.get(value) ?? []),
   }));
 }

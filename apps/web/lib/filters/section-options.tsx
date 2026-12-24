@@ -34,7 +34,7 @@ import {
   SUBSCRIBER_ME_NAME,
 } from './chips';
 import { type FilterField, isRange, NO_ASSIGNEE, NO_CYCLE, NO_DUE_DATE, NO_LABEL } from './model';
-import { type FilterScope, useFilterOptions } from './options';
+import { type FilterScope, selectScopeEstimateScales, useFilterOptions } from './options';
 
 /** The values of a field that are selected: the sections list those this copy doesn't know too. */
 export type Selected = { field: FilterField; value: string };
@@ -61,8 +61,6 @@ export function useFieldOptions(scope: FilterScope, selected: readonly Selected[
       case 'created':
       case 'updated':
       case 'completed':
-      case 'team_status':
-      case 'estimate':
       case 'subscriber':
         return true;
       // The texts the person typed are their own options.
@@ -84,13 +82,18 @@ export function useFieldOptions(scope: FilterScope, selected: readonly Selected[
       case 'team':
       case 'milestone':
       case 'parent':
+      // A status deleted since, or a number no scale of the page offers any more.
+      case 'team_status':
+      case 'estimate':
         return value === 'none' || options[field].some((option) => option.value === value);
     }
   };
   const missing = selected.filter((item) => !isRange(item.value) && !known(item));
-  const missingNames = useQuery(`filter-missing:${missing.map((m) => `${m.field}:${m.value}`).join(',')}`, (query) =>
-    missing.map(({ field, value }) => filterValueName(query, field, value) ?? 'Unknown'),
-  );
+  const missingKey = `${JSON.stringify(scope)}:${userId}:${missing.map((m) => `${m.field}:${m.value}`).join(',')}`;
+  const missingNames = useQuery(`filter-missing:${missingKey}`, (query) => {
+    const scales = selectScopeEstimateScales(query, scope, userId);
+    return missing.map(({ field, value }) => filterValueName(query, field, value, scales) ?? 'Unknown');
+  });
 
   const listed = (field: FilterField): FieldOption[] => {
     switch (field) {

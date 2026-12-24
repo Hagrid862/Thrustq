@@ -116,6 +116,7 @@ export function TeamView({ workspace, teamId }: Props) {
           onClearFilters={filterState.clear}
           filterBar={
             <FilterBar
+              scope={scope}
               state={filterState}
               onOpenPanel={panel.show}
               actions={

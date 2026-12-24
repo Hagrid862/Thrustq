@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { ActivityEventKind, Comment, Issue, IssueSummary, PersonRef, WebhookEvent } from '@thrustq/shared';
 import { and, eq } from 'drizzle-orm';
 import { Database, isAnyUuid } from '../database/database.js';
-import { activityEventRef, project } from '../database/schema.js';
+import { activityEventRef, issue, project } from '../database/schema.js';
 import { IssueReader } from '../issue-api/issue-reader.service.js';
 import { keyOf, personRefs } from '../issue-api/issue-views.js';
 import { projectVisibleTo } from '../permission/visibility.js';
@@ -86,6 +86,14 @@ export class WebhookPayloads {
       if (!of || !isEventOfTeam(of, event.type, teamId)) return { skipped: 'not_visible' };
       team = { ...of, id: teamId };
     }
+    // An issue in the trash has no reader: only its key is sent.
+    if (event.type === 'issue.deleted') {
+      const gone = await this.deleted(creatorId, workspaceId, event.issueId);
+      if (!gone) return { skipped: 'not_visible' };
+      // Restored and moved while this waited: the key it has now is another team's.
+      if (team && gone.teamId !== team.id) return { skipped: 'left_team' };
+      return { payload: await this.payload(workspaceId, event, { issue: { id: gone.id, key: gone.key } }) };
+    }
     let issue: Issue;
     try {
       issue = await this.reader.issueNow(creatorId, event.issueId, workspaceId);
@@ -110,18 +118,38 @@ export class WebhookPayloads {
       !(await issuesOfTeam(this.database.db, team.id, [event.issueId])).has(event.issueId)
     )
       return { skipped: 'left_team' };
+    return { payload: await this.payload(workspaceId, event, data) };
+  }
+
+  private async payload(
+    workspaceId: string,
+    event: WebhookEventSource,
+    data: Record<string, unknown>,
+  ): Promise<WebhookPayload> {
     const people = await personRefs(this.database.db, workspaceId, [event.actorId]);
     return {
-      payload: {
-        id: event.id,
-        type: event.type,
-        created_at: event.createdAt.toISOString(),
-        workspace_id: workspaceId,
-        ...(event.seq !== null && { seq: event.seq }),
-        actor: people.get(event.actorId) ?? { id: event.actorId, name: null },
-        data,
-      },
+      id: event.id,
+      type: event.type,
+      created_at: event.createdAt.toISOString(),
+      workspace_id: workspaceId,
+      ...(event.seq !== null && { seq: event.seq }),
+      actor: people.get(event.actorId) ?? { id: event.actorId, name: null },
+      data,
     };
+  }
+
+  /** The id and key of an issue the creator may hear was deleted: one in a project they see. */
+  private async deleted(
+    creatorId: string,
+    workspaceId: string,
+    issueId: string,
+  ): Promise<{ id: string; key: string; teamId: string } | null> {
+    const [row] = await this.database.db
+      .select({ prefix: project.prefix, number: issue.number, teamId: project.teamId })
+      .from(issue)
+      .innerJoin(project, eq(project.id, issue.projectId))
+      .where(and(eq(issue.id, issueId), eq(project.workspaceId, workspaceId), projectVisibleTo(creatorId, project.id)));
+    return row ? { id: issueId, key: keyOf(row.prefix, row.number), teamId: row.teamId } : null;
   }
 
   /** The issue without the relations whose other end is not in the team. */
@@ -185,6 +213,9 @@ export class WebhookPayloads {
       case 'comment.deleted':
         // The row is gone: its id and its issue are all there is to say.
         return { comment: { id: event.commentId, issue_id: issue.id }, issue: summaryOf(issue) };
+      // `issue.deleted` is built before the issue is read, and the other events are not of an issue.
+      default:
+        return null;
     }
   }
 

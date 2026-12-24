@@ -68048,6 +68048,99 @@
         ]
       }
     },
+    "/api/mcp": {
+      "post": {
+        "description": "The Model Context Protocol, Streamable HTTP transport, stateless: one JSON-RPC message in, one JSON answer. For an API token only.",
+        "operationId": "McpController_message",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "One JSON-RPC message, 1 MB at most",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The JSON-RPC answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "A notification: nothing to answer"
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is unknown, revoked or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "",
+        "tags": [
+          "Mcp"
+        ]
+      }
+    },
     "/api/invitations/lookup": {
       "post": {
         "operationId": "InvitationAcceptController_lookup",
@@ -69505,7 +69598,7 @@
                   },
                   "events": {
                     "minItems": 1,
-                    "maxItems": 6,
+                    "maxItems": 32,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -69513,9 +69606,35 @@
                         "issue.created",
                         "issue.updated",
                         "issue.moved",
+                        "issue.deleted",
                         "comment.created",
                         "comment.updated",
-                        "comment.deleted"
+                        "comment.deleted",
+                        "project.updated",
+                        "milestone.created",
+                        "milestone.updated",
+                        "milestone.deleted",
+                        "project_update.created",
+                        "project_update.updated",
+                        "project_update.deleted",
+                        "project_update_comment.created",
+                        "project_update_comment.updated",
+                        "project_update_comment.deleted",
+                        "initiative.created",
+                        "initiative.updated",
+                        "initiative.deleted",
+                        "initiative_update.created",
+                        "initiative_update.updated",
+                        "initiative_update.deleted",
+                        "document.created",
+                        "document.updated",
+                        "document.deleted",
+                        "document_comment.created",
+                        "document_comment.updated",
+                        "document_comment.deleted",
+                        "cycle.created",
+                        "cycle.updated",
+                        "cycle.deleted"
                       ]
                     }
                   },
@@ -69586,9 +69705,35 @@
                               "issue.created",
                               "issue.updated",
                               "issue.moved",
+                              "issue.deleted",
                               "comment.created",
                               "comment.updated",
-                              "comment.deleted"
+                              "comment.deleted",
+                              "project.updated",
+                              "milestone.created",
+                              "milestone.updated",
+                              "milestone.deleted",
+                              "project_update.created",
+                              "project_update.updated",
+                              "project_update.deleted",
+                              "project_update_comment.created",
+                              "project_update_comment.updated",
+                              "project_update_comment.deleted",
+                              "initiative.created",
+                              "initiative.updated",
+                              "initiative.deleted",
+                              "initiative_update.created",
+                              "initiative_update.updated",
+                              "initiative_update.deleted",
+                              "document.created",
+                              "document.updated",
+                              "document.deleted",
+                              "document_comment.created",
+                              "document_comment.updated",
+                              "document_comment.deleted",
+                              "cycle.created",
+                              "cycle.updated",
+                              "cycle.deleted"
                             ]
                           }
                         },
@@ -69797,9 +69942,35 @@
                                 "issue.created",
                                 "issue.updated",
                                 "issue.moved",
+                                "issue.deleted",
                                 "comment.created",
                                 "comment.updated",
-                                "comment.deleted"
+                                "comment.deleted",
+                                "project.updated",
+                                "milestone.created",
+                                "milestone.updated",
+                                "milestone.deleted",
+                                "project_update.created",
+                                "project_update.updated",
+                                "project_update.deleted",
+                                "project_update_comment.created",
+                                "project_update_comment.updated",
+                                "project_update_comment.deleted",
+                                "initiative.created",
+                                "initiative.updated",
+                                "initiative.deleted",
+                                "initiative_update.created",
+                                "initiative_update.updated",
+                                "initiative_update.deleted",
+                                "document.created",
+                                "document.updated",
+                                "document.deleted",
+                                "document_comment.created",
+                                "document_comment.updated",
+                                "document_comment.deleted",
+                                "cycle.created",
+                                "cycle.updated",
+                                "cycle.deleted"
                               ]
                             }
                           },
@@ -69978,7 +70149,7 @@
                   },
                   "events": {
                     "minItems": 1,
-                    "maxItems": 6,
+                    "maxItems": 32,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -69986,9 +70157,35 @@
                         "issue.created",
                         "issue.updated",
                         "issue.moved",
+                        "issue.deleted",
                         "comment.created",
                         "comment.updated",
-                        "comment.deleted"
+                        "comment.deleted",
+                        "project.updated",
+                        "milestone.created",
+                        "milestone.updated",
+                        "milestone.deleted",
+                        "project_update.created",
+                        "project_update.updated",
+                        "project_update.deleted",
+                        "project_update_comment.created",
+                        "project_update_comment.updated",
+                        "project_update_comment.deleted",
+                        "initiative.created",
+                        "initiative.updated",
+                        "initiative.deleted",
+                        "initiative_update.created",
+                        "initiative_update.updated",
+                        "initiative_update.deleted",
+                        "document.created",
+                        "document.updated",
+                        "document.deleted",
+                        "document_comment.created",
+                        "document_comment.updated",
+                        "document_comment.deleted",
+                        "cycle.created",
+                        "cycle.updated",
+                        "cycle.deleted"
                       ]
                     }
                   },
@@ -70050,9 +70247,35 @@
                           "issue.created",
                           "issue.updated",
                           "issue.moved",
+                          "issue.deleted",
                           "comment.created",
                           "comment.updated",
-                          "comment.deleted"
+                          "comment.deleted",
+                          "project.updated",
+                          "milestone.created",
+                          "milestone.updated",
+                          "milestone.deleted",
+                          "project_update.created",
+                          "project_update.updated",
+                          "project_update.deleted",
+                          "project_update_comment.created",
+                          "project_update_comment.updated",
+                          "project_update_comment.deleted",
+                          "initiative.created",
+                          "initiative.updated",
+                          "initiative.deleted",
+                          "initiative_update.created",
+                          "initiative_update.updated",
+                          "initiative_update.deleted",
+                          "document.created",
+                          "document.updated",
+                          "document.deleted",
+                          "document_comment.created",
+                          "document_comment.updated",
+                          "document_comment.deleted",
+                          "cycle.created",
+                          "cycle.updated",
+                          "cycle.deleted"
                         ]
                       }
                     },
@@ -70245,9 +70468,35 @@
                           "issue.created",
                           "issue.updated",
                           "issue.moved",
+                          "issue.deleted",
                           "comment.created",
                           "comment.updated",
-                          "comment.deleted"
+                          "comment.deleted",
+                          "project.updated",
+                          "milestone.created",
+                          "milestone.updated",
+                          "milestone.deleted",
+                          "project_update.created",
+                          "project_update.updated",
+                          "project_update.deleted",
+                          "project_update_comment.created",
+                          "project_update_comment.updated",
+                          "project_update_comment.deleted",
+                          "initiative.created",
+                          "initiative.updated",
+                          "initiative.deleted",
+                          "initiative_update.created",
+                          "initiative_update.updated",
+                          "initiative_update.deleted",
+                          "document.created",
+                          "document.updated",
+                          "document.deleted",
+                          "document_comment.created",
+                          "document_comment.updated",
+                          "document_comment.deleted",
+                          "cycle.created",
+                          "cycle.updated",
+                          "cycle.deleted"
                         ]
                       }
                     },
@@ -70445,9 +70694,35 @@
                               "issue.created",
                               "issue.updated",
                               "issue.moved",
+                              "issue.deleted",
                               "comment.created",
                               "comment.updated",
-                              "comment.deleted"
+                              "comment.deleted",
+                              "project.updated",
+                              "milestone.created",
+                              "milestone.updated",
+                              "milestone.deleted",
+                              "project_update.created",
+                              "project_update.updated",
+                              "project_update.deleted",
+                              "project_update_comment.created",
+                              "project_update_comment.updated",
+                              "project_update_comment.deleted",
+                              "initiative.created",
+                              "initiative.updated",
+                              "initiative.deleted",
+                              "initiative_update.created",
+                              "initiative_update.updated",
+                              "initiative_update.deleted",
+                              "document.created",
+                              "document.updated",
+                              "document.deleted",
+                              "document_comment.created",
+                              "document_comment.updated",
+                              "document_comment.deleted",
+                              "cycle.created",
+                              "cycle.updated",
+                              "cycle.deleted"
                             ]
                           }
                         },
@@ -70653,9 +70928,35 @@
                           "issue.created",
                           "issue.updated",
                           "issue.moved",
+                          "issue.deleted",
                           "comment.created",
                           "comment.updated",
-                          "comment.deleted"
+                          "comment.deleted",
+                          "project.updated",
+                          "milestone.created",
+                          "milestone.updated",
+                          "milestone.deleted",
+                          "project_update.created",
+                          "project_update.updated",
+                          "project_update.deleted",
+                          "project_update_comment.created",
+                          "project_update_comment.updated",
+                          "project_update_comment.deleted",
+                          "initiative.created",
+                          "initiative.updated",
+                          "initiative.deleted",
+                          "initiative_update.created",
+                          "initiative_update.updated",
+                          "initiative_update.deleted",
+                          "document.created",
+                          "document.updated",
+                          "document.deleted",
+                          "document_comment.created",
+                          "document_comment.updated",
+                          "document_comment.deleted",
+                          "cycle.created",
+                          "cycle.updated",
+                          "cycle.deleted"
                         ]
                       }
                     },
@@ -70843,9 +71144,35 @@
                               "issue.created",
                               "issue.updated",
                               "issue.moved",
+                              "issue.deleted",
                               "comment.created",
                               "comment.updated",
                               "comment.deleted",
+                              "project.updated",
+                              "milestone.created",
+                              "milestone.updated",
+                              "milestone.deleted",
+                              "project_update.created",
+                              "project_update.updated",
+                              "project_update.deleted",
+                              "project_update_comment.created",
+                              "project_update_comment.updated",
+                              "project_update_comment.deleted",
+                              "initiative.created",
+                              "initiative.updated",
+                              "initiative.deleted",
+                              "initiative_update.created",
+                              "initiative_update.updated",
+                              "initiative_update.deleted",
+                              "document.created",
+                              "document.updated",
+                              "document.deleted",
+                              "document_comment.created",
+                              "document_comment.updated",
+                              "document_comment.deleted",
+                              "cycle.created",
+                              "cycle.updated",
+                              "cycle.deleted",
                               "ping"
                             ]
                           },
@@ -71049,9 +71376,35 @@
                         "issue.created",
                         "issue.updated",
                         "issue.moved",
+                        "issue.deleted",
                         "comment.created",
                         "comment.updated",
                         "comment.deleted",
+                        "project.updated",
+                        "milestone.created",
+                        "milestone.updated",
+                        "milestone.deleted",
+                        "project_update.created",
+                        "project_update.updated",
+                        "project_update.deleted",
+                        "project_update_comment.created",
+                        "project_update_comment.updated",
+                        "project_update_comment.deleted",
+                        "initiative.created",
+                        "initiative.updated",
+                        "initiative.deleted",
+                        "initiative_update.created",
+                        "initiative_update.updated",
+                        "initiative_update.deleted",
+                        "document.created",
+                        "document.updated",
+                        "document.deleted",
+                        "document_comment.created",
+                        "document_comment.updated",
+                        "document_comment.deleted",
+                        "cycle.created",
+                        "cycle.updated",
+                        "cycle.deleted",
                         "ping"
                       ]
                     },
@@ -71268,9 +71621,35 @@
                         "issue.created",
                         "issue.updated",
                         "issue.moved",
+                        "issue.deleted",
                         "comment.created",
                         "comment.updated",
                         "comment.deleted",
+                        "project.updated",
+                        "milestone.created",
+                        "milestone.updated",
+                        "milestone.deleted",
+                        "project_update.created",
+                        "project_update.updated",
+                        "project_update.deleted",
+                        "project_update_comment.created",
+                        "project_update_comment.updated",
+                        "project_update_comment.deleted",
+                        "initiative.created",
+                        "initiative.updated",
+                        "initiative.deleted",
+                        "initiative_update.created",
+                        "initiative_update.updated",
+                        "initiative_update.deleted",
+                        "document.created",
+                        "document.updated",
+                        "document.deleted",
+                        "document_comment.created",
+                        "document_comment.updated",
+                        "document_comment.deleted",
+                        "cycle.created",
+                        "cycle.updated",
+                        "cycle.deleted",
                         "ping"
                       ]
                     },

@@ -1409,6 +1409,23 @@ export interface paths {
         patch: operations["TemplateViewController_updateView"];
         trace?: never;
     };
+    "/api/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The Model Context Protocol, Streamable HTTP transport, stateless: one JSON-RPC message in, one JSON answer. For an API token only. */
+        post: operations["McpController_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/invitations/lookup": {
         parameters: {
             query?: never;
@@ -30938,6 +30955,76 @@ export interface operations {
             };
         };
     };
+    McpController_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One JSON-RPC message, 1 MB at most */
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The JSON-RPC answer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description A notification: nothing to answer */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     InvitationAcceptController_lookup: {
         parameters: {
             query?: never;
@@ -31690,7 +31777,7 @@ export interface operations {
                             /** @enum {string} */
                             format: "json" | "slack" | "discord" | "teams";
                             includePrivate: boolean;
-                            events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                            events: ("issue.created" | "issue.updated" | "issue.moved" | "issue.deleted" | "comment.created" | "comment.updated" | "comment.deleted" | "project.updated" | "milestone.created" | "milestone.updated" | "milestone.deleted" | "project_update.created" | "project_update.updated" | "project_update.deleted" | "project_update_comment.created" | "project_update_comment.updated" | "project_update_comment.deleted" | "initiative.created" | "initiative.updated" | "initiative.deleted" | "initiative_update.created" | "initiative_update.updated" | "initiative_update.deleted" | "document.created" | "document.updated" | "document.deleted" | "document_comment.created" | "document_comment.updated" | "document_comment.deleted" | "cycle.created" | "cycle.updated" | "cycle.deleted")[];
                             /** Format: uuid */
                             teamId: string | null;
                             enabled: boolean;
@@ -31780,7 +31867,7 @@ export interface operations {
             content: {
                 "application/json": {
                     url: string;
-                    events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                    events: ("issue.created" | "issue.updated" | "issue.moved" | "issue.deleted" | "comment.created" | "comment.updated" | "comment.deleted" | "project.updated" | "milestone.created" | "milestone.updated" | "milestone.deleted" | "project_update.created" | "project_update.updated" | "project_update.deleted" | "project_update_comment.created" | "project_update_comment.updated" | "project_update_comment.deleted" | "initiative.created" | "initiative.updated" | "initiative.deleted" | "initiative_update.created" | "initiative_update.updated" | "initiative_update.deleted" | "document.created" | "document.updated" | "document.deleted" | "document_comment.created" | "document_comment.updated" | "document_comment.deleted" | "cycle.created" | "cycle.updated" | "cycle.deleted")[];
                     /** Format: uuid */
                     teamId?: string | null;
                     /** @enum {string} */
@@ -31803,7 +31890,7 @@ export interface operations {
                             /** @enum {string} */
                             format: "json" | "slack" | "discord" | "teams";
                             includePrivate: boolean;
-                            events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                            events: ("issue.created" | "issue.updated" | "issue.moved" | "issue.deleted" | "comment.created" | "comment.updated" | "comment.deleted" | "project.updated" | "milestone.created" | "milestone.updated" | "milestone.deleted" | "project_update.created" | "project_update.updated" | "project_update.deleted" | "project_update_comment.created" | "project_update_comment.updated" | "project_update_comment.deleted" | "initiative.created" | "initiative.updated" | "initiative.deleted" | "initiative_update.created" | "initiative_update.updated" | "initiative_update.deleted" | "document.created" | "document.updated" | "document.deleted" | "document_comment.created" | "document_comment.updated" | "document_comment.deleted" | "cycle.created" | "cycle.updated" | "cycle.deleted")[];
                             /** Format: uuid */
                             teamId: string | null;
                             enabled: boolean;
@@ -31904,7 +31991,7 @@ export interface operations {
                         /** @enum {string} */
                         format: "json" | "slack" | "discord" | "teams";
                         includePrivate: boolean;
-                        events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                        events: ("issue.created" | "issue.updated" | "issue.moved" | "issue.deleted" | "comment.created" | "comment.updated" | "comment.deleted" | "project.updated" | "milestone.created" | "milestone.updated" | "milestone.deleted" | "project_update.created" | "project_update.updated" | "project_update.deleted" | "project_update_comment.created" | "project_update_comment.updated" | "project_update_comment.deleted" | "initiative.created" | "initiative.updated" | "initiative.deleted" | "initiative_update.created" | "initiative_update.updated" | "initiative_update.deleted" | "document.created" | "document.updated" | "document.deleted" | "document_comment.created" | "document_comment.updated" | "document_comment.deleted" | "cycle.created" | "cycle.updated" | "cycle.deleted")[];
                         /** Format: uuid */
                         teamId: string | null;
                         enabled: boolean;
@@ -31993,7 +32080,7 @@ export interface operations {
             content: {
                 "application/json": {
                     url?: string;
-                    events?: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                    events?: ("issue.created" | "issue.updated" | "issue.moved" | "issue.deleted" | "comment.created" | "comment.updated" | "comment.deleted" | "project.updated" | "milestone.created" | "milestone.updated" | "milestone.deleted" | "project_update.created" | "project_update.updated" | "project_update.deleted" | "project_update_comment.created" | "project_update_comment.updated" | "project_update_comment.deleted" | "initiative.created" | "initiative.updated" | "initiative.deleted" | "initiative_update.created" | "initiative_update.updated" | "initiative_update.deleted" | "document.created" | "document.updated" | "document.deleted" | "document_comment.created" | "document_comment.updated" | "document_comment.deleted" | "cycle.created" | "cycle.updated" | "cycle.deleted")[];
                     /** Format: uuid */
                     teamId?: string | null;
                     enabled?: boolean;
@@ -32015,7 +32102,7 @@ export interface operations {
                         /** @enum {string} */
                         format: "json" | "slack" | "discord" | "teams";
                         includePrivate: boolean;
-                        events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                        events: ("issue.created" | "issue.updated" | "issue.moved" | "issue.deleted" | "comment.created" | "comment.updated" | "comment.deleted" | "project.updated" | "milestone.created" | "milestone.updated" | "milestone.deleted" | "project_update.created" | "project_update.updated" | "project_update.deleted" | "project_update_comment.created" | "project_update_comment.updated" | "project_update_comment.deleted" | "initiative.created" | "initiative.updated" | "initiative.deleted" | "initiative_update.created" | "initiative_update.updated" | "initiative_update.deleted" | "document.created" | "document.updated" | "document.deleted" | "document_comment.created" | "document_comment.updated" | "document_comment.deleted" | "cycle.created" | "cycle.updated" | "cycle.deleted")[];
                         /** Format: uuid */
                         teamId: string | null;
                         enabled: boolean;
@@ -32115,7 +32202,7 @@ export interface operations {
                             /** @enum {string} */
                             format: "json" | "slack" | "discord" | "teams";
                             includePrivate: boolean;
-                            events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                            events: ("issue.created" | "issue.updated" | "issue.moved" | "issue.deleted" | "comment.created" | "comment.updated" | "comment.deleted" | "project.updated" | "milestone.created" | "milestone.updated" | "milestone.deleted" | "project_update.created" | "project_update.updated" | "project_update.deleted" | "project_update_comment.created" | "project_update_comment.updated" | "project_update_comment.deleted" | "initiative.created" | "initiative.updated" | "initiative.deleted" | "initiative_update.created" | "initiative_update.updated" | "initiative_update.deleted" | "document.created" | "document.updated" | "document.deleted" | "document_comment.created" | "document_comment.updated" | "document_comment.deleted" | "cycle.created" | "cycle.updated" | "cycle.deleted")[];
                             /** Format: uuid */
                             teamId: string | null;
                             enabled: boolean;
@@ -32216,7 +32303,7 @@ export interface operations {
                         /** @enum {string} */
                         format: "json" | "slack" | "discord" | "teams";
                         includePrivate: boolean;
-                        events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                        events: ("issue.created" | "issue.updated" | "issue.moved" | "issue.deleted" | "comment.created" | "comment.updated" | "comment.deleted" | "project.updated" | "milestone.created" | "milestone.updated" | "milestone.deleted" | "project_update.created" | "project_update.updated" | "project_update.deleted" | "project_update_comment.created" | "project_update_comment.updated" | "project_update_comment.deleted" | "initiative.created" | "initiative.updated" | "initiative.deleted" | "initiative_update.created" | "initiative_update.updated" | "initiative_update.deleted" | "document.created" | "document.updated" | "document.deleted" | "document_comment.created" | "document_comment.updated" | "document_comment.deleted" | "cycle.created" | "cycle.updated" | "cycle.deleted")[];
                         /** Format: uuid */
                         teamId: string | null;
                         enabled: boolean;
@@ -32315,7 +32402,7 @@ export interface operations {
                             /** Format: uuid */
                             eventId: string;
                             /** @enum {string} */
-                            eventType: "issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted" | "ping";
+                            eventType: "issue.created" | "issue.updated" | "issue.moved" | "issue.deleted" | "comment.created" | "comment.updated" | "comment.deleted" | "project.updated" | "milestone.created" | "milestone.updated" | "milestone.deleted" | "project_update.created" | "project_update.updated" | "project_update.deleted" | "project_update_comment.created" | "project_update_comment.updated" | "project_update_comment.deleted" | "initiative.created" | "initiative.updated" | "initiative.deleted" | "initiative_update.created" | "initiative_update.updated" | "initiative_update.deleted" | "document.created" | "document.updated" | "document.deleted" | "document_comment.created" | "document_comment.updated" | "document_comment.deleted" | "cycle.created" | "cycle.updated" | "cycle.deleted" | "ping";
                             attempt: number;
                             /** @enum {string} */
                             origin: "schedule" | "redeliver" | "ping";
@@ -32414,7 +32501,7 @@ export interface operations {
                         /** Format: uuid */
                         eventId: string;
                         /** @enum {string} */
-                        eventType: "issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted" | "ping";
+                        eventType: "issue.created" | "issue.updated" | "issue.moved" | "issue.deleted" | "comment.created" | "comment.updated" | "comment.deleted" | "project.updated" | "milestone.created" | "milestone.updated" | "milestone.deleted" | "project_update.created" | "project_update.updated" | "project_update.deleted" | "project_update_comment.created" | "project_update_comment.updated" | "project_update_comment.deleted" | "initiative.created" | "initiative.updated" | "initiative.deleted" | "initiative_update.created" | "initiative_update.updated" | "initiative_update.deleted" | "document.created" | "document.updated" | "document.deleted" | "document_comment.created" | "document_comment.updated" | "document_comment.deleted" | "cycle.created" | "cycle.updated" | "cycle.deleted" | "ping";
                         attempt: number;
                         /** @enum {string} */
                         origin: "schedule" | "redeliver" | "ping";
@@ -32522,7 +32609,7 @@ export interface operations {
                         /** Format: uuid */
                         eventId: string;
                         /** @enum {string} */
-                        eventType: "issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted" | "ping";
+                        eventType: "issue.created" | "issue.updated" | "issue.moved" | "issue.deleted" | "comment.created" | "comment.updated" | "comment.deleted" | "project.updated" | "milestone.created" | "milestone.updated" | "milestone.deleted" | "project_update.created" | "project_update.updated" | "project_update.deleted" | "project_update_comment.created" | "project_update_comment.updated" | "project_update_comment.deleted" | "initiative.created" | "initiative.updated" | "initiative.deleted" | "initiative_update.created" | "initiative_update.updated" | "initiative_update.deleted" | "document.created" | "document.updated" | "document.deleted" | "document_comment.created" | "document_comment.updated" | "document_comment.deleted" | "cycle.created" | "cycle.updated" | "cycle.deleted" | "ping";
                         attempt: number;
                         /** @enum {string} */
                         origin: "schedule" | "redeliver" | "ping";

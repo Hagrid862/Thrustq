@@ -996,7 +996,7 @@ A webhook (epic #56, #440, decisions P12 to P14 of the [post-MVP roadmap](../roa
 | `created_by` | `uuid` | FK `user`, `ON DELETE RESTRICT`. The owner whose visibility the webhook acts with at delivery (P12). Changed by `take-over`, and by the owner who turns on a webhook whose creator is no longer an owner (#527) |
 | `url_set_by`, `secret_set_by` | `uuid` | Null. FK `user`, `ON DELETE RESTRICT` (migration 0033). The owner who last set the address and the secret: the creator from the start, then whoever changes them. They answer for the webhook like its creator: once one of them is no longer an owner it is turned off. An owner who turns it on stands in for them; taking it over changes the creator only. Null is the creator (an API from before the migration made the webhook), and a take-over writes it out |
 | `url` | `text` | 1 to 2,048 characters (check). `https`, or `http://localhost` outside production, and no username or password (#527): checked by the API when it is saved, not by the database |
-| `events` | `text[]` | 1 to 6 of `issue.created`, `issue.updated`, `issue.moved`, `comment.created`, `comment.updated`, `comment.deleted` (check). Not repeated: the API refuses a repeat |
+| `events` | `text[]` | At least one of the [webhook events](../guides/webhooks.md#the-events) (check). Not repeated: the API refuses a repeat |
 | `team_id` | `uuid` | Null. Null is the whole workspace. Composite FK `(team_id, workspace_id)` to `team`, so the team is in the webhook's workspace |
 | `secret_encrypted` | `bytea` | The signing secret, encrypted (below). Never returned by any route |
 | `enabled` | `boolean` | Default `true` |
@@ -1016,7 +1016,7 @@ Index `(workspace_id, created_at)`.
 
 #### `webhook_delivery`
 
-One attempt to deliver one event to one webhook. Made by #440, written and read by the delivery of #443 ([the guide](../guides/webhooks.md#retries)) and listed by the settings page of #446 ([the log](../guides/api.md#the-delivery-log-the-test-event-and-redelivery)). Not synced. A row is made for each attempt when it is **scheduled** (`next_attempt_at` set), and filled in when the attempt is made (then `next_attempt_at` is null). A `429` keeps the same row and its `next_attempt_at`; the webhook's `held_until` keeps it back (#584). A failed attempt schedules the next one as a new row; an attempt that sends nothing (the creator can't see the issue, the comment is gone, the webhook is off) ends with `error` `skipped:…` and no next row. The `event_id` is the id of the Activity entry the event comes from.
+One attempt to deliver one event to one webhook. Made by #440, written and read by the delivery of #443 ([the guide](../guides/webhooks.md#retries)) and listed by the settings page of #446 ([the log](../guides/api.md#the-delivery-log-the-test-event-and-redelivery)). Not synced. A row is made for each attempt when it is **scheduled** (`next_attempt_at` set), and filled in when the attempt is made (then `next_attempt_at` is null). A `429` keeps the same row and its `next_attempt_at`; the webhook's `held_until` keeps it back (#584). A failed attempt schedules the next one as a new row; an attempt that sends nothing (the creator can't see the issue, the comment is gone, the webhook is off) ends with `error` `skipped:…` and no next row. The `event_id` is the id of the Activity entry the event comes from; for an event that has none (#713: projects, milestones, updates, initiatives, documents, cycles) it is made from the workspace, the entity and the `seq` of the change, so it is the same for every webhook and attempt, and the payload is read from the `change` row at `event_seq`.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -1024,7 +1024,7 @@ One attempt to deliver one event to one webhook. Made by #440, written and read 
 | `webhook_id` | `uuid` | FK `webhook`, `ON DELETE CASCADE` |
 | `event_id` | `uuid` | The id of the event, the same for every attempt of it (what the receiver deduplicates on) |
 | `event_seq` | `bigint` | Null. The event's `seq` in the workspace's change log, sent as `seq` (#584, migration 0029). Null for `ping` and on a row from before the column |
-| `event_type` | `text` | One of the six events, or `ping`, the test event of #446 (check, migration 0025) |
+| `event_type` | `text` | One of the [webhook events](../guides/webhooks.md#the-events), or `ping`, the test event of #446 (check) |
 | `origin` | `text` | Default `schedule`. `schedule` (the change log, with its retries), `redeliver` or `ping` (an owner asked, #446): only `schedule` is retried and counts toward the failures in a row (check, migration 0025) |
 | `attempt` | `integer` | 1 for the first try (check `>= 1`). U `(webhook_id, event_id, attempt)` |
 | `status_code` | `integer` | Null when there was no answer. 100 to 599 (check) |

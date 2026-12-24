@@ -2,7 +2,12 @@
 
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { WEBHOOK_EDITOR_NOT_OWNER_REASON, type Webhook, type WebhookDelivery } from '@thrustq/shared';
+import {
+  WEBHOOK_EDITOR_NOT_OWNER_REASON,
+  type Webhook,
+  type WebhookDelivery,
+  webhookEventSchema,
+} from '@thrustq/shared';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../lib/api/client';
@@ -267,6 +272,13 @@ describe('WebhooksPage', () => {
       expect(items[1]?.textContent).toContain('no longer an owner');
     });
 
+    it('names only the first few of many events and counts the rest', async () => {
+      setup({ webhooks: [webhook({ events: [...webhookEventSchema.options] })] });
+      expect((await list()).textContent).toContain(
+        `Issue created, Issue updated, Issue moved, Issue deleted, Comment created and ${webhookEventSchema.options.length - 5} more`,
+      );
+    });
+
     it('says it could not load, and loads again on Try again', async () => {
       server([webhook()]);
       apiMock.mockRejectedValueOnce(new ApiRequestError('x', { code: 'internal_error', status: 500 }));
@@ -308,6 +320,27 @@ describe('WebhooksPage', () => {
       expect(await within(box).findByRole('button', { name: 'Copied' })).toBeDefined();
       // The row is already in the list behind the dialog.
       expect(screen.getByText(URL_A, { selector: 'h2' })).toBeDefined();
+    });
+
+    it('groups the events by what they are about, and sends those of other things too', async () => {
+      const { user } = setup();
+      const box = await create(user, URL_A, ['Document created', 'Milestone deleted', 'Issue deleted']);
+      expect(calls('post')[0]?.[2]).toEqual({
+        body: { url: URL_A, events: ['issue.deleted', 'milestone.deleted', 'document.created'], teamId: null },
+      });
+      expect(box).toBeDefined();
+      await user.click(screen.getByRole('button', { name: 'Done' }));
+      await user.click(headerCreate());
+      const groups = within(await dialog()).getAllByRole('group');
+      expect(groups.flatMap((group) => group.querySelector(':scope > legend')?.textContent ?? [])).toEqual([
+        'Events',
+        'Issues',
+        'Comments',
+        'Projects',
+        'Initiatives',
+        'Documents',
+        'Cycles',
+      ]);
     });
 
     it('keeps the secret open on Escape, and only Done closes it and leaves the secret nowhere', async () => {

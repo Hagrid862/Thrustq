@@ -44,9 +44,16 @@ const hint = (slug: string) => localStorage.getItem(`thrustq:workspace:${slug}`)
 const opened: SyncIdentity[] = [];
 const stopped: SyncIdentity[] = [];
 const sent: string[] = [];
+const opening: Promise<unknown>[] = [];
 
 /** The real open, with endpoints that never answer. */
-async function open(identity: SyncIdentity, store: Store, options: StartOptions = {}) {
+function open(identity: SyncIdentity, store: Store, options: StartOptions = {}) {
+  const copy = openCopy(identity, store, options);
+  opening.push(copy);
+  return copy;
+}
+
+async function openCopy(identity: SyncIdentity, store: Store, options: StartOptions) {
   opened.push(identity);
   const copy = await openWorkspaceSync(identity, store, {
     ...options,
@@ -120,8 +127,12 @@ beforeEach(() => {
   sent.length = 0;
   navigate.mockClear();
 });
-afterEach(() => {
+// A test may end while a copy is still opening. The unmounted provider stops it once it is open: that has to happen
+// here, not in the next test, where it would count as a stop of that test's copy.
+afterEach(async () => {
   cleanup();
+  await Promise.allSettled(opening.splice(0));
+  await sleep(0);
   vi.unstubAllGlobals();
 });
 

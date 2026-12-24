@@ -15,7 +15,14 @@ import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
 import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
-import { activityEvent, change, issue, team, workspaceCounter } from '../../database/schema.js';
+import {
+  activityEvent,
+  change,
+  issue,
+  project as projectTable,
+  team,
+  workspaceCounter,
+} from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import { createIssue, createProject } from '../../test/factories.js';
 import { createLeakFixture, type LeakFixture } from '../../test/leak.js';
@@ -206,6 +213,34 @@ describe.runIf(hasTestDatabase)('the lifecycle of an issue', () => {
     for (const name of ['delete', 'restore', 'archive', 'unarchive'] as const) {
       expect(await on(name, target.id), name).toMatchObject({ status: 'rejected', code: 'archived' });
     }
+  });
+
+  it('empties the trash early for an owner, the named issues or everything, and no archived project', async () => {
+    const purge = (userId: string, body: Record<string, unknown>) =>
+      request(app.getHttpServer())
+        .post(`/api/workspaces/${workspaceId()}/trash/purge`)
+        .set(TEST_USER_HEADER, userId)
+        .send(body);
+    const [first, second, live] = [await publicIssue(), await publicIssue(), await publicIssue()];
+    await on('delete', first.id);
+    await on('delete', second.id);
+    const frozen = await createProject(database.db, { teamId: fixture.team.id });
+    const kept = await createIssue(database.db, { projectId: frozen.id });
+    await on('delete', kept.id);
+    await database.db.update(projectTable).set({ archivedAt: new Date() }).where(eq(projectTable.id, frozen.id));
+
+    await purge(member(), { issue_ids: [first.id] }).expect(403);
+    const one = await purge(owner(), { issue_ids: [first.id, live.id, kept.id] }).expect(200);
+    expect(one.body).toEqual({ purged: [first.id], more: false });
+
+    const rest = await purge(owner(), {}).expect(200);
+    expect(rest.body.purged).toContain(second.id);
+    expect(rest.body.purged).not.toContain(kept.id);
+    const left = await database.db.select({ id: issue.id }).from(issue);
+    const ids = left.map((found) => found.id);
+    expect(ids).toEqual(expect.arrayContaining([live.id, kept.id]));
+    expect(ids).not.toContain(first.id);
+    expect(ids).not.toContain(second.id);
   });
 
   it('keeps the lifecycle settings of a team off until an owner turns them on', async () => {

@@ -1,14 +1,19 @@
 'use client';
 
-import type { TrashedIssue } from '@thrustq/shared';
+import { TRASH_PURGE_MAX, type TrashedIssue } from '@thrustq/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { announce } from '../lib/announce';
-import { fetchTrash, trashNote } from '../lib/issue/trash';
+import { issuesText } from '../lib/issue/bulk';
+import { fetchTrash, purgeTrash, trashNote } from '../lib/issue/trash';
+import { useBulkChange } from '../lib/issue/use-bulk-change';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
+import { Checkbox } from './checkbox';
+import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
 import { KeptIssueRow } from './kept-issue-row';
 import { KeptIssuesHeader } from './kept-issues-header';
@@ -21,18 +26,27 @@ type Trash =
   | { kind: 'error' }
   | { kind: 'ready'; items: TrashedIssue[]; cursor: string | null };
 
+/** What an owner is about to remove for good: the marked issues, or all of the trash. */
+type Purging = { ids: string[] } | 'all';
+
 /**
  * The deleted issues that can still be restored (#697), the last deleted first, with who deleted each and how long it
- * has. They are not in the local copy, so the list comes from the API and restoring needs a connection.
+ * has. They are not in the local copy, so the list comes from the API and restoring needs a connection. Marked issues
+ * are restored together; an owner can also remove them, or everything, for good before the 30 days are over (#776).
  */
 export function TrashView({ workspace }: { workspace: string }) {
-  const workspaceId = useSyncIdentity()?.workspaceId;
+  const identity = useSyncIdentity();
+  const workspaceId = identity?.workspaceId;
+  const isOwner = useWorkspaceRole(identity?.userId) === 'owner';
   const { canEdit, online, mutate } = useIssueMutation();
+  const { run } = useBulkChange();
   const needsConnection = useNeedsConnectionText();
   // A deletion made just now is in the trash once it is pushed: the list is read again then.
   const pushed = useSyncStatus().pending === 0;
   const [trash, setTrash] = useState<Trash>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  const [purging, setPurging] = useState<Purging | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `pushed`, `online` and `attempt` say when to read again.
   useEffect(() => {
@@ -63,6 +77,13 @@ export function TrashView({ workspace }: { workspace: string }) {
     );
   }, [workspaceId, trash]);
 
+  const drop = (ids: ReadonlySet<string>) => {
+    setTrash((current) =>
+      current.kind === 'ready' ? { ...current, items: current.items.filter((item) => !ids.has(item.id)) } : current,
+    );
+    setMarked((current) => new Set([...current].filter((id) => !ids.has(id))));
+  };
+
   const restore = async (issue: TrashedIssue) => {
     const handle = await mutate('issue.restore', { issue_id: issue.id });
     const outcome = await handle?.settled;
@@ -70,12 +91,54 @@ export function TrashView({ workspace }: { workspace: string }) {
     if (outcome?.status !== 'applied') return;
     announce(`${issue.key} restored`);
     toast(`${issue.key} restored.`);
-    setTrash((current) =>
-      current.kind === 'ready' ? { ...current, items: current.items.filter((item) => item.id !== issue.id) } : current,
+    drop(new Set([issue.id]));
+  };
+
+  // The rows that are both marked and still listed: one restored elsewhere takes its mark with it.
+  const items = trash.kind === 'ready' ? trash.items : [];
+  const chosen = items.filter((item) => marked.has(item.id)).map((item) => item.id);
+
+  const restoreChosen = async () => {
+    const sent = await run(
+      chosen.map((id) => ({ issueId: id, request: { name: 'issue.restore', args: { issue_id: id } } })),
+      `${issuesText(chosen.length)} restored`,
     );
+    const outcomes = await sent?.outcomes;
+    if (!outcomes) return;
+    const restored = new Set(chosen.filter((_, index) => outcomes[index]?.status === 'applied'));
+    if (restored.size > 0) toast(`${issuesText(restored.size)} restored.`);
+    drop(restored);
+  };
+
+  const purge = async (target: Purging) => {
+    if (!workspaceId) return;
+    let removed = 0;
+    for (;;) {
+      const result = await purgeTrash(workspaceId, target === 'all' ? undefined : target.ids.slice(0, TRASH_PURGE_MAX));
+      if (!result.ok) {
+        toast('Couldn’t empty the trash. Try again.');
+        break;
+      }
+      removed += result.purged.length;
+      drop(new Set(result.purged));
+      if (!result.more || result.purged.length === 0) break;
+    }
+    if (removed > 0) {
+      const text = `${issuesText(removed)} removed for good.`;
+      announce(text);
+      toast(text);
+    }
+    // Read again: what stays is of an archived project, or was deleted meanwhile.
+    setAttempt((n) => n + 1);
   };
 
   const unavailable = !canEdit || !online;
+  const inert = {
+    'aria-disabled': unavailable || undefined,
+    title: unavailable ? needsConnection : undefined,
+  } as const;
+  const purgeTitle =
+    purging === 'all' || purging === null ? 'Empty the trash?' : `Delete ${issuesText(purging.ids.length)} for good?`;
   return (
     <>
       <KeptIssuesHeader workspace={workspace} page="trash" />
@@ -90,6 +153,36 @@ export function TrashView({ workspace }: { workspace: string }) {
           <EmptyState kind="trash" />
         ) : (
           <div className="flex flex-col gap-8 p-8">
+            <div className="flex min-h-row flex-wrap items-center gap-8 px-16">
+              <Checkbox
+                className="mr-auto"
+                label={chosen.length === 0 ? 'Select all' : `${chosen.length} selected`}
+                checked={chosen.length === items.length}
+                onChange={(event) => setMarked(new Set(event.target.checked ? items.map((item) => item.id) : []))}
+              />
+              {chosen.length > 0 && (
+                <Button
+                  variant="secondary"
+                  size="small"
+                  {...inert}
+                  onClick={() => {
+                    if (!unavailable) void restoreChosen();
+                  }}
+                >
+                  Restore selected
+                </Button>
+              )}
+              {isOwner && chosen.length > 0 && (
+                <Button variant="secondary" size="small" {...inert} onClick={() => setPurging({ ids: chosen })}>
+                  Delete for good
+                </Button>
+              )}
+              {isOwner && (
+                <Button variant="secondary" size="small" {...inert} onClick={() => setPurging('all')}>
+                  Empty trash
+                </Button>
+              )}
+            </div>
             <ul aria-label="Deleted issues" className="flex flex-col">
               {trash.items.map((issue) => (
                 <KeptIssueRow
@@ -98,13 +191,29 @@ export function TrashView({ workspace }: { workspace: string }) {
                   title={issue.title}
                   issue={{ project_id: issue.project.id, status: issue.status, status_id: issue.status_id }}
                   note={trashNote(issue)}
+                  select={
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${issue.key}`}
+                      className="size-16 accent-accent-button"
+                      checked={marked.has(issue.id)}
+                      onChange={(event) => {
+                        const { checked } = event.target;
+                        setMarked((current) => {
+                          const next = new Set(current);
+                          if (checked) next.add(issue.id);
+                          else next.delete(issue.id);
+                          return next;
+                        });
+                      }}
+                    />
+                  }
                   action={
                     <Button
                       variant="secondary"
                       size="small"
                       aria-label={`Restore ${issue.key}`}
-                      aria-disabled={unavailable || undefined}
-                      title={unavailable ? needsConnection : undefined}
+                      {...inert}
                       onClick={() => {
                         if (!unavailable) void restore(issue);
                       }}
@@ -123,6 +232,22 @@ export function TrashView({ workspace }: { workspace: string }) {
           </div>
         )}
       </ShellContent>
+      <ConfirmDialog
+        open={purging !== null}
+        onOpenChange={(open) => {
+          if (!open) setPurging(null);
+        }}
+        tone="danger"
+        title={purgeTitle}
+        confirmLabel={purging === 'all' || purging === null ? 'Empty trash' : 'Delete for good'}
+        unavailable={unavailable ? needsConnection : undefined}
+        onConfirm={() => (purging ? purge(purging) : undefined)}
+      >
+        {purging === 'all' || purging === null
+          ? 'Every issue in the trash is removed for good, with its comments, history and files. Issues of archived projects stay.'
+          : 'They are removed for good, with their comments, history and files.'}{' '}
+        This can’t be undone.
+      </ConfirmDialog>
     </>
   );
 }

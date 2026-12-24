@@ -228,6 +228,26 @@ export const trashedIssueSchema = issueSummarySchema.extend({
 export type TrashedIssue = z.infer<typeof trashedIssueSchema>;
 export const trashPageSchema = pageOf(trashedIssueSchema);
 export type TrashPage = z.infer<typeof trashPageSchema>;
+
+/** The most issues one `trash/purge` names, and the most it removes when it names none. */
+export const TRASH_PURGE_MAX = 200;
+
+/**
+ * `POST /api/workspaces/{workspaceId}/trash/purge`: removes deleted issues for good, before their 30 days are over.
+ * With `issue_ids` only those; without them everything in the trash, up to `TRASH_PURGE_MAX` a request.
+ */
+export const trashPurgeBodySchema = z.strictObject({
+  issue_ids: uniqueList(uuidSchema).min(1).max(TRASH_PURGE_MAX).optional(),
+});
+export type TrashPurgeBody = z.infer<typeof trashPurgeBodySchema>;
+
+export const trashPurgeSchema = z.object({
+  /** The ids removed by this request. */
+  purged: z.array(z.uuid()),
+  /** With no `issue_ids`: whether more is waiting for another request. */
+  more: z.boolean(),
+});
+export type TrashPurge = z.infer<typeof trashPurgeSchema>;
 export type CommentPage = z.infer<typeof commentPageSchema>;
 export const activityPageSchema = pageOf(activityEntrySchema);
 export type ActivityPage = z.infer<typeof activityPageSchema>;

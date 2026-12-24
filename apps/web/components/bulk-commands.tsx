@@ -42,7 +42,7 @@ import { moveRequests } from '../lib/issue/bulk-move';
 import { assigneeChangeText, priorityChangeText, statusChangeText } from '../lib/issue/change-announcement';
 import { dueDateChangeText } from '../lib/issue/due-date';
 import { estimateChangeText } from '../lib/issue/estimate';
-import { archiveRequests, deleteRequests, duplicableSubIssues } from '../lib/issue/lifecycle';
+import { archiveRequests, deleteRequests, stayingSubIssues } from '../lib/issue/lifecycle';
 import { ISSUE_JUMP_LIMIT, searchIssues } from '../lib/issue/search';
 import { parentRemovedText, parentSetText } from '../lib/issue/sub-issues';
 import { useEditableIssueIds } from '../lib/issue/use-archived';
@@ -151,12 +151,7 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
   const [deleting, setDeleting] = useState<{ subIssues: number } | null>(null);
 
   const requestDelete = useCallback(() => {
-    const query = new Query(store);
-    const marked = new Set(issues.map((issue) => issue.id));
-    const staying = issues
-      .flatMap((issue) => duplicableSubIssues(query, issue.id))
-      .filter((sub) => !marked.has(sub.id));
-    setDeleting({ subIssues: staying.length });
+    setDeleting({ subIssues: stayingSubIssues(new Query(store), issues).length });
   }, [issues, store]);
 
   const requestMove = useCallback(

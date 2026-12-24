@@ -1,7 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconPlus, IconRefresh, IconSquareRounded, IconTag, IconUser } from '@tabler/icons-react';
+import { IconPlus, IconRefresh, IconSquareRounded, IconTag, IconTemplate, IconUser } from '@tabler/icons-react';
 import { cycleLabel, ISSUE_TITLE_MAX_LENGTH, labelColorSchema, MARKDOWN_MAX_LENGTH, nameSchema } from '@thrustq/shared';
 import { type KeyboardEvent, type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
@@ -28,6 +28,7 @@ import {
   useLabels,
   useMoveTargets,
   useProjectViewers,
+  useQuery,
   useRow,
   useStore,
   useUser,
@@ -36,6 +37,7 @@ import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useCannotEditText, useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { REFUSED_FIELD_TEXT } from '../lib/sync/use-not-ready';
 import { useRefusedChange } from '../lib/sync/use-refused-change';
+import { applyTemplate, selectUsableTemplates, templateDueDate, templateSubIssues } from '../lib/template/apply';
 import { toast } from '../lib/toast';
 import { useKeptForm } from '../lib/use-kept-form';
 import { mentionPeopleOf } from '../lib/use-mention-people';
@@ -114,6 +116,10 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const labels = useLabels();
   const cycleChoices = useCycleChoices(draft.projectId, draft.cycleId);
   const targets = useMoveTargets(myId, '');
+  const templates = useQuery(`usable-templates:${myId}:${draft.projectId}`, (query) =>
+    myId ? selectUsableTemplates(query, myId, draft.projectId) : [],
+  );
+  const template = templates.find((entry) => entry.id === draft.templateId);
   const problem = titleProblem(draft.title);
   const inert = problem !== null || !canEdit;
 
@@ -130,6 +136,13 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const chosenCycle = cycleChoices.cycles.find((cycle) => cycle.id === draft.cycleId);
   const created = useRef(new Set<string>());
   const chosenLabels = labels.filter((label) => draft.labelIds.includes(label.id));
+  const templateItems = useMemo(
+    () => [
+      { value: NO_TEMPLATE, label: 'No template' },
+      ...templates.map((entry) => ({ value: entry.id, label: entry.name })),
+    ],
+    [templates],
+  );
 
   // The page is about to load again: what is in the form waits in this tab and opens again. `CreateIssueProvider`
   // forgets it when the form closes.
@@ -190,6 +203,19 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     set({ assigneeId: next });
   };
 
+  const pickTemplate = (value: string | null) => {
+    if (value === null || !myId) return;
+    setNote('');
+    const chosen = templates.find((entry) => entry.id === value);
+    if (!chosen) {
+      set({ templateId: null });
+      return;
+    }
+    // What was filled in is shown, so the person sees it before it is made.
+    setExpanded(true);
+    setDraft((current) => applyTemplate(new Query(store), myId, current, chosen));
+  };
+
   const createLabel = async (name: string) => {
     const valid = nameSchema.safeParse(name);
     if (!valid.success) {
@@ -215,23 +241,32 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     const prefix = project?.prefix ?? '';
     try {
       // A cycle that left the local copy meanwhile (an owner removed it) is not sent: the server would drop the issue.
-      const handle = await mutate(
-        'issue.create',
-        createArgs(
-          {
-            ...draft,
-            cycleId: chosenCycle ? draft.cycleId : null,
-            // A label deleted or merged while the form was open is left out, not a reason to refuse the issue.
-            labelIds: draft.labelIds.filter(
-              // One made in this form may not have been pulled yet.
-              (labelId) => created.current.has(labelId) || chosenLabels.some((label) => label.id === labelId),
-            ),
-          },
-          id,
-        ),
+      const args = createArgs(
+        {
+          ...draft,
+          cycleId: chosenCycle ? draft.cycleId : null,
+          // A label deleted or merged while the form was open is left out, not a reason to refuse the issue.
+          labelIds: draft.labelIds.filter(
+            // One made in this form may not have been pulled yet.
+            (labelId) => created.current.has(labelId) || chosenLabels.some((label) => label.id === labelId),
+          ),
+        },
+        id,
       );
+      const due = template?.due_in_days;
+      const handle = await mutate('issue.create', {
+        ...args,
+        ...(due === null || due === undefined ? {} : { due_date: templateDueDate(due) }),
+      });
       // No handle: sync isn't running or the queue write failed, and the hook said so. The form stays as it is.
       if (!handle) return;
+      // Queued after the parent, so the server has it by the time it reads them.
+      if (template) {
+        const parent = { id, projectId: draft.projectId };
+        for (const sub of templateSubIssues(new Query(store), template, parent, uuid7)) {
+          await mutate('issue.create', sub);
+        }
+      }
       if (identity) writeLastProject(identity.workspaceId, draft.projectId);
       onOpenChange(false);
       void announceCreated(handle, { prefix, open: (key) => onOpenIssue(key, id) }, online ? NUMBER_WAIT_MS : 0);
@@ -378,6 +413,25 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                 }}
                 returnFocusTo={() => (projectPicked.current && !expanded ? titleRef.current : null)}
               />
+              {templates.length > 0 && (
+                <Picker
+                  label="Use template"
+                  placeholder="Find a template…"
+                  items={templateItems}
+                  value={template?.id ?? NO_TEMPLATE}
+                  onValueChange={pickTemplate}
+                  trigger={
+                    <Button
+                      size="small"
+                      icon={IconTemplate}
+                      aria-label={chipName('Template', template?.name ?? 'none')}
+                    >
+                      <span className="max-w-160 truncate">{template?.name ?? 'Template'}</span>
+                    </Button>
+                  }
+                  {...picker('template')}
+                />
+              )}
               {expanded && (
                 <>
                   <Picker
@@ -521,6 +575,9 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                 </Button>
               </div>
             </div>
+            {template && (template.sub_issues.length > 0 || template.due_in_days !== null) && (
+              <p className="text-small text-text-tertiary">{templateExtras(template)}</p>
+            )}
             {/* Why the form can't be sent. The shell announces a stop, so this is no live region. */}
             {!canEdit &&
               (refused && stopped === 'refused' ? (
@@ -555,7 +612,21 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   );
 }
 
-type PickerName = 'project' | 'status' | 'priority' | 'assignee' | 'labels' | 'cycle';
+type PickerName = 'project' | 'status' | 'priority' | 'assignee' | 'labels' | 'cycle' | 'template';
+
+/** The template picker's row that takes the template off again. */
+const NO_TEMPLATE = 'none';
+
+/** What a template brings that no chip shows. */
+function templateExtras({ sub_issues: subs, due_in_days: due }: { sub_issues: unknown[]; due_in_days: number | null }) {
+  const count = subs.length === 1 ? '1 sub-issue' : `${subs.length} sub-issues`;
+  return [
+    subs.length > 0 ? `Also creates ${count}.` : '',
+    due === null ? '' : due === 0 ? 'Due today.' : `Due in ${due === 1 ? '1 day' : `${due} days`}.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
 
 /** The labels chip: "Labels" with a tag, one label with its dot and name, several as a count. */
 function LabelsChipContent({ labels }: { labels: readonly { name: string; color: string }[] }) {

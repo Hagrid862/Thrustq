@@ -33,6 +33,8 @@ export type Draft = {
   labelIds: readonly string[];
   /** A cycle of the project's team (#426, P2), or `null` for none. */
   cycleId: string | null;
+  /** The issue template the form was filled from (#703): its due date and sub-issues come with the issue. */
+  templateId?: string | null;
 };
 
 /**

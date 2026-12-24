@@ -113,11 +113,13 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
     // A parent is in the project the issue goes to.
     const parentId =
       kept.parentId && query.row('issue', kept.parentId)?.project_id === project.id ? kept.parentId : null;
+    const milestoneId =
+      kept.milestoneId && query.row('milestone', kept.milestoneId)?.project_id === project.id ? kept.milestoneId : null;
     setSession({
       id: 1,
       open: true,
       initial: emptyDraft(project.id),
-      restored: { ...kept, projectId: project.id, cycleId, parentId },
+      restored: { ...kept, projectId: project.id, cycleId, parentId, milestoneId },
     });
   }, [identity, canEdit, hasCopy, storeStatus, session, store]);
 

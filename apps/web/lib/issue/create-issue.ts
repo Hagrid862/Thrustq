@@ -38,6 +38,8 @@ export type Draft = {
   labelIds: readonly string[];
   /** A cycle of the project's team (#426, P2), or `null` for none. */
   cycleId: string | null;
+  /** A milestone of the chosen project (#775), or `null` for none. */
+  milestoneId: string | null;
   /** `YYYY-MM-DD`, or `null` for none. */
   dueDate: string | null;
   /** A value of the estimate scale of the project's team (#702), or `null` for none. */
@@ -59,12 +61,14 @@ export type TemplateFields = Pick<
   | 'title'
   | 'description'
   | 'status'
+  | 'statusId'
   | 'statusPicked'
   | 'priority'
   | 'estimate'
   | 'assigneeId'
   | 'labelIds'
   | 'cycleId'
+  | 'milestoneId'
   | 'dueDate'
   | 'parentId'
 >;
@@ -86,6 +90,7 @@ export function emptyDraft(projectId: string, status?: IssueStatus, cycleId: str
     assigneeId: null,
     labelIds: [],
     cycleId,
+    milestoneId: null,
     dueDate: null,
     estimate: null,
     parentId: null,
@@ -116,6 +121,7 @@ export function hasContent(draft: Draft, initial: Draft): boolean {
     draft.priority !== initial.priority ||
     draft.assigneeId !== initial.assigneeId ||
     draft.cycleId !== initial.cycleId ||
+    draft.milestoneId !== initial.milestoneId ||
     draft.dueDate !== initial.dueDate ||
     draft.estimate !== initial.estimate ||
     draft.parentId !== initial.parentId ||
@@ -150,6 +156,7 @@ export function createArgs(draft: Draft, id: string): MutationArgs<'issue.create
     ...(draft.assigneeId === null ? {} : { assignee_id: draft.assigneeId }),
     ...(draft.labelIds.length === 0 ? {} : { label_ids: [...draft.labelIds] }),
     ...(draft.cycleId === null ? {} : { cycle_id: draft.cycleId }),
+    ...(draft.milestoneId === null ? {} : { milestone_id: draft.milestoneId }),
     ...(draft.dueDate === null ? {} : { due_date: draft.dueDate }),
     ...(draft.estimate === null ? {} : { estimate: draft.estimate }),
     ...(draft.parentId === null ? {} : { parent_id: draft.parentId }),

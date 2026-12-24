@@ -163,7 +163,8 @@ export function OwnDocumentReactions({ document, open }: { document: SyncRow<'do
   return <ReactionRow open={open} offer className="px-8" groups={groups} react={react} />;
 }
 
-function ReactionRow({
+/** One button per emoji of `groups`, and the one that adds another. Whoever renders it says what a press sends. */
+export function ReactionRow({
   groups,
   react,
   open,

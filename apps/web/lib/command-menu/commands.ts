@@ -32,6 +32,7 @@ export const commandGroups = {
   assignee: { label: 'Assignee' },
   labels: { label: 'Labels' },
   cycles: { label: 'Cycles' },
+  milestones: { label: 'Milestones' },
   due: { label: 'Due date' },
   estimate: { label: 'Estimate' },
   theme: { label: 'Theme' },

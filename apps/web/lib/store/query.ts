@@ -533,10 +533,25 @@ export type ReactionGroup = {
 
 /** The reactions on a comment, or with the issue's ID on its description, in the order the emoji were first used. */
 export function selectReactionGroups(query: Query, targetId: string, myId: string | null): ReactionGroup[] {
+  const rows = query.ids('reactionsByTarget', targetId).flatMap((id) => query.row('reaction', id) ?? []);
+  return groupReactions(query, rows, myId);
+}
+
+/** The reactions on a project update (#775), or with a comment's ID on that comment of it. */
+export function selectUpdateReactionGroups(query: Query, targetId: string, myId: string | null): ReactionGroup[] {
+  const rows = query
+    .ids('updateReactionsByTarget', targetId)
+    .flatMap((id) => query.row('project_update_reaction', id) ?? []);
+  return groupReactions(query, rows, myId);
+}
+
+function groupReactions(
+  query: Query,
+  rows: readonly { emoji: string; user_id: string }[],
+  myId: string | null,
+): ReactionGroup[] {
   const groups = new Map<string, { emoji: string; count: number; mine: boolean; names: string[] }>();
-  for (const id of query.ids('reactionsByTarget', targetId)) {
-    const row = query.row('reaction', id);
-    if (!row) continue;
+  for (const row of rows) {
     const group = groups.get(row.emoji) ?? { emoji: row.emoji, count: 0, mine: false, names: [] };
     groups.set(row.emoji, group);
     group.count += 1;

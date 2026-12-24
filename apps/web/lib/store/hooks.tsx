@@ -69,6 +69,7 @@ import {
   selectTeamsOf,
   selectTeamVelocity,
   selectTeamViews,
+  selectUpdateReactionGroups,
   selectUser,
   selectWorkspace,
   selectWorkspaceMembers,
@@ -452,6 +453,15 @@ export function useReplyIds(rootId: string): readonly string[] {
 /** The reactions on a comment, or with the issue's ID on its description, grouped by emoji. */
 export function useReactionGroups(targetId: string, myId: string | null): readonly ReactionGroup[] {
   return useQuery(`reactions:${targetId}:${myId}`, (query) => selectReactionGroups(query, targetId, myId));
+}
+
+/** Comment IDs of a project update, oldest first. */
+export function useUpdateCommentIds(updateId: string): readonly string[] {
+  return useQuery(`update-comments:${updateId}`, (query) => query.ids('commentsByProjectUpdate', updateId));
+}
+
+export function useUpdateReactionGroups(targetId: string, myId: string | null): readonly ReactionGroup[] {
+  return useQuery(`update-reactions:${targetId}:${myId}`, (query) => selectUpdateReactionGroups(query, targetId, myId));
 }
 
 /** The sub-issues of an issue, in list order (priority, then oldest first). */

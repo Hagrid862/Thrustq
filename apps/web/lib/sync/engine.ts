@@ -1699,6 +1699,8 @@ export class SyncEngine {
       for (const entry of recorded.applied) {
         if (entry.result?.estimate_dropped === true)
           rollbacks.push(this.rollbackOf(entry, { kind: 'estimate_dropped' }));
+        if (entry.result?.milestone_dropped === true)
+          rollbacks.push(this.rollbackOf(entry, { kind: 'milestone_dropped' }));
       }
       if (rollbacks.length > 0) this.notify(this.options.onRollback, rollbacks);
       try {

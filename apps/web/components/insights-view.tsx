@@ -34,6 +34,7 @@ import { Field } from './field';
 import { FilterBar } from './filter-bar';
 import { FilterToggle } from './filter-toggle';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
+import { headerLink } from './header-link';
 import { InsightChart } from './insight-chart';
 import { Select } from './select';
 import { ShellContent } from './shell-content';
@@ -42,9 +43,6 @@ import { SkeletonList } from './skeleton-list';
 
 /** The panel offers the values of every issue the person sees. */
 const EVERYTHING = { everything: true } as const;
-
-export const headerLink =
-  'inline-flex min-h-24 items-center rounded-6 px-8 text-body-medium text-text-secondary hover:bg-surface-hover max-md:min-h-44';
 
 /** The chart the address names, and a change to it written back without a history entry, as the filters are. */
 function useInsightConfig(): [InsightConfig, (change: Partial<InsightConfig>) => void] {

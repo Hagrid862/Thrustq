@@ -71,6 +71,8 @@ export function anchorsOf(entry: Entry): Anchor[] {
   for (const [key, table] of ANCHORS) {
     // `parent_id` of a label names its group, and label IDs are not anchors (#697).
     if (key === 'parent_id' && (entry.name === 'label.create' || entry.name === 'label.update')) continue;
+    // A new issue outlives its milestone: the server makes it without one and says so (`milestone_dropped`).
+    if (key === 'milestone_id' && entry.name === 'issue.create') continue;
     // `parent_id` of a comment names the first comment of its thread (#695), not a parent issue.
     let entity: SyncEntity = entry.name === 'comment.create' && key === 'parent_id' ? 'comment' : table;
     // The `comment_id` of a project update's mutations names a comment of an update, which has a table of its own.

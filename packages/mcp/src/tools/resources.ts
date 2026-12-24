@@ -91,7 +91,7 @@ export function registerResourceReadTools(server: McpServer, ctx: Context, setup
   tool(
     'get_project',
     'Read a project’s overview',
-    'A project’s description, status, priority, lead, dates and milestones.',
+    'A project’s description, status, priority, lead, dates and milestones. A long description comes in parts: join them all before you write.',
     { project_id: uuidSchema.describe('From list_projects'), description_offset: offset },
     async (args) => {
       const project = await ctx.api.get(`/api/projects/${args.project_id}`, projectDetailSchema);
@@ -138,7 +138,7 @@ export function registerResourceReadTools(server: McpServer, ctx: Context, setup
   tool(
     'get_initiative',
     'Read an initiative',
-    'One initiative with the ids of its projects (the ones you can see) and its status updates.',
+    'One initiative with the ids of its projects (the ones you can see) and its status updates. A long description comes in parts: join them all before you write.',
     { initiative_id: uuidSchema, description_offset: offset },
     async (args) => {
       const route = `/api/initiatives/${args.initiative_id}`;
@@ -226,9 +226,14 @@ export function registerResourceReadTools(server: McpServer, ctx: Context, setup
   tool(
     'get_cycle',
     'Read a cycle',
-    'One cycle with its description, which list_cycles leaves out.',
-    { cycle_id: uuidSchema.describe('From list_cycles') },
-    async (args) => clipped(await ctx.api.get(`/api/cycles/${args.cycle_id}`, cycleDetailSchema)),
+    'One cycle with its description, which list_cycles leaves out. A long text comes in parts: pass description_next_offset as description_offset and join them all before you write.',
+    { cycle_id: uuidSchema.describe('From list_cycles'), description_offset: offset },
+    async (args) =>
+      withTextPart(
+        await ctx.api.get(`/api/cycles/${args.cycle_id}`, cycleDetailSchema),
+        'description',
+        args.description_offset ?? 0,
+      ),
   );
 
   tool(

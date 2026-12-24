@@ -21,6 +21,8 @@ export type ServerOptions = {
   appUrl?: string;
   /** The scope, when the caller knows it already: Thrustq is then not asked at start. */
   scope?: ApiTokenScope;
+  /** Set by the host that serves the tools itself: errors then name no address. */
+  hosted?: boolean;
   /** Where a line for the person who runs the server goes: stderr. Every line is redacted first. */
   log?: (line: string) => void;
   /** For tests. */
@@ -93,7 +95,12 @@ function instructionsFor(scope: ApiTokenScope): string {
 export async function createThrustqServer(options: ServerOptions): Promise<ThrustqServer> {
   const redact = makeRedactor(options.token);
   const log = (line: string) => options.log?.(redact(line));
-  const api = makeApiClient({ baseUrl: options.baseUrl, token: options.token, fetch: options.fetch });
+  const api = makeApiClient({
+    baseUrl: options.baseUrl,
+    token: options.token,
+    fetch: options.fetch,
+    hosted: options.hosted,
+  });
   const { scope, expiresAt } = options.scope
     ? { scope: options.scope, expiresAt: undefined }
     : await readSelf(api, log, options.retryDelayMs ?? 500);

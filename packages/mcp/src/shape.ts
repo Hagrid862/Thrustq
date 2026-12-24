@@ -66,6 +66,9 @@ export function textPart(text: string, offset: number) {
 /** The most characters of a long text in a list, or in the answer of a write. */
 export const LIST_TEXT_MAX = 4_000;
 
+/** What `clipped` leaves where it cut: a text that holds it was read only in part. */
+export const CUT_MARK = /… \[cut: \d+ characters in all\]/;
+
 /** `value` with every long string in it cut, saying so: a list of long texts must not fill the agent’s context. */
 export function clipped<T>(value: T): T {
   if (typeof value === 'string') {

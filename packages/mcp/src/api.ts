@@ -1,5 +1,6 @@
 import { type ApiError, ATTACHMENT_NAME_HEADER, apiErrorSchema } from '@thrustq/shared';
 import type { z } from 'zod';
+import { CUT_MARK } from './shape.js';
 
 /**
  * A failed call, already worded for the person or the agent that reads it. Nothing in `message` is the token: it is
@@ -22,6 +23,8 @@ export type ApiClientOptions = {
   fetch?: typeof fetch;
   /** How long one request may take. */
   timeoutMs?: number;
+  /** The host's own address is used, which says nothing to who reads an error. */
+  hosted?: boolean;
 };
 
 export type Query = Record<string, string | number | undefined>;
@@ -45,6 +48,11 @@ const MAX_MESSAGE_LENGTH = 600;
 function clip(text: string): string {
   return text.length > MAX_MESSAGE_LENGTH ? `${text.slice(0, MAX_MESSAGE_LENGTH)}…` : text;
 }
+
+const holdsCutText = (value: unknown): boolean =>
+  typeof value === 'string'
+    ? CUT_MARK.test(value)
+    : typeof value === 'object' && value !== null && Object.values(value).some(holdsCutText);
 
 /** The error for a status that is not a success. `retryAfter` is the `Retry-After` header. */
 export function failureFor(status: number, body: unknown, retryAfter: string | null): ThrustqError {
@@ -164,9 +172,11 @@ export function makeApiClient(options: ApiClientOptions): ApiClient {
     } catch (error) {
       // The reason of a failed fetch is not shown: it can name the address, never useful to the reader.
       const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+      const waited = `Thrustq did not answer within ${Math.round(limit / 1000)} seconds`;
+      if (options.hosted) throw new ThrustqError(timedOut ? `${waited}.` : 'Thrustq could not answer. Try again.');
       throw new ThrustqError(
         timedOut
-          ? `Thrustq did not answer within ${Math.round(limit / 1000)} seconds (${new URL(options.baseUrl).host}).`
+          ? `${waited} (${new URL(options.baseUrl).host}).`
           : `Cannot reach Thrustq at ${new URL(options.baseUrl).origin}. Check THRUSTQ_URL and the network.`,
       );
     }
@@ -210,6 +220,12 @@ export function makeApiClient(options: ApiClientOptions): ApiClient {
     body: unknown,
     idempotencyKey: string | undefined,
   ): Promise<T> {
+    // Writing a cut text back would lose the rest of it.
+    if (holdsCutText(body)) {
+      throw new ThrustqError(
+        'Not sent: the text holds a “[cut: … characters in all]” mark, so it was read only in part. Saving it would lose the rest. Read the whole text first, or change it in the web app.',
+      );
+    }
     const headers: Record<string, string> = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;

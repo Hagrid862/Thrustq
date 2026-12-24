@@ -553,7 +553,16 @@ export function registerResourceWriteTools(server: McpServer, ctx: Context, setu
       if (args.view_id) {
         return send('PATCH', `/api/views/${args.view_id}`, viewSchema, { ...options, schema: updateViewBodySchema });
       }
-      return send('POST', await workspace('/views'), viewSchema, { ...options, schema: createViewBodySchema });
+      // Sharing and display options are set on a view that exists: a second request, when they are asked for.
+      const { shared_with_team_id, display, ...made } = body;
+      const after = bodyOf({ shared_with_team_id, display });
+      const changes = Object.keys(after).length > 0 ? checked(updateViewBodySchema, after) : undefined;
+      const view = await send('POST', await workspace('/views'), viewSchema, {
+        ...options,
+        body: made,
+        schema: createViewBodySchema,
+      });
+      return changes ? send('PATCH', `/api/views/${view.id}`, viewSchema, { body: changes }) : view;
     },
   );
 

@@ -33,11 +33,17 @@ async function readMessage(request: Request): Promise<unknown> {
   if (Number(request.headers['content-length'] ?? 0) > ISSUE_API_BODY_BYTES) throw new PayloadTooLargeException();
   const chunks: Buffer[] = [];
   let size = 0;
-  // Not destroyed on the way out: the connection has still to carry the answer.
-  for await (const chunk of request.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>) {
-    size += chunk.length;
-    if (size > ISSUE_API_BODY_BYTES) throw new PayloadTooLargeException();
-    chunks.push(chunk);
+  try {
+    // Not destroyed on the way out: the connection has still to carry the answer.
+    for await (const chunk of request.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>) {
+      size += chunk.length;
+      if (size > ISSUE_API_BODY_BYTES) throw new PayloadTooLargeException();
+      chunks.push(chunk);
+    }
+  } catch (error) {
+    if (error instanceof PayloadTooLargeException) throw error;
+    // The client went away in the middle: its doing, not a failure of the server to report.
+    throw new BadRequestException('The body did not arrive');
   }
   let message: unknown;
   try {
@@ -79,8 +85,9 @@ export class McpController {
     if (credential?.kind !== 'api_token' || !token) {
       throw new UnauthorizedException('Send an API token as `Authorization: Bearer`');
     }
-    if (!(await this.turns.hold(signedIn.userId, response))) return;
+    // Read first, so a body that trickles in holds no turn others wait for.
     const message = await readMessage(request);
+    if (!(await this.turns.hold(signedIn.userId, response))) return;
     response.setHeader('Cache-Control', 'no-store');
     await answerMcpRequest(request, response, message, {
       // This process, on the port the request came in on: no address of the outside is trusted or needed.

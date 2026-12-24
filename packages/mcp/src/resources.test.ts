@@ -166,6 +166,50 @@ describe('writes', () => {
     expect(textOf(refused)).toMatch(/project_id is needed/);
   });
 
+  it('sends nothing when a text holds the mark of a cut, which would lose the rest of it', async () => {
+    const { call, fake } = await start(() => undefined);
+    const refused = await call('save_milestone', {
+      milestone_id: ids.other,
+      description: `${'a'.repeat(10)}… [cut: 9000 characters in all]\nOne more line`,
+    });
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toMatch(/read only in part/);
+    expect(fake.seen.filter((request) => request.method !== 'GET')).toEqual([]);
+  });
+
+  it('shares a new view with a second request, the only one that takes it', async () => {
+    const view = {
+      id: ids.other,
+      workspace_id: ids.workspace,
+      user_id: ids.user,
+      name: 'Mine',
+      scope: 'my_issues',
+      project_id: null,
+      team_id: null,
+      shared_with_team_id: null,
+      filters: { version: 2, match: 'all', conditions: [] },
+      layout: 'list',
+      display: null,
+      created_at: at,
+      updated_at: at,
+    };
+    const { call, fake } = await start(() => ({ body: view }));
+    const saved = await call('save_view', {
+      name: 'Mine',
+      scope: 'my_issues',
+      filters: view.filters,
+      shared_with_team_id: ids.team,
+    });
+    expect(saved.isError, textOf(saved)).toBeFalsy();
+    const writes = fake.seen.filter((request) => request.method !== 'GET');
+    expect(writes.map((request) => [request.method, path(request)])).toEqual([
+      ['POST', `/api/workspaces/${ids.workspace}/views`],
+      ['PATCH', `/api/views/${ids.other}`],
+    ]);
+    expect(writes[0]?.body).not.toHaveProperty('shared_with_team_id');
+    expect(writes[1]?.body).toEqual({ shared_with_team_id: ids.team });
+  });
+
   it('has no write tool for a read token', async () => {
     const { call } = await start(() => undefined, 'read');
     for (const name of ['delete_item', 'upload_attachment', 'update_document']) {

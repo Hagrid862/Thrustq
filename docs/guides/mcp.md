@@ -27,7 +27,7 @@ What the endpoint is ([`apps/api/src/mcp`](../../apps/api/src/mcp/mcp.controller
 - **API tokens only**: a browser session is `401`, and there is no OAuth, so a client that can only sign in with OAuth can't connect. The caller is checked before any of the body is read.
 - A request with an `Origin` other than the web app's is `403`. MCP clients send none.
 - A body is 1 MB at most, so `upload_attachment` through this address takes a file of about 700 kB (the local server takes 10 MB).
-- Each tool call is a request of the API to itself with your token. The token's scope, your role and the [rate limits](api-tokens.md) are therefore those of the API, and the token's own calls count twice against the limit of requests (the call and what it asks).
+- Each tool call is a request of the API to itself with your token. The token's scope, your role and the [rate limits](api-tokens.md) are therefore those of the API, and one tool call counts more than once against the limit of requests (the message and each request it makes).
 - Dates in a filter are read in UTC unless `time_zone` is given, because the server's time zone is not yours.
 - There is no warning before the token expires: the local server has one.
 

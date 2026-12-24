@@ -35,6 +35,7 @@ export async function answerMcpRequest(
     appUrl: options.appUrl,
     token: options.token,
     scope: options.scope,
+    hosted: true,
     log: options.log,
   });
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });

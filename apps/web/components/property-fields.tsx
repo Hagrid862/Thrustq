@@ -125,7 +125,9 @@ export function DescriptionSection({
   useEffect(() => {
     if (draft !== null || !returnFocus.current) return;
     returnFocus.current = false;
-    editButton.current?.focus();
+    // Not taken from a field the person moved to while the save was on its way.
+    const active = document.activeElement;
+    if (!active || active === document.body) editButton.current?.focus();
   }, [draft]);
   const close = () => {
     returnFocus.current = true;

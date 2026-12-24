@@ -219,6 +219,23 @@ describe('ProjectOverview', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit description' }));
   });
 
+  it('leaves the focus where the person went while the description was being saved', async () => {
+    const { user, mutate } = setup();
+    let answer = () => {};
+    const settled = new Promise<MutationOutcome>((resolve) => {
+      answer = () => resolve({ status: 'applied', result: {} } as MutationOutcome);
+    });
+    mutate.mockResolvedValueOnce({ mutationId: id('f9'), settled });
+    await user.click(screen.getByRole('button', { name: 'Edit description' }));
+    await user.keyboard('Ship it');
+    await user.click(screen.getByRole('button', { name: 'Save description' }));
+    const elsewhere = screen.getByLabelText('Start date');
+    await user.click(elsewhere);
+    await act(async () => answer());
+    expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   it('edits the description behind Edit, and keeps the saved text until the pull brings it', async () => {
     const { user, mutate } = setup();
     expect(screen.getByText('No description.')).toBeDefined();

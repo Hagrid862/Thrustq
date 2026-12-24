@@ -60,10 +60,10 @@ import { mutationHandlers } from './handlers/index.js';
 //
 //   SYNC_PROPERTY_SEED=7 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts
 //
-// SYNC_PROPERTY_RUNS (default 16: seeds 1 to 16) and SYNC_PROPERTY_STEPS (default 100) turn the knobs up for a longer
+// SYNC_PROPERTY_RUNS (default 16: seeds 1 to 16) and SYNC_PROPERTY_STEPS (default 170) turn the knobs up for a longer
 // local search; CI runs the defaults, so its seeds are fixed. SYNC_PROPERTY_TRACE=1 prints every step of every run.
 
-const DEFAULT_STEPS = 100;
+const DEFAULT_STEPS = 170;
 const RUNS = Number(process.env.SYNC_PROPERTY_RUNS ?? 16);
 const STEPS = Number(process.env.SYNC_PROPERTY_STEPS ?? DEFAULT_STEPS);
 const only = process.env.SYNC_PROPERTY_SEED;
@@ -436,6 +436,14 @@ class Run {
     }
     expect(response.status, `${who}: ${JSON.stringify(response.body).slice(0, 300)}`).toBe(200);
     const parsed = pullResponseSchema.parse(response.body);
+    // A guest's copy is rebuilt when who they may know of could have changed (docs/architecture/permissions.md).
+    const guest = currentMembership(world, cast.workspaceId, userId)?.role === 'guest';
+    if (parsed.type === 'reset' && guest && body.cursor !== null) {
+      this.note(`${who}: reset (guest)`);
+      count('guest reset');
+      copy.clear();
+      return this.pullInto(userId, copy, `${what} after a reset`);
+    }
     if (parsed.type !== 'changes') throw new Violation(`${who} answered ${parsed.type} (${JSON.stringify(parsed)})`);
     this.note(
       `${who}: ${parsed.changes.length} changes, purge ${parsed.purge.projects.length}p/${parsed.purge.teams.length}t, bootstrap ${parsed.bootstrap.projects.length}p/${parsed.bootstrap.teams.length}t${strays ? ', with stray ids' : ''}`,
@@ -595,6 +603,7 @@ describe.runIf(hasTestDatabase)('sync properties over random runs', () => {
         'replay',
         'burst',
         'out and back',
+        'guest reset',
       ]) {
         expect(tally.get(key) ?? 0, key).toBeGreaterThan(0);
       }

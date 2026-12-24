@@ -104,12 +104,14 @@ test('an agent creates, comments, moves and reads back an issue through the MCP 
     // A label the agent needs, and the statuses to choose from; a taken name (any case) is a clear sentence.
     const statuses = dataOf(await mcp.call('list_statuses'));
     expect(statuses.statuses.map((status: { id: string }) => status.id)).toEqual([
+      'triage',
       'backlog',
       'todo',
       'in_progress',
       'in_review',
       'done',
       'canceled',
+      'duplicate',
     ]);
     expect(statuses.priorities.length).toBeGreaterThan(0);
     const label = dataOf(await mcp.call('create_label', { name: 'Regression', color: 'orange' }));

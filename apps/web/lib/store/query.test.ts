@@ -66,6 +66,7 @@ describe('selectors', () => {
       'backlog',
       'done',
       'canceled',
+      'duplicate',
     ]);
     expect(groups[0]?.issueIds).toEqual([id('d1')]);
     expect(groups[2]?.issueIds).toEqual([id('d2')]);

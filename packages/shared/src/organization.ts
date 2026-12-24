@@ -48,9 +48,28 @@ export const PROJECT_PREFIX_PATTERN = /^[A-Z]{2,5}$/;
 
 export const projectPrefixSchema = z.string().regex(PROJECT_PREFIX_PATTERN);
 
-export const workspaceRoleSchema = z.enum(['owner', 'member']);
+/** docs/architecture/permissions.md says what each role sees and may do. */
+export const workspaceRoleSchema = z.enum(['owner', 'admin', 'member', 'guest']);
 
 export type WorkspaceRole = z.infer<typeof workspaceRoleSchema>;
+
+/** Owners and admins manage the workspace: its people, teams, projects and labels. */
+export function isWorkspaceAdmin(role: WorkspaceRole | null | undefined): boolean {
+  return role === 'owner' || role === 'admin';
+}
+
+/**
+ * Whether someone with the role `actor` may give `role`, or change or remove a person who has it: an owner any role,
+ * an admin any but `owner`, nobody else.
+ */
+export function canManageRole(actor: WorkspaceRole | null | undefined, role: WorkspaceRole): boolean {
+  return actor === 'owner' || (actor === 'admin' && role !== 'owner');
+}
+
+/** `public`: every member of the workspace except guests sees the team. `private`: its members and the owners. */
+export const teamAccessSchema = z.enum(['public', 'private']);
+
+export type TeamAccess = z.infer<typeof teamAccessSchema>;
 
 export const projectAccessSchema = z.enum(['public', 'private']);
 

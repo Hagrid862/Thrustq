@@ -242,7 +242,7 @@ export async function moveUnfinishedIssues(
       and(
         eq(cycle.teamId, teamId),
         lt(cycle.endsOn, today),
-        notInArray(issue.status, ['done', 'canceled']),
+        notInArray(issue.status, ['done', 'canceled', 'duplicate']),
         isNull(issue.archivedAt),
         isNull(issue.deletedAt),
         isNull(project.archivedAt),

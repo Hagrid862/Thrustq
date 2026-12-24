@@ -135,6 +135,20 @@ export const ownerCases: readonly OwnerCase[] = [
     namesRow: false,
   },
   {
+    name: 'team.set_access',
+    denied: (world) => ({ team_id: world.ids.teamT, access: 'public' }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, access: 'public' }),
+    namesRow: true,
+  },
+  {
+    name: 'team.set_parent',
+    denied: (world) => ({ team_id: world.ids.teamT, parent_id: null }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, parent_id: (await spareTeam(world)).id }),
+    namesRow: true,
+  },
+  {
     name: 'team.rename',
     denied: (world) => ({ team_id: world.ids.teamT, name: 'zq-hijacked team name' }),
     sees: () => inTeamT,
@@ -217,6 +231,20 @@ export const ownerCases: readonly OwnerCase[] = [
     denied: (world) => ({ team_id: world.ids.teamT, scale: 'fibonacci' }),
     sees: () => inTeamT,
     allowed: async (world) => ({ team_id: (await spareTeam(world)).id, scale: 'fibonacci' }),
+    namesRow: true,
+  },
+  {
+    name: 'team.set_triage',
+    denied: (world) => ({ team_id: world.ids.teamT, enabled: true }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, enabled: true }),
+    namesRow: true,
+  },
+  {
+    name: 'team.set_sla_rules',
+    denied: (world) => ({ team_id: world.ids.teamT, urgent: 1 }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, urgent: 24 }),
     namesRow: true,
   },
   {

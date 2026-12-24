@@ -50,7 +50,7 @@ export class WorkspaceCatalogController {
     private readonly search: IssueSearch,
   ) {}
 
-  /** The teams the caller can see: every team for an owner, their own for a member. */
+  /** The teams the caller can see: every team for an owner; else their own, and public ones unless a guest. */
   @Get('teams')
   @AllowApiToken('read')
   @Header('Cache-Control', 'no-store')

@@ -170,6 +170,20 @@ describe('⌘K on the selected row of a list', () => {
     expect(mutate.mock.calls.map(([name]) => name)).toEqual(['issue.delete', 'issue.delete']);
   });
 
+  it('archives and deletes the marked issues from the bulk bar, asking before the delete', async () => {
+    const { user, mutate } = setup('list', storeWith({}, true));
+    await user.keyboard('jx{Shift>}J{/Shift}');
+    await user.click(screen.getByRole('button', { name: 'Archive' }));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
+    expect(mutate.mock.calls.map(([name]) => name)).toEqual(['issue.archive', 'issue.archive']);
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete 2 issues?' });
+    expect(mutate).toHaveBeenCalledTimes(2);
+    await user.click(within(dialog).getByRole('button', { name: 'Delete issues' }));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(4));
+    expect(mutate.mock.calls.slice(2).map(([name]) => name)).toEqual(['issue.delete', 'issue.delete']);
+  });
+
   it('keeps an archived issue out of the list', () => {
     setup('list', storeWith({ archived_at: '2026-12-20T10:00:00.000Z' }));
     expect(screen.queryByText('Fix the login')).toBeNull();

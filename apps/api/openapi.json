@@ -515,7 +515,9 @@
                           "type": "string",
                           "enum": [
                             "owner",
-                            "member"
+                            "admin",
+                            "member",
+                            "guest"
                           ]
                         }
                       },
@@ -1587,7 +1589,9 @@
                     "type": "string",
                     "enum": [
                       "owner",
-                      "member"
+                      "admin",
+                      "member",
+                      "guest"
                     ]
                   },
                   "teamId": {
@@ -1659,7 +1663,9 @@
                                 "type": "string",
                                 "enum": [
                                   "owner",
-                                  "member"
+                                  "admin",
+                                  "member",
+                                  "guest"
                                 ]
                               },
                               "teamId": {
@@ -1746,7 +1752,7 @@
             }
           },
           "403": {
-            "description": "The person is a member, not an owner (D3)",
+            "description": "The person is a member or guest, or an admin acting on an owner invitation or role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1860,7 +1866,9 @@
                             "type": "string",
                             "enum": [
                               "owner",
-                              "member"
+                              "admin",
+                              "member",
+                              "guest"
                             ]
                           },
                           "teamId": {
@@ -1935,7 +1943,7 @@
             }
           },
           "403": {
-            "description": "The person is a member, not an owner (D3)",
+            "description": "The person is a member or guest, or an admin acting on an owner invitation or role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2051,7 +2059,9 @@
                           "type": "string",
                           "enum": [
                             "owner",
-                            "member"
+                            "admin",
+                            "member",
+                            "guest"
                           ]
                         },
                         "teamId": {
@@ -2130,7 +2140,7 @@
             }
           },
           "403": {
-            "description": "The person is a member, not an owner (D3)",
+            "description": "The person is a member or guest, or an admin acting on an owner invitation or role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2231,7 +2241,9 @@
                       "type": "string",
                       "enum": [
                         "owner",
-                        "member"
+                        "admin",
+                        "member",
+                        "guest"
                       ]
                     },
                     "teamId": {
@@ -2299,7 +2311,7 @@
             }
           },
           "403": {
-            "description": "The person is a member, not an owner (D3)",
+            "description": "The person is a member or guest, or an admin acting on an owner invitation or role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2426,7 +2438,9 @@
                           "type": "string",
                           "enum": [
                             "owner",
-                            "member"
+                            "admin",
+                            "member",
+                            "guest"
                           ]
                         }
                       },
@@ -2754,7 +2768,7 @@
             }
           },
           "403": {
-            "description": "The person is a member of the workspace but not an owner (D3)",
+            "description": "The person is a member or guest, or an admin asking about an owner",
             "content": {
               "application/json": {
                 "schema": {
@@ -3276,12 +3290,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -3652,12 +3668,14 @@
                   "status": {
                     "type": "string",
                     "enum": [
+                      "triage",
                       "backlog",
                       "todo",
                       "in_progress",
                       "in_review",
                       "done",
-                      "canceled"
+                      "canceled",
+                      "duplicate"
                     ]
                   },
                   "status_id": {
@@ -3751,12 +3769,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     },
                     "status_id": {
@@ -4013,12 +4033,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -4280,12 +4302,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -4987,12 +5011,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     },
                     "status_id": {
@@ -5249,12 +5275,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -5516,12 +5544,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -6089,12 +6119,14 @@
                   "status": {
                     "type": "string",
                     "enum": [
+                      "triage",
                       "backlog",
                       "todo",
                       "in_progress",
                       "in_review",
                       "done",
-                      "canceled"
+                      "canceled",
+                      "duplicate"
                     ]
                   },
                   "status_id": {
@@ -6177,12 +6209,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     },
                     "status_id": {
@@ -6439,12 +6473,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -6706,12 +6742,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -7965,12 +8003,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     },
                     "status_id": {
@@ -8227,12 +8267,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -8494,12 +8536,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -8818,12 +8862,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     },
                     "status_id": {
@@ -9080,12 +9126,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -9347,12 +9395,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -9693,12 +9743,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     },
                     "status_id": {
@@ -9955,12 +10007,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -10222,12 +10276,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -10546,12 +10602,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     },
                     "status_id": {
@@ -10808,12 +10866,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -11075,12 +11135,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -12579,12 +12641,14 @@
                           "status": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "status_id": {
@@ -12925,6 +12989,151 @@
         ]
       }
     },
+    "/api/workspaces/{workspaceId}/trash/purge": {
+      "post": {
+        "operationId": "TrashController_purge",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "issue_ids": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "purged": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "more": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "purged",
+                    "more"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an owner may empty the trash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not something the caller may see: both answer alike",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Trash"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/workspaces/{workspaceId}/teams": {
       "get": {
         "operationId": "WorkspaceCatalogController_teams",
@@ -12966,6 +13175,19 @@
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
+                          "access": {
+                            "type": "string",
+                            "enum": [
+                              "public",
+                              "private"
+                            ]
+                          },
+                          "parent_id": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
                           "estimate_scale": {
                             "type": "string",
                             "enum": [
@@ -12986,6 +13208,8 @@
                           "id",
                           "name",
                           "default_project_id",
+                          "access",
+                          "parent_id",
                           "estimate_scale",
                           "created_at"
                         ],
@@ -13463,7 +13687,9 @@
                             "type": "string",
                             "enum": [
                               "owner",
-                              "member"
+                              "admin",
+                              "member",
+                              "guest"
                             ]
                           }
                         },
@@ -13588,12 +13814,14 @@
                           "id": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "name": {
@@ -13652,12 +13880,14 @@
                           "category": {
                             "type": "string",
                             "enum": [
+                              "triage",
                               "backlog",
                               "todo",
                               "in_progress",
                               "in_review",
                               "done",
-                              "canceled"
+                              "canceled",
+                              "duplicate"
                             ]
                           },
                           "name": {
@@ -13843,12 +14073,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               },
                               "status_id": {
@@ -14301,12 +14533,14 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "triage",
                                   "backlog",
                                   "todo",
                                   "in_progress",
                                   "in_review",
                                   "done",
-                                  "canceled"
+                                  "canceled",
+                                  "duplicate"
                                 ]
                               }
                             },
@@ -14674,7 +14908,9 @@
                               "type": "string",
                               "enum": [
                                 "owner",
-                                "member"
+                                "admin",
+                                "member",
+                                "guest"
                               ]
                             },
                             "team": {
@@ -14811,7 +15047,9 @@
                               "type": "string",
                               "enum": [
                                 "owner",
-                                "member"
+                                "admin",
+                                "member",
+                                "guest"
                               ]
                             },
                             "team": {
@@ -14948,7 +15186,9 @@
                               "type": "string",
                               "enum": [
                                 "owner",
-                                "member"
+                                "admin",
+                                "member",
+                                "guest"
                               ]
                             },
                             "team": {
@@ -15494,7 +15734,7 @@
             }
           },
           "403": {
-            "description": "The person sees the project but is not an owner (D3)",
+            "description": "The person sees the project but is not an owner or admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -15630,7 +15870,7 @@
             }
           },
           "403": {
-            "description": "The person sees the project but is not an owner (D3)",
+            "description": "The person sees the project but is not an owner or admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -16117,7 +16357,7 @@
             }
           },
           "403": {
-            "description": "The person sees the team but is not an owner (D3)",
+            "description": "The person sees the team but is not an owner or admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -20723,7 +20963,7 @@
             }
           },
           "403": {
-            "description": "The person is a member but not an owner, or the `Origin` check failed",
+            "description": "The person is a member or guest, or the `Origin` check failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -20836,7 +21076,7 @@
             }
           },
           "403": {
-            "description": "The person is a member but not an owner, or the `Origin` check failed",
+            "description": "The person is a member or guest, or the `Origin` check failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -21088,6 +21328,172 @@
           },
           "404": {
             "description": "No such issue, or the person may not see it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Too many uploads at once. `Retry-After` says when.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Attachment"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/documents/{documentId}/attachments": {
+      "post": {
+        "operationId": "AttachmentController_addToDocument",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "x-file-name",
+            "in": "header",
+            "description": "The file’s name, percent-encoded",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The file’s bytes as the body, `application/octet-stream`, 10 MB at most",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "contentType": {
+                      "type": "string",
+                      "enum": [
+                        "image/png",
+                        "image/jpeg",
+                        "image/gif",
+                        "image/webp",
+                        "application/octet-stream"
+                      ]
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "contentType",
+                    "size"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is unknown, revoked or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such document, or the person may not see it",
             "content": {
               "application/json": {
                 "schema": {
@@ -21491,7 +21897,7 @@
             }
           },
           "403": {
-            "description": "The person neither added the file nor is an owner",
+            "description": "The person neither added the file nor is an owner or admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -21559,6 +21965,444 @@
         ]
       }
     },
+    "/api/documents/{documentId}/versions": {
+      "get": {
+        "operationId": "DocumentController_versions",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "authorId": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "length": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "authorId",
+                          "createdAt",
+                          "updatedAt",
+                          "length"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "versions"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not something the caller may see: both answer alike",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Document"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/documents/{documentId}/versions/{versionId}": {
+      "get": {
+        "operationId": "DocumentController_version",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "versionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "authorId": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "length": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "content": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "authorId",
+                    "createdAt",
+                    "updatedAt",
+                    "length",
+                    "content"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not something the caller may see: both answer alike",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Document"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/workspaces/{workspaceId}/documents/trash": {
+      "get": {
+        "operationId": "DocumentController_trash",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "teamId": {
+                            "nullable": true,
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                          },
+                          "projectId": {
+                            "nullable": true,
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                          },
+                          "deletedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "deletedById": {
+                            "nullable": true,
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                          },
+                          "children": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "teamId",
+                          "projectId",
+                          "deletedAt",
+                          "deletedById",
+                          "children"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not something the caller may see: both answer alike",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Document"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/examples/{id}": {
       "get": {
         "operationId": "ExampleController_find",
@@ -21595,12 +22439,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     }
                   },
@@ -21692,12 +22538,14 @@
                   "status": {
                     "type": "string",
                     "enum": [
+                      "triage",
                       "backlog",
                       "todo",
                       "in_progress",
                       "in_review",
                       "done",
-                      "canceled"
+                      "canceled",
+                      "duplicate"
                     ]
                   }
                 },
@@ -21730,12 +22578,14 @@
                     "status": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     }
                   },
@@ -22051,6 +22901,9 @@
                             "project_member",
                             "milestone",
                             "project_update",
+                            "initiative",
+                            "initiative_project",
+                            "initiative_update",
                             "project_update_comment",
                             "project_update_reaction",
                             "issue",
@@ -22071,7 +22924,9 @@
                             "favorite",
                             "issue_git_link",
                             "git_settings",
-                            "issue_template"
+                            "issue_template",
+                            "document",
+                            "document_comment"
                           ]
                         },
                         "id": {
@@ -22259,7 +23114,9 @@
                                   "type": "string",
                                   "enum": [
                                     "owner",
-                                    "member"
+                                    "admin",
+                                    "member",
+                                    "guest"
                                   ]
                                 },
                                 "removed_at": {
@@ -22426,6 +23283,20 @@
                                   "type": "string",
                                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                 },
+                                "access": {
+                                  "default": "private",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "private"
+                                  ]
+                                },
+                                "parent_id": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
                                 "cycles_enabled": {
                                   "type": "boolean"
                                 },
@@ -22464,6 +23335,42 @@
                                     "linear",
                                     "tshirt"
                                   ]
+                                },
+                                "triage_enabled": {
+                                  "default": false,
+                                  "type": "boolean"
+                                },
+                                "sla_urgent_hours": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "exclusiveMinimum": true,
+                                  "maximum": 9007199254740991
+                                },
+                                "sla_high_hours": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "exclusiveMinimum": true,
+                                  "maximum": 9007199254740991
+                                },
+                                "sla_medium_hours": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "exclusiveMinimum": true,
+                                  "maximum": 9007199254740991
+                                },
+                                "sla_low_hours": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "exclusiveMinimum": true,
+                                  "maximum": 9007199254740991
                                 },
                                 "auto_close_months": {
                                   "default": null,
@@ -22559,6 +23466,8 @@
                                 "workspace_id",
                                 "name",
                                 "default_project_id",
+                                "access",
+                                "parent_id",
                                 "cycles_enabled",
                                 "cycle_length_weeks",
                                 "cycle_start_weekday",
@@ -22566,6 +23475,11 @@
                                 "cycle_cooldown_weeks",
                                 "cycle_auto_add",
                                 "estimate_scale",
+                                "triage_enabled",
+                                "sla_urgent_hours",
+                                "sla_high_hours",
+                                "sla_medium_hours",
+                                "sla_low_hours",
                                 "auto_close_months",
                                 "auto_archive_months",
                                 "lifecycle_settings_by",
@@ -22677,12 +23591,14 @@
                                 "category": {
                                   "type": "string",
                                   "enum": [
+                                    "triage",
                                     "backlog",
                                     "todo",
                                     "in_progress",
                                     "in_review",
                                     "done",
-                                    "canceled"
+                                    "canceled",
+                                    "duplicate"
                                   ]
                                 },
                                 "name": {
@@ -23205,6 +24121,260 @@
                             "entity": {
                               "type": "string",
                               "enum": [
+                                "initiative"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "upsert"
+                              ]
+                            },
+                            "row": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "workspace_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "icon": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "color": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "enum": [
+                                    "red",
+                                    "blue",
+                                    "purple",
+                                    "orange",
+                                    "green"
+                                  ]
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "planned",
+                                    "active",
+                                    "completed"
+                                  ]
+                                },
+                                "owner_id": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "creator_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "target_date": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                },
+                                "created_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "updated_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "workspace_id",
+                                "name",
+                                "description",
+                                "icon",
+                                "color",
+                                "status",
+                                "owner_id",
+                                "creator_id",
+                                "target_date",
+                                "created_at",
+                                "updated_at"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "id",
+                            "op",
+                            "row"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entity": {
+                              "type": "string",
+                              "enum": [
+                                "initiative_project"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "upsert"
+                              ]
+                            },
+                            "row": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "workspace_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "initiative_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "project_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "created_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "workspace_id",
+                                "initiative_id",
+                                "project_id",
+                                "created_at"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "id",
+                            "op",
+                            "row"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entity": {
+                              "type": "string",
+                              "enum": [
+                                "initiative_update"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "upsert"
+                              ]
+                            },
+                            "row": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "workspace_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "initiative_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "author_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "health": {
+                                  "type": "string",
+                                  "enum": [
+                                    "on_track",
+                                    "at_risk",
+                                    "off_track"
+                                  ]
+                                },
+                                "body": {
+                                  "type": "string"
+                                },
+                                "edited_at": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "created_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "workspace_id",
+                                "initiative_id",
+                                "author_id",
+                                "health",
+                                "body",
+                                "edited_at",
+                                "created_at"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "id",
+                            "op",
+                            "row"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entity": {
+                              "type": "string",
+                              "enum": [
                                 "project_update_comment"
                               ]
                             },
@@ -23404,12 +24574,14 @@
                                 "status": {
                                   "type": "string",
                                   "enum": [
+                                    "triage",
                                     "backlog",
                                     "todo",
                                     "in_progress",
                                     "in_review",
                                     "done",
-                                    "canceled"
+                                    "canceled",
+                                    "duplicate"
                                   ]
                                 },
                                 "status_id": {
@@ -23474,6 +24646,34 @@
                                   "format": "date-time",
                                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
                                 },
+                                "sla_started_at": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "sla_breaches_at": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "sla_completed_at": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "snoozed_until": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
                                 "archived_at": {
                                   "default": null,
                                   "nullable": true,
@@ -23510,6 +24710,10 @@
                                 "milestone_id",
                                 "estimate",
                                 "completed_at",
+                                "sla_started_at",
+                                "sla_breaches_at",
+                                "sla_completed_at",
+                                "snoozed_until",
                                 "archived_at",
                                 "created_at",
                                 "updated_at"
@@ -24219,12 +25423,14 @@
                                                         "items": {
                                                           "type": "string",
                                                           "enum": [
+                                                            "triage",
                                                             "backlog",
                                                             "todo",
                                                             "in_progress",
                                                             "in_review",
                                                             "done",
-                                                            "canceled"
+                                                            "canceled",
+                                                            "duplicate"
                                                           ]
                                                         }
                                                       }
@@ -24847,12 +26053,14 @@
                                                         "items": {
                                                           "type": "string",
                                                           "enum": [
+                                                            "triage",
                                                             "backlog",
                                                             "todo",
                                                             "in_progress",
                                                             "in_review",
                                                             "done",
-                                                            "canceled"
+                                                            "canceled",
+                                                            "duplicate"
                                                           ]
                                                         }
                                                       }
@@ -26013,12 +27221,14 @@
                                                               "items": {
                                                                 "type": "string",
                                                                 "enum": [
+                                                                  "triage",
                                                                   "backlog",
                                                                   "todo",
                                                                   "in_progress",
                                                                   "in_review",
                                                                   "done",
-                                                                  "canceled"
+                                                                  "canceled",
+                                                                  "duplicate"
                                                                 ]
                                                               }
                                                             }
@@ -27179,12 +28389,14 @@
                                                                     "items": {
                                                                       "type": "string",
                                                                       "enum": [
+                                                                        "triage",
                                                                         "backlog",
                                                                         "todo",
                                                                         "in_progress",
                                                                         "in_review",
                                                                         "done",
-                                                                        "canceled"
+                                                                        "canceled",
+                                                                        "duplicate"
                                                                       ]
                                                                     }
                                                                   }
@@ -28339,12 +29551,14 @@
                                           "items": {
                                             "type": "string",
                                             "enum": [
+                                              "triage",
                                               "backlog",
                                               "todo",
                                               "in_progress",
                                               "in_review",
                                               "done",
-                                              "canceled"
+                                              "canceled",
+                                              "duplicate"
                                             ]
                                           }
                                         },
@@ -28429,6 +29643,7 @@
                                         "created",
                                         "updated",
                                         "due_date",
+                                        "sla",
                                         "title"
                                       ]
                                     },
@@ -28849,12 +30064,14 @@
                                 "status": {
                                   "type": "string",
                                   "enum": [
+                                    "triage",
                                     "backlog",
                                     "todo",
                                     "in_progress",
                                     "in_review",
                                     "done",
-                                    "canceled"
+                                    "canceled",
+                                    "duplicate"
                                   ]
                                 },
                                 "collapsed": {
@@ -28919,7 +30136,8 @@
                                     "issue",
                                     "project",
                                     "view",
-                                    "cycle"
+                                    "cycle",
+                                    "document"
                                   ]
                                 },
                                 "target_id": {
@@ -29176,12 +30394,14 @@
                                   "nullable": true,
                                   "type": "string",
                                   "enum": [
+                                    "triage",
                                     "backlog",
                                     "todo",
                                     "in_progress",
                                     "in_review",
                                     "done",
-                                    "canceled"
+                                    "canceled",
+                                    "duplicate"
                                   ]
                                 },
                                 "status_id": {
@@ -29245,12 +30465,14 @@
                                         "nullable": true,
                                         "type": "string",
                                         "enum": [
+                                          "triage",
                                           "backlog",
                                           "todo",
                                           "in_progress",
                                           "in_review",
                                           "done",
-                                          "canceled"
+                                          "canceled",
+                                          "duplicate"
                                         ]
                                       },
                                       "status_id": {
@@ -29379,6 +30601,257 @@
                                 "created_by",
                                 "created_at",
                                 "updated_at"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "id",
+                            "op",
+                            "row"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entity": {
+                              "type": "string",
+                              "enum": [
+                                "document"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "upsert"
+                              ]
+                            },
+                            "row": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "workspace_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "team_id": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "project_id": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "parent_id": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "content": {
+                                  "type": "string"
+                                },
+                                "content_version": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "creator_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "updated_by": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "icon": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "color": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "enum": [
+                                    "red",
+                                    "blue",
+                                    "purple",
+                                    "orange",
+                                    "green"
+                                  ]
+                                },
+                                "reactions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "emoji": {
+                                        "type": "string"
+                                      },
+                                      "user_id": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "emoji",
+                                      "user_id"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "created_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "updated_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "workspace_id",
+                                "team_id",
+                                "project_id",
+                                "parent_id",
+                                "title",
+                                "content",
+                                "content_version",
+                                "creator_id",
+                                "updated_by",
+                                "icon",
+                                "color",
+                                "reactions",
+                                "created_at",
+                                "updated_at"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "id",
+                            "op",
+                            "row"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entity": {
+                              "type": "string",
+                              "enum": [
+                                "document_comment"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "upsert"
+                              ]
+                            },
+                            "row": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "workspace_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "document_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "parent_id": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "author_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "body": {
+                                  "type": "string"
+                                },
+                                "reactions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "emoji": {
+                                        "type": "string"
+                                      },
+                                      "user_id": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "emoji",
+                                      "user_id"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "edited_at": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "resolved_at": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
+                                "resolved_by": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "created_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "workspace_id",
+                                "document_id",
+                                "parent_id",
+                                "author_id",
+                                "body",
+                                "reactions",
+                                "edited_at",
+                                "resolved_at",
+                                "resolved_by",
+                                "created_at"
                               ],
                               "additionalProperties": false
                             }
@@ -29584,7 +31057,8 @@
                             "prefix_taken",
                             "last_owner",
                             "triage_project",
-                            "membership_invalid"
+                            "membership_invalid",
+                            "invalid_team"
                           ]
                         },
                         "message": {
@@ -29704,6 +31178,395 @@
           }
         ]
       },
+      "SyncMutationArgs.document.create": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "content": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 100000
+          },
+          "team_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "project_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "parent_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document.create": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.document.set_title": {
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "base_title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "document_id",
+          "title",
+          "base_title"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document.set_title": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.document.set_content": {
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "content": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 100000
+          },
+          "base_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "new_version": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document_id",
+          "content",
+          "base_version"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document.set_content": {
+        "type": "object",
+        "properties": {
+          "content_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "content_version"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.document.set_appearance": {
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "icon": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "folder",
+              "rocket",
+              "target",
+              "flag",
+              "star",
+              "bolt",
+              "bulb",
+              "bug",
+              "code",
+              "database",
+              "globe",
+              "device-mobile",
+              "shield",
+              "tool",
+              "chart-bar",
+              "users"
+            ]
+          },
+          "color": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "red",
+              "blue",
+              "purple",
+              "orange",
+              "green"
+            ]
+          }
+        },
+        "required": [
+          "document_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document.set_appearance": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.document.react": {
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "emoji": {
+            "type": "string"
+          },
+          "reacted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document_id",
+          "emoji",
+          "reacted"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document.react": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.document.move": {
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "team_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "project_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "parent_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "document_id",
+          "team_id",
+          "project_id",
+          "parent_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document.move": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.document.delete": {
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "document_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document.delete": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.document.restore": {
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "document_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document.restore": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.document_comment.create": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "document_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          },
+          "parent_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "id",
+          "document_id",
+          "body"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document_comment.create": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.document_comment.edit": {
+        "type": "object",
+        "properties": {
+          "document_comment_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          }
+        },
+        "required": [
+          "document_comment_id",
+          "body"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document_comment.edit": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.document_comment.delete": {
+        "type": "object",
+        "properties": {
+          "document_comment_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "document_comment_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document_comment.delete": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.document_comment.set_resolved": {
+        "type": "object",
+        "properties": {
+          "document_comment_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "resolved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document_comment_id",
+          "resolved"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document_comment.set_resolved": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.document_comment.react": {
+        "type": "object",
+        "properties": {
+          "document_comment_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "emoji": {
+            "type": "string"
+          },
+          "reacted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document_comment_id",
+          "emoji",
+          "reacted"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.document_comment.react": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
       "SyncMutationArgs.issue.create": {
         "type": "object",
         "properties": {
@@ -29728,12 +31591,14 @@
           "status": {
             "type": "string",
             "enum": [
+              "triage",
               "backlog",
               "todo",
               "in_progress",
               "in_review",
               "done",
-              "canceled"
+              "canceled",
+              "duplicate"
             ]
           },
           "status_id": {
@@ -29789,6 +31654,14 @@
             "nullable": true,
             "type": "string",
             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "references": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -29898,12 +31771,14 @@
           "status": {
             "type": "string",
             "enum": [
+              "triage",
               "backlog",
               "todo",
               "in_progress",
               "in_review",
               "done",
-              "canceled"
+              "canceled",
+              "duplicate"
             ]
           },
           "status_id": {
@@ -30143,6 +32018,54 @@
         "properties": {},
         "additionalProperties": false
       },
+      "SyncMutationArgs.issue.snooze": {
+        "type": "object",
+        "properties": {
+          "issue_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "until": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+          }
+        },
+        "required": [
+          "issue_id",
+          "until"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.issue.snooze": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.issue.mark_duplicate": {
+        "type": "object",
+        "properties": {
+          "issue_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "duplicate_of_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "issue_id",
+          "duplicate_of_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.issue.mark_duplicate": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
       "SyncMutationArgs.issue.move": {
         "type": "object",
         "properties": {
@@ -30332,6 +32255,9 @@
             "nullable": true,
             "type": "string",
             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "references": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -30691,12 +32617,14 @@
                                       "items": {
                                         "type": "string",
                                         "enum": [
+                                          "triage",
                                           "backlog",
                                           "todo",
                                           "in_progress",
                                           "in_review",
                                           "done",
-                                          "canceled"
+                                          "canceled",
+                                          "duplicate"
                                         ]
                                       }
                                     }
@@ -31319,12 +33247,14 @@
                                       "items": {
                                         "type": "string",
                                         "enum": [
+                                          "triage",
                                           "backlog",
                                           "todo",
                                           "in_progress",
                                           "in_review",
                                           "done",
-                                          "canceled"
+                                          "canceled",
+                                          "duplicate"
                                         ]
                                       }
                                     }
@@ -32485,12 +34415,14 @@
                                             "items": {
                                               "type": "string",
                                               "enum": [
+                                                "triage",
                                                 "backlog",
                                                 "todo",
                                                 "in_progress",
                                                 "in_review",
                                                 "done",
-                                                "canceled"
+                                                "canceled",
+                                                "duplicate"
                                               ]
                                             }
                                           }
@@ -33651,12 +35583,14 @@
                                                   "items": {
                                                     "type": "string",
                                                     "enum": [
+                                                      "triage",
                                                       "backlog",
                                                       "todo",
                                                       "in_progress",
                                                       "in_review",
                                                       "done",
-                                                      "canceled"
+                                                      "canceled",
+                                                      "duplicate"
                                                     ]
                                                   }
                                                 }
@@ -34811,12 +36745,14 @@
                         "items": {
                           "type": "string",
                           "enum": [
+                            "triage",
                             "backlog",
                             "todo",
                             "in_progress",
                             "in_review",
                             "done",
-                            "canceled"
+                            "canceled",
+                            "duplicate"
                           ]
                         }
                       },
@@ -34952,12 +36888,14 @@
                                       "items": {
                                         "type": "string",
                                         "enum": [
+                                          "triage",
                                           "backlog",
                                           "todo",
                                           "in_progress",
                                           "in_review",
                                           "done",
-                                          "canceled"
+                                          "canceled",
+                                          "duplicate"
                                         ]
                                       }
                                     }
@@ -35580,12 +37518,14 @@
                                       "items": {
                                         "type": "string",
                                         "enum": [
+                                          "triage",
                                           "backlog",
                                           "todo",
                                           "in_progress",
                                           "in_review",
                                           "done",
-                                          "canceled"
+                                          "canceled",
+                                          "duplicate"
                                         ]
                                       }
                                     }
@@ -36746,12 +38686,14 @@
                                             "items": {
                                               "type": "string",
                                               "enum": [
+                                                "triage",
                                                 "backlog",
                                                 "todo",
                                                 "in_progress",
                                                 "in_review",
                                                 "done",
-                                                "canceled"
+                                                "canceled",
+                                                "duplicate"
                                               ]
                                             }
                                           }
@@ -37912,12 +39854,14 @@
                                                   "items": {
                                                     "type": "string",
                                                     "enum": [
+                                                      "triage",
                                                       "backlog",
                                                       "todo",
                                                       "in_progress",
                                                       "in_review",
                                                       "done",
-                                                      "canceled"
+                                                      "canceled",
+                                                      "duplicate"
                                                     ]
                                                   }
                                                 }
@@ -39072,12 +41016,14 @@
                         "items": {
                           "type": "string",
                           "enum": [
+                            "triage",
                             "backlog",
                             "todo",
                             "in_progress",
                             "in_review",
                             "done",
-                            "canceled"
+                            "canceled",
+                            "duplicate"
                           ]
                         }
                       },
@@ -39213,12 +41159,14 @@
                                       "items": {
                                         "type": "string",
                                         "enum": [
+                                          "triage",
                                           "backlog",
                                           "todo",
                                           "in_progress",
                                           "in_review",
                                           "done",
-                                          "canceled"
+                                          "canceled",
+                                          "duplicate"
                                         ]
                                       }
                                     }
@@ -39841,12 +41789,14 @@
                                       "items": {
                                         "type": "string",
                                         "enum": [
+                                          "triage",
                                           "backlog",
                                           "todo",
                                           "in_progress",
                                           "in_review",
                                           "done",
-                                          "canceled"
+                                          "canceled",
+                                          "duplicate"
                                         ]
                                       }
                                     }
@@ -41007,12 +42957,14 @@
                                             "items": {
                                               "type": "string",
                                               "enum": [
+                                                "triage",
                                                 "backlog",
                                                 "todo",
                                                 "in_progress",
                                                 "in_review",
                                                 "done",
-                                                "canceled"
+                                                "canceled",
+                                                "duplicate"
                                               ]
                                             }
                                           }
@@ -42173,12 +44125,14 @@
                                                   "items": {
                                                     "type": "string",
                                                     "enum": [
+                                                      "triage",
                                                       "backlog",
                                                       "todo",
                                                       "in_progress",
                                                       "in_review",
                                                       "done",
-                                                      "canceled"
+                                                      "canceled",
+                                                      "duplicate"
                                                     ]
                                                   }
                                                 }
@@ -43333,12 +45287,14 @@
                         "items": {
                           "type": "string",
                           "enum": [
+                            "triage",
                             "backlog",
                             "todo",
                             "in_progress",
                             "in_review",
                             "done",
-                            "canceled"
+                            "canceled",
+                            "duplicate"
                           ]
                         }
                       },
@@ -43476,12 +45432,14 @@
                                   "items": {
                                     "type": "string",
                                     "enum": [
+                                      "triage",
                                       "backlog",
                                       "todo",
                                       "in_progress",
                                       "in_review",
                                       "done",
-                                      "canceled"
+                                      "canceled",
+                                      "duplicate"
                                     ]
                                   }
                                 }
@@ -44104,12 +46062,14 @@
                                   "items": {
                                     "type": "string",
                                     "enum": [
+                                      "triage",
                                       "backlog",
                                       "todo",
                                       "in_progress",
                                       "in_review",
                                       "done",
-                                      "canceled"
+                                      "canceled",
+                                      "duplicate"
                                     ]
                                   }
                                 }
@@ -45270,12 +47230,14 @@
                                         "items": {
                                           "type": "string",
                                           "enum": [
+                                            "triage",
                                             "backlog",
                                             "todo",
                                             "in_progress",
                                             "in_review",
                                             "done",
-                                            "canceled"
+                                            "canceled",
+                                            "duplicate"
                                           ]
                                         }
                                       }
@@ -46436,12 +48398,14 @@
                                               "items": {
                                                 "type": "string",
                                                 "enum": [
+                                                  "triage",
                                                   "backlog",
                                                   "todo",
                                                   "in_progress",
                                                   "in_review",
                                                   "done",
-                                                  "canceled"
+                                                  "canceled",
+                                                  "duplicate"
                                                 ]
                                               }
                                             }
@@ -47596,12 +49560,14 @@
                     "items": {
                       "type": "string",
                       "enum": [
+                        "triage",
                         "backlog",
                         "todo",
                         "in_progress",
                         "in_review",
                         "done",
-                        "canceled"
+                        "canceled",
+                        "duplicate"
                       ]
                     }
                   },
@@ -47745,6 +49711,7 @@
                   "created",
                   "updated",
                   "due_date",
+                  "sla",
                   "title"
                 ]
               },
@@ -48008,12 +49975,14 @@
           "status": {
             "type": "string",
             "enum": [
+              "triage",
               "backlog",
               "todo",
               "in_progress",
               "in_review",
               "done",
-              "canceled"
+              "canceled",
+              "duplicate"
             ]
           },
           "collapsed": {
@@ -48040,7 +50009,8 @@
               "issue",
               "project",
               "view",
-              "cycle"
+              "cycle",
+              "document"
             ]
           },
           "target_id": {
@@ -48068,7 +50038,8 @@
               "issue",
               "project",
               "view",
-              "cycle"
+              "cycle",
+              "document"
             ]
           },
           "target_id": {
@@ -48096,7 +50067,8 @@
               "issue",
               "project",
               "view",
-              "cycle"
+              "cycle",
+              "document"
             ]
           },
           "target_id": {
@@ -48208,7 +50180,9 @@
             "type": "string",
             "enum": [
               "owner",
-              "member"
+              "admin",
+              "member",
+              "guest"
             ]
           }
         },
@@ -48278,6 +50252,18 @@
               "type": "string",
               "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             }
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ]
+          },
+          "parent_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
         },
         "required": [
@@ -48289,6 +50275,92 @@
         "additionalProperties": false
       },
       "SyncMutationResult.team.create": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.set_access": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ]
+          }
+        },
+        "required": [
+          "team_id",
+          "access"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.set_access": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.set_parent": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "parent_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "team_id",
+          "parent_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.set_parent": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.join": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.join": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.leave": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.leave": {
         "type": "object",
         "properties": {},
         "additionalProperties": false
@@ -48512,12 +50584,14 @@
           "category": {
             "type": "string",
             "enum": [
+              "triage",
               "backlog",
               "todo",
               "in_progress",
               "in_review",
               "done",
-              "canceled"
+              "canceled",
+              "duplicate"
             ]
           },
           "ids": {
@@ -48566,6 +50640,70 @@
         "additionalProperties": false
       },
       "SyncMutationResult.team.set_estimate_scale": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.set_triage": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "team_id",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.set_triage": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.set_sla_rules": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "urgent": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8760
+          },
+          "high": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8760
+          },
+          "medium": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8760
+          },
+          "low": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8760
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.set_sla_rules": {
         "type": "object",
         "properties": {},
         "additionalProperties": false
@@ -49433,6 +51571,318 @@
         "additionalProperties": false
       },
       "SyncMutationResult.project_update_reaction.remove": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative.create": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "description": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 100000
+          },
+          "icon": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "folder",
+              "rocket",
+              "target",
+              "flag",
+              "star",
+              "bolt",
+              "bulb",
+              "bug",
+              "code",
+              "database",
+              "globe",
+              "device-mobile",
+              "shield",
+              "tool",
+              "chart-bar",
+              "users"
+            ]
+          },
+          "color": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "red",
+              "blue",
+              "purple",
+              "orange",
+              "green"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "active",
+              "completed"
+            ]
+          },
+          "owner_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "target_date": {
+            "nullable": true,
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative.create": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative.update": {
+        "type": "object",
+        "properties": {
+          "initiative_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "description": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 100000
+          },
+          "icon": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "folder",
+              "rocket",
+              "target",
+              "flag",
+              "star",
+              "bolt",
+              "bulb",
+              "bug",
+              "code",
+              "database",
+              "globe",
+              "device-mobile",
+              "shield",
+              "tool",
+              "chart-bar",
+              "users"
+            ]
+          },
+          "color": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "red",
+              "blue",
+              "purple",
+              "orange",
+              "green"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "active",
+              "completed"
+            ]
+          },
+          "owner_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "target_date": {
+            "nullable": true,
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          }
+        },
+        "required": [
+          "initiative_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative.update": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative.delete": {
+        "type": "object",
+        "properties": {
+          "initiative_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "initiative_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative.delete": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative.add_project": {
+        "type": "object",
+        "properties": {
+          "initiative_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "project_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "initiative_id",
+          "project_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative.add_project": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative.remove_project": {
+        "type": "object",
+        "properties": {
+          "initiative_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "project_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "initiative_id",
+          "project_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative.remove_project": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative_update.create": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "initiative_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "on_track",
+              "at_risk",
+              "off_track"
+            ]
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          }
+        },
+        "required": [
+          "id",
+          "initiative_id",
+          "health",
+          "body"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative_update.create": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative_update.edit": {
+        "type": "object",
+        "properties": {
+          "initiative_update_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "on_track",
+              "at_risk",
+              "off_track"
+            ]
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          }
+        },
+        "required": [
+          "initiative_update_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative_update.edit": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.initiative_update.delete": {
+        "type": "object",
+        "properties": {
+          "initiative_update_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "initiative_update_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.initiative_update.delete": {
         "type": "object",
         "properties": {},
         "additionalProperties": false

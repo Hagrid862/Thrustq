@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MutationOutcome } from '../sync';
-import { dayLabel, overviewFailureText, progressSentence, sendOverviewMutation } from './overview';
+import { dayLabel, progressSentence } from './format';
+import { overviewFailureText, sendOverviewMutation } from './overview';
 
 const rejected = (code: string) => ({ status: 'rejected', code, message: code }) as unknown as MutationOutcome;
 
@@ -11,7 +12,7 @@ describe('project overview rules', () => {
       'This project is archived. Nothing was changed.',
     );
     expect(overviewFailureText(rejected('forbidden'), 'project.unarchive')).toBe(
-      'Only owners can unarchive a project.',
+      'Only owners and admins can unarchive a project.',
     );
     expect(overviewFailureText(rejected('forbidden'), 'project_update.edit')).toBe('You can’t change this.');
     expect(overviewFailureText(rejected('not_found'), 'milestone.update')).toBe(

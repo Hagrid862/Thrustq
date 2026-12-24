@@ -11,12 +11,14 @@ const TITLE_MAX = 200;
 const EXCERPT_MAX = 280;
 
 const STATUS_NAMES: Record<IssueStatus, string> = {
+  triage: 'Triage',
   backlog: 'Backlog',
   todo: 'Todo',
   in_progress: 'In Progress',
   in_review: 'In Review',
   done: 'Done',
   canceled: 'Canceled',
+  duplicate: 'Duplicate',
 };
 
 const FIELD_NAMES: Record<string, string> = {

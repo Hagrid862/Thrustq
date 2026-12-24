@@ -20,12 +20,29 @@ export async function claimAttachments(
   await tx
     .update(attachment)
     .set({ issueId })
-    .where(
-      and(
-        isAnyUuid(attachment.id, ids),
-        eq(attachment.workspaceId, actor.workspaceId),
-        eq(attachment.uploaderId, actor.userId),
-        isNull(attachment.issueId),
-      ),
-    );
+    .where(and(isAnyUuid(attachment.id, ids), ownUnclaimed(actor)));
 }
+
+/** The same for a document (#710): the files its text links to that the person uploaded into the workspace. */
+export async function claimDocumentAttachments(
+  tx: Transaction,
+  actor: Actor,
+  documentId: string,
+  content: string,
+): Promise<void> {
+  const ids = attachmentIdsIn(content);
+  if (ids.length === 0) return;
+  await tx
+    .update(attachment)
+    .set({ documentId })
+    .where(and(isAnyUuid(attachment.id, ids), ownUnclaimed(actor)));
+}
+
+/** The actor's own files of this workspace that are on no issue and no document. */
+const ownUnclaimed = (actor: Actor) =>
+  and(
+    eq(attachment.workspaceId, actor.workspaceId),
+    eq(attachment.uploaderId, actor.userId),
+    isNull(attachment.issueId),
+    isNull(attachment.documentId),
+  );

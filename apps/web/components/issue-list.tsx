@@ -26,6 +26,7 @@ import { useSyncIdentity } from '../lib/sync/provider';
 import { useNoBoard } from '../lib/use-phone';
 import { useSelection } from '../lib/use-selection';
 import { BULK_BAR_ROOM, BulkBar } from './bulk-bar';
+import { BulkBarActions } from './bulk-bar-actions';
 import { BulkIssueCommands } from './bulk-commands';
 import { type CreateIssueOptions, useCreateIssue } from './create-issue-provider';
 import { GroupIcon } from './group-icon';
@@ -334,7 +335,11 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
           <BulkIssueCommands issueIds={markedIssueIds} />
           {children}
           {selection.markedIds.length > 0 && <div aria-hidden style={{ height: BULK_BAR_ROOM }} />}
-          <BulkBar count={markedIssueIds.length} onClear={selection.clearMarks} />
+          <BulkBar
+            count={markedIssueIds.length}
+            onClear={selection.clearMarks}
+            actions={<BulkBarActions issueIds={markedIssueIds} />}
+          />
         </div>
       </IssueContextMenu>
       {/* After the list, so `Tab` from a row stays in it; outside the menu's element, so a right-click here is the browser's. */}

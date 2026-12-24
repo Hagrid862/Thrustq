@@ -9,6 +9,7 @@ import {
   type DisplayOptions,
   type IssuePriority,
   type IssueStatus,
+  isClosedStatus,
   issuePrioritySchema,
   issueStatusSchema,
   type SyncRow,
@@ -25,6 +26,7 @@ import { selectTeamStatuses } from '../status/team-statuses';
 import {
   type IssueScope,
   LIST_STATUS_ORDER,
+  listOrderOf,
   personLabel,
   type Query,
   selectCyclesOf,
@@ -32,8 +34,8 @@ import {
   selectLabels,
   selectProjectViewers,
   selectSidebarProjects,
-  selectSidebarTeams,
   selectTeamMembers,
+  selectVisibleTeams,
   WORKFLOW_STATUS_ORDER,
 } from '../store';
 import { compareIssues } from '../store/indexes';
@@ -136,6 +138,16 @@ export function compareBy(
         if (b.due_date === null) return -1;
         return sign * compareText(a.due_date, b.due_date);
       };
+    case 'sla':
+      // Only a running SLA has a deadline to work towards: a met or missed one orders like none (#708).
+      return (a, b) => {
+        const deadline = (issue: SyncRow<'issue'>) => (issue.sla_completed_at === null ? issue.sla_breaches_at : null);
+        const [left, right] = [deadline(a), deadline(b)];
+        if (left === right) return compareIssues(a, b);
+        if (left === null) return 1;
+        if (right === null) return -1;
+        return sign * (Date.parse(left) - Date.parse(right)) || compareIssues(a, b);
+      };
     case 'title':
       return (a, b) => sign * titles.compare(a.title, b.title) || newest(a, b);
   }
@@ -158,7 +170,7 @@ function possibleValues(
   statuses: readonly IssueStatus[],
 ): (string | null)[] {
   const teamId = teamOfScope(query, scope);
-  const teamIds = () => (teamId !== null ? [teamId] : selectSidebarTeams(query, userId).map((team) => team.id));
+  const teamIds = () => (teamId !== null ? [teamId] : selectVisibleTeams(query, userId).map((team) => team.id));
   switch (grouping) {
     case 'status':
       return [...statuses];
@@ -334,10 +346,12 @@ export function selectDisplayGroups(
   { scope, options, layout, filters, userId, filtered, find = '' }: DisplayGroupsInput,
 ): DisplayGroup[] {
   const grouping = effectiveGrouping(options.group_by, scopeKindOf(scope), layout);
-  const order = layout === 'board' ? WORKFLOW_STATUS_ORDER : LIST_STATUS_ORDER;
-  const statuses = options.show_completed
-    ? order
-    : order.filter((status) => status !== 'done' && status !== 'canceled');
+  const shown = listOrderOf(scope);
+  // A team's, a project's and a cycle's triage issues are in the triage queue, not here (#708).
+  const order = (layout === 'board' ? WORKFLOW_STATUS_ORDER : LIST_STATUS_ORDER).filter((status) =>
+    shown.includes(status),
+  );
+  const statuses = options.show_completed ? order : order.filter((status) => !isClosedStatus(status));
   const filteredByStatus = selectIssueGroups(query, scope, statuses, filters);
   const found = find ? issueTextTest(query, find) : null;
   const byStatus = found
@@ -364,10 +378,13 @@ export function selectDisplayGroups(
   if (grouping === 'status') {
     const teamStatuses = selectTeamStatuses(query, teamOfScope(query, scope));
     return byStatus
-      .flatMap(({ status: category, issueIds }) =>
-        columnsOf(query, teamStatuses, category, issueIds).map((column) => ({ ...column, grouping })),
-      )
-      .filter((group) => showEmpty || group.issueIds.length > 0)
+      .flatMap(({ status: category, issueIds }) => {
+        // Triage and Duplicate are not steps of the work: no empty group or column of theirs (#708).
+        const keepsEmpty = showEmpty && category !== 'triage' && category !== 'duplicate';
+        return columnsOf(query, teamStatuses, category, issueIds)
+          .filter((column) => keepsEmpty || column.issueIds.length > 0)
+          .map((column) => ({ ...column, grouping }));
+      })
       .map((group) => ({ ...group, issueIds: indexOrder ? group.issueIds : sorted(group.issueIds) }));
   }
 

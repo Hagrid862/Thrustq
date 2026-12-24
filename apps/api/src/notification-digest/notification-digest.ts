@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import {
   defaultNotificationPreference,
+  type IssueStatus,
   isEmoji,
   issueStatusSchema,
   type NotificationType,
@@ -71,13 +72,15 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   due_soon: 'Due dates',
 };
 
-const STATUS_LABELS: Record<string, string> = {
+const STATUS_LABELS: Record<IssueStatus, string> = {
+  triage: 'Triage',
   backlog: 'Backlog',
   todo: 'Todo',
   in_progress: 'In Progress',
   in_review: 'In Review',
   done: 'Done',
   canceled: 'Canceled',
+  duplicate: 'Duplicate',
 };
 
 /** What happened, in a few words, from the actor's name. No comment text: the email names the issue and no more. */
@@ -90,8 +93,10 @@ export function describeChange(row: Pick<ClaimedRow, 'type' | 'data' | 'actor_na
       return `${actor} mentioned you`;
     // Made by a job: nobody did it (#704).
     case 'reminder':
-      return 'Your reminder';
+      return row.data.snooze === true ? 'Your snooze ended: it is back in triage' : 'Your reminder';
     case 'due_soon':
+      if (row.data.sla === 'at_risk') return 'Its SLA is at risk';
+      if (row.data.sla === 'breached') return 'Its SLA is breached';
       return row.data.overdue === true ? 'It is overdue' : 'It is due soon';
     case 'commented':
       return typeof row.data.parent_id === 'string' ? `${actor} replied` : `${actor} commented`;

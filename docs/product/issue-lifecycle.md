@@ -9,7 +9,7 @@ Four things can end an issue's life in the lists, and they are not the same:
 | **Done**, **Canceled** | A status: the work is finished, or will not be done | In lists and boards, in its status group | Change the status |
 | **Archived** | Put away: still part of the record | In no list or board. In the Archive, in search, at its own address | Unarchive |
 | **In the trash** | Deleted | Nowhere but the trash | Restore, within 30 days |
-| **Purged** | Removed for good, 30 days after it was deleted | Gone | None |
+| **Purged** | Removed for good: 30 days after it was deleted, or earlier by an owner | Gone | None |
 
 ## Who
 
@@ -21,6 +21,8 @@ Anyone who can see an issue may delete, restore, archive, unarchive and duplicat
 - **Sub-issues stay.** They become issues of their own. Restoring the parent links them again, unless they were given another parent or moved in the meantime.
 - **The trash** lists the deleted issues of the projects a person can see, the last deleted first, with who deleted each and how long it has. It is not in the local copy: it is read from the server (`GET /api/workspaces/{workspaceId}/trash`), so it needs a connection. The route takes the session only, not an API token.
 - **Restore** (`issue.restore`, online) puts the issue back with everything under it, and under its parent when the parent can still have it.
+- **Several at once.** Marked issues of the trash are restored together (**Restore selected**, one `issue.restore` each).
+- **Emptying it early.** An owner can remove marked issues for good (**Delete for good**) or everything (**Empty trash**), after a question: `POST /api/workspaces/{workspaceId}/trash/purge`, owners and the session only, at most 200 issues a request (the web app asks again until nothing is left). It does what the purge does, so it can't be undone. Only the projects the owner sees, the same the trash lists, and none that is archived.
 - **Purge.** An issue that has been in the trash for 30 days (`ISSUE_TRASH_DAYS`) is removed for good by the [hourly job](../guides/setup.md#the-lifecycle-job), with its comments, attached files, Activity, relations, notifications and favorites. Its ID is never given to another issue. An issue of an archived project is not purged, because it can't be restored there either; once the project is unarchived, an issue whose 30 days are over goes with the next run. An issue the job can't remove is logged and holds back no other.
 
 ## Archive
@@ -44,11 +46,11 @@ Both are off until an owner turns them on per team, under **Old issues** in team
 
 **Duplicate** creates a new issue with the same title, description, status, priority, assignee, labels, due date, parent, cycle, milestone and estimate (only one the team's scale still has). **Duplicate with sub-issues** copies the sub-issues that are not archived too. Comments, relations and history are not copied. The files a description links to are uploaded again, so the copy has its own and keeps them when the original goes; offline, or for a file that can't be copied, the copy links to the original's, which stops loading when the original is deleted. It is made of ordinary `issue.create`s (and `issue.set_milestone`), so it works offline; there is no mutation for it.
 
-"Mark as duplicate of" is something else: a relation between two issues that exist, which cancels one.
+"Mark as duplicate of" is something else: a relation between two issues that exist, which gives one the status Duplicate ([triage](triage.md#duplicate)).
 
 ## Several at once
 
-Marked issues can be archived or deleted together from `⌘K`: one mutation per issue, written as one group, and one question for all of a deletion.
+Marked issues can be archived or deleted together from the bar at the bottom (**Archive**, **Delete**) or `⌘K`: one mutation per issue, written as one group, and one question for all of a deletion.
 
 ## In the API and webhooks
 
@@ -58,6 +60,5 @@ Marked issues can be archived or deleted together from `⌘K`: one mutation per 
 
 ## Left out
 
-- Restoring or deleting several issues at once from the trash, and emptying the trash early.
 - REST routes for delete, restore and archive with a token, and the same in MCP.
 - Unarchiving or deleting projects (a separate [open point](../needs-nikodem.md)).

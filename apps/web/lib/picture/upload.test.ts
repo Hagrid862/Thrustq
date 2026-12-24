@@ -32,7 +32,7 @@ describe('uploading a picture (#700)', () => {
 
   it.each([
     ['validation_failed', 400, 'PNG, JPEG or WebP'],
-    ['forbidden', 403, 'Only an owner'],
+    ['forbidden', 403, 'Only owners and admins'],
     ['network_error', 0, 'Couldn’t upload'],
   ] as const)('words a %s answer', async (code, status, words) => {
     api.mockRejectedValue(new ApiRequestError('no', { code, status }));

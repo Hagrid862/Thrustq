@@ -58,10 +58,12 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
       );
     });
 
-    it('knows only the owner and member roles', async () => {
-      await createWorkspaceMember(database.db, { role: 'owner' });
+    it('knows only the owner, admin, member and guest roles', async () => {
+      for (const role of ['owner', 'admin', 'member', 'guest'] as const) {
+        await createWorkspaceMember(database.db, { role });
+      }
       await expectViolation(
-        createWorkspaceMember(database.db, { role: 'admin' as 'owner' }),
+        createWorkspaceMember(database.db, { role: 'superuser' as 'owner' }),
         CHECK,
         'workspace_member_role_check',
       );
@@ -323,7 +325,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the pictures, the files of an issue, the GitHub and Sentry integrations, push subscriptions and the invitation of a sign-in request, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts, the pictures, the files of an issue or a document, the comments and history of a document, its parent, the GitHub and Sentry integrations, push subscriptions and the invitation of a sign-in request, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
@@ -336,6 +338,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('api_token_user_id_user_id_fk', 'c'),
         key('assignment_marker_issue_id_issue_id_fk', 'r'),
         key('assignment_marker_user_id_user_id_fk', 'r'),
+        key('attachment_document_id_document_id_fk', 'c'),
         key('attachment_issue_id_issue_id_fk', 'c'),
         key('attachment_uploader_id_user_id_fk', 'r'),
         key('attachment_workspace_id_workspace_id_fk', 'r'),
@@ -347,6 +350,19 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('comment_search_comment_id_comment_id_fk', 'c'),
         key('cycle_team_fk', 'r'),
         key('cycle_workspace_id_workspace_id_fk', 'r'),
+        key('document_comment_author_id_user_id_fk', 'r'),
+        key('document_comment_document_id_document_id_fk', 'c'),
+        key('document_comment_resolved_by_user_id_fk', 'r'),
+        key('document_comment_workspace_id_workspace_id_fk', 'r'),
+        key('document_creator_id_user_id_fk', 'r'),
+        key('document_deleted_by_user_id_fk', 'r'),
+        key('document_parent_id_document_id_fk', 'n'),
+        key('document_project_id_project_id_fk', 'r'),
+        key('document_team_id_team_id_fk', 'r'),
+        key('document_updated_by_user_id_fk', 'r'),
+        key('document_version_author_id_user_id_fk', 'r'),
+        key('document_version_document_id_document_id_fk', 'c'),
+        key('document_workspace_id_workspace_id_fk', 'r'),
         key('due_notice_issue_id_issue_id_fk', 'r'),
         key('due_notice_user_id_user_id_fk', 'r'),
         key('favorite_user_id_user_id_fk', 'r'),
@@ -357,6 +373,15 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('github_pull_request_workspace_id_workspace_id_fk', 'c'),
         key('group_collapse_user_id_user_id_fk', 'r'),
         key('group_collapse_workspace_id_workspace_id_fk', 'r'),
+        key('initiative_creator_id_user_id_fk', 'r'),
+        key('initiative_owner_id_user_id_fk', 'r'),
+        key('initiative_project_initiative_fk', 'r'),
+        key('initiative_project_project_id_project_id_fk', 'r'),
+        key('initiative_project_workspace_id_workspace_id_fk', 'r'),
+        key('initiative_update_author_id_user_id_fk', 'r'),
+        key('initiative_update_initiative_fk', 'r'),
+        key('initiative_update_workspace_id_workspace_id_fk', 'r'),
+        key('initiative_workspace_id_workspace_id_fk', 'r'),
         key('invitation_accepted_by_id_user_id_fk', 'r'),
         key('invitation_invited_by_id_user_id_fk', 'r'),
         key('invitation_project_fk', 'r'),
@@ -443,6 +468,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('team_lifecycle_settings_by_user_id_fk', 'r'),
         key('team_member_team_id_team_id_fk', 'c'),
         key('team_member_user_id_user_id_fk', 'r'),
+        key('team_parent_fk', 'r'),
         key('team_status_team_fk', 'c'),
         key('team_status_workspace_id_workspace_id_fk', 'r'),
         key('team_workspace_id_workspace_id_fk', 'r'),
@@ -471,8 +497,9 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'api_token USING btree (expires_at)',
         'api_token USING btree (user_id)',
         'assignment_marker USING btree (user_id) WHERE (assignment_seen_at IS NULL)',
+        'attachment USING btree (document_id) WHERE (document_id IS NOT NULL)',
         'attachment USING btree (issue_id)',
-        'attachment USING btree (created_at) WHERE (issue_id IS NULL)',
+        'attachment USING btree (created_at) WHERE ((issue_id IS NULL) AND (document_id IS NULL))',
         'attachment USING btree (workspace_id)',
         'change USING btree (workspace_id, entity, entity_id, seq)',
         'client_mutation_result USING btree (client_id, user_id)',
@@ -481,7 +508,19 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'comment_search USING gin (thrustq_trigram_keys(workspace_id, body))',
         'comment_search USING btree (issue_id)',
         'cycle USING btree (team_id, starts_on)',
+        'document_comment USING btree (document_id)',
+        'document_comment USING btree (workspace_id)',
+        'document USING btree (deleted_at) WHERE (deleted_at IS NOT NULL)',
+        'document USING btree (deleted_root_id) WHERE (deleted_root_id IS NOT NULL)',
+        'document USING btree (parent_id) WHERE (parent_id IS NOT NULL)',
+        'document USING btree (project_id) WHERE (project_id IS NOT NULL)',
+        'document USING btree (team_id) WHERE (team_id IS NOT NULL)',
+        'document_version USING btree (document_id, created_at, id)',
+        'document USING btree (workspace_id)',
         'due_notice USING btree (created_at)',
+        'initiative_project USING btree (project_id)',
+        'initiative_update USING btree (initiative_id)',
+        'initiative USING btree (workspace_id)',
         'invitation USING btree (expires_at)',
         'invitation USING btree (workspace_id) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL))',
         'issue_alias USING btree (issue_id)',
@@ -503,6 +542,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'issue_reminder USING btree (remind_at)',
         'issue_search USING gin (thrustq_trigram_keys(workspace_id, description))',
         'issue_search USING gin (thrustq_trigram_keys(workspace_id, title))',
+        'issue USING btree (sla_breaches_at) WHERE ((sla_completed_at IS NULL) AND (sla_breach_noticed_for IS DISTINCT FROM sla_breaches_at))',
+        'issue USING btree (snoozed_until) WHERE (snoozed_by IS NOT NULL)',
         'issue USING btree (status_id) WHERE (status_id IS NOT NULL)',
         'issue_subscription USING btree (issue_id)',
         'issue_template USING btree (repeat_next) WHERE (repeat_next IS NOT NULL)',
@@ -533,6 +574,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'sign_in_request USING btree (email)',
         'sign_in_request USING btree (expires_at)',
         'team_member USING btree (user_id)',
+        'team USING btree (parent_id)',
         'team USING btree (workspace_id)',
         'webhook_delivery USING btree (created_at)',
         'webhook_delivery USING btree (next_attempt_at) WHERE ((next_attempt_at IS NOT NULL) AND (delivered_at IS NULL))',

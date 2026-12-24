@@ -25,10 +25,12 @@ const FOLLOWING: readonly MutationName[] = ['issue.subscribe', 'issue.unsubscrib
  */
 export function changesArchived(query: Query, name: MutationName, args: object): boolean {
   if (!/^(issue|issue_relation|comment)\./.test(name) || FOLLOWING.includes(name)) return false;
-  const { issue_id, related_issue_id, comment_id, project_id } = args as Partial<
-    Record<'issue_id' | 'related_issue_id' | 'comment_id' | 'project_id', string>
+  const { issue_id, related_issue_id, duplicate_of_id, comment_id, project_id } = args as Partial<
+    Record<'issue_id' | 'related_issue_id' | 'duplicate_of_id' | 'comment_id' | 'project_id', string>
   >;
   if (project_id && archivedProject(query, project_id)) return true;
   const commented = comment_id ? query.row('comment', comment_id)?.issue_id : undefined;
-  return [issue_id, related_issue_id, commented].some((id) => id !== undefined && isArchived(query, id));
+  return [issue_id, related_issue_id, duplicate_of_id, commented].some(
+    (id) => id !== undefined && isArchived(query, id),
+  );
 }

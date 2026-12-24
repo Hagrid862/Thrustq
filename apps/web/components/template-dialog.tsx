@@ -6,11 +6,11 @@ import {
   type EstimateScale,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
-  type IssueStatus,
   MARKDOWN_MAX_LENGTH,
   type RepeatUnit,
   repeatUnitSchema,
   type SyncRow,
+  statusOfIssue,
   TEMPLATE_REPEAT_FROM_MIN,
   TEMPLATE_SUB_ISSUE_LIMIT,
 } from '@thrustq/shared';
@@ -20,6 +20,7 @@ import { assigneeAfterMove } from '../lib/issue/create-issue';
 import { estimateName } from '../lib/issue/estimate';
 import { pickedLabels } from '../lib/issue/label-groups';
 import { uuid7 } from '../lib/local-db/uuid7';
+import { useTeamStatuses } from '../lib/status/use-statuses';
 import {
   personLabel,
   Query,
@@ -37,6 +38,7 @@ import {
   fieldsOf,
   formOf,
   onlyAssignable,
+  onlyKnownStatuses,
   type PresetForm,
   type TemplateForm,
   type TemplateProblems,
@@ -56,7 +58,7 @@ import { PriorityIcon, priorityNames } from './priority-icon';
 import { priorityItems } from './priority-picker';
 import { Select } from './select';
 import { StatusIcon, statusNames } from './status-icon';
-import { statusItems } from './status-picker';
+import { statusPicker } from './status-picker';
 import { TextInput } from './text-input';
 import { Textarea } from './textarea';
 import { Toggle } from './toggle';
@@ -108,6 +110,8 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
   // An archived project can't be picked, but a template still names it until another is.
   const named = useRow('project', form.projectId);
   const projectName = project?.name ?? (named?.archived_at ? `${named.name} (archived)` : undefined);
+  // A workspace template has no team, so it offers the six categories.
+  const teamStatuses = useTeamStatuses(form.teamId);
   // A workspace template's team is known only when it is used, so it presets no estimate here.
   const scale = useRow('team', form.teamId)?.estimate_scale ?? 'none';
 
@@ -135,7 +139,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (sending.current || !online || !engine) return;
-    const result = fieldsOf(onlyAssignable(form, people));
+    const result = fieldsOf(onlyKnownStatuses(onlyAssignable(form, people), teamStatuses));
     if ('problems' in result) {
       setProblems(result.problems);
       return;
@@ -156,7 +160,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
     else setError(problem);
   };
 
-  const chips = { people, myId: identity?.userId, labels, scale };
+  const chips = { people, myId: identity?.userId, labels, scale, teamStatuses };
 
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
@@ -195,7 +199,8 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                       projectId: null,
                       repeats: false,
                       estimate: null,
-                      subIssues: form.subIssues.map((sub) => ({ ...sub, estimate: null })),
+                      statusId: null,
+                      subIssues: form.subIssues.map((sub) => ({ ...sub, estimate: null, statusId: null })),
                     })
                   }
                 >
@@ -392,6 +397,7 @@ function PresetChips({
   myId,
   labels,
   scale,
+  teamStatuses,
 }: {
   name: string;
   preset: PresetForm;
@@ -400,7 +406,13 @@ function PresetChips({
   myId: string | undefined;
   labels: readonly SyncRow<'label'>[];
   scale: EstimateScale;
+  teamStatuses: readonly SyncRow<'team_status'>[];
 }) {
+  const statuses = statusPicker(teamStatuses);
+  const statusRow = preset.status
+    ? statusOfIssue(teamStatuses, { status: preset.status, status_id: preset.statusId })
+    : undefined;
+  const statusName = preset.status ? (statusRow?.name ?? statusNames[preset.status]) : null;
   const assignee = people.find((user) => user.id === preset.assigneeId);
   const chosen = labels.filter((label) => preset.labelIds.includes(label.id));
   const chip = (kind: string, value: string) => `${name}${name ? kind.toLowerCase() : kind}: ${value}`;
@@ -412,15 +424,17 @@ function PresetChips({
       <Picker
         label="Set status"
         placeholder="Set status…"
-        items={[{ value: UNSET, label: 'No status' }, ...statusItems]}
-        value={preset.status ?? UNSET}
+        items={[{ value: UNSET, label: 'No status' }, ...statuses.items]}
+        value={preset.status ? (statusRow?.id ?? preset.status) : UNSET}
         onValueChange={(value) => {
-          if (value !== null) onChange({ status: value === UNSET ? null : (value as IssueStatus) });
+          if (value === UNSET) onChange({ status: null, statusId: null });
+          const choice = statuses.choiceOf(value);
+          if (choice) onChange({ status: choice.category, statusId: choice.id ?? null });
         }}
         trigger={
-          <Button size="small" aria-label={chip('Status', preset.status ? statusNames[preset.status] : 'none')}>
-            {preset.status && <StatusIcon status={preset.status} />}
-            {preset.status ? statusNames[preset.status] : 'Status'}
+          <Button size="small" aria-label={chip('Status', statusName ?? 'none')}>
+            {preset.status && <StatusIcon status={preset.status} name={statusRow?.name} color={statusRow?.color} />}
+            {statusName ?? 'Status'}
           </Button>
         }
       />

@@ -50,6 +50,7 @@ const fieldsOfDraft = (draft: Draft): TemplateFields => ({
   title: draft.title,
   description: draft.description,
   status: draft.status,
+  statusId: draft.statusId ?? null,
   priority: draft.priority,
   estimate: draft.estimate,
   assigneeId: draft.assigneeId,
@@ -75,6 +76,7 @@ export function removeTemplate(query: Query, draft: Draft): Draft {
     title: kept('title'),
     description: kept('description'),
     status: kept('status'),
+    statusId: kept('statusId'),
     priority: kept('priority'),
     estimate: onScale(scaleOf(query, projectId), kept('estimate')),
     assigneeId: assigneeAfterMove(query, projectId, kept('assigneeId')),
@@ -101,6 +103,8 @@ export function applyTemplate(query: Query, userId: string, draft: Draft, templa
     title: template.title || base.title,
     description: template.description || base.description,
     status: template.status ?? base.status,
+    // The create form leaves out a status of another team than the project's.
+    statusId: template.status ? (template.status_id ?? null) : base.statusId,
     priority: template.priority ?? base.priority,
     estimate: onScale(scale, template.estimate) ?? onScale(scale, base.estimate),
     // Only someone who can see the project can be given its issue (F6).
@@ -141,6 +145,7 @@ export function templateSubIssues(
   newId: () => string,
 ): MutationArgs<'issue.create'>[] {
   const scale = scaleOf(query, projectId);
+  const teamId = query.row('project', projectId)?.team_id;
   return template.sub_issues.map((sub) => {
     const estimate = onScale(scale, sub.estimate);
     const assigneeId = assigneeAfterMove(query, projectId, sub.assignee_id);
@@ -152,6 +157,10 @@ export function templateSubIssues(
       title: sub.title,
       ...(sub.description ? { description: sub.description } : {}),
       ...(sub.status ? { status: sub.status } : {}),
+      // A status deleted since, or of another team, is left out: the category stands.
+      ...(sub.status && sub.status_id && query.row('team_status', sub.status_id)?.team_id === teamId
+        ? { status_id: sub.status_id }
+        : {}),
       ...(sub.priority ? { priority: sub.priority } : {}),
       ...(estimate === null ? {} : { estimate }),
       ...(assigneeId ? { assignee_id: assigneeId } : {}),

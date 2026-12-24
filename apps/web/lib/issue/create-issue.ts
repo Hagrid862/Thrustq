@@ -59,6 +59,7 @@ export type TemplateFields = Pick<
   | 'title'
   | 'description'
   | 'status'
+  | 'statusId'
   | 'priority'
   | 'estimate'
   | 'assigneeId'

@@ -336,6 +336,13 @@ export class LocalCopy {
     this.removeWhere('team', (row) => teams.has(row.id as string));
     this.removeWhere('team_member', (row) => teams.has(row.team_id as string));
     this.removeWhere('cycle', (row) => teams.has(row.team_id as string));
+    // A shared view comes with its team, and its project: losing either loses it, as in the web client (#444).
+    this.removeWhere(
+      'saved_view',
+      (row) =>
+        row.shared_with_team_id !== null &&
+        (teams.has(row.shared_with_team_id as string) || projects.has(row.project_id as string)),
+    );
     // A template goes with the project it names, else with its team (#703).
     this.removeWhere(
       'issue_template',
@@ -663,6 +670,7 @@ export function checkActivity(before: World, after: World, actorIds: readonly st
     changed('priority', 'priority_changed');
     changed('assignee_id', 'assignee_changed');
     changed('due_date', 'due_date_changed');
+    changed('estimate', 'estimate_changed');
     changed('parent_id', 'parent_changed');
     changed('project_id', 'moved');
     changed('archived_at', issue.archived_at === null ? 'unarchived' : 'archived');

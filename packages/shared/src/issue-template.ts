@@ -3,6 +3,7 @@
 // creates its issues on the dates of the schedule. Dates are UTC days (`YYYY-MM-DD`).
 import { z } from 'zod';
 import { addDays } from './cycle.js';
+import { estimateSchema } from './estimate.js';
 import { ISSUE_TITLE_MAX_LENGTH } from './issue.js';
 import { issuePrioritySchema } from './issue-priority.js';
 import { issueStatusSchema } from './issue-status.js';
@@ -45,6 +46,7 @@ export const templateSubIssueSchema = z.strictObject({
   description: textSchema,
   status: issueStatusSchema.nullable(),
   priority: issuePrioritySchema.nullable(),
+  estimate: estimateSchema.nullable(),
   assignee_id: uuidSchema.nullable(),
   label_ids: uniqueList(uuidSchema),
 });
@@ -56,14 +58,15 @@ export const templateSubIssueRowSchema = z.object({
   description: z.string(),
   status: issueStatusSchema.nullable(),
   priority: issuePrioritySchema.nullable(),
+  estimate: z.int().nullable(),
   assignee_id: uuidSchema.nullable(),
   label_ids: z.array(uuidSchema),
 });
 
 /**
  * What a person edits of a template. Every field is sent, on create and on update: an update replaces the template.
- * `title` may be empty (the person types it when they use the template); `null` in `status` or `priority` presets
- * nothing.
+ * `title` may be empty (the person types it when they use the template); `null` in `status`, `priority` or `estimate`
+ * presets nothing. An estimate is used where the team's scale has it, else left out.
  */
 const templateFields = {
   name: syncNameSchema,
@@ -71,6 +74,7 @@ const templateFields = {
   description: textSchema,
   status: issueStatusSchema.nullable(),
   priority: issuePrioritySchema.nullable(),
+  estimate: estimateSchema.nullable(),
   assignee_id: uuidSchema.nullable(),
   label_ids: uniqueList(uuidSchema),
   project_id: uuidSchema.nullable(),

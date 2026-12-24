@@ -38,6 +38,7 @@ export function issueSummary(overrides: Record<string, unknown> = {}) {
     parent: null,
     cycle: null,
     due_date: null,
+    estimate: null,
     archived_at: null,
     created_at: at,
     updated_at: at,

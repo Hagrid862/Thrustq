@@ -88,6 +88,7 @@ export const PROPERTY_NAMES: Readonly<Record<DisplayProperty, string>> = {
   project: 'Project',
   cycle: 'Cycle',
   due_date: 'Due date',
+  estimate: 'Estimate',
   sub_issues: 'Sub-issues',
   comments: 'Comments',
   created: 'Created',
@@ -108,8 +109,9 @@ function shownByDefault(property: DisplayProperty, { kind, layout, grouping }: P
     case 'priority':
     case 'id':
     case 'labels':
-    // Rows and cards show a date only where there is one (#702).
+    // Rows and cards show a date and an estimate only where there is one (#702).
     case 'due_date':
+    case 'estimate':
       return true;
     case 'status':
       return layout === 'list' || grouping !== 'status';

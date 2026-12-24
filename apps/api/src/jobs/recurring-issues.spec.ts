@@ -14,6 +14,7 @@ import {
   issueTemplate,
   label,
   project,
+  team,
   workspace,
   workspaceCounter,
 } from '../database/schema.js';
@@ -95,18 +96,22 @@ describe.runIf(hasTestDatabase)('the recurring issues job', () => {
       status: 'todo',
       priority: 'high',
       dueInDays: 2,
+      // On the team's scale; the sub-issue's 4 is not, so it is left out.
+      estimate: 3,
       subIssues: [
         {
           title: 'Collect numbers',
           description: '',
           status: null,
           priority: null,
+          estimate: 4,
           assignee_id: null,
           label_ids: [gone.id],
         },
       ],
     });
     await database.db.update(issueTemplate).set({ assigneeId: w.owner }).where(eq(issueTemplate.id, w.template.id));
+    await database.db.update(team).set({ estimateScale: 'fibonacci' }).where(eq(team.id, w.teamId));
 
     expect(await job.run()).toEqual({ made: 1, skipped: 0 });
     expect(await job.run()).toEqual({ made: 0, skipped: 0 });
@@ -121,9 +126,10 @@ describe.runIf(hasTestDatabase)('the recurring issues job', () => {
       assigneeId: w.owner,
       creatorId: w.member,
       dueDate: '2027-03-17',
+      estimate: 3,
       parentId: null,
     });
-    expect(child).toMatchObject({ title: 'Collect numbers', status: 'backlog', parentId: parent?.id });
+    expect(child).toMatchObject({ title: 'Collect numbers', status: 'backlog', estimate: null, parentId: parent?.id });
     // A label that is gone is left out.
     expect(
       await database.db
@@ -165,7 +171,15 @@ describe.runIf(hasTestDatabase)('the recurring issues job', () => {
       .update(issueTemplate)
       .set({
         subIssues: [
-          { title: 'Step', description: '', status: null, priority: null, assignee_id: null, label_ids: [labelId] },
+          {
+            title: 'Step',
+            description: '',
+            status: null,
+            priority: null,
+            estimate: null,
+            assignee_id: null,
+            label_ids: [labelId],
+          },
         ],
       })
       .where(eq(issueTemplate.id, w.template.id));

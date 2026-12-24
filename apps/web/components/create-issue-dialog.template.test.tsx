@@ -24,6 +24,7 @@ const sub = (title: string, extra: Partial<SyncRow<'issue_template'>['sub_issues
   description: '',
   status: null,
   priority: null,
+  estimate: null,
   assignee_id: null,
   label_ids: [],
   ...extra,
@@ -35,11 +36,13 @@ const release = rows.template(id('e1'), {
   team_id: TEAM,
   project_id: WEBSITE,
   priority: 'high',
+  estimate: 3,
   // Ana is an owner, so she sees every project.
   assignee_id: BEN,
   label_ids: [BUG, GONE],
   due_in_days: 5,
-  sub_issues: [sub('Write notes', { priority: 'low', label_ids: [GONE] }), sub('Tag it')],
+  // The team's scale has no 4, so that sub-issue gets no estimate.
+  sub_issues: [sub('Write notes', { priority: 'low', estimate: 4, label_ids: [GONE] }), sub('Tag it', { estimate: 5 })],
 });
 
 function setup({
@@ -52,7 +55,8 @@ function setup({
   const { engine, mutate } = fakeEngine({ status: 'applied', result: { number: 43 } }, status);
   const store = new Store();
   store.batch((tx) => {
-    tx.replaceConfirmed({ ...issueRows, issue_template });
+    const team = issueRows.team.map((row) => ({ ...row, estimate_scale: 'fibonacci' as const }));
+    tx.replaceConfirmed({ ...issueRows, team, issue_template });
     tx.setStatus('ready');
   });
   render(
@@ -92,6 +96,7 @@ describe('the create form with a template', () => {
     expect((screen.getByRole('textbox', { name: 'Issue title' }) as HTMLInputElement).value).toBe('Ship the release');
     expect(chip('Project: Website')).toBeTruthy();
     expect(chip('Priority: High')).toBeTruthy();
+    expect(chip('Estimate: 3 points')).toBeTruthy();
     expect(chip('Labels: Bug')).toBeTruthy();
     expect(within(dialog()).getByText('Also creates 2 sub-issues.')).toBeTruthy();
     expect(chip(/^Due date: (?!none)/)).toBeTruthy();
@@ -103,6 +108,7 @@ describe('the create form with a template', () => {
       project_id: WEBSITE,
       title: 'Ship the release',
       priority: 'high',
+      estimate: 3,
       assignee_id: BEN,
       label_ids: [BUG],
       due_date: templateDueDate(5),
@@ -114,7 +120,7 @@ describe('the create form with a template', () => {
       title: 'Write notes',
       priority: 'low',
     });
-    expect(tag).toMatchObject({ parent_id: parent?.id, title: 'Tag it' });
+    expect(tag).toMatchObject({ parent_id: parent?.id, title: 'Tag it', estimate: 5 });
   });
 
   it('moves to the team of a team template, and brings nothing once the template is taken off', async () => {

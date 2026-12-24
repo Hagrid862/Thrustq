@@ -1,8 +1,9 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconFlag, IconPlus, IconSquareRounded, IconTag, IconUser, IconX } from '@tabler/icons-react';
+import { IconFlag, IconPlus, IconSquareRounded, IconTag, IconTriangle, IconUser, IconX } from '@tabler/icons-react';
 import {
+  type EstimateScale,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
   type IssueStatus,
@@ -16,6 +17,7 @@ import {
 import { type FormEvent, type ReactNode, type RefObject, useId, useMemo, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { assigneeAfterMove } from '../lib/issue/create-issue';
+import { estimateName } from '../lib/issue/estimate';
 import { pickedLabels } from '../lib/issue/label-groups';
 import { uuid7 } from '../lib/local-db/uuid7';
 import {
@@ -43,6 +45,7 @@ import { sendTemplateChange } from '../lib/template/templates';
 import { assigneeOfValue, assigneeSections } from './assignee-picker';
 import { Avatar } from './avatar';
 import { Button } from './button';
+import { EstimateChoice } from './estimate-picker';
 import { Field } from './field';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
@@ -105,6 +108,8 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
   // An archived project can't be picked, but a template still names it until another is.
   const named = useRow('project', form.projectId);
   const projectName = project?.name ?? (named?.archived_at ? `${named.name} (archived)` : undefined);
+  // A workspace template's team is known only when it is used, so it presets no estimate here.
+  const scale = useRow('team', form.teamId)?.estimate_scale ?? 'none';
 
   const set = (change: Partial<TemplateForm>) => {
     setForm((current) => ({ ...current, ...change }));
@@ -151,7 +156,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
     else setError(problem);
   };
 
-  const chips = { people, myId: identity?.userId, labels };
+  const chips = { people, myId: identity?.userId, labels, scale };
 
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
@@ -183,7 +188,16 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
               <Field label="For">
                 <Select
                   value={form.teamId ?? ''}
-                  onChange={(event) => set({ teamId: event.target.value || null, projectId: null, repeats: false })}
+                  onChange={(event) =>
+                    // Another team may read the same number as another size.
+                    set({
+                      teamId: event.target.value || null,
+                      projectId: null,
+                      repeats: false,
+                      estimate: null,
+                      subIssues: form.subIssues.map((sub) => ({ ...sub, estimate: null })),
+                    })
+                  }
                 >
                   {places.map((place) => (
                     <option key={place.teamId ?? ''} value={place.teamId ?? ''}>
@@ -377,6 +391,7 @@ function PresetChips({
   people,
   myId,
   labels,
+  scale,
 }: {
   name: string;
   preset: PresetForm;
@@ -384,6 +399,7 @@ function PresetChips({
   people: readonly SyncRow<'user'>[];
   myId: string | undefined;
   labels: readonly SyncRow<'label'>[];
+  scale: EstimateScale;
 }) {
   const assignee = people.find((user) => user.id === preset.assigneeId);
   const chosen = labels.filter((label) => preset.labelIds.includes(label.id));
@@ -423,6 +439,23 @@ function PresetChips({
           </Button>
         }
       />
+      {scale !== 'none' && (
+        <EstimateChoice
+          label="Set estimate"
+          scale={scale}
+          value={preset.estimate}
+          onPick={(estimate) => onChange({ estimate })}
+          trigger={
+            <Button
+              size="small"
+              aria-label={chip('Estimate', preset.estimate === null ? 'none' : estimateName(scale, preset.estimate))}
+            >
+              <Icon as={IconTriangle} className="text-text-secondary" />
+              {preset.estimate === null ? 'Estimate' : estimateName(scale, preset.estimate)}
+            </Button>
+          }
+        />
+      )}
       <Picker
         label="Assign to"
         placeholder="Assign to…"

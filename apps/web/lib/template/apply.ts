@@ -1,4 +1,4 @@
-import { addDays, type MutationArgs, type SyncRow } from '@thrustq/shared';
+import { addDays, type EstimateScale, isEstimateOnScale, type MutationArgs, type SyncRow } from '@thrustq/shared';
 import { assigneeAfterMove, type Draft, type TemplateFields } from '../issue/create-issue';
 import { localDay } from '../issue/due-date';
 import { personLabel, type Query, selectMoveTargets } from '../store/query';
@@ -23,6 +23,14 @@ export function templateProject(
   return (ofTeam.find((project) => project.id === triage) ?? ofTeam[0])?.id ?? null;
 }
 
+/** The estimate scale of the team that owns the project. */
+const scaleOf = (query: Query, projectId: string): EstimateScale =>
+  query.row('team', query.row('project', projectId)?.team_id ?? '')?.estimate_scale ?? 'none';
+
+/** The estimate, where the scale has it: an issue takes no other. */
+const onScale = (scale: EstimateScale, estimate: number | null) =>
+  estimate !== null && isEstimateOnScale(scale, estimate) ? estimate : null;
+
 /** The templates the form offers: the ones that lead to a project the person can create in, by name. */
 export function selectUsableTemplates(query: Query, userId: string, projectId: string): SyncRow<'issue_template'>[] {
   return [...query.rows('issue_template')]
@@ -43,6 +51,7 @@ const fieldsOfDraft = (draft: Draft): TemplateFields => ({
   description: draft.description,
   status: draft.status,
   priority: draft.priority,
+  estimate: draft.estimate,
   assigneeId: draft.assigneeId,
   labelIds: draft.labelIds,
   cycleId: draft.cycleId,
@@ -67,6 +76,7 @@ export function removeTemplate(query: Query, draft: Draft): Draft {
     description: kept('description'),
     status: kept('status'),
     priority: kept('priority'),
+    estimate: onScale(scaleOf(query, projectId), kept('estimate')),
     assigneeId: assigneeAfterMove(query, projectId, kept('assigneeId')),
     labelIds: kept('labelIds'),
     cycleId: back ? kept('cycleId') : rest.cycleId,
@@ -83,6 +93,7 @@ export function applyTemplate(query: Query, userId: string, draft: Draft, templa
   const base = removeTemplate(query, draft);
   const projectId = templateProject(query, userId, template, base.projectId) ?? base.projectId;
   const labelIds = liveLabels(query, template.label_ids);
+  const scale = scaleOf(query, projectId);
   const sameTeam = query.row('project', projectId)?.team_id === query.row('project', base.projectId)?.team_id;
   const filled: Draft = {
     ...base,
@@ -91,6 +102,7 @@ export function applyTemplate(query: Query, userId: string, draft: Draft, templa
     description: template.description || base.description,
     status: template.status ?? base.status,
     priority: template.priority ?? base.priority,
+    estimate: onScale(scale, template.estimate) ?? onScale(scale, base.estimate),
     // Only someone who can see the project can be given its issue (F6).
     assigneeId:
       assigneeAfterMove(query, projectId, template.assignee_id) ?? assigneeAfterMove(query, projectId, base.assigneeId),
@@ -113,6 +125,7 @@ export function templateNote(query: Query, from: Draft, to: Draft): string {
   const assignee = to.assigneeId === null && from.assigneeId ? query.row('user', from.assigneeId) : undefined;
   return [
     assignee ? `${personLabel(assignee)} was unassigned: they can't see ${name}.` : '',
+    from.estimate !== null && to.estimate === null ? `The estimate was removed: ${name} doesn't offer it.` : '',
     from.cycleId && to.cycleId === null ? `The cycle was removed: it belongs to another team than ${name}.` : '',
     from.parentId && to.parentId === null ? 'The parent was removed: it is in another project.' : '',
   ]
@@ -127,7 +140,9 @@ export function templateSubIssues(
   { id: parentId, projectId }: { id: string; projectId: string },
   newId: () => string,
 ): MutationArgs<'issue.create'>[] {
+  const scale = scaleOf(query, projectId);
   return template.sub_issues.map((sub) => {
+    const estimate = onScale(scale, sub.estimate);
     const assigneeId = assigneeAfterMove(query, projectId, sub.assignee_id);
     const labelIds = liveLabels(query, sub.label_ids);
     return {
@@ -138,6 +153,7 @@ export function templateSubIssues(
       ...(sub.description ? { description: sub.description } : {}),
       ...(sub.status ? { status: sub.status } : {}),
       ...(sub.priority ? { priority: sub.priority } : {}),
+      ...(estimate === null ? {} : { estimate }),
       ...(assigneeId ? { assignee_id: assigneeId } : {}),
       ...(labelIds.length > 0 ? { label_ids: labelIds } : {}),
     };

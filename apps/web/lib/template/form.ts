@@ -16,6 +16,7 @@ export type PresetForm = {
   description: string;
   status: IssueStatus | null;
   priority: IssuePriority | null;
+  estimate: number | null;
   assigneeId: string | null;
   labelIds: readonly string[];
 };
@@ -41,6 +42,7 @@ export const emptyPreset = (): PresetForm => ({
   description: '',
   status: null,
   priority: null,
+  estimate: null,
   assigneeId: null,
   labelIds: [],
 });
@@ -51,6 +53,7 @@ export function formOf(template: SyncRow<'issue_template'> | null, teamId: strin
     description: string;
     status: IssueStatus | null;
     priority: IssuePriority | null;
+    estimate: number | null;
     assignee_id: string | null;
     label_ids: string[];
   }): PresetForm => ({
@@ -58,6 +61,7 @@ export function formOf(template: SyncRow<'issue_template'> | null, teamId: strin
     description: row.description,
     status: row.status,
     priority: row.priority,
+    estimate: row.estimate,
     assigneeId: row.assignee_id,
     labelIds: row.label_ids,
   });
@@ -80,6 +84,7 @@ const presetFields = (preset: PresetForm) => ({
   description: preset.description,
   status: preset.status,
   priority: preset.priority,
+  estimate: preset.estimate,
   assignee_id: preset.assigneeId,
   label_ids: [...preset.labelIds],
 });

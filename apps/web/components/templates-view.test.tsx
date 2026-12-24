@@ -31,7 +31,17 @@ const templates: SyncRow<'issue_template'>[] = [
     repeat_from: '2027-01-04',
     repeat_next: '2027-01-04',
     repeat_by: ANA,
-    sub_issues: [{ title: 'Notes', description: '', status: null, priority: null, assignee_id: null, label_ids: [] }],
+    sub_issues: [
+      {
+        title: 'Notes',
+        description: '',
+        status: null,
+        priority: null,
+        estimate: null,
+        assignee_id: null,
+        label_ids: [],
+      },
+    ],
   }),
 ];
 
@@ -190,7 +200,15 @@ describe('the templates page', () => {
       ...(templates[1] as SyncRow<'issue_template'>),
       assignee_id: id('ee'),
       sub_issues: [
-        { title: 'Notes', description: '', status: null, priority: null, assignee_id: id('ee'), label_ids: [] },
+        {
+          title: 'Notes',
+          description: '',
+          status: null,
+          priority: null,
+          estimate: null,
+          assignee_id: id('ee'),
+          label_ids: [],
+        },
       ],
     };
     const { user, mutate } = show({ issue_template: [stale] });

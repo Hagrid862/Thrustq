@@ -7,10 +7,10 @@
 A name, and any of:
 
 - a title and a description;
-- a status, a priority, an assignee and labels;
+- a status, a priority, an estimate (team templates only), an assignee and labels;
 - a project (team templates only);
 - "due in N days", counted from the day the issue is made;
-- up to 20 sub-issues, each with a title, a status, a priority, an assignee and labels;
+- up to 20 sub-issues, each with a title, a status, a priority, an estimate, an assignee and labels;
 - a schedule: every 1 to 99 days, weeks, months or years, from a day.
 
 What it leaves empty is not preset. A workspace holds at most 200 templates.
@@ -35,7 +35,7 @@ The create form (`C`) has a **Template** chip once there is a template to use. P
 - "Due in N days" fills in the due date, counted from your today, and can be changed before creating. A repeat counts from its day in UTC.
 - An issue made under a parent gets no sub-issues: a sub-issue can't have its own.
 - With **Create more** on, the next issue is made without the template.
-- An assignee who can't see the project is left out, and so is a label deleted since. The editor drops such an assignee when the template is next saved.
+- An assignee who can't see the project is left out, and so are a label deleted since and an estimate the team's [scale](estimates.md) doesn't have. A repeat does the same. The editor drops such an assignee when the template is next saved.
 - If the template is deleted while the form is open, the form says so before it makes anything.
 
 ## Repeating

@@ -1,4 +1,10 @@
-import { type PushRequest, SYNC_LIMITS, type SyncRow, UNASSIGNED_ISSUE_NUMBER } from '@thrustq/shared';
+import {
+  type PushRequest,
+  type PushResponse,
+  SYNC_LIMITS,
+  type SyncRow,
+  UNASSIGNED_ISSUE_NUMBER,
+} from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyPullChanges,
@@ -121,6 +127,28 @@ describe('the sync engine', () => {
       expect(await settled).toEqual({ status: 'applied', result: { number: 1 } });
       expect(store.row('issue', issueId)?.number).toBe(1);
       expect(store.unique('issueByNumber', `${WEB}:1`)).toBe(issueId);
+    });
+
+    it('tells that the server made an issue without the estimate it was given', async () => {
+      const send = server.send;
+      server.send = async (request, signal) => {
+        const response = (await send(request, signal)) as Extract<PushResponse, { type: 'results' }>;
+        return {
+          ...response,
+          results: response.results.map((result) =>
+            result.status === 'applied' ? { ...result, result: { ...result.result, estimate_dropped: true } } : result,
+          ),
+        };
+      };
+      const onRollback = vi.fn();
+      const { store, engine } = await openTab(server, { onRollback });
+      const issueId = uuid7();
+      await engine.mutate('issue.create', { id: issueId, project_id: WEB, title: 'Sized', estimate: 3 });
+      await engine.push();
+      expect(store.row('issue', issueId)).toMatchObject({ number: 1, estimate: null });
+      expect(onRollback).toHaveBeenCalledWith([
+        expect.objectContaining({ reason: { kind: 'estimate_dropped' }, issue: { id: issueId, key: 'WEB-1' } }),
+      ]);
     });
 
     it('does not apply an online mutation optimistically, only queues it', async () => {

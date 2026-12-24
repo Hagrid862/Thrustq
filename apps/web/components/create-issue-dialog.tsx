@@ -8,9 +8,17 @@ import {
   IconSquareRounded,
   IconTag,
   IconTemplate,
+  IconTriangle,
   IconUser,
 } from '@tabler/icons-react';
-import { cycleLabel, ISSUE_TITLE_MAX_LENGTH, labelColorSchema, MARKDOWN_MAX_LENGTH, nameSchema } from '@thrustq/shared';
+import {
+  cycleLabel,
+  ISSUE_TITLE_MAX_LENGTH,
+  isEstimateOnScale,
+  labelColorSchema,
+  MARKDOWN_MAX_LENGTH,
+  nameSchema,
+} from '@thrustq/shared';
 import { type KeyboardEvent, type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { dueLabel } from '../lib/board/format-due';
 import { cx } from '../lib/cx';
@@ -28,8 +36,10 @@ import {
   titleProblem,
   writeLastProject,
 } from '../lib/issue/create-issue';
+import { estimateName } from '../lib/issue/estimate';
 import { pickedLabels } from '../lib/issue/label-groups';
 import { addRelationArgs } from '../lib/issue/relations';
+import { useEstimateScale } from '../lib/issue/use-estimate-scale';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { matchesShortcut } from '../lib/shortcuts/definitions';
@@ -66,6 +76,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { ParentChip, RelationChips } from './create-issue-links';
 import { cycleSections, NO_CYCLE, useCycleChoices } from './cycle-picker';
 import { DueDateChoice } from './due-date-picker';
+import { EstimateChoice } from './estimate-picker';
 import { Icon } from './icon';
 import { LabelDot } from './label-chip';
 import { labelItems, nextLabelColor } from './labels-picker';
@@ -159,6 +170,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     [cycleChoices.cycles, cycleChoices.today],
   );
   const chosenCycle = cycleChoices.cycles.find((cycle) => cycle.id === draft.cycleId);
+  const scale = useEstimateScale(draft.projectId);
   const created = useRef(new Set<string>());
   const chosenLabels = labels.filter((label) => draft.labelIds.includes(label.id));
   const templateItems = useMemo(() => {
@@ -216,7 +228,11 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     // A cycle belongs to one team (P2): going to a project of another team leaves the cycle behind, and says so.
     const cycleGone =
       draft.cycleId !== null && query.row('cycle', draft.cycleId)?.team_id !== query.row('project', next.id)?.team_id;
+    // An estimate the new team's scale doesn't offer is left behind too.
+    const nextScale = query.row('team', query.row('project', next.id)?.team_id ?? '')?.estimate_scale ?? 'none';
+    const estimate = draft.estimate !== null && isEstimateOnScale(nextScale, draft.estimate) ? draft.estimate : null;
     const notes = [
+      estimate === draft.estimate ? '' : `The estimate was removed: ${next.name} doesn't offer it.`,
       assigneeId === draft.assigneeId || !assignee
         ? ''
         : `${personLabel(assignee)} was unassigned: they can't see ${next.name}.`,
@@ -225,7 +241,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
       draft.parentId === null ? '' : 'The parent was removed: it is in another project.',
     ];
     setNote(notes.filter(Boolean).join(' '));
-    set({ projectId: next.id, assigneeId, cycleId: cycleGone ? null : draft.cycleId, parentId: null });
+    set({ projectId: next.id, assigneeId, cycleId: cycleGone ? null : draft.cycleId, estimate, parentId: null });
   };
 
   const pickAssignee = (value: string | null) => {
@@ -283,13 +299,18 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
       // be made without it, and a duplicate canceled with nothing saying of what.
       const parentGone = draft.parentId !== null && parentId === null;
       const relationGone = relations.length < draft.relations.length;
-      if (parentGone || relationGone) {
+      // The team may have changed its scale while the form was open: the server would refuse the whole issue. With
+      // estimates off the chip is gone, which says it.
+      const estimate = draft.estimate !== null && isEstimateOnScale(scale, draft.estimate) ? draft.estimate : null;
+      const estimateGone = scale !== 'none' && estimate !== draft.estimate;
+      if (parentGone || relationGone || estimateGone) {
         const notes = [
+          estimateGone ? 'The estimate was removed: the team’s scale changed.' : '',
           parentGone ? 'The parent was removed: a sub-issue can no longer go under it.' : '',
           relationGone ? 'A relation was removed: its issue can no longer be related.' : '',
         ];
         setNote(notes.filter(Boolean).join(' '));
-        set({ parentId, relations });
+        set({ parentId, relations, estimate });
         return;
       }
       // The same for a template deleted or out of reach meanwhile: its sub-issues can't be made any more.
@@ -308,6 +329,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
           {
             ...draft,
             cycleId: chosenCycle ? draft.cycleId : null,
+            estimate,
             parentId,
             status: duplicate ? 'canceled' : draft.status,
             // A label deleted or merged while the form was open is left out, not a reason to refuse the issue.
@@ -628,6 +650,27 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                       {...picker('cycle')}
                     />
                   )}
+                  {scale !== 'none' && (
+                    <EstimateChoice
+                      label="Set estimate"
+                      scale={scale}
+                      value={draft.estimate}
+                      onPick={(estimate) => set({ estimate })}
+                      trigger={
+                        <Button
+                          size="small"
+                          aria-label={chipName(
+                            'Estimate',
+                            draft.estimate === null ? 'none' : estimateName(scale, draft.estimate),
+                          )}
+                        >
+                          <Icon as={IconTriangle} className="text-text-secondary" />
+                          {draft.estimate === null ? 'Estimate' : estimateName(scale, draft.estimate)}
+                        </Button>
+                      }
+                      {...picker('estimate')}
+                    />
+                  )}
                   <DueDateChoice
                     label="Set due date"
                     value={draft.dueDate}
@@ -716,7 +759,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   );
 }
 
-type PickerName = 'project' | 'status' | 'priority' | 'assignee' | 'labels' | 'cycle' | 'due' | 'template';
+type PickerName = 'project' | 'status' | 'priority' | 'assignee' | 'labels' | 'cycle' | 'estimate' | 'due' | 'template';
 
 /** The template picker's row that takes the template off again. */
 const NO_TEMPLATE = 'none';

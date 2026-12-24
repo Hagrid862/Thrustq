@@ -39,12 +39,14 @@ const fields = (overrides: Record<string, unknown> = {}) => ({
   label_ids: [] as string[],
   project_id: null,
   due_in_days: null,
+  estimate: null,
   sub_issues: [],
   repeat: null,
   ...overrides,
 });
 
 const sub = (overrides: Record<string, unknown> = {}) => ({
+  estimate: null,
   title: 'Write the notes',
   description: '',
   status: null,

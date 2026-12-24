@@ -60,6 +60,7 @@ describe('nextDraft', () => {
       description: 'How',
       priority: 'high',
       dueDate: '2026-12-31',
+      estimate: 3,
       relations: [{ action: 'related', issueId: id('d2') }],
     };
     expect(nextDraft(draft)).toEqual({ ...draft, title: '', description: '', relations: [] });
@@ -96,6 +97,7 @@ describe('createArgs', () => {
         labelIds: [id('e1'), id('e2')],
         cycleId: id('e3'),
         dueDate: '2026-12-31',
+        estimate: 5,
         parentId: id('d1'),
         // Sent after the issue, as mutations of their own.
         relations: [{ action: 'related', issueId: id('d2') }],
@@ -113,6 +115,7 @@ describe('createArgs', () => {
       label_ids: [id('e1'), id('e2')],
       cycle_id: id('e3'),
       due_date: '2026-12-31',
+      estimate: 5,
       parent_id: id('d1'),
     });
   });

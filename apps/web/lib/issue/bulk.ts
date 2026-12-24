@@ -51,6 +51,16 @@ export function dueDateRequests(issues: readonly Issue[], dueDate: string | null
     }));
 }
 
+/** `null` takes the estimate off. */
+export function estimateRequests(issues: readonly Issue[], estimate: number | null): BulkRequest[] {
+  return issues
+    .filter((issue) => issue.estimate !== estimate)
+    .map((issue) => ({
+      issueId: issue.id,
+      request: { name: 'issue.set_estimate', args: { issue_id: issue.id, estimate } },
+    }));
+}
+
 /** `null` takes the issues out of their cycle. */
 export function cycleRequests(issues: readonly Issue[], cycleId: string | null): BulkRequest[] {
   return issues

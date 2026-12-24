@@ -23,6 +23,7 @@ import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
 import { TeamCycleSettings } from './team-cycle-settings';
+import { TeamEstimateSettings } from './team-estimate-settings';
 import { TeamGitAutomation } from './team-git-automation';
 import { TeamLifecycleSettings } from './team-lifecycle-settings';
 
@@ -209,6 +210,7 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
           )}
         </section>
         <TeamCycleSettings teamId={teamId} />
+        <TeamEstimateSettings teamId={teamId} />
         <TeamLifecycleSettings teamId={teamId} />
         <TeamGitAutomation teamId={teamId} />
       </ShellContent>

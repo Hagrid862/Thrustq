@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { isClosedStatus, isEstimateOnScale } from '@thrustq/shared';
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { claimAttachments } from '../../attachment/claim.js';
 import { isAnyUuid } from '../../database/database.js';
 import {
   activityEventRef,
@@ -203,6 +204,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
     .onConflictDoNothing()
     .returning({ id: issue.id });
   if (created.length === 0) throw new MutationRejection('id_conflict', 'This id is already in use');
+  // Files added in the form before the issue was made.
+  await claimAttachments(tx, actor, id, args.description ?? '');
 
   const [alias] = await tx
     .insert(issueAlias)

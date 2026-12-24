@@ -1,4 +1,4 @@
-// The data half of `0049_team-statuses` (#714): a database with teams and issues from before it keeps every issue's
+// The data half of `0050_team-statuses` (#714): a database with teams and issues from before it keeps every issue's
 // `status`, gets each team its six statuses and every issue the one of its category.
 import { randomBytes } from 'node:crypto';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -9,7 +9,7 @@ import { createPool, databaseUrl, withAdminConnection } from '../test/postgres.j
 import { migrateSchema, migrationsFolder } from './migrate.js';
 
 const config = inject('testDatabase');
-const TAG = '0049_team-statuses';
+const TAG = '0050_team-statuses';
 
 describe.runIf(config)('the migration to team statuses', { timeout: 60_000 }, () => {
   const adminUrl = config?.adminUrl ?? '';

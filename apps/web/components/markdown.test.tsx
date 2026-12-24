@@ -130,6 +130,38 @@ describe('Markdown', () => {
     expect(screen.getByRole('link', { name: 'https://x.test/y.png' })).toBeTruthy();
   });
 
+  it('shows an attached image in place, and offers any other attachment as a download', () => {
+    const image = '/api/attachments/0192f000-0000-7000-8000-000000000001';
+    const file = '/api/attachments/0192f000-0000-7000-8000-000000000002';
+    const container = renderMarkdown(`![shot](${image})\n\n[log.txt](${file})`);
+    const shown = screen.getByRole('img', { name: 'shot' });
+    expect(shown.getAttribute('src')).toBe(image);
+    expect(shown.closest('a')?.getAttribute('href')).toBe(image);
+    expect(screen.getByRole('link', { name: 'log.txt' }).hasAttribute('download')).toBe(true);
+    expect(container.querySelectorAll('img')).toHaveLength(1);
+  });
+
+  it('keeps an attached image inside a link as part of that link', () => {
+    const image = '/api/attachments/0192f000-0000-7000-8000-000000000001';
+    const container = renderMarkdown(`[![shot](${image})](https://example.com)`);
+    expect(container.querySelectorAll('a')).toHaveLength(1);
+    expect(container.querySelector('a img')).not.toBeNull();
+  });
+
+  it('loads no image from anywhere else, however close the address looks', () => {
+    const id = '0192f000-0000-7000-8000-000000000001';
+    const container = renderMarkdown(
+      [
+        `![a](https://evil.test/api/attachments/${id})`,
+        `![b](//evil.test/api/attachments/${id})`,
+        `![c](/api/attachments/${id}/../../x)`,
+        `![d](/api/attachments/${id}?x=1)`,
+        '![e](/api/workspaces)',
+      ].join(' '),
+    );
+    expect(container.querySelector('img')).toBeNull();
+  });
+
   it('shows footnotes as the text that was written', () => {
     const container = renderMarkdown('Claim[^1].\n\n[^1]: Source.');
     expect(container.textContent).toContain('Claim[^1].');

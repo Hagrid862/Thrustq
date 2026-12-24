@@ -3,6 +3,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import {
   IconCalendar,
+  IconPaperclip,
   IconPlus,
   IconRefresh,
   IconSquareRounded,
@@ -20,6 +21,7 @@ import {
   nameSchema,
 } from '@thrustq/shared';
 import { type KeyboardEvent, type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useAttach } from '../lib/attachment/use-attach';
 import { dueLabel } from '../lib/board/format-due';
 import { cx } from '../lib/cx';
 import { cycleRange } from '../lib/cycle/cycles';
@@ -78,9 +80,10 @@ import { cycleSections, NO_CYCLE, useCycleChoices } from './cycle-picker';
 import { DueDateChoice } from './due-date-picker';
 import { EstimateChoice } from './estimate-picker';
 import { Icon } from './icon';
+import { IconButton } from './icon-button';
 import { LabelDot } from './label-chip';
 import { labelItems, nextLabelColor } from './labels-picker';
-import { MarkdownEditor } from './markdown-editor';
+import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
@@ -141,6 +144,10 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const sending = useRef(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  // Files added before the issue exists are the person's own until its description takes them (#701).
+  const attach = useAttach({ workspaceId: identity?.workspaceId });
+  const files = useRef<MarkdownEditorFiles>(null);
+  const uploading = useRef(false);
   const focusDescription = useRef(false);
   /** A project was picked, not `Esc`: the collapsed form's focus goes back to the title, where `Enter` creates. */
   const projectPicked = useRef(false);
@@ -283,6 +290,10 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
 
   const submit = async () => {
     if (sending.current || inert || confirming) return;
+    if (uploading.current) {
+      toast('Wait for the file to finish attaching.');
+      return;
+    }
     sending.current = true;
     const id = uuid7();
     const prefix = project?.prefix ?? '';
@@ -478,6 +489,11 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
               />
               {expanded && (
                 <MarkdownEditor
+                  attach={attach}
+                  filesRef={files}
+                  onUploadingChange={(next) => {
+                    uploading.current = next;
+                  }}
                   ref={descriptionRef}
                   aria-label="Description"
                   placeholder="Add a description…"
@@ -707,6 +723,14 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                   <Button variant="text" size="small" shortcut="add-details" onClick={expand}>
                     Add details
                   </Button>
+                )}
+                {expanded && attach && canEdit && (
+                  <IconButton
+                    size="small"
+                    icon={IconPaperclip}
+                    label="Attach a file"
+                    onClick={() => files.current?.choose()}
+                  />
                 )}
                 <Button
                   variant="primary"

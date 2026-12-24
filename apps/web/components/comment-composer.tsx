@@ -1,7 +1,9 @@
 'use client';
 
+import { IconPaperclip } from '@tabler/icons-react';
 import { bodySchema, MARKDOWN_MAX_LENGTH } from '@thrustq/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAttach } from '../lib/attachment/use-attach';
 import { useFindIssues } from '../lib/editor/issue-options';
 import {
   addPendingPost,
@@ -22,8 +24,9 @@ import { useNotReady } from '../lib/sync/use-not-ready';
 import { toast } from '../lib/toast';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { Button } from './button';
+import { IconButton } from './icon-button';
 import { useParseAhead } from './markdown';
-import { MarkdownEditor } from './markdown-editor';
+import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
 import { MentionMarkdown } from './mention-markdown';
 import { NotReadyLine } from './not-ready-line';
 
@@ -54,6 +57,10 @@ export function CommentComposer({ issueId, archived = false, parentId, request, 
   const { canEdit, mutate } = useIssueMutation();
   const mentionPeople = useIssueMentionPeople(issueId);
   const findIssues = useFindIssues();
+  const attach = useAttach({ issueId });
+  const files = useRef<MarkdownEditorFiles>(null);
+  /** A comment sent now would leave the file that is on its way behind. */
+  const uploading = useRef(false);
   const owner = useMemo(
     () =>
       identity
@@ -221,6 +228,10 @@ export function CommentComposer({ issueId, archived = false, parentId, request, 
   const post = useCallback(async () => {
     const body = textRef.current;
     if (!writable || body.trim() === '') return;
+    if (uploading.current) {
+      toast('Wait for the file to finish attaching.');
+      return;
+    }
     if (!bodySchema.safeParse(body).success) {
       toast(`A comment can’t be longer than ${MARKDOWN_MAX_LENGTH.toLocaleString('en-US')} characters.`);
       return;
@@ -282,6 +293,11 @@ export function CommentComposer({ issueId, archived = false, parentId, request, 
         findIssues={findIssues}
         preview={MentionMarkdown}
         headingLevel={3}
+        attach={attach}
+        filesRef={files}
+        onUploadingChange={(next) => {
+          uploading.current = next;
+        }}
       />
       <div className="flex items-center justify-end gap-12">
         {/* Two lines on a narrow screen: the negative margin keeps the row as tall as its button, so nothing moves. */}
@@ -290,6 +306,9 @@ export function CommentComposer({ issueId, archived = false, parentId, request, 
           <p role="status" className="min-w-0 flex-1 text-small text-text-secondary">
             {notice}
           </p>
+        )}
+        {attach && writable && (
+          <IconButton icon={IconPaperclip} label="Attach a file" onClick={() => files.current?.choose()} />
         )}
         {onCancel && (
           <Button variant="text" onClick={cancel}>

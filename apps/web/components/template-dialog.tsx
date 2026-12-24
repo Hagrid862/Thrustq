@@ -273,6 +273,8 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                       aria-label={`Sub-issue ${index + 1} title`}
                       placeholder="Sub-issue title"
                       autoComplete="off"
+                      // A row just added takes the cursor; the ones the template came with don't.
+                      autoFocus={sub.key > (template?.sub_issues.length ?? 0)}
                       maxLength={ISSUE_TITLE_MAX_LENGTH}
                       value={sub.title}
                       onChange={(event) => setSub(sub.key, { title: event.target.value })}

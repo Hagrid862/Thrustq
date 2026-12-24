@@ -55,6 +55,11 @@ export const routes = {
   /** The person's notifications (P7 to P11, #436). */
   inbox: (workspace: string) => `/${segment(workspace)}/inbox`,
   myIssues: (workspace: string) => `/${segment(workspace)}/my-issues`,
+  /** The archived issues, and the deleted ones that can still be restored (#697). */
+  archive: (workspace: string) => `/${segment(workspace)}/archive`,
+  trash: (workspace: string) => `/${segment(workspace)}/trash`,
+  /** The workspace's labels and label groups (#697): every member has the page. */
+  labels: (workspace: string) => `/${segment(workspace)}/labels`,
   team: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}`,
   teamSettings: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/settings`,
   /** A team's cycle by its number (P1, #427): its issues, list or board, with dates and progress. */
@@ -68,6 +73,8 @@ export const routes = {
   projectOverview: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}/overview`,
   /** Every project the person can see, with sorting and filtering (#696). */
   projects: (workspace: string) => `/${segment(workspace)}/projects`,
+  /** Search issues and projects, with filters and recent searches (#706). `?q=` carries the words. */
+  search: (workspace: string) => `/${segment(workspace)}/search`,
   issue: (workspace: string, issue: string) => `/${segment(workspace)}/issue/${segment(issue)}`,
   /** A saved view (F19, #129): personal, so the address only opens for the person who made it. */
   view: (workspace: string, viewId: string) => `/${segment(workspace)}/views/${segment(viewId)}`,
@@ -82,6 +89,8 @@ export const routes = {
   tokens: (workspace: string) => `/${segment(workspace)}/settings/tokens`,
   /** The workspace's webhooks, their delivery log, test events and redeliveries (#446): owners only. */
   webhooks: (workspace: string) => `/${segment(workspace)}/settings/webhooks`,
+  /** The GitHub integration and the branch name format (#693): owners only. */
+  github: (workspace: string) => `/${segment(workspace)}/settings/github`,
   /** The person's own notification switches for the workspace (#442): every member has the page. */
   notifications: (workspace: string) => `/${segment(workspace)}/settings/notifications`,
 } as const;
@@ -104,6 +113,9 @@ export const routePatterns: Record<RouteName, string> = {
   workspace: '/[workspace]',
   inbox: '/[workspace]/inbox',
   myIssues: '/[workspace]/my-issues',
+  archive: '/[workspace]/archive',
+  trash: '/[workspace]/trash',
+  labels: '/[workspace]/labels',
   team: '/[workspace]/team/[teamId]',
   teamSettings: '/[workspace]/team/[teamId]/settings',
   cycle: '/[workspace]/team/[teamId]/cycle/[number]',
@@ -112,6 +124,7 @@ export const routePatterns: Record<RouteName, string> = {
   projectSettings: '/[workspace]/project/[prefix]/settings',
   projectOverview: '/[workspace]/project/[prefix]/overview',
   projects: '/[workspace]/projects',
+  search: '/[workspace]/search',
   issue: '/[workspace]/issue/[issue]',
   view: '/[workspace]/views/[viewId]',
   settings: '/[workspace]/settings',
@@ -120,5 +133,6 @@ export const routePatterns: Record<RouteName, string> = {
   sessions: '/[workspace]/settings/sessions',
   tokens: '/[workspace]/settings/tokens',
   webhooks: '/[workspace]/settings/webhooks',
+  github: '/[workspace]/settings/github',
   notifications: '/[workspace]/settings/notifications',
 };

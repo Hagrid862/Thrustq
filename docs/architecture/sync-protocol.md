@@ -193,18 +193,18 @@ Synced entities and the columns sent. Types follow the [data model](data-model.m
 
 | `entity` | Scope | Columns |
 | --- | --- | --- |
-| `workspace` | workspace | `id`, `name`, `slug`, `created_at`, `updated_at` |
-| `user` | workspace | `id`, `email`, `name` only |
+| `workspace` | workspace | `id`, `name`, `slug`, `logo_id` (#700), `delete_after` (#700), `created_at`, `updated_at` |
+| `user` | workspace | `id`, `email`, `name`, `avatar_id` (#700) only |
 | `workspace_member` | workspace | `id`, `workspace_id`, `user_id`, `role`, `removed_at`, `created_at`, `updated_at` |
-| `label` | workspace | `id`, `workspace_id`, `name`, `color`, `created_at`, `updated_at` |
-| `team` | team | `id`, `workspace_id`, `name`, `default_project_id`, `cycles_enabled`, `cycle_length_weeks`, `cycle_start_weekday`, `cycle_settings_by`, `cycle_cooldown_weeks`, `cycle_auto_add`, `created_at`, `updated_at` |
+| `label` | workspace | `id`, `workspace_id`, `name`, `color`, `description`, `parent_id`, `is_group` ([labels](../product/labels.md)), `created_at`, `updated_at` |
+| `team` | team | `id`, `workspace_id`, `name`, `default_project_id`, `cycles_enabled`, `cycle_length_weeks`, `cycle_start_weekday`, `cycle_settings_by`, `cycle_cooldown_weeks`, `cycle_auto_add`, `auto_close_months`, `auto_archive_months`, `lifecycle_settings_by`, `created_at`, `updated_at` |
 | `cycle` | team | `id`, `workspace_id`, `team_id`, `number`, `name`, `starts_on`, `ends_on`, `description`, `created_at` |
 | `team_member` | team | `id`, `team_id`, `user_id`, `created_at` |
 | `project` | project | `id`, `workspace_id`, `team_id`, `name`, `prefix`, `access`, `archived_at`, `description`, `icon`, `color`, `status`, `priority`, `lead_id`, `start_date`, `target_date`, `created_at`, `updated_at`. **Not** `next_issue_number` |
 | `project_member` | project | `id`, `project_id`, `user_id`, `created_at` |
 | `milestone` | project | All columns |
 | `project_update` | project | All columns |
-| `issue` | project | All columns, `cycle_id` ([cycles](../product/cycles.md), P2) and `milestone_id` included |
+| `issue` | project | All columns, `cycle_id` ([cycles](../product/cycles.md), P2) `milestone_id` and `archived_at` included. **Not** `deleted_at`, `deleted_by` or `detached_parent_id`: an issue in the trash is not sent at all |
 | `issue_alias` | project, plus `ref_project_id` when `project_id` differs from the issue's | All columns |
 | `issue_label` | project | All columns |
 | `issue_relation` | project, plus `ref_project_id` when the project of `related_issue_id` differs from that of `issue_id` | All columns |
@@ -218,8 +218,11 @@ Synced entities and the columns sent. Types follow the [data model](data-model.m
 | `issue_subscription` | user and project | All columns |
 | `notification_preference` | user | All columns |
 | `group_collapse` | user | All columns |
+| `favorite` | user ([decision 67](#decisions-made-here)) | All columns |
 | `issue_git_link` | project | All columns |
 | `git_settings` | workspace | All columns |
+
+**An issue in the trash** ([issue lifecycle](../product/issue-lifecycle.md)) is in no scope. A snapshot leaves it and every row under it out, and any change written for one of those rows while the issue is in the trash is a `delete`, whatever wrote it. So no client gets a deleted issue back, from any pull.
 
 The scope of a row under an issue is always the issue's **current** project. Taking an issue number (`project.next_issue_number`) is not a change of the `project` row: it doesn't touch `updated_at` and writes no `change`, so creating or moving an issue doesn't re-send its project. Not synced: `sign_in_request`, `session`, `rate_limit_counter`, `invitation`, `workspace_counter`, `change`, `client_mutation_result`, `api_token`, `webhook`, `webhook_delivery`, `github_integration`, `github_pull_request`, `team_git_automation`, `issue_search`, `comment_search`.
 
@@ -279,8 +282,8 @@ A first sync (`cursor: null`) answers the same shape. Ben's, shortened to one ro
     "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c3"]
   },
   "changes": [
-    { "entity": "workspace", "id": "01939000-0000-7000-8000-000000000001", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-000000000001", "name": "Acme", "slug": "acme", "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
-    { "entity": "user", "id": "01939000-0000-7000-8000-0000000000a2", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000a2", "email": "ben@example.com", "name": "Ben" } },
+    { "entity": "workspace", "id": "01939000-0000-7000-8000-000000000001", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-000000000001", "name": "Acme", "slug": "acme", "logo_id": null, "delete_after": null, "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
+    { "entity": "user", "id": "01939000-0000-7000-8000-0000000000a2", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000a2", "email": "ben@example.com", "name": "Ben", "avatar_id": null } },
     { "entity": "workspace_member", "id": "01939000-0000-7000-8000-0000000000a5", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000a5", "workspace_id": "01939000-0000-7000-8000-000000000001", "user_id": "01939000-0000-7000-8000-0000000000a2", "role": "member", "removed_at": null, "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
     { "entity": "label", "id": "01939000-0000-7000-8000-0000000000f1", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000f1", "workspace_id": "01939000-0000-7000-8000-000000000001", "name": "Bug", "color": "red", "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
     { "entity": "team", "id": "01939000-0000-7000-8000-0000000000b1", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000b1", "workspace_id": "01939000-0000-7000-8000-000000000001", "name": "Web", "default_project_id": "01939000-0000-7000-8000-0000000000c1", "cycles_enabled": false, "cycle_length_weeks": 2, "cycle_start_weekday": 1, "cycle_settings_by": null, "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
@@ -500,13 +503,20 @@ Issues, comments, labels, markers:
 | `issue.set_cycle` | `issue_id: uuid`, `cycle_id: uuid \| null` | `{}` |
 | `issue.set_milestone` | `issue_id: uuid`, `milestone_id: uuid \| null` | `{}` |
 | `issue.move` | `issue_id: uuid`, `project_id: uuid` | `{ "number": integer }`, the number in the new project |
+| `issue.delete` | `issue_id: uuid` | `{}` |
+| `issue.restore` (online) | `issue_id: uuid` | `{}` |
+| `issue.archive` | `issue_id: uuid` | `{}` |
+| `issue.unarchive` | `issue_id: uuid` | `{}` |
 | `comment.create` | `id: uuid7`, `issue_id: uuid`, `body: body`, `parent_id?: uuid \| null` (a reply) | `{}` |
 | `comment.edit` | `comment_id: uuid`, `body: body` | `{}` |
 | `comment.delete` | `comment_id: uuid` | `{}` |
 | `comment.set_resolved` | `comment_id: uuid`, `resolved: boolean` | `{}` |
 | `reaction.add` | `id: uuid7`, `issue_id: uuid`, `comment_id?: uuid \| null` (none: the description), `emoji: emoji` | `{}` |
 | `reaction.remove` | `issue_id: uuid`, `comment_id?: uuid \| null`, `emoji: emoji` | `{}` |
-| `label.create` | `id: uuid7`, `name: name`, `color: color` | `{}` |
+| `label.create` | `id: uuid7`, `name: name`, `color: color`, `description?`, `parent_id?: uuid \| null`, `is_group?: boolean` (a group has no parent) | `{}` |
+| `label.update` (online) | `label_id: uuid`, and at least one of `name?`, `color?`, `description?`, `parent_id?: uuid \| null` | `{}` |
+| `label.delete` (online, owners) | `label_id: uuid` | `{}` |
+| `label.merge` (online, owners) | `label_id: uuid`, `into_label_id: uuid` | `{}` |
 | `assignment.mark_seen` | `issue_id: uuid` | `{}` |
 | `assignment.mark_all_seen` | none: `{}` | `{}` |
 
@@ -521,6 +531,9 @@ Notifications (the person's own rows, offline):
 | `issue.unsubscribe` | `issue_id: uuid` | `{}` |
 | `notification_preference.set` | `type: "assigned" \| "mentioned" \| "commented" \| "status_changed" \| "reacted"`, and at least one of `in_app?: boolean`, `email?: boolean` | `{}` |
 | `preference.set_group_collapsed` | `status: status`, `collapsed: boolean` | `{}` |
+| `favorite.add` | `kind: "issue" \| "project" \| "view" \| "cycle"`, `target_id: uuid` | `{}` |
+| `favorite.remove` | `kind`, `target_id` | `{}` |
+| `favorite.move` | `kind`, `target_id`, `before_target_id: uuid \| null` | `{}` |
 
 Saved views:
 
@@ -550,11 +563,14 @@ Project overview, milestones and updates (anyone who can see the project, online
 | `project_update.edit` | `project_update_id: uuid`, and at least one of `health?`, `body?` (the author only) | `{}` |
 | `project_update.delete` | `project_update_id: uuid` (the author, or an owner) | `{}` |
 
-Workspace, teams, projects, members (owners only, online):
+Workspace, teams, projects, members (online; owners only, except `workspace.leave`, which is any member's):
 
 | Mutation | `args` | `result` |
 | --- | --- | --- |
 | `workspace.rename` | `name: name` (the workspace is `workspace_id` of the push) | `{}` |
+| `workspace.delete` (#700) | `name: string` (at most 200 characters): the workspace's name, as typed | `{}` |
+| `workspace.restore` (#700) | none | `{}` |
+| `workspace.leave` (#700) | none | `{}` |
 | `workspace_member.set_role` | `user_id: uuid`, `role: role` | `{}` |
 | `workspace_member.remove` | `user_id: uuid` | `{}` |
 | `team.create` | `id: uuid7`, `name: name`, `default_project: { "id": uuid7, "prefix": prefix }`, `member_ids: uuid[]` | `{}` |
@@ -562,6 +578,7 @@ Workspace, teams, projects, members (owners only, online):
 | `team_member.add` | `team_id: uuid`, `user_id: uuid` | `{}` |
 | `team_member.remove` | `team_id: uuid`, `user_id: uuid` | `{}` |
 | `team.set_cycle_settings` | `team_id: uuid`, and at least one of `cycles_enabled?: boolean`, `cycle_length_weeks?: 1..8`, `cycle_start_weekday?: 0..6` | `{}` |
+| `team.set_lifecycle_settings` | `team_id: uuid`, and at least one of `auto_close_months?`, `auto_archive_months?`: `1`, `3`, `6`, `9`, `12` or `null` (off) | `{}` |
 | `cycle.rename` | `cycle_id: uuid`, `name: name \| null` | `{}` |
 | `team.set_cycle_options` | `team_id: uuid`, and at least one of `cooldown_weeks?: 0..4`, `auto_add?: boolean` | `{}` |
 | `cycle.set_description` | `cycle_id: uuid`, `description: text` | `{}` |
@@ -598,7 +615,7 @@ These are `applied` with `{}` (or their usual result) and write no `change` and 
 
 - Setting a field to the value it already has (`issue.set_status` to the current status, and so on).
 - `issue.set_cycle` to the cycle the issue already has, or to `null` for an issue in no cycle. It is checked after the issue and the cycle are found and the project isn't archived, so it hides nothing.
-- `issue.add_label` of a label the issue has; `issue.remove_label` of one it doesn't have.
+- `issue.add_label` of a label the issue has; `issue.remove_label` of one it doesn't have. `label.update` that changes nothing.
 - `issue.set_parent` to the parent the issue already has, or to `null` for a top-level issue. It is checked after the issue and the parent are found and the project isn't archived, so it hides nothing.
 - `issue_relation.add` of a relation that exists (also one added at the same moment by someone else); `issue_relation.remove` of one that is not there. Both are checked after the issues are found, so they hide nothing.
 - `comment.delete` of a comment that is already deleted, when the person was its author (two devices deleting the same comment).
@@ -607,9 +624,11 @@ These are `applied` with `{}` (or their usual result) and write no `change` and 
 - `assignment.mark_seen` when the person has no unseen marker on the issue; `assignment.mark_all_seen` with none.
 - `team_member.add` / `project_member.add` of a current member; `team_member.remove` / `project_member.remove` of a non-member.
 - `workspace_member.set_role` to the role the person already has; `workspace_member.remove` of a former member.
+- `workspace.delete` of a workspace already scheduled for deletion (the date doesn't move); `workspace.restore` of one that isn't.
 - `user.set_name` with the name the person already has.
 - `team.set_cycle_settings` that leaves every setting as it is; `cycle.rename` to the name the cycle already has; `team.set_cycle_options`, `cycle.set_description` and `cycle.set_dates` that change nothing.
 - `project.set_overview`, `milestone.update` and `project_update.edit` that leave every value as it is; `issue.set_milestone` to the milestone the issue has; `project.unarchive` of a project that is not archived.
+- `issue.delete` of an issue in the trash already; `issue.restore` of one that isn't; `issue.archive` of an archived one and `issue.unarchive` of one that isn't; `team.set_lifecycle_settings` that changes nothing.
 
 ## Rejection codes
 
@@ -618,7 +637,7 @@ A rejected result is stored and final. Every rejection rolls the mutation back o
 | Code | When | Client does |
 | --- | --- | --- |
 | `unknown_mutation` | The server doesn't know the name: too new for this server, or retired | Notice "Couldn't save …". Report to the error tracker |
-| `validation_failed` | The arguments don't match the schema of the name. `details.issues` as in the API error body | Report to the error tracker: the client's own validation should have caught it |
+| `validation_failed` | The arguments don't match the schema of the name; or the `name` of `workspace.delete` isn't the workspace's (at step 6, #700). `details.issues` as in the API error body | Report to the error tracker: the client's own validation should have caught it. For `workspace.delete`, say the name doesn't match |
 | `not_found` | A row the arguments name doesn't exist, isn't visible to the person, or is in another workspace. Covers lost access, an issue moved to a project the person can't see, an assignee or label check on a row that's gone, and a mutation whose creating mutation was rejected | Notice per issue ("You no longer have access to WEB-12" or "… was not found"). The next pull purges what is gone |
 | `forbidden` | Visible, but the role doesn't allow it: an owner-only mutation by a member, a comment edit or delete by someone other than its author, a project update edit by someone other than its author, or a delete by a member who is not its author | Notice "You can't change this" |
 | `archived` | An issue, comment, project overview, milestone or project update mutation in an archived project, or a move into or out of one | Notice "This project is archived" |
@@ -627,10 +646,11 @@ A rejected result is stored and final. Every rejection rolls the mutation back o
 | `assignee_no_access` | `issue.create` or `issue.set_assignee` with an assignee who isn't a current workspace member or can't see the project (D9), or `project.set_overview` with such a lead | Notice "… can't see this project" |
 | `id_conflict` | A created `id` is already in use. (An ID that isn't a `uuid7` fails the argument check first: `validation_failed`) | Report to the error tracker. Notice "Couldn't save …" |
 | `invalid_parent` | `issue.create` or `issue.set_parent`: the parent is in another project, is the issue itself, has a parent, or the issue has sub-issues. That is also every cycle: sub-issues are one level, so an issue can't be above itself. Also `comment.create` whose `parent_id` is a reply, and `comment.set_resolved` of a reply: threads are one level | Notice "Can't make this a sub-issue", or what was refused for a comment |
-| `invalid_cycle` | `issue.create` or `issue.set_cycle` with a cycle of another team than the one that owns the issue's project (P2). Only for a cycle of a team the person can see (an owner, or someone in both teams): a cycle of a team they can't see is `not_found`, like one that doesn't exist. Also `cycle.set_dates` and `cycle.end` for a cycle in the wrong state (decision 66) | Notice "Couldn't save …: that cycle belongs to another team" |
-| `label_name_taken` | `label.create` with a name already used in the workspace, ignoring case | Show it inline in the label dialog |
+| `invalid_cycle` | `issue.create` or `issue.set_cycle` with a cycle of another team than the one that owns the issue's project (P2). Only for a cycle of a team the person can see (an owner, or someone in both teams): a cycle of a team they can't see is `not_found`, like one that doesn't exist. Also `cycle.set_dates` and `cycle.end` for a cycle in the wrong state (decision 71) | Notice "Couldn't save …: that cycle belongs to another team" |
+| `label_name_taken` | `label.create` or `label.update` with a name already used in the workspace, ignoring case | Show it inline in the label dialog |
+| `invalid_label` | A `parent_id` that is not a group; a group moved into a group; a label moved into a group of which some issue would then have two; `label.merge` of a label into itself or with a group | Show it inline in the dialog |
 | `prefix_taken` | `team.create` or `project.create` with a prefix already used in the workspace | Show it inline in the dialog |
-| `last_owner` | `workspace_member.set_role` or `workspace_member.remove` would leave no current owner (D10) | Show it inline in the dialog |
+| `last_owner` | `workspace_member.set_role`, `workspace_member.remove` or `workspace.leave` would leave no current owner (D10) | Show it inline in the dialog |
 | `triage_project` | `project.set_access` or `project.archive` on a team's Triage project (D21) | Show it inline in the dialog |
 | `membership_invalid` | A person can't take that membership: `team_member.add` of someone who isn't a current workspace member; `project_member.add` (or `member_ids`) with someone not in the project's team; any `project_member` mutation on a public project | Show it inline in the dialog |
 
@@ -826,7 +846,7 @@ What a client shows for an offline mutation before the server confirms it. The m
 
 After every applied pull and after every rejection or local drop, the client (while it has a confirmed copy, that is a stored cursor) walks the queue in order, keeping a set `C` of IDs created by the entries it keeps (`id` of `issue.create`, `comment.create`, `label.create`, `saved_view.create`, `team.create` and its `default_project.id`, `project.create`).
 
-An entry is **dangling** when one of its **anchors** is neither in the confirmed copy nor in `C`. A dangling entry is dropped, rolled back, and its notice shown (one per issue). Anchors are the IDs in its arguments that name an issue, comment, notification, project, team, cycle or saved view: `issue_id`, `related_issue_id`, `comment_id`, `notification_id`, `project_id`, `team_id`, `cycle_id`, `saved_view_id`, `parent_id` when not null. Not anchors: label and user IDs (the server checks those), the IDs an entry creates, `team_id: null`, and `project_id` / `team_id` of `saved_view.create` (a view of a lost project simply matches nothing). The `team_id` of `saved_view.set_sharing` is one: a person who lost the team can't share a view with it.
+An entry is **dangling** when one of its **anchors** is neither in the confirmed copy nor in `C`. A dangling entry is dropped, rolled back, and its notice shown (one per issue). Anchors are the IDs in its arguments that name an issue, comment, notification, project, team, cycle or saved view: `issue_id`, `related_issue_id`, `comment_id`, `notification_id`, `project_id`, `team_id`, `cycle_id`, `saved_view_id`, `parent_id` when not null. Not anchors: label and user IDs (the server checks those; a label's `parent_id` is one of them, it names its group), the IDs an entry creates, `team_id: null`, and `project_id` / `team_id` of `saved_view.create` (a view of a lost project simply matches nothing). `issue.delete` and `issue.restore` have no anchors at all: the delete's own optimistic change takes the issue out of the view, and an issue being restored is in no copy, so the server alone decides. The `team_id` of `saved_view.set_sharing` is one: a person who lost the team can't share a view with it.
 
 Without a confirmed copy (before the first pull, after a `reset` or a schema change) every anchor would look missing, so the rule does not run: a rejection removes only the rejected entry, the server answers `not_found` for its dependants, and the next pull runs the rule.
 
@@ -974,7 +994,12 @@ Open points the earlier documents left, decided for protocol version 1.
 63. **Project overview, milestones and updates** (#696). `project` carries `description`, `icon`, `color`, `status`, `priority`, `lead_id`, `start_date` and `target_date`; `milestone` and `project_update` are project-scoped entities, bootstrapped and purged with their project; `issue.milestone_id` names a milestone of the issue's own project, which the database holds with a composite foreign key. **Anyone who can see a project** edits its overview, its milestones and its updates, and owners keep creating, renaming, archiving, unarchiving and deciding access. All of these are online, applied to the view when the pull brings them, except `issue.set_milestone`, which is offline and optimistic like `issue.set_cycle`. A lead who can no longer see the project is cleared in the transaction that took the access away (`project_member.remove`, `project.set_access`, `team_member.remove`, `workspace_member.set_role` and `.remove`), like D9 for an assignee. A move to another project clears the milestone, with a `milestone_changed` entry `{ from: null, to: null, reason: 'moved' }` that names no milestone of the project left. No new rejection code: an old client would not know it ([versioning](#versioning)), so a lead who can't see the project is `assignee_no_access`, dates the wrong way round are `validation_failed`, and a milestone of another project is `not_found`. `milestone_changed` is a new value of `activity_event.kind`, so a tab left open across the deploy fails its pull until it reloads, as decisions 48 and 52 describe; the new entities and columns it ignores. Vector 27.
 64. **Threads, resolve and reactions** (#695). A thread is one level deep: `comment.parent_id` names its first comment and has no foreign key, so deleting that comment leaves the replies in their thread; the resolved state goes with it. `comment.create` with `parent_id` checks, after the issue, that the parent is a comment of it (`not_found`, or `comment_deleted`) and is not itself a reply (`invalid_parent`). `comment.set_resolved` is for anyone who sees the issue, not only the author, and only on the first comment; it writes `comment_resolved` or `comment_unresolved` and notifies nobody. A new reply does not reopen a thread. A `reaction` row is one person's one emoji on a comment or, with `comment_id` null, on the issue's description: `reaction.add` and `reaction.remove` name only the person's own, are [no-ops](#no-ops) when there is nothing to do, write no Activity and don't change the issue. Any single emoji is accepted (`RGI_Emoji`). A new reaction notifies the comment's author, or for the description the issue's creator, with `reacted`, unless they reacted themselves or still have an unread one from that person on that target. Deleting a comment deletes its reactions, with a `delete` for each. New entity, optional keys and columns: no protocol version change, and the web's local schema version moved to 11. The Activity kinds `comment_resolved` and `comment_unresolved` and the notification type `reacted` are new values of closed lists, which a tab left open on the build before reads as invalid: its pull fails until it loads the new build, as with decisions 48 and 52. The vector is [`28-threads-and-reactions.json`](../../packages/shared/sync-vectors/28-threads-and-reactions.json).
 65. **Git links and the branch format sync; the rest of the GitHub integration does not** (#693; [GitHub integration](../guides/github.md)). `issue_git_link` is a row under an issue (project scope), written only by the webhook; `git_settings` is one row per workspace (workspace scope), written by a plain endpoint, and absent until an owner sets a branch format. A new entity needs no new protocol version: an older client ignores it, and the web client that knows it raises its local schema version, so it takes a new snapshot. No mutation changes either. The integration, the team rules and the pull requests' state are server-only.
-66. **Cycle parity: `team.set_cycle_options`, `cycle.set_description`, `cycle.set_dates`, `cycle.end` and auto-add** (#705). All four are online and owners only, with the checks of decision 47. The two new team settings are a **mutation of their own**, not new keys of `team.set_cycle_settings`, for the reason of decision 62. `cycle.set_dates` and `cycle.end` on a cycle in the wrong state are `invalid_cycle`: a new rejection code would need a new protocol version. `cycle.end` moves the unfinished issues in its own transaction, as the job does (`cycle_rollover`, with the person as actor). **Auto-add** is part of `issue.set_status` and `issue.create`: a change into an active status by an issue in no cycle of a team with cycles and auto-add on also sets `cycle_id` to the running cycle; `issue.set_status` writes a `cycle_changed` entry beside `status_changed`. The client's optimistic mutators do the same from its copy, with the day of the mutation. The GitHub automation (#693) does it too when it starts an issue. `team` gains `cycle_cooldown_weeks` and `cycle_auto_add`, and `cycle` gains `description`; the local schema version went up. A client from before this takes a `cycle_length_weeks` of at most 4, so once a team has a longer one its pull fails until the page is reloaded.
+66. **Leaving and deleting a workspace** (#700). `workspace.leave`, `workspace.delete` and `workspace.restore` are online mutations. Leaving is a removal the person does to themselves, so their next pull is `404 not_found` and the client drops the copy, as for any removal. Deleting only **schedules**: `delete_after` on the `workspace` row, 14 days ahead, which syncs to every member as an upsert; until then nothing else changes. The typed name is checked on the server, so a stale or mistaken client can't delete by a click. The removal itself is the cleanup job's and writes **no** `change` rows: it deletes the workspace's change log with everything else, and a client's next pull gets `404 not_found`, as for a person who is no longer a member. The change writer is bypassed only there.
+67. **Favorites: `favorite.add`, `favorite.remove` and `favorite.move`** (#699). Offline, no Activity. A favorite is the person's **own row** in the user scope, `favorite { id, workspace_id, user_id, kind, target_id, position }`: the change has `user_id` and no project or team, also for a favorite of an issue. The row holds only the kind and id of something the person chose while they could see it, so it carries nothing of the target; a client lists a favorite only while the target is in its copy and visible to the person. So a lost project needs no purge of favorites, and a favorite comes back with the access. **Checks.** `favorite.add` needs the target visible to the person in this workspace (an issue or a project through its project, a saved view as they would receive it, a cycle through its team): else `not_found`. A target that is a favorite already is a [no-op](#no-ops); a list of 100 takes no more (`validation_failed`). `favorite.remove` needs no access to the target, and one that is no favorite is a no-op. `favorite.move` puts the favorite before the one of `before_target_id`, or last when that is `null` or gone, and numbers the list from 1; only rows whose `position` changes are written, and moving a favorite removed meanwhile is a [no-op](#no-ops). Deleting a saved view or an empty upcoming cycle deletes everyone's favorites of it, with their `delete`: nobody could remove them otherwise. A person's favorite mutations run one after another, so the limit and the numbering hold. An archived project is not listed. The web refuses a 101st itself and says why. Two with the same position (added on two devices at once) are ordered by id. **Older clients** ignore the entity; the web client's local schema version went to 15. It is not in the workspace export. The vector is [`31-favorites.json`](../../packages/shared/sync-vectors/31-favorites.json).
+68. **Nested filters in saved views** (#706). `saved_view.filters` has a third shape, `version: 3`, with groups, custom date ranges and the fields `team`, `milestone`, `parent` and `relation` ([data model](data-model.md#filters-version-3)). No new mutation, entity or rejection code: `saved_view.create` and `.update` take it in `filters`, and the server checks its limits there. A client writes `version: 2` whenever that can say the filter. A server from before #706 rejects a mutation with a v3 filter as `validation_failed` and the client rolls it back, so the server is deployed before the web app, as always. A client from before it reads a v3 row as `filters: {}` and applies no filter; the protocol version stays 1 and the web client's local schema version went up, so a persisted copy is read again. Vector 32.
+69. **Delete, restore and archive** (#697; [issue lifecycle](../product/issue-lifecycle.md)). Deleting is soft: `issue.deleted_at`. `issue.delete` (offline) sets it, detaches the sub-issues (`detached_parent_id` remembers the parent) and writes a `delete` for the issue and every row under it; `issue.restore` (online, because the trash is read from the server) writes an `upsert` for all of them again. There is no new message and no new `op`, so an older client drops and regains the rows as it does on a move, and the protocol version stays 1. The change writer is what keeps a deleted issue gone: it turns every change of its rows into a `delete`. The client's optimistic `issue.delete` removes the rows under the issue too. After 30 days a job removes the rows without writing changes: no copy holds them. `archived_at` is on the `issue` row: an archived issue stays in every copy, and clients leave it out of lists. `issue.set_status` with an open status also unarchives, with an `unarchived` entry. New Activity kinds: `archived`, `unarchived`, `deleted`, `restored`; an older web client reads them as invalid rows until it is reloaded, as decision 52 describes, and the local schema version went up. The team row carries `auto_close_months`, `auto_archive_months` and `lifecycle_settings_by`; `team.set_lifecycle_settings` is online and for owners. Vector `29-issue-lifecycle`.
+70. **Label groups, editing, merging and deleting** (#697; [labels](../product/labels.md)). `label` gains `description`, `parent_id` and `is_group`. **An issue has one label of a group:** `issue.add_label` of a second removes the first in the same mutation (`label_removed` Activity), the optimistic layer does the same, and `issue.create` with two of a group keeps the last. `label.delete` and `label.merge` change `issue_label` rows **without Activity**: a change of the workspace's labels, so no webhook per issue and no new `updated_at` on issues. They lock the issues that have the label in ID order, then the label, then its group, then the change log's counter, the order `issue.add_label` takes them in. An offline `issue.create` is not refused over a label that was deleted or merged meanwhile, or over a group: it is made without it. `issue.add_label` of a group is `not_found`, and `invalid_label` answers only `label.create` with a group, `label.update` and `label.merge`, which a client from before labels could be edited never sends, so the protocol version stays.
+71. **Cycle parity: `team.set_cycle_options`, `cycle.set_description`, `cycle.set_dates`, `cycle.end` and auto-add** (#705). All four are online and owners only, with the checks of decision 47. The two new team settings are a **mutation of their own**, not new keys of `team.set_cycle_settings`, for the reason of decision 62. `cycle.set_dates` and `cycle.end` on a cycle in the wrong state are `invalid_cycle`: a new rejection code would need a new protocol version. `cycle.end` moves the unfinished issues in its own transaction, as the job does (`cycle_rollover`, with the person as actor). **Auto-add** is part of `issue.set_status` and `issue.create`: a change into an active status by an issue in no cycle of a team with cycles and auto-add on also sets `cycle_id` to the running cycle; `issue.set_status` writes a `cycle_changed` entry beside `status_changed`. The client's optimistic mutators do the same from its copy, with the day of the mutation. The GitHub automation (#693) does it too when it starts an issue. `team` gains `cycle_cooldown_weeks` and `cycle_auto_add`, and `cycle` gains `description`; the local schema version went up. A client from before this takes a `cycle_length_weeks` of at most 4, so once a team has a longer one its pull fails until the page is reloaded.
 
 ## Left open
 

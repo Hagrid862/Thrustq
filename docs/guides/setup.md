@@ -66,7 +66,7 @@ The API starts without a database and reports `"database": "not-configured"`. In
 
 - `PUBLIC_APP_URL`: the origin people open, e.g. `https://thrustq.example.com` (the `web` domain). The link in the email points at `/sign-in/confirm` there. Required in production, where it must be `https` (the link carries the sign-in token); locally it defaults to `http://localhost:3000`.
 - `SIGN_IN_CODE_SECRET`: the key of the HMAC the database keeps of each sign-in code, at least 32 characters. Required in production, which refuses the example value from `.env.example`. Make one with `openssl rand -base64 48` and set it once: changing it voids the sign-in emails already sent, and the unsubscribe links of the notification emails already sent (their key is derived from it, [below](#the-notification-email-digest)), and makes every webhook secret and the [GitHub integration](github.md)'s secret unreadable ([below](#webhooks)). Outside production, leaving it unset uses a random key per process.
-- `SIGN_IN_ALLOWLIST` (optional): comma-separated addresses that may sign in without an account or an invitation, and so create a workspace (D17). The first user ever may always sign in.
+- `SIGN_IN_ALLOWLIST` (optional): comma-separated addresses that may sign in without an account or an invitation, and so create a workspace (D17). The first user ever may always sign in, and may create a workspace while none exists. After the only workspace is deleted, that is still the oldest account, whether or not it was in the workspace at the end: whoever should make the next one belongs in this list.
 
 Everyone else gets the invite-only answer and no email.
 
@@ -97,6 +97,7 @@ Sign-in requests are limited per address and per client IP, confirmations per cl
 | `SIGN_IN_IP_WINDOW_MINUTES` | `60` | That window. |
 | `SIGN_IN_CONFIRM_IP_LIMIT` | `60` | Confirmations (link or code) per client IP per `SIGN_IN_IP_WINDOW_MINUTES`. Code guessing is capped separately: 5 wrong codes use the email up, and 20 wrong codes of one address stop its codes until the next day (UTC). |
 | `PERSON_REQUEST_LIMIT` | `600` | Requests per minute of one signed-in person, over every route that needs a session (`sync/push` and `sync/pull` too). The browser and API tokens are counted apart, each up to this number, so a token that polls hard never stops the web app, where it can be revoked. Over it the API answers 429 `rate_limited` with `Retry-After`; other people are not affected. All API tokens of one person share one counter: more tokens do not raise the limit. A valid token refused for its scope counts as well. Public routes and requests with no valid session are not counted here. No variable is needed in production: the default applies. |
+| — | `20` | Pictures one person may upload in ten minutes, avatar and workspace logos together (`picture_upload:user`). Not configurable. |
 | `TRUSTED_PROXY_HOPS` | `0` | How many entries at the end of `X-Forwarded-For` were written by proxies we trust. Required in production. |
 
 Windows are fixed, not sliding: they start at multiples of their length, so up to twice a limit can pass around a boundary. Counters older than a day are deleted by the API. An address is counted trimmed and lowercased; `+tags` and dots are not folded.
@@ -257,7 +258,7 @@ The data is made in `apps/api/src/seed/seed-data.ts` from the seeded random sour
 
 `apps/api/src/sync/sync-properties.spec.ts` ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md#testing), #208) runs seeded random sessions against the real `push` and `pull` endpoints: several people push every kind of mutation (also hostile ones that name another workspace), change access and membership, pull from their own local copy and from scratch, send bad cursors and replay pushes. After every step it checks, over the whole database, the five invariants of the ADR (nothing outside the puller's visible projects, the local copy equals "server state ∩ visible", a replayed push is a no-op, issue numbers are unique and never reused, every change has Activity by its author) and the rules that span tables. The oracle (`apps/api/src/test/sync-world.ts`) is written from the permission rule in the [data model](../architecture/data-model.md#the-permission-rule), not from the SQL views the server uses, and `sync-world.spec.ts` checks that each checker can fail.
 
-CI runs seeds 1 to 12 with 60 steps each, so the runs are the same every time. A failure prints the seed, the command that replays it and the last steps:
+CI runs seeds 1 to 16 with 75 steps each, so the runs are the same every time. A failure prints the seed, the command that replays it and the last steps:
 
 ```bash
 SYNC_PROPERTY_SEED=7 SYNC_PROPERTY_STEPS=100 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts
@@ -331,7 +332,7 @@ await this.database.transaction(async (tx) => {
 
 ### The cleanup
 
-`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, client mutation results older than 30 days, entries of the webhooks' delivery log older than 30 days (#527), and notifications older than 90 days (P10). A notification is a synced row, so it goes in batches that each write a `delete` change in the same transaction and a client holding it drops it. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
+`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, client mutation results older than 30 days, entries of the webhooks' delivery log older than 30 days (#527), and notifications older than 90 days (P10). It also removes a workspace whose deletion date has passed, whole, in one transaction (#700, [deletion](../architecture/data-model.md#deletion)). A notification is a synced row, so it goes in batches that each write a `delete` change in the same transaction and a client holding it drops it. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
 
 ### The cycle job
 
@@ -341,6 +342,15 @@ await this.database.transaction(async (tx) => {
 - **moves the issues of every cycle that ended** and are not Done or Canceled to the next cycle (the running one, or on a day that belongs to no cycle the next to start), through the change writer, each with a `cycle_rollover` Activity entry whose actor is `team.cycle_settings_by` (the web app shows it as "Moved to Cycle 5 (rollover)"). Issues in archived projects stay where they are, and so does everything of a team with cycles off. It writes no notification.
 
 The day is the UTC date of the API's clock, so a run is at most an hour after a cycle ends. It is idempotent and catches up: a run after downtime creates every missing cycle and moves the issues of every cycle that ended meanwhile, to that cycle in one step, one entry per issue. On a day between two cycles (after a start day was changed) it only adds the cycles that are missing at the end and leaves the planned ones as they are. With several API instances, pg-boss claims each occurrence once, and the team row's lock keeps two runs that overlap from moving an issue twice. Each team has its own transactions (500 issues at most in one), so a team that fails doesn't hold back the others: the failure is logged and the run ends as failed, and pg-boss retries it (twice, then the next hour's run). A team that has cycles on but no `cycle_settings_by` (it is set whenever cycles are turned on) gets its cycles but no rollover, and a warning in the log.
+
+### The lifecycle job
+
+`issue.lifecycle` ([#697](https://github.com/Hagrid862/Thrustq/issues/697), `apps/api/src/jobs/issue-lifecycle.ts`, [issue lifecycle](../product/issue-lifecycle.md)) runs every hour at minute 23, UTC (`ISSUE_LIFECYCLE_CRON`; not a variable), one run at a time. It:
+
+- **closes and archives** for the teams that turned it on: it cancels open issues, and archives done or canceled ones without an open sub-issue, that nobody has touched for the team's number of months. Each gets an Activity entry with `reason: "auto"`, as the owner who last changed the settings, and no notification. Archived projects are left alone;
+- **purges the trash**: issues deleted 30 days ago or more are removed with their comments, Activity, relations, notifications and favorites. Only a favorite gets a change: it was still in its person's local copy, which dropped everything else when the issue was deleted. Issues of archived projects stay, and one that fails to go is logged and does not stop the others.
+
+It takes 200 issues in a transaction, skips the ones another transaction holds (they wait for the next run) and catches up after downtime. A team that fails doesn't hold back the others or the purge: the run ends as failed and pg-boss retries it.
 
 ### The notification email digest
 

@@ -37,6 +37,8 @@ export type ApiOptions<M extends ApiMethod, P extends ApiPath<M>> = PathOption<O
   BodyOption<Operation<M, P>> & {
     signal?: AbortSignal;
     headers?: Record<string, string>;
+    /** Sent as it is, with its own type, instead of a JSON `body`: for a route that takes a file (a picture, #700). */
+    file?: Blob;
     /** Reads a successful answer itself, or returns `undefined` to have it read as JSON. */
     readBody?: ReadBody;
   };
@@ -64,6 +66,7 @@ type RawOptions = {
   body?: unknown;
   signal?: AbortSignal;
   headers?: Record<string, string>;
+  file?: Blob;
   readBody?: ReadBody;
 };
 
@@ -110,7 +113,7 @@ export function createApiClient({
     ...[options]: OptionsArgument<M, P>
   ): Promise<ApiData<M, P>> {
     const raw: RawOptions = (options ?? {}) as RawOptions;
-    const { body, signal } = raw;
+    const { body, file, signal } = raw;
     const url = buildUrl(path, raw);
 
     // No response, or one cut off halfway. A caller that gave up gets its own abort, not an API failure.
@@ -126,9 +129,10 @@ export function createApiClient({
       headers: {
         accept: 'application/json',
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(file ? { 'content-type': file.type } : {}),
         ...raw.headers,
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal,
     }).catch((cause: unknown) => {
       throw unreachable(cause);

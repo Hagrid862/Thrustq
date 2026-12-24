@@ -224,6 +224,7 @@ describe('CycleView filters', () => {
       'Due date',
       'Created',
       'Updated',
+      'Relation',
     ]);
   });
 

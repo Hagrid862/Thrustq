@@ -18,6 +18,8 @@ import { priorityNames } from '../../components/priority-icon';
 import { statusNames } from '../../components/status-icon';
 import { cycleStage } from '../cycle/cycles';
 import type { IssueFilters } from '../filters/model';
+import { applicableLabels } from '../issue/label-groups';
+import { issueTextTest } from '../issue/search';
 import {
   type IssueScope,
   LIST_STATUS_ORDER,
@@ -155,7 +157,8 @@ function possibleValues(
       if ('projectId' in scope) return [...selectProjectViewers(query, scope.projectId).map((user) => user.id), null];
       return [...(teamId ? selectTeamMembers(query, teamId).map((user) => user.id) : []), null];
     case 'label':
-      return [...selectLabels(query).map((label) => label.id), null];
+      // A label group is on no issue, so it has no group or column of its own.
+      return [...applicableLabels(selectLabels(query)).map(({ label }) => label.id), null];
     case 'project':
       return teamIds().flatMap((id) => selectSidebarProjects(query, id, userId).map((project) => project.id));
     case 'cycle':
@@ -205,9 +208,13 @@ export function selectGroupName(query: Query, { grouping, value }: GroupRef): st
     }
     case 'project':
       return (value && query.row('project', value)?.name) || 'Unknown project';
-    case 'label':
+    case 'label': {
       if (value === null) return 'No label';
-      return query.row('label', value)?.name ?? 'Unknown label';
+      const label = query.row('label', value);
+      if (!label) return 'Unknown label';
+      const group = label.parent_id ? query.row('label', label.parent_id) : undefined;
+      return group ? `${group.name} / ${label.name}` : label.name;
+    }
     case 'cycle': {
       if (value === null) return 'No cycle';
       const cycle = query.row('cycle', value);
@@ -269,18 +276,30 @@ export type DisplayGroupsInput = {
   userId: string;
   /** Whether the filters narrow the page: a filtered list hides its empty groups unless asked to show them. */
   filtered: boolean;
+  /** The words of "Find in view" (#706): only the issues with them in their title or ID. */
+  find?: string;
 };
 
 export function selectDisplayGroups(
   query: Query,
-  { scope, options, layout, filters, userId, filtered }: DisplayGroupsInput,
+  { scope, options, layout, filters, userId, filtered, find = '' }: DisplayGroupsInput,
 ): DisplayGroup[] {
   const grouping = effectiveGrouping(options.group_by, scopeKindOf(scope), layout);
   const order = layout === 'board' ? WORKFLOW_STATUS_ORDER : LIST_STATUS_ORDER;
   const statuses = options.show_completed
     ? order
     : order.filter((status) => status !== 'done' && status !== 'canceled');
-  const byStatus = selectIssueGroups(query, scope, statuses, filters);
+  const filteredByStatus = selectIssueGroups(query, scope, statuses, filters);
+  const found = find ? issueTextTest(query, find) : null;
+  const byStatus = found
+    ? filteredByStatus.map((group) => ({
+        status: group.status,
+        issueIds: group.issueIds.filter((id) => {
+          const issue = query.row('issue', id);
+          return issue !== undefined && found(issue);
+        }),
+      }))
+    : filteredByStatus;
   const showEmpty =
     showsEmptyGroups(options, grouping) && !(layout === 'list' && filtered && !options.show_empty_groups);
 

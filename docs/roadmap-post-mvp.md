@@ -114,14 +114,14 @@ Decided by the owner on 2026-12-22 ([#527](https://github.com/Hagrid862/Thrustq/
 - **Issue templates, custom workflows and custom fields:** non-goals in the [MVP scope](product/mvp-scope.md) ("the configuration maze Thrustq exists to avoid").
 - **Web push and native push:** see P11.
 - **A hosted remote MCP server, OAuth apps, more token scopes:** not needed while agents use the local server (#403).
-- **Deleting issues, unarchiving projects:** product decisions for Nikodem (below).
+- **Unarchiving projects:** a product decision for Nikodem (below). Deleting issues was decided later and built in [#697](product/issue-lifecycle.md).
 - **Native apps, several workspaces per user, public sign-up, billing:** Later in the MVP scope and need Nikodem.
 
 ## Left for Nikodem
 
 Nothing here blocks the waves. Details are in [needs-nikodem.md](needs-nikodem.md#post-mvp-plan).
 
-- Decide: whether issues of an archived project leave My issues and search, and whether archived projects can be listed and unarchived; the first-user rule (D17); whether deleting issues is wanted; whether web push is ever wanted (it needs VAPID keys).
+- Decide: whether issues of an archived project leave My issues and search, and whether archived projects can be listed and unarchived; the first-user rule (D17); whether web push is ever wanted (it needs VAPID keys).
 - Look: the new screens have no Figma frames (inbox, cycles, webhooks, notification settings, relations, bulk bar, filter controls). Draw them or accept the build; the remaining pixel comparison of #373 needs the Figwright plugin open.
 - Run: the Linear and Jira importers against real accounts, with your own keys, if you want that data.
 - Production: nothing new. Email notifications use the Resend setup of #78; webhooks derive their key from `SIGN_IN_CODE_SECRET`.

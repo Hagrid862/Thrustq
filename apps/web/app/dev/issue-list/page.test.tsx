@@ -3,6 +3,12 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import IssueListPage from './page';
 
+// The command menu can leave the page (deleting and duplicating an issue), so it asks for the router.
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
 describe('development issue list page', () => {
   afterEach(() => {
     cleanup();

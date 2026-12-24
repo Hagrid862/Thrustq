@@ -12,6 +12,8 @@ type Props = {
   count: number;
   expanded: boolean;
   onToggle: () => void;
+  /** The group is held open ("Find in view"): the toggle says it does nothing. */
+  locked?: boolean;
   /** Opens the create issue form in this group. Without it the header has no "+". */
   onCreate?: () => void;
   /** The "+"'s name: "Create Todo issue". */
@@ -32,13 +34,14 @@ export function groupLabel(name: string, count: number): string {
  * chevron is decoration: the state is `aria-expanded`, shown by the chevron's direction. "+" is a sibling of the
  * toggle, not inside it, and does not exist on phones.
  */
-export function IssueGroupHeader({ name, icon, count, expanded, onToggle, onCreate, createLabel }: Props) {
+export function IssueGroupHeader({ name, icon, count, expanded, onToggle, locked, onCreate, createLabel }: Props) {
   return (
     <div className="group/header relative">
       <h2 className="m-0 text-body">
         <button
           type="button"
           aria-expanded={expanded}
+          aria-disabled={locked || undefined}
           aria-label={groupLabel(name, count)}
           onClick={onToggle}
           className="flex h-32 max-md:h-44 w-full items-center gap-8 rounded-6 bg-surface-group-header pr-12 pl-16 text-left -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)"

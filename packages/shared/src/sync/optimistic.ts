@@ -2,7 +2,9 @@
 // the server confirms it. One per offline mutation, replayed on top of the confirmed copy after every pull (rebase).
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
 import { CYCLE_ACTIVE_STATUSES, utcDate } from '../cycle.js';
+import { FAVORITE_LIMIT, reorderFavorites } from '../favorite.js';
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
+import { isClosedStatus } from '../issue-status.js';
 import { notificationPreferenceOf, typesWithInAppOff } from '../notification.js';
 import type { MutationResult, OfflineMutationName, ParsedMutationArgs } from './mutations.js';
 import type { SyncEntity, SyncRow } from './rows.js';
@@ -108,6 +110,16 @@ export function optimisticGroupCollapseId(mutationId: string): string {
   return mutationId;
 }
 
+/** The local ID of a `favorite` row a mutation creates: the mutation's own id. The pull brings the server's row. */
+export function optimisticFavoriteId(mutationId: string): string {
+  return mutationId;
+}
+
+/** The person's favorites in this workspace. */
+function favoritesOf(view: SyncView, userId: string, workspaceId: string): SyncRow<'favorite'>[] {
+  return [...view.rows('favorite')].filter((row) => row.user_id === userId && row.workspace_id === workspaceId);
+}
+
 type IssueRow = SyncRow<'issue'>;
 type IssueField =
   | 'title'
@@ -117,7 +129,8 @@ type IssueField =
   | 'due_date'
   | 'parent_id'
   | 'cycle_id'
-  | 'milestone_id';
+  | 'milestone_id'
+  | 'archived_at';
 
 /** Sets one field of an issue. Setting the value it has is a no-op, as on the server (spec, No-ops). */
 function setIssueField<F extends IssueField>(
@@ -184,6 +197,15 @@ function labelRows(view: SyncView, issueId: string, labelId: string): SyncRow<'i
 
 function addLabel(view: SyncView, issueId: string, labelId: string, mutationId: string, at: string): void {
   if (labelRows(view, issueId, labelId).length > 0) return;
+  const added = view.get('label', labelId);
+  // A group is never on an issue: the server refuses it.
+  if (added?.is_group) return;
+  // An issue has one label of a group: the new one takes the other's place, as on the server.
+  const group = added?.parent_id;
+  if (group) {
+    const others = [...view.issueLabels(issueId)].filter((row) => view.get('label', row.label_id)?.parent_id === group);
+    for (const row of others) view.delete('issue_label', row.id);
+  }
   view.put('issue_label', {
     id: optimisticIssueLabelId(mutationId, labelId),
     issue_id: issueId,
@@ -320,6 +342,7 @@ export const optimisticMutators: OptimisticMutators = {
             ? autoCycleOf(view, args.project_id, at)
             : null,
       milestone_id: null,
+      archived_at: null,
       created_at: at,
       updated_at: at,
     });
@@ -336,6 +359,7 @@ export const optimisticMutators: OptimisticMutators = {
       updated_at: at,
     });
   },
+  // Reopening an archived issue takes it out of the archive, as the server does.
   'issue.set_status': (view, args, { at }) => {
     const issue = view.get('issue', args.issue_id);
     if (!issue || issue.status === args.status) return;
@@ -343,6 +367,9 @@ export const optimisticMutators: OptimisticMutators = {
     const cycleId = started && issue.cycle_id === null ? autoCycleOf(view, issue.project_id, at) : null;
     setIssueField(view, args.issue_id, 'status', args.status, at);
     if (cycleId) setIssueField(view, args.issue_id, 'cycle_id', cycleId, at);
+    if (!isClosedStatus(args.status) && issue.archived_at) {
+      setIssueField(view, args.issue_id, 'archived_at', null, at);
+    }
   },
   'issue.set_priority': (view, args, { at }) => setIssueField(view, args.issue_id, 'priority', args.priority, at),
   'issue.set_assignee': (view, args, { at }) => setIssueField(view, args.issue_id, 'assignee_id', args.assignee_id, at),
@@ -370,6 +397,35 @@ export const optimisticMutators: OptimisticMutators = {
     if (!issue) return;
     if (args.milestone_id !== null && view.get('milestone', args.milestone_id)?.project_id !== issue.project_id) return;
     setIssueField(view, args.issue_id, 'milestone_id', args.milestone_id, at);
+  },
+  // Only the issue leaves the view: the rows under it are never read without it. Its sub-issues lose their parent.
+  'issue.delete': (view, args, { at }) => {
+    if (!view.get('issue', args.issue_id)) return;
+    const children = [...view.rows('issue')].filter((row) => row.parent_id === args.issue_id);
+    for (const child of children) view.put('issue', { ...child, parent_id: null, updated_at: at });
+    // Everything under the issue goes with it, as when the pull's `delete` arrives.
+    for (const entity of [
+      'comment',
+      'reaction',
+      'issue_label',
+      'issue_git_link',
+      'assignment_marker',
+      'notification',
+    ] as const) {
+      for (const row of [...view.rows(entity)]) if (row.issue_id === args.issue_id) view.delete(entity, row.id);
+    }
+    for (const row of [...view.rows('issue_relation')]) {
+      if (row.issue_id === args.issue_id || row.related_issue_id === args.issue_id)
+        view.delete('issue_relation', row.id);
+    }
+    view.delete('issue', args.issue_id);
+  },
+  'issue.archive': (view, args, { at }) => {
+    const issue = view.get('issue', args.issue_id);
+    if (issue && !issue.archived_at) view.put('issue', { ...issue, archived_at: at, updated_at: at });
+  },
+  'issue.unarchive': (view, args, { at }) => {
+    if (view.get('issue', args.issue_id)?.archived_at) setIssueField(view, args.issue_id, 'archived_at', null, at);
   },
   // A relation needs both issues in the view: one the person can't see is `not_found` on the server, and the dangling
   // rule drops the entry.
@@ -542,6 +598,30 @@ export const optimisticMutators: OptimisticMutators = {
       user_id: userId,
       status: args.status,
       collapsed: args.collapsed,
+    });
+  },
+  // The favorites (#699). Adding one that is there, or past the limit, and removing one that isn't are no-ops.
+  'favorite.add': (view, { kind, target_id }, { userId, workspaceId, mutationId }) => {
+    const mine = favoritesOf(view, userId, workspaceId);
+    if (mine.length >= FAVORITE_LIMIT || mine.some((row) => row.kind === kind && row.target_id === target_id)) return;
+    view.put('favorite', {
+      id: optimisticFavoriteId(mutationId),
+      workspace_id: workspaceId,
+      user_id: userId,
+      kind,
+      target_id,
+      position: mine.reduce((last, row) => Math.max(last, row.position), 0) + 1,
+    });
+  },
+  'favorite.remove': (view, { kind, target_id }, { userId, workspaceId }) => {
+    for (const row of favoritesOf(view, userId, workspaceId)) {
+      if (row.kind === kind && row.target_id === target_id) view.delete('favorite', row.id);
+    }
+  },
+  'favorite.move': (view, args, { userId, workspaceId }) => {
+    const ordered = reorderFavorites(favoritesOf(view, userId, workspaceId), args);
+    ordered?.forEach((row, index) => {
+      if (row.position !== index + 1) view.put('favorite', { ...row, position: index + 1 });
     });
   },
 };

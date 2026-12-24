@@ -48,8 +48,14 @@ const allowed: Record<string, string> = {
   'invitation/invitation-accept.spec.ts': 'checks the memberships accepting an invitation writes',
   'workspace/workspace.service.ts': "creating a workspace writes the owner's workspace and team memberships",
   'workspace/workspace.spec.ts': 'checks the memberships a new workspace gets',
+  'workspace/workspace-purge.ts':
+    'removes a workspace that is due for deletion, its membership rows with it (no access decision)',
+  'workspace/workspace-purge.spec.ts':
+    'checks that a purge removes the membership rows of its workspace and keeps those of another',
   'workspace/workspace-export.spec.ts':
     "names the leak fixture's people (`teamMember`, `projectMember`, …) as who may export, and demotes an owner",
+  'sync/handlers/issue-lifecycle.spec.ts':
+    "names the leak fixture's people (`teamMember`, …) for who may delete, restore and archive",
   'sync/handlers/issue-create.spec.ts':
     "removes a project member to test the re-check of a queued create, and names the leak fixture's people",
   'sync/handlers/label.spec.ts': "names the leak fixture's people (`teamMember`, …) for who sees what",
@@ -102,6 +108,7 @@ const allowed: Record<string, string> = {
   'leak-suite/access-loss.spec.ts':
     "names the leak suite's people, and removes members through the real mutations to test losing access",
   'sync/handlers/workspace.spec.ts': "names the leak fixture's people (`teamMember`, …) for the role check",
+  'sync/handlers/label-management.spec.ts': "names the leak fixture's people (`teamMember`) for the role checks",
   'sync/handlers/user.spec.ts': 'removes a member to test that they can no longer set their name in that workspace',
   'invitation/invitation-revocation.spec.ts':
     'demotes and removes people, directly and through the mutations, to test that their invitations stop working',

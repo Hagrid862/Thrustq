@@ -24,8 +24,8 @@ import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { clearLostLeads, unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
 
-// The workspace member mutations (data-model.md, "Named mutations": owners only, online): `workspace_member.set_role`
-// and `workspace_member.remove`. Both keep at least one owner (D10) and apply D9: what the person can no longer see
+// The workspace member mutations (data-model.md, "Named mutations", online): `workspace_member.set_role` and
+// `workspace_member.remove` for owners, and `workspace.leave` for anyone (#700). All keep at least one owner (D10) and apply D9: what the person can no longer see
 // is unassigned. The list of members needs no endpoint: `workspace_member` and `user` rows reach every current member
 // through sync (data-model.md, "Sync scopes").
 
@@ -204,15 +204,49 @@ export const workspaceMemberRemove: MutationHandler<'workspace_member.remove'> =
   if (member.removedAt) return {};
   await assertAnotherOwner(tx, actor.workspaceId, member);
 
-  const removed = await removeFromWorkspace(tx, actor.workspaceId, user_id);
-  await withdrawInvitations(tx, actor.workspaceId, user_id, { alsoRevoke: sentBy(user_id) });
-  const leadless = await clearLostLeads(tx, projectsLedBy(actor.workspaceId, user_id));
-  const lost = await unassignLostAccess(tx, actor.userId, issuesAssignedInWorkspace(actor.workspaceId, user_id));
+  await takeOut(context, user_id);
+  return {};
+};
+
+/**
+ * What leaving and being removed do to a person, after the locks and the checks: the membership ends, their team and
+ * project memberships go, the pending invitations they sent or were sent are revoked, the pending links are closed to
+ * them, and their issues are unassigned (D9).
+ */
+async function takeOut({ tx, actor }: MutationContext, userId: string): Promise<void> {
+  const removed = await removeFromWorkspace(tx, actor.workspaceId, userId);
+  await withdrawInvitations(tx, actor.workspaceId, userId, { alsoRevoke: sentBy(userId) });
+  const leadless = await clearLostLeads(tx, projectsLedBy(actor.workspaceId, userId));
+  const lost = await unassignLostAccess(tx, actor.userId, issuesAssignedInWorkspace(actor.workspaceId, userId));
 
   await changes.upsert(tx, 'workspace_member', removed.member.id);
   if (removed.teamMembers.length > 0) await changes.delete(tx, 'team_member', [...removed.teamMembers]);
   if (removed.projectMembers.length > 0) await changes.delete(tx, 'project_member', [...removed.projectMembers]);
   if (leadless.length > 0) await changes.upsert(tx, 'project', leadless);
   await writeLostAccessChanges(tx, lost);
+}
+
+/**
+ * `workspace.leave` (any member, online, #700): the person takes themselves out, as `workspace_member.remove` would.
+ * The only owner can't (`last_owner`, D10): they make someone else an owner first, or delete the workspace. Their next
+ * pull is `404 not_found` and the client deletes its local copy.
+ *
+ * Lock order: as `workspace_member.remove`.
+ */
+export const workspaceLeave: MutationHandler<'workspace.leave'> = async (_args, context) => {
+  const { tx, actor, permissions } = context;
+  await lockForInvitationRevocation(tx, actor.workspaceId);
+  await lockVisibleProjects(tx, actor.workspaceId, actor.userId);
+  await tx.select({ id: workspace.id }).from(workspace).where(eq(workspace.id, actor.workspaceId)).for('no key update');
+  // Read again under the lock: an owner may have removed them, or demoted them, meanwhile.
+  await permissions.assertMember(tx, actor);
+  const [member] = await tx
+    .select()
+    .from(workspaceMember)
+    .where(and(eq(workspaceMember.workspaceId, actor.workspaceId), eq(workspaceMember.userId, actor.userId)))
+    .for('update');
+  if (!member) throw new NotFoundException();
+  await assertAnotherOwner(tx, actor.workspaceId, member);
+  await takeOut(context, actor.userId);
   return {};
 };

@@ -89,6 +89,9 @@ export const rows = {
     cycle_settings_by: null,
     cycle_cooldown_weeks: 0,
     cycle_auto_add: false,
+    auto_close_months: null,
+    auto_archive_months: null,
+    lifecycle_settings_by: null,
     created_at: at,
     updated_at: at,
   }),
@@ -149,6 +152,7 @@ export const rows = {
     due_date: null,
     cycle_id: null,
     milestone_id: null,
+    archived_at: null,
     created_at: at,
     updated_at: at,
   }),
@@ -217,6 +221,19 @@ export const rows = {
     user_id: ANA,
     status: 'backlog',
     collapsed: true,
+  }),
+  /** A favorite of Ana's: an issue, first in the list, unless another target is named. */
+  favorite: (
+    rowId: string,
+    targetId: string,
+    { kind = 'issue', position = 1 }: { kind?: SyncRow<'favorite'>['kind']; position?: number } = {},
+  ): SyncRow<'favorite'> => ({
+    id: rowId,
+    workspace_id: WORKSPACE,
+    user_id: ANA,
+    kind,
+    target_id: targetId,
+    position,
   }),
   comment: (commentId: string, issueId: string): SyncRow<'comment'> => ({
     id: commentId,

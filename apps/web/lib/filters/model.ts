@@ -3,8 +3,9 @@
  * functions, no React and no store, so the same predicate serves the project list, a team's list, My issues and the
  * board, and each part is tested alone.
  *
- * A filter is `match` (`all` or `any`) and a list of conditions, defined in `@thrustq/shared` so the issue API reads the
- * same one. What the MVP filters did is one shape of it: `match: all` and one `is_any_of` condition per field, which is
+ * A filter is `match` (`all` or `any`), a list of conditions and groups (#706), defined in `@thrustq/shared` so the
+ * issue API reads the same one. The panel's sections edit the conditions of the outermost level; the groups are edited
+ * in the groups dialog (`filter-groups-dialog.tsx`). What the MVP filters did is one shape of it: `match: all` and one `is_any_of` condition per field, which is
  * how the filters panel still writes them: `status: [todo, done]` and `priority: [urgent]` keeps the urgent issues that
  * are Todo or Done. An empty field filters nothing.
  */
@@ -16,25 +17,31 @@ import {
   ISSUE_FILTER_CYCLE_KEYWORDS,
   ISSUE_FILTER_DUE_VALUES,
   ISSUE_FILTER_FIELDS,
-  ISSUE_FILTER_VERSION,
+  ISSUE_FILTER_RELATION_VALUES,
   type IssueFilter,
   type IssueFilterCondition,
   type IssueFilterContext,
+  type IssueFilterDateRange,
   type IssueFilterField,
+  type IssueFilterGroup,
   type IssueFilterOperator,
   type IssuePriority,
   type IssueStatus,
   isIssueFilterActive,
+  issueFilterConditions,
+  issueFilterDateRangeValue,
+  issueFilterGroupSchema,
   issueFilterKey,
   issuePrioritySchema,
   issueStatusSchema,
   matchesIssueFilter,
   normalizeIssueFilter,
+  parseIssueFilterDateRange,
 } from '@thrustq/shared';
 
-export type { FilterableIssue };
+export type { FilterableIssue, IssueFilterGroup };
 
-/** The fields of the filters panel, in the order the panel and the chips list them: the MVP's five and #433's five. */
+/** The fields of the filters panel, in the order the panel and the chips list them: the MVP's five, #433's and #706's. */
 export const FILTER_FIELDS = ISSUE_FILTER_FIELDS;
 export type FilterField = IssueFilterField;
 
@@ -58,6 +65,11 @@ export const NO_LABEL = 'none';
 export const NO_CYCLE = 'none';
 export const NO_DUE_DATE = 'none';
 
+/** And for the milestone, the parent issue and the relations (#706). */
+export const NO_MILESTONE = 'none';
+export const NO_PARENT = 'none';
+export const NO_RELATION = 'none';
+
 /** The "is" and "is not" switch of a panel section: `is_any_of` and `is_none_of` in the stored filter. */
 export type SectionOperator = 'is' | 'is_not';
 
@@ -73,11 +85,11 @@ export function conditionValues(condition: IssueFilterCondition): readonly strin
 }
 
 /**
- * How many values are selected across the conditions: the number on the Filter toggle. A condition with no values
- * (`is empty`) counts one.
+ * How many values are selected across the conditions, those in groups included: the number on the Filter toggle. A
+ * condition with no values (`is empty`) counts one.
  */
 export function filterCount(filters: IssueFilters): number {
-  return normalizeIssueFilter(filters).conditions.reduce(
+  return issueFilterConditions(normalizeIssueFilter(filters)).reduce(
     (sum, condition) => sum + Math.max(1, conditionValues(condition).length),
     0,
   );
@@ -123,6 +135,10 @@ const priorityOrder = issuePrioritySchema.options as readonly IssuePriority[];
 const dueValues: readonly string[] = ISSUE_FILTER_DUE_VALUES;
 const ageValues: readonly string[] = ISSUE_FILTER_AGE_VALUES;
 const cycleKeywords: readonly string[] = ISSUE_FILTER_CYCLE_KEYWORDS;
+const relationValues: readonly string[] = ISSUE_FILTER_RELATION_VALUES;
+
+/** Whether a value of a date field is a custom range, `2026-01-01..2026-01-31`. */
+export const isRange = (value: string) => parseIssueFilterDateRange(value) !== null;
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const isId = (value: string) => uuidPattern.test(value);
@@ -139,19 +155,28 @@ function validValue(field: FilterField, value: string): boolean {
     case 'label':
     case 'project':
     case 'creator':
+    case 'team':
+    case 'milestone':
+    case 'parent':
       return isId(value);
+    case 'relation':
+      return relationValues.includes(value);
     case 'cycle':
       return cycleKeywords.includes(value) || isId(value);
     case 'due_date':
-      return dueValues.includes(value);
+      return dueValues.includes(value) || isRange(value);
     case 'created':
     case 'updated':
-      return ageValues.includes(value);
+      return ageValues.includes(value) || isRange(value);
   }
 }
 
 /** A condition from the values the web uses (`NO_ASSIGNEE` for "Unassigned"); `values` is ignored for `is_empty` and `is_not_empty`. */
-function makeCondition(field: FilterField, op: IssueFilterOperator, values: readonly string[]): IssueFilterCondition {
+export function makeCondition(
+  field: FilterField,
+  op: IssueFilterOperator,
+  values: readonly string[],
+): IssueFilterCondition {
   if (op === 'is_empty' || op === 'is_not_empty') return { field, op } as IssueFilterCondition;
   const stored = field === 'assignee' ? values.map((value) => (value === NO_ASSIGNEE ? null : value)) : [...values];
   return { field, op, values: stored } as IssueFilterCondition;
@@ -162,14 +187,18 @@ const OPERATOR_ORDER: readonly IssueFilterOperator[] = ['is_any_of', 'is_none_of
 /**
  * The filters in canonical form: normalized, and the conditions in the panel's field order, with the "is any of" of a
  * field before its other conditions (equal ones keep their order). That is the order the URL writes and reads them in,
- * so a filter and its address are the same filter.
+ * so a filter and its address are the same filter. Groups keep their order, and their own conditions theirs.
  *
  * `match` is kept as it is, also with fewer than two conditions where it makes no difference (`normalizeIssueFilter`
  * would reset it): the "Match any" switch of the panel is set before the second condition is, and must still be on
  * when that one arrives. Comparing filters (`filtersKey`) and storing them (`toStoredFilters`) normalize it.
  */
-function filterOf(match: 'all' | 'any', conditions: IssueFilterCondition[]): IssueFilters {
-  const normal = normalizeIssueFilter({ version: ISSUE_FILTER_VERSION, match, conditions });
+function filterOf(
+  match: 'all' | 'any',
+  conditions: IssueFilterCondition[],
+  groups: readonly IssueFilterGroup[] = [],
+): IssueFilters {
+  const normal = normalizeIssueFilter({ match, conditions, groups: [...groups] });
   const rank = (condition: IssueFilterCondition) =>
     FILTER_FIELDS.indexOf(condition.field) * OPERATOR_ORDER.length + OPERATOR_ORDER.indexOf(condition.op);
   return { ...normal, match, conditions: [...normal.conditions].sort((a, b) => rank(a) - rank(b)) };
@@ -190,18 +219,30 @@ export function filtersFromFields(
   return filterOf(match, conditions);
 }
 
+/** A level under "match all" with the conditions of other fields left out; under "match any" it stays whole. */
+function restrictGroup(group: IssueFilterGroup, fields: readonly FilterField[]): IssueFilterGroup {
+  if (group.match === 'any' && group.conditions.length + (group.groups?.length ?? 0) > 1) return group;
+  return {
+    match: group.match,
+    conditions: group.conditions.filter((condition) => fields.includes(condition.field)),
+    ...(group.groups ? { groups: group.groups.map((child) => restrictGroup(child, fields)) } : {}),
+  };
+}
+
 /**
  * The filters with the conditions of the fields this page doesn't honour left out, in canonical form. Only under
  * `match: all`: there a condition the page can't show would hide issues behind a chip that isn't there, and leaving it
  * out only widens the result. Under `any` an extra condition can only add issues, and dropping one would narrow the
  * result (`status is Done` or `assignee is me` on a page with no assignee filter must still keep my Todo issue), so all
- * conditions stay.
+ * conditions stay. The same holds level by level in the groups.
  */
 export function restrictFilters(filters: IssueFilters, fields: readonly FilterField[]): IssueFilters {
-  if (filters.match === 'any') return filterOf('any', filters.conditions);
+  if (filters.match === 'any') return filterOf('any', filters.conditions, filters.groups);
+  const groups = (filters.groups ?? []).map((group) => restrictGroup(group, fields));
   return filterOf(
     'all',
     filters.conditions.filter((condition) => fields.includes(condition.field)),
+    groups,
   );
 }
 
@@ -215,12 +256,14 @@ export function restrictFilters(filters: IssueFilters, fields: readonly FilterFi
  *
  * Operators: `in` is any of, `nin` is none of, `empty` is empty, `set` is not empty. Unassigned is `none`. A field's
  * first "is any of" is the plain parameter (for the MVP's five fields; the others are always an `f`); a second one, which
- * the panel never makes, is an `f` too.
+ * the panel never makes, is an `f` too. A group (#706) is one `g` parameter each, as JSON: the shape of a group in the
+ * stored filter.
  */
 export const FILTER_PARAM = 'f';
 export const MATCH_PARAM = 'match';
+export const GROUP_PARAM = 'g';
 /** Every address parameter the filters use, the MVP's per-field ones included, which are read and never written. */
-export const FILTER_PARAMS: readonly string[] = [...PLAIN_FIELDS, FILTER_PARAM, MATCH_PARAM];
+export const FILTER_PARAMS: readonly string[] = [...PLAIN_FIELDS, FILTER_PARAM, MATCH_PARAM, GROUP_PARAM];
 
 const OPERATOR_CODES: Record<IssueFilterOperator, string> = {
   is_any_of: 'in',
@@ -290,7 +333,20 @@ export function parseFilters(
     }),
   ];
   const match = params.getAll(MATCH_PARAM).includes('any') ? 'any' : 'all';
-  return restrictFilters(filterOf(match, conditions), fields);
+  const groups = params.getAll(GROUP_PARAM).flatMap((raw) => {
+    const group = groupOfParam(raw);
+    return group ? [group] : [];
+  });
+  return restrictFilters(filterOf(match, conditions, groups), fields);
+}
+
+/** A `g` parameter as a group, or nothing for one this build can't read. */
+function groupOfParam(raw: string): IssueFilterGroup | undefined {
+  try {
+    return issueFilterGroupSchema.safeParse(JSON.parse(raw)).data;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -300,7 +356,7 @@ export function parseFilters(
 export function writeFilters(base: URLSearchParams | string, filters: IssueFilters): URLSearchParams {
   const params = new URLSearchParams(base);
   for (const name of FILTER_PARAMS) params.delete(name);
-  const { match, conditions } = filterOf(filters.match, filters.conditions);
+  const { match, conditions, groups = [] } = filterOf(filters.match, filters.conditions, filters.groups);
   const plain = new Set<FilterField>();
   for (const condition of conditions) {
     const values = conditionValues(condition).join(',');
@@ -311,13 +367,22 @@ export function writeFilters(base: URLSearchParams | string, filters: IssueFilte
       params.append(FILTER_PARAM, `${condition.field}:${OPERATOR_CODES[condition.op]}${values ? `:${values}` : ''}`);
     }
   }
+  for (const group of groups) params.append(GROUP_PARAM, JSON.stringify(group));
   if (match === 'any') params.set(MATCH_PARAM, 'any');
   return params;
 }
 
-/** Whether the field has a "none" row in the panel, and so reads `is_empty` and `is_not_empty` as that value. */
-const hasNoneValue = (field: FilterField) =>
-  field === 'label' || field === 'assignee' || field === 'cycle' || field === 'due_date';
+/** The fields with a "none" row in the panel, which reads `is_empty` and `is_not_empty` as that value. */
+const NONE_FIELDS: readonly FilterField[] = [
+  'label',
+  'assignee',
+  'cycle',
+  'due_date',
+  'milestone',
+  'parent',
+  'relation',
+];
+const hasNoneValue = (field: FilterField) => NONE_FIELDS.includes(field);
 /** The one value that is "none" in every field that has such a row. */
 const noneValue = (_field: FilterField) => 'none';
 /**
@@ -325,8 +390,8 @@ const noneValue = (_field: FilterField) => 'none';
  * "match any" and "match all", so checking it unchecks the others and the other way round. The assignee is not one of
  * them: Unassigned is the value `null`, and "Ana or unassigned" is one `is any of`.
  */
-const hasExclusiveNone = (field: FilterField) => field === 'label' || field === 'cycle' || field === 'due_date';
-/** Created and updated take one window: "last 7 days" and "last 24 hours" together would only be the wider one. */
+const hasExclusiveNone = (field: FilterField) => field !== 'assignee' && hasNoneValue(field);
+/** Created and updated take one window or range: "last 7 days" and "last 24 hours" together would only be the wider one. */
 const isSingleChoice = (field: FilterField) => field === 'created' || field === 'updated';
 
 /** What a condition is in the panel's terms, or `undefined` for one the panel shows no checkmarks for. */
@@ -438,7 +503,38 @@ export function setFilterValues(
   } else {
     conditions.push(condition);
   }
-  return filterOf(filters.match, conditions);
+  return filterOf(filters.match, conditions, filters.groups);
+}
+
+/** The custom range of a date field's section, if it has one. */
+export function filterRange(filters: IssueFilters, field: FilterField): IssueFilterDateRange | undefined {
+  const value = filterValues(filters, field).find(isRange);
+  return value === undefined ? undefined : (parseIssueFilterDateRange(value) ?? undefined);
+}
+
+/**
+ * The filters with the custom range of a date field set, or taken out (`undefined`). The due date keeps its other values
+ * beside it; created and updated take one window or one range.
+ */
+export function setFilterRange(
+  filters: IssueFilters,
+  field: 'due_date' | 'created' | 'updated',
+  range: IssueFilterDateRange | undefined,
+  operator: SectionOperator = 'is',
+): IssueFilters {
+  const kind = filterOperator(filters, field) ?? operator;
+  const current = filterValues(filters, field);
+  const kept = isSingleChoice(field)
+    ? range
+      ? []
+      : current.filter((value) => !isRange(value))
+    : current.filter((value) => !isRange(value) && value !== noneValue(field));
+  return setFilterValues(filters, field, range ? [...kept, issueFilterDateRangeValue(range)] : kept, kind);
+}
+
+/** The filters with their groups replaced, as the groups dialog leaves them. */
+export function setFilterGroups(filters: IssueFilters, groups: readonly IssueFilterGroup[]): IssueFilters {
+  return filterOf(filters.match, filters.conditions, groups);
 }
 
 /** The filters with a field's section turned to "is" or "is not", keeping its values. Nothing to turn without values. */
@@ -450,14 +546,15 @@ export function setFilterOperator(filters: IssueFilters, field: FilterField, ope
 
 /** The filters with "Match all" or "Match any" chosen. */
 export function setFilterMatch(filters: IssueFilters, match: 'all' | 'any'): IssueFilters {
-  return filters.match === match ? filters : filterOf(match, filters.conditions);
+  return filters.match === match ? filters : filterOf(match, filters.conditions, filters.groups);
 }
 
-/** The filters with every condition of one field removed: the × on its chip. */
+/** The filters with every condition of one field removed: the × on its chip. Groups keep theirs. */
 export function clearFilterField(filters: IssueFilters, field: FilterField): IssueFilters {
   if (!filters.conditions.some((condition) => condition.field === field)) return filters;
   return filterOf(
     filters.match,
     filters.conditions.filter((condition) => condition.field !== field),
+    filters.groups,
   );
 }

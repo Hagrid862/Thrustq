@@ -15,16 +15,20 @@ export const mutationActivityKinds = {
   'issue.set_title': ['title_changed'],
   'issue.set_description': ['description_changed'],
   // `cycle_changed`: the team's cycles add an issue that gets an active status.
-  'issue.set_status': ['status_changed', 'cycle_changed'],
+  'issue.set_status': ['status_changed', 'unarchived', 'cycle_changed'],
   'issue.set_priority': ['priority_changed'],
   'issue.set_assignee': ['assignee_changed'],
-  'issue.add_label': ['label_added'],
+  'issue.add_label': ['label_added', 'label_removed'],
   'issue.remove_label': ['label_removed'],
   'issue.set_due_date': ['due_date_changed'],
   'issue.set_parent': ['parent_changed'],
   'issue.set_cycle': ['cycle_changed'],
   'issue.set_milestone': ['milestone_changed'],
   'issue.move': ['parent_changed', 'cycle_changed', 'milestone_changed', 'moved', 'assignee_changed'],
+  'issue.delete': ['deleted', 'parent_changed'],
+  'issue.restore': ['restored', 'parent_changed'],
+  'issue.archive': ['archived'],
+  'issue.unarchive': ['unarchived'],
   'issue_relation.add': ['relation_added'],
   'issue_relation.remove': ['relation_removed'],
   'comment.create': ['comment_created'],
@@ -34,6 +38,11 @@ export const mutationActivityKinds = {
   'reaction.add': [],
   'reaction.remove': [],
   'label.create': [],
+  'label.update': [],
+  // Changing the workspace's labels is nothing a person did to one issue: no entry, so no webhook and no new activity
+  // for auto-close to count.
+  'label.delete': [],
+  'label.merge': [],
   'assignment.mark_seen': [],
   'assignment.mark_all_seen': [],
   'saved_view.create': [],
@@ -48,8 +57,14 @@ export const mutationActivityKinds = {
   'issue.unsubscribe': [],
   'notification_preference.set': [],
   'preference.set_group_collapsed': [],
+  'favorite.add': [],
+  'favorite.remove': [],
+  'favorite.move': [],
   'user.set_name': [],
   'workspace.rename': [],
+  'workspace.leave': ['assignee_changed'],
+  'workspace.delete': [],
+  'workspace.restore': [],
   'workspace_member.set_role': ['assignee_changed'],
   'workspace_member.remove': ['assignee_changed'],
   'team.create': [],
@@ -57,6 +72,7 @@ export const mutationActivityKinds = {
   'team_member.add': [],
   'team_member.remove': ['assignee_changed'],
   'team.set_cycle_settings': [],
+  'team.set_lifecycle_settings': [],
   'cycle.rename': [],
   'team.set_cycle_options': [],
   'cycle.set_description': [],
@@ -86,5 +102,8 @@ export const mutationActivityKinds = {
  *
  * `cycle_rollover`: the job of #425 moves the issues of an ended cycle to the next one (P3), recorded as the person who
  * last changed the team's cycle settings.
+ *
+ * The lifecycle job (#697) writes `status_changed` (auto-close) and `archived` (auto-archive), with a `reason`. People
+ * write both too, so they are in `mutationActivityKinds` and not here.
  */
 export const jobActivityKinds = ['cycle_rollover'] as const satisfies readonly ActivityEventKind[];

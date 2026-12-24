@@ -36,6 +36,7 @@ import {
   createComment,
   createCycle,
   createIssue,
+  createLabel,
   createProject,
   createProjectMember,
   createTeam,
@@ -105,6 +106,7 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       other,
       secret,
       cycle,
+      labelId: (await createLabel(db, { workspaceId })).id,
       anas: await assigned(ana),
       omars: await assigned(omar),
     };
@@ -198,6 +200,55 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
   };
   const markersOf = (userId: string) =>
     database.db.select().from(assignmentMarker).where(eq(assignmentMarker.userId, userId));
+
+  describe('workspace.leave (#700)', () => {
+    const leave = (w: World, userId: string) => run(w, userId, 'workspace.leave', {});
+
+    it('takes a member out as a removal would, and their next pull is not found', async () => {
+      const w = await world();
+      expect(await leave(w, w.ana)).toMatchObject({ status: 'applied', result: {} });
+      expect((await membershipOf(w, w.ana)).removedAt).toBeInstanceOf(Date);
+      expect(await database.db.select().from(teamMember).where(eq(teamMember.userId, w.ana))).toEqual([]);
+      expect(await database.db.select().from(projectMember).where(eq(projectMember.userId, w.ana))).toEqual([]);
+      for (const { id } of Object.values(w.anas)) {
+        expect((await issueRow(id))?.assigneeId).toBeNull();
+        expect(await lostAccessEvents(id)).toMatchObject([{ actorId: w.ana }]);
+      }
+      // Nothing of anyone else's.
+      expect((await issueRow(w.omars.inWeb.id))?.assigneeId).toBe(w.omar);
+      await pull(w, w.ana, null).expect(404);
+    });
+
+    it('lets an owner leave while another stays, and refuses the last one', async () => {
+      const w = await world();
+      expect(await leave(w, w.omar)).toMatchObject({ status: 'applied' });
+      const written = await changeCount();
+      expect(await leave(w, w.nora)).toMatchObject({ status: 'rejected', code: 'last_owner' });
+      expect(await membershipOf(w, w.nora)).toMatchObject({ role: 'owner', removedAt: null });
+      expect(await changeCount()).toBe(written);
+    });
+
+    it('two owners leaving at once leave one', async () => {
+      const w = await world();
+      const results = await whileLocked(
+        holdCounter(w),
+        () => leave(w, w.nora),
+        () => leave(w, w.omar),
+      );
+      expect(results.map((result) => result.status).sort()).toEqual(['applied', 'rejected']);
+      const owners = [await membershipOf(w, w.nora), await membershipOf(w, w.omar)];
+      expect(owners.filter((owner) => owner.removedAt === null)).toHaveLength(1);
+    });
+
+    it('takes no arguments: nobody can be made to leave through it', async () => {
+      const w = await world();
+      expect(await run(w, w.ben, 'workspace.leave', { user_id: w.ana })).toMatchObject({
+        status: 'rejected',
+        code: 'validation_failed',
+      });
+      expect((await membershipOf(w, w.ana)).removedAt).toBeNull();
+    });
+  });
 
   describe('workspace_member.set_role', () => {
     it('promotes a member with a change, reduces nothing and unassigns nothing', async () => {
@@ -704,6 +755,10 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'issue.set_parent',
       'issue.set_cycle',
       'issue.move',
+      'issue.delete',
+      'issue.restore',
+      'issue.archive',
+      'issue.unarchive',
       'issue.add_label',
       'issue.remove_label',
       'issue_relation.add',
@@ -715,6 +770,7 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'reaction.add',
       'reaction.remove',
       'label.create',
+      'label.update',
       'saved_view.create',
       'saved_view.update',
       'saved_view.delete',
@@ -729,7 +785,11 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'issue.unsubscribe',
       'notification_preference.set',
       'preference.set_group_collapsed',
+      'favorite.add',
+      'favorite.remove',
+      'favorite.move',
       'user.set_name',
+      'workspace.leave',
       'issue.set_milestone',
       'project.set_overview',
       'milestone.create',
@@ -750,11 +810,16 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       const project = { id: uuid7(), team_id: w.web.id, name: 'Docs', prefix: 'DOCS' };
       return {
         'workspace.rename': { name: 'Mine now' },
+        'workspace.delete': { name: 'Any' },
+        'workspace.restore': {},
         'workspace_member.set_role': { user_id: w.ben, role: 'owner' },
         'workspace_member.remove': { user_id: w.ben },
         'team.create': { id: uuid7(), name: 'New', default_project: { id: uuid7(), prefix: 'NEWT' }, member_ids: [] },
         'team.rename': { team_id: w.web.id, name: 'Renamed' },
         'team.set_cycle_settings': { team_id: w.web.id, cycles_enabled: true },
+        'team.set_lifecycle_settings': { team_id: w.web.id, auto_close_months: 3 },
+        'label.delete': { label_id: w.labelId },
+        'label.merge': { label_id: w.labelId, into_label_id: w.labelId },
         'cycle.rename': { cycle_id: w.cycle.id, name: 'Renamed' },
         'team.set_cycle_options': { team_id: w.web.id, auto_add: true },
         'cycle.set_description': { cycle_id: w.cycle.id, description: 'Goal' },

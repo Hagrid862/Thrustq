@@ -133,6 +133,32 @@ describe('selectDisplayGroups', () => {
     ]);
   });
 
+  it('has no group for a label group, and names a grouped label with it', () => {
+    const grouped = new Store();
+    const base = issueRows.label[0] as SyncRow<'label'>;
+    grouped.batch((tx) => {
+      tx.replaceConfirmed({
+        ...issueRows,
+        label: [
+          { ...base, parent_id: id('c9') },
+          { ...base, id: id('c9'), name: 'Type', is_group: true },
+        ],
+        issue: [one],
+        issue_label: [{ ...rows.issueLabel(id('f1'), one.id), label_id: BUG }],
+      });
+      tx.setStatus('ready');
+    });
+    const view = new Query(grouped);
+    const names = selectDisplayGroups(view, {
+      scope: { projectId: WEB },
+      options: { ...DEFAULT_DISPLAY_OPTIONS, group_by: 'label', show_empty_groups: true },
+      layout: 'list',
+      userId: BEN,
+      filtered: false,
+    }).map((group) => selectGroupName(view, group));
+    expect(names).toEqual(['Type / Bug', 'No label']);
+  });
+
   it('groups by cycle, and falls back to status for a grouping the page does not offer', () => {
     expect(shape({ group_by: 'cycle' })).toEqual([['No cycle', [2, 1, 3]]]);
     expect(groups({ group_by: 'project' })[0]?.grouping).toBe('status');

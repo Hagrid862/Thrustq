@@ -15,7 +15,7 @@ import { useRegisterCommands } from './command-menu-provider';
 import { useCreateIssue } from './create-issue-provider';
 import { CreateProjectDialog } from './create-project-dialog';
 import { CreateTeamDialog } from './create-team-dialog';
-import { InviteDialog } from './invite-dialog';
+import { LazyInviteDialog } from './lazy-invite-dialog';
 import { themeCommand } from './theme-command';
 import { useSignOut } from './use-sign-out';
 
@@ -33,8 +33,8 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
   const identity = useSyncIdentity();
   const userId = identity?.userId ?? null;
   const role = useWorkspaceRole(userId);
-  const targets = useQuery(`command-menu-targets:${userId}`, (query) =>
-    userId ? selectNavigationTargets(query, userId) : { teams: [], projects: [], views: [] },
+  const targets = useQuery(`command-menu-targets:${userId}:${workspace}`, (query) =>
+    userId ? selectNavigationTargets(query, userId, workspace) : { teams: [], projects: [], views: [], favorites: [] },
   );
   const createIssue = useCreateIssue();
   const { online } = useConnectionGuard();
@@ -120,7 +120,7 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
     <>
       <CreateProjectDialog open={dialog === 'project'} onOpenChange={close} teamId={pageTeamId} onCreated={created} />
       <CreateTeamDialog open={dialog === 'team'} onOpenChange={close} onCreated={created} />
-      <InviteDialog open={dialog === 'invite'} onOpenChange={close} scope={scope} />
+      <LazyInviteDialog open={dialog === 'invite'} onOpenChange={close} scope={scope} />
       {signOutDialog}
     </>
   );

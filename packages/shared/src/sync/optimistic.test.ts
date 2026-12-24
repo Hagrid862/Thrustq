@@ -67,6 +67,7 @@ const issue = (overrides: Partial<SyncRow<'issue'>> = {}): SyncRow<'issue'> => (
   due_date: null,
   cycle_id: null,
   milestone_id: null,
+  archived_at: null,
   created_at: EARLIER,
   updated_at: EARLIER,
   ...overrides,
@@ -357,6 +358,17 @@ describe('optimistic mutators', () => {
     expect(view.all('reaction').map((row) => row.id)).toEqual([id('f3'), id('f4')]);
     run(view, 'comment.delete', { comment_id: id('e1') });
     expect(view.all('reaction').map((row) => row.id)).toEqual([id('f3')]);
+  });
+
+  it('take the comments, reactions and git links of a deleted issue out of the view', () => {
+    const link = { id: id('91'), issue_id: ISSUE } as SyncRow<'issue_git_link'>;
+    const view = mapView({ issue: [issue()], issue_git_link: [link] });
+    run(view, 'comment.create', { id: id('e1'), issue_id: ISSUE, body: 'First.' });
+    run(view, 'reaction.add', { id: id('f1'), issue_id: ISSUE, comment_id: id('e1'), emoji: '👍' });
+    run(view, 'reaction.add', { id: id('f2'), issue_id: ISSUE, emoji: '🎉' });
+    run(view, 'issue.delete', { issue_id: ISSUE });
+    const left = [view.all('issue'), view.all('comment'), view.all('reaction'), view.all('issue_git_link')];
+    expect(left).toEqual([[], [], [], []]);
   });
 
   it('mark only the person’s unseen markers as seen', () => {

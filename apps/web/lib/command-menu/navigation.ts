@@ -4,16 +4,22 @@
  * they can see, not archived). "Invite people" is an action, not a page: it is in `command-menu-navigation.tsx`.
  */
 import {
+  IconArchive,
   IconBell,
   IconFilter2,
   IconInbox,
+  IconSearch,
   IconSettings,
   IconSquareRounded,
   IconStack2,
+  IconStar,
+  IconTag,
+  IconTrash,
   IconUserCircle,
   IconUsers,
 } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
+import { type FavoriteEntry, selectFavorites } from '../favorite/select';
 import { routes } from '../routes';
 import { type Query, selectSavedViews, selectSidebarProjects, selectSidebarTeams, selectTeamViews } from '../store';
 import type { Command, CommandRunContext, CommandStep } from './commands';
@@ -24,16 +30,23 @@ export type NavigationTargets = {
   projects: SyncRow<'project'>[];
   /** The person's saved views, then the views shared with their teams: what the sidebar lists. */
   views: NavigationView[];
+  /** The person's favorites, in their order. */
+  favorites: FavoriteEntry[];
 };
 
-/** The teams, projects and views the sidebar lists for a person. */
-export function selectNavigationTargets(query: Query, userId: string): NavigationTargets {
+/** The teams, projects, views and favorites the sidebar lists for a person. */
+export function selectNavigationTargets(query: Query, userId: string, workspace: string): NavigationTargets {
   const teams = selectSidebarTeams(query, userId);
   const views = [
     ...selectSavedViews(query, userId).map(({ id, name }) => ({ id, name })),
     ...selectTeamViews(query, userId).map(({ view, team }) => ({ id: view.id, name: view.name, teamName: team.name })),
   ];
-  return { teams, projects: teams.flatMap((team) => selectSidebarProjects(query, team.id, userId)), views };
+  return {
+    teams,
+    projects: teams.flatMap((team) => selectSidebarProjects(query, team.id, userId)),
+    views,
+    favorites: selectFavorites(query, userId, workspace),
+  };
 }
 
 export type NavigationOptions = {
@@ -116,6 +129,22 @@ export function viewStep(options: NavigationOptions): CommandStep {
   };
 }
 
+/** The step "Go to favorite" (`O` then `F`). */
+export function favoriteStep({ targets, go }: NavigationOptions): CommandStep {
+  return {
+    title: 'Go to favorite',
+    placeholder: 'Find a favorite…',
+    commands: targets.favorites.map((entry) => ({
+      id: `step:favorite:${entry.targetId}`,
+      title: entry.label,
+      group: 'navigation',
+      icon: IconStar,
+      description: entry.detail ?? undefined,
+      run: opener(go, entry.href),
+    })),
+  };
+}
+
 /**
  * The root commands: Inbox, My issues, Members, Settings (owners), "Go to team…", "Go to project…" and "Go to view…"
  * (each a step), and, once something is typed, every team, project and view by name.
@@ -135,6 +164,14 @@ export function navigationCommands(options: NavigationOptions): Command[] {
       run: open(routes.inbox(workspace)),
     },
     {
+      id: 'go:search',
+      title: 'Go to Search',
+      group: 'navigation',
+      icon: IconSearch,
+      keywords: ['find', 'filter', 'results'],
+      run: open(routes.search(workspace)),
+    },
+    {
       id: 'go:my-issues',
       title: 'Go to My issues',
       group: 'navigation',
@@ -142,6 +179,30 @@ export function navigationCommands(options: NavigationOptions): Command[] {
       shortcut: 'go.my-issues',
       keywords: ['assigned', 'mine'],
       run: open(routes.myIssues(workspace)),
+    },
+    {
+      id: 'go:archive',
+      title: 'Go to Archive',
+      group: 'navigation',
+      icon: IconArchive,
+      keywords: ['archived'],
+      run: open(routes.archive(workspace)),
+    },
+    {
+      id: 'go:trash',
+      title: 'Go to Trash',
+      group: 'navigation',
+      icon: IconTrash,
+      keywords: ['deleted', 'restore'],
+      run: open(routes.trash(workspace)),
+    },
+    {
+      id: 'go:labels',
+      title: 'Go to Labels',
+      group: 'navigation',
+      icon: IconTag,
+      keywords: ['tags', 'label groups'],
+      run: open(routes.labels(workspace)),
     },
   ];
   if (targets.teams.length > 0) {
@@ -175,6 +236,17 @@ export function navigationCommands(options: NavigationOptions): Command[] {
       shortcut: 'open.view',
       opensStep: true,
       run: () => viewStep(options),
+    });
+  }
+  if (targets.favorites.length > 0) {
+    commands.push({
+      id: 'go:favorite',
+      title: 'Go to favorite…',
+      group: 'navigation',
+      icon: IconStar,
+      shortcut: 'open.favorite',
+      opensStep: true,
+      run: () => favoriteStep(options),
     });
   }
   // After "Go to project…", so typing "project" and Enter still opens that step.

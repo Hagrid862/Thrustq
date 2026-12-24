@@ -366,7 +366,7 @@ describe.runIf(hasTestDatabase)('saved view mutations', () => {
       const bad = [
         { version: 2, match: 'some', conditions: [] },
         { version: 2, match: 'all' },
-        { version: 3, match: 'all', conditions: [] },
+        { version: 4, match: 'all', conditions: [] },
         { version: 2, match: 'all', conditions: [{ field: 'status', op: 'is_any_of', values: ['blocked'] }] },
         { version: 2, match: 'all', conditions: [{ field: 'status', op: 'is_any_of', values: [] }] },
         { version: 2, match: 'all', conditions: [{ field: 'label', op: 'is_empty', values: [] }] },

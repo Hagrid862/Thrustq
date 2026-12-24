@@ -1,6 +1,9 @@
 import { addDays, type MutationName, utcDate } from '@thrustq/shared';
+import { eq } from 'drizzle-orm';
+import { workspace } from '../database/schema.js';
 import {
   createCycle,
+  createLabel,
   createProject,
   createProjectMember,
   createTeam,
@@ -57,6 +60,33 @@ export const ownerCases: readonly OwnerCase[] = [
     denied: () => ({ name: 'zq-hijacked workspace' }),
     sees: () => currentMembers,
     allowed: async () => ({ name: 'Leak suite workspace, renamed' }),
+    namesRow: false,
+  },
+  {
+    name: 'workspace.delete',
+    // The right name, so that the role is what refuses it.
+    denied: () => ({ name: 'Leak suite workspace' }),
+    sees: () => currentMembers,
+    allowed: async (world) => {
+      const [row] = await world.db
+        .select({ name: workspace.name })
+        .from(workspace)
+        .where(eq(workspace.id, world.workspaceId));
+      return { name: row?.name ?? '' };
+    },
+    namesRow: false,
+  },
+  {
+    name: 'workspace.restore',
+    denied: () => ({}),
+    sees: () => currentMembers,
+    allowed: async (world) => {
+      await world.db
+        .update(workspace)
+        .set({ deleteAfter: new Date(Date.now() + 86_400_000) })
+        .where(eq(workspace.id, world.workspaceId));
+      return {};
+    },
     namesRow: false,
   },
   {
@@ -130,6 +160,32 @@ export const ownerCases: readonly OwnerCase[] = [
     denied: (world) => ({ team_id: world.ids.teamT, cycles_enabled: true }),
     sees: () => inTeamT,
     allowed: async (world) => ({ team_id: (await spareTeam(world)).id, cycles_enabled: true }),
+    namesRow: true,
+  },
+  {
+    name: 'team.set_lifecycle_settings',
+    denied: (world) => ({ team_id: world.ids.teamT, auto_close_months: 1 }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, auto_archive_months: 3 }),
+    namesRow: true,
+  },
+  {
+    name: 'label.delete',
+    denied: (world) => ({ label_id: world.ids.labelId }),
+    sees: () => currentMembers,
+    allowed: async (world) => ({
+      label_id: (await createLabel(world.db, { workspaceId: world.workspaceId })).id,
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'label.merge',
+    denied: (world) => ({ label_id: world.ids.labelId, into_label_id: world.ids.labelId }),
+    sees: () => currentMembers,
+    allowed: async (world) => ({
+      label_id: (await createLabel(world.db, { workspaceId: world.workspaceId })).id,
+      into_label_id: (await createLabel(world.db, { workspaceId: world.workspaceId })).id,
+    }),
     namesRow: true,
   },
   {

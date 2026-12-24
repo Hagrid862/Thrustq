@@ -481,6 +481,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspaceId}/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TrashController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspaceId}/teams": {
         parameters: {
             query?: never;
@@ -881,6 +897,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PictureController_setAvatar"];
+        post?: never;
+        delete: operations["PictureController_removeAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PictureController_setLogo"];
+        post?: never;
+        delete: operations["PictureController_removeLogo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pictures/{pictureId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PictureController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/examples/{id}": {
         parameters: {
             query?: never;
@@ -957,7 +1021,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_subscription" | "notification_preference" | "group_collapse" | "issue_git_link" | "git_settings";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "milestone" | "project_update" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "reaction" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_subscription" | "notification_preference" | "group_collapse" | "favorite" | "issue_git_link" | "git_settings";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -971,6 +1035,9 @@ export interface components {
                     id: string;
                     name: string;
                     slug: string;
+                    logo_id?: string | null;
+                    /** Format: date-time */
+                    delete_after?: string | null;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -986,6 +1053,7 @@ export interface components {
                     id: string;
                     email: string;
                     name: string | null;
+                    avatar_id?: string | null;
                 };
             } | {
                 /** @enum {string} */
@@ -1018,6 +1086,12 @@ export interface components {
                     name: string;
                     /** @enum {string} */
                     color: "red" | "blue" | "purple" | "orange" | "green";
+                    /** @default  */
+                    description: string;
+                    /** @default null */
+                    parent_id: string | null;
+                    /** @default false */
+                    is_group: boolean;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -1042,6 +1116,12 @@ export interface components {
                     cycle_cooldown_weeks: number;
                     /** @default false */
                     cycle_auto_add: boolean;
+                    /** @default null */
+                    auto_close_months: (1 | 3 | 6 | 9 | 12) | null;
+                    /** @default null */
+                    auto_archive_months: (1 | 3 | 6 | 9 | 12) | null;
+                    /** @default null */
+                    lifecycle_settings_by: string | null;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -1208,6 +1288,11 @@ export interface components {
                     cycle_id: string | null;
                     /** @default null */
                     milestone_id: string | null;
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
+                    archived_at: string | null;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -1308,7 +1393,7 @@ export interface components {
                     issue_id: string;
                     actor_id: string;
                     /** @enum {string} */
-                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed";
+                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed" | "archived" | "unarchived" | "deleted" | "restored";
                     data: {
                         [key: string]: unknown;
                     };
@@ -1362,7 +1447,7 @@ export interface components {
                     team_id: string | null;
                     /** @default null */
                     shared_with_team_id: string | null;
-                    filters: {
+                    filters: ({
                         /** @enum {number} */
                         version: 2;
                         /** @enum {string} */
@@ -1448,8 +1533,118 @@ export interface components {
                             /** @enum {string} */
                             field: "due_date";
                             /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
                             op: "is_any_of" | "is_none_of";
                             values: ("overdue" | "due_this_week")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("last_24h" | "last_7d" | "last_30d")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("last_24h" | "last_7d" | "last_30d")[];
+                        })[];
+                    } | {
+                        /** @enum {number} */
+                        version: 3;
+                        /** @enum {string} */
+                        match: "all" | "any";
+                        conditions: ({
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (string | null)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("current" | "upcoming") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
                         } | {
                             /** @enum {string} */
                             field: "due_date";
@@ -1459,26 +1654,394 @@ export interface components {
                             /** @enum {string} */
                             field: "created";
                             /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
                             op: "is_any_of" | "is_none_of";
-                            values: ("last_24h" | "last_7d" | "last_30d")[];
+                            values: (("overdue" | "due_this_week") | string)[];
                         } | {
                             /** @enum {string} */
                             field: "created";
                             /** @enum {string} */
-                            op: "is_empty" | "is_not_empty";
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
                         } | {
                             /** @enum {string} */
                             field: "updated";
                             /** @enum {string} */
                             op: "is_any_of" | "is_none_of";
-                            values: ("last_24h" | "last_7d" | "last_30d")[];
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
                         } | {
                             /** @enum {string} */
-                            field: "updated";
+                            field: "team";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "milestone";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "milestone";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "parent";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "parent";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "relation";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "relation";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
                         })[];
-                    } | {
+                        groups?: {
+                            /** @enum {string} */
+                            match: "all" | "any";
+                            conditions: ({
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "status";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "priority";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "label";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (string | null)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "assignee";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "creator";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "project";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("current" | "upcoming") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "cycle";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "due_date";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("overdue" | "due_this_week") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "created";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "updated";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "team";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "milestone";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "milestone";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "parent";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: string[];
+                            } | {
+                                /** @enum {string} */
+                                field: "parent";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            } | {
+                                /** @enum {string} */
+                                field: "relation";
+                                /** @enum {string} */
+                                op: "is_any_of" | "is_none_of";
+                                values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                            } | {
+                                /** @enum {string} */
+                                field: "relation";
+                                /** @enum {string} */
+                                op: "is_empty" | "is_not_empty";
+                            })[];
+                            groups?: {
+                                /** @enum {string} */
+                                match: "all" | "any";
+                                conditions: ({
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "status";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "priority";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "label";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (string | null)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "assignee";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "creator";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "project";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("current" | "upcoming") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "cycle";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "due_date";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("overdue" | "due_this_week") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "created";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "updated";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "team";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "milestone";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "milestone";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "parent";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: string[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "parent";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                } | {
+                                    /** @enum {string} */
+                                    field: "relation";
+                                    /** @enum {string} */
+                                    op: "is_any_of" | "is_none_of";
+                                    values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                                } | {
+                                    /** @enum {string} */
+                                    field: "relation";
+                                    /** @enum {string} */
+                                    op: "is_empty" | "is_not_empty";
+                                })[];
+                            }[];
+                        }[];
+                    }) | {
                         status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
                         priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                         label_ids?: string[];
@@ -1576,6 +2139,21 @@ export interface components {
                 };
             } | {
                 /** @enum {string} */
+                entity: "favorite";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    user_id: string;
+                    /** @enum {string} */
+                    kind: "issue" | "project" | "view" | "cycle";
+                    target_id: string;
+                    position: number;
+                };
+            } | {
+                /** @enum {string} */
                 entity: "issue_git_link";
                 id: string;
                 /** @enum {string} */
@@ -1652,7 +2230,7 @@ export interface components {
                 /** @enum {string} */
                 status: "rejected";
                 /** @enum {string} */
-                code: "unknown_mutation" | "validation_failed" | "not_found" | "forbidden" | "archived" | "description_conflict" | "comment_deleted" | "assignee_no_access" | "id_conflict" | "invalid_parent" | "invalid_cycle" | "label_name_taken" | "prefix_taken" | "last_owner" | "triage_project" | "membership_invalid";
+                code: "unknown_mutation" | "validation_failed" | "not_found" | "forbidden" | "archived" | "description_conflict" | "comment_deleted" | "assignee_no_access" | "id_conflict" | "invalid_parent" | "invalid_cycle" | "invalid_label" | "label_name_taken" | "prefix_taken" | "last_owner" | "triage_project" | "membership_invalid";
                 message: string;
                 details?: {
                     issues?: {
@@ -1761,6 +2339,22 @@ export interface components {
         "SyncMutationResult.issue.move": {
             number: number;
         };
+        "SyncMutationArgs.issue.delete": {
+            issue_id: string;
+        };
+        "SyncMutationResult.issue.delete": Record<string, never>;
+        "SyncMutationArgs.issue.restore": {
+            issue_id: string;
+        };
+        "SyncMutationResult.issue.restore": Record<string, never>;
+        "SyncMutationArgs.issue.archive": {
+            issue_id: string;
+        };
+        "SyncMutationResult.issue.archive": Record<string, never>;
+        "SyncMutationArgs.issue.unarchive": {
+            issue_id: string;
+        };
+        "SyncMutationResult.issue.unarchive": Record<string, never>;
         "SyncMutationArgs.issue_relation.add": {
             issue_id: string;
             related_issue_id: string;
@@ -1814,8 +2408,29 @@ export interface components {
             name: string;
             /** @enum {string} */
             color: "red" | "blue" | "purple" | "orange" | "green";
+            description?: string;
+            parent_id?: string | null;
+            is_group?: boolean;
         };
         "SyncMutationResult.label.create": Record<string, never>;
+        "SyncMutationArgs.label.update": {
+            label_id: string;
+            name?: string;
+            /** @enum {string} */
+            color?: "red" | "blue" | "purple" | "orange" | "green";
+            description?: string;
+            parent_id?: string | null;
+        };
+        "SyncMutationResult.label.update": Record<string, never>;
+        "SyncMutationArgs.label.delete": {
+            label_id: string;
+        };
+        "SyncMutationResult.label.delete": Record<string, never>;
+        "SyncMutationArgs.label.merge": {
+            label_id: string;
+            into_label_id: string;
+        };
+        "SyncMutationResult.label.merge": Record<string, never>;
         "SyncMutationArgs.assignment.mark_seen": {
             issue_id: string;
         };
@@ -1825,7 +2440,7 @@ export interface components {
         "SyncMutationArgs.saved_view.create": {
             id: string;
             name: string;
-            filters: {
+            filters: ({
                 /** @enum {number} */
                 version: 2;
                 /** @enum {string} */
@@ -1911,8 +2526,118 @@ export interface components {
                     /** @enum {string} */
                     field: "due_date";
                     /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
                     values: ("overdue" | "due_this_week")[];
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                })[];
+            } | {
+                /** @enum {number} */
+                version: 3;
+                /** @enum {string} */
+                match: "all" | "any";
+                conditions: ({
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                } | {
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (string | null)[];
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("current" | "upcoming") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
                 } | {
                     /** @enum {string} */
                     field: "due_date";
@@ -1922,26 +2647,394 @@ export interface components {
                     /** @enum {string} */
                     field: "created";
                     /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                    values: (("overdue" | "due_this_week") | string)[];
                 } | {
                     /** @enum {string} */
                     field: "created";
                     /** @enum {string} */
-                    op: "is_empty" | "is_not_empty";
+                    op: "is_any_of" | "is_none_of";
+                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
                 } | {
                     /** @enum {string} */
                     field: "updated";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
                 } | {
                     /** @enum {string} */
-                    field: "updated";
+                    field: "team";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "team";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "milestone";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "milestone";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "parent";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "parent";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "relation";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                } | {
+                    /** @enum {string} */
+                    field: "relation";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
                 })[];
-            } | {
+                groups?: {
+                    /** @enum {string} */
+                    match: "all" | "any";
+                    conditions: ({
+                        /** @enum {string} */
+                        field: "status";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "status";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "priority";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "priority";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "label";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "label";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "assignee";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (string | null)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "assignee";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "creator";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "creator";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "project";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "project";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "cycle";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("current" | "upcoming") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "cycle";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "due_date";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "created";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "updated";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "due_date";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("overdue" | "due_this_week") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "created";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "updated";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "team";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "team";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "milestone";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "milestone";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "parent";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "parent";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "relation";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "relation";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    })[];
+                    groups?: {
+                        /** @enum {string} */
+                        match: "all" | "any";
+                        conditions: ({
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (string | null)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("current" | "upcoming") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("overdue" | "due_this_week") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "milestone";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "milestone";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "parent";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "parent";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "relation";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "relation";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        })[];
+                    }[];
+                }[];
+            }) | {
                 status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
                 priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                 label_ids?: string[];
@@ -1956,7 +3049,7 @@ export interface components {
         } | {
             id: string;
             name: string;
-            filters: {
+            filters: ({
                 /** @enum {number} */
                 version: 2;
                 /** @enum {string} */
@@ -2042,8 +3135,118 @@ export interface components {
                     /** @enum {string} */
                     field: "due_date";
                     /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
                     values: ("overdue" | "due_this_week")[];
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                })[];
+            } | {
+                /** @enum {number} */
+                version: 3;
+                /** @enum {string} */
+                match: "all" | "any";
+                conditions: ({
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                } | {
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (string | null)[];
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("current" | "upcoming") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
                 } | {
                     /** @enum {string} */
                     field: "due_date";
@@ -2053,26 +3256,394 @@ export interface components {
                     /** @enum {string} */
                     field: "created";
                     /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                    values: (("overdue" | "due_this_week") | string)[];
                 } | {
                     /** @enum {string} */
                     field: "created";
                     /** @enum {string} */
-                    op: "is_empty" | "is_not_empty";
+                    op: "is_any_of" | "is_none_of";
+                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
                 } | {
                     /** @enum {string} */
                     field: "updated";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
                 } | {
                     /** @enum {string} */
-                    field: "updated";
+                    field: "team";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "team";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "milestone";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "milestone";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "parent";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "parent";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "relation";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                } | {
+                    /** @enum {string} */
+                    field: "relation";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
                 })[];
-            } | {
+                groups?: {
+                    /** @enum {string} */
+                    match: "all" | "any";
+                    conditions: ({
+                        /** @enum {string} */
+                        field: "status";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "status";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "priority";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "priority";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "label";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "label";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "assignee";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (string | null)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "assignee";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "creator";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "creator";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "project";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "project";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "cycle";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("current" | "upcoming") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "cycle";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "due_date";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "created";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "updated";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "due_date";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("overdue" | "due_this_week") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "created";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "updated";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "team";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "team";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "milestone";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "milestone";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "parent";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "parent";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "relation";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "relation";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    })[];
+                    groups?: {
+                        /** @enum {string} */
+                        match: "all" | "any";
+                        conditions: ({
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (string | null)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("current" | "upcoming") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("overdue" | "due_this_week") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "milestone";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "milestone";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "parent";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "parent";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "relation";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "relation";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        })[];
+                    }[];
+                }[];
+            }) | {
                 status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
                 priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                 label_ids?: string[];
@@ -2087,7 +3658,7 @@ export interface components {
         } | {
             id: string;
             name: string;
-            filters: {
+            filters: ({
                 /** @enum {number} */
                 version: 2;
                 /** @enum {string} */
@@ -2173,8 +3744,118 @@ export interface components {
                     /** @enum {string} */
                     field: "due_date";
                     /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
                     values: ("overdue" | "due_this_week")[];
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                })[];
+            } | {
+                /** @enum {number} */
+                version: 3;
+                /** @enum {string} */
+                match: "all" | "any";
+                conditions: ({
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                } | {
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (string | null)[];
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("current" | "upcoming") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
                 } | {
                     /** @enum {string} */
                     field: "due_date";
@@ -2184,26 +3865,394 @@ export interface components {
                     /** @enum {string} */
                     field: "created";
                     /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                    values: (("overdue" | "due_this_week") | string)[];
                 } | {
                     /** @enum {string} */
                     field: "created";
                     /** @enum {string} */
-                    op: "is_empty" | "is_not_empty";
+                    op: "is_any_of" | "is_none_of";
+                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
                 } | {
                     /** @enum {string} */
                     field: "updated";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
                 } | {
                     /** @enum {string} */
-                    field: "updated";
+                    field: "team";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "team";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "milestone";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "milestone";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "parent";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "parent";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "relation";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                } | {
+                    /** @enum {string} */
+                    field: "relation";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
                 })[];
-            } | {
+                groups?: {
+                    /** @enum {string} */
+                    match: "all" | "any";
+                    conditions: ({
+                        /** @enum {string} */
+                        field: "status";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "status";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "priority";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "priority";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "label";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "label";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "assignee";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (string | null)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "assignee";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "creator";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "creator";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "project";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "project";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "cycle";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("current" | "upcoming") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "cycle";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "due_date";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "created";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "updated";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "due_date";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("overdue" | "due_this_week") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "created";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "updated";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "team";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "team";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "milestone";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "milestone";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "parent";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "parent";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "relation";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "relation";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    })[];
+                    groups?: {
+                        /** @enum {string} */
+                        match: "all" | "any";
+                        conditions: ({
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (string | null)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("current" | "upcoming") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("overdue" | "due_this_week") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "milestone";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "milestone";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "parent";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "parent";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "relation";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "relation";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        })[];
+                    }[];
+                }[];
+            }) | {
                 status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
                 priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                 label_ids?: string[];
@@ -2219,7 +4268,7 @@ export interface components {
         "SyncMutationArgs.saved_view.update": {
             saved_view_id: string;
             name?: string;
-            filters?: {
+            filters?: ({
                 /** @enum {number} */
                 version: 2;
                 /** @enum {string} */
@@ -2305,8 +4354,118 @@ export interface components {
                     /** @enum {string} */
                     field: "due_date";
                     /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
                     values: ("overdue" | "due_this_week")[];
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                })[];
+            } | {
+                /** @enum {number} */
+                version: 3;
+                /** @enum {string} */
+                match: "all" | "any";
+                conditions: ({
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                } | {
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (string | null)[];
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("current" | "upcoming") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
                 } | {
                     /** @enum {string} */
                     field: "due_date";
@@ -2316,26 +4475,394 @@ export interface components {
                     /** @enum {string} */
                     field: "created";
                     /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                    values: (("overdue" | "due_this_week") | string)[];
                 } | {
                     /** @enum {string} */
                     field: "created";
                     /** @enum {string} */
-                    op: "is_empty" | "is_not_empty";
+                    op: "is_any_of" | "is_none_of";
+                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
                 } | {
                     /** @enum {string} */
                     field: "updated";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
-                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                    values: (("last_24h" | "last_7d" | "last_30d") | string)[];
                 } | {
                     /** @enum {string} */
-                    field: "updated";
+                    field: "team";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "team";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "milestone";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "milestone";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "parent";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "parent";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "relation";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                } | {
+                    /** @enum {string} */
+                    field: "relation";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
                 })[];
-            } | {
+                groups?: {
+                    /** @enum {string} */
+                    match: "all" | "any";
+                    conditions: ({
+                        /** @enum {string} */
+                        field: "status";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "status";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "priority";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "priority";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "label";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "label";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "assignee";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (string | null)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "assignee";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "creator";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "creator";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "project";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "project";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "cycle";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("current" | "upcoming") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "cycle";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "due_date";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "created";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "updated";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "due_date";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("overdue" | "due_this_week") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "created";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "updated";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                    } | {
+                        /** @enum {string} */
+                        field: "team";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "team";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "milestone";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "milestone";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "parent";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: string[];
+                    } | {
+                        /** @enum {string} */
+                        field: "parent";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    } | {
+                        /** @enum {string} */
+                        field: "relation";
+                        /** @enum {string} */
+                        op: "is_any_of" | "is_none_of";
+                        values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                    } | {
+                        /** @enum {string} */
+                        field: "relation";
+                        /** @enum {string} */
+                        op: "is_empty" | "is_not_empty";
+                    })[];
+                    groups?: {
+                        /** @enum {string} */
+                        match: "all" | "any";
+                        conditions: ({
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (string | null)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("current" | "upcoming") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("overdue" | "due_this_week") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("last_24h" | "last_7d" | "last_30d") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "team";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "milestone";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "milestone";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "parent";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "parent";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "relation";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("blocked" | "blocking" | "related" | "duplicate" | "has_sub_issues")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "relation";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        })[];
+                    }[];
+                }[];
+            }) | {
                 status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
                 priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                 label_ids?: string[];
@@ -2405,6 +4932,25 @@ export interface components {
             collapsed: boolean;
         };
         "SyncMutationResult.preference.set_group_collapsed": Record<string, never>;
+        "SyncMutationArgs.favorite.add": {
+            /** @enum {string} */
+            kind: "issue" | "project" | "view" | "cycle";
+            target_id: string;
+        };
+        "SyncMutationResult.favorite.add": Record<string, never>;
+        "SyncMutationArgs.favorite.remove": {
+            /** @enum {string} */
+            kind: "issue" | "project" | "view" | "cycle";
+            target_id: string;
+        };
+        "SyncMutationResult.favorite.remove": Record<string, never>;
+        "SyncMutationArgs.favorite.move": {
+            /** @enum {string} */
+            kind: "issue" | "project" | "view" | "cycle";
+            target_id: string;
+            before_target_id: string | null;
+        };
+        "SyncMutationResult.favorite.move": Record<string, never>;
         "SyncMutationArgs.user.set_name": {
             name: string;
         };
@@ -2413,6 +4959,14 @@ export interface components {
             name: string;
         };
         "SyncMutationResult.workspace.rename": Record<string, never>;
+        "SyncMutationArgs.workspace.leave": Record<string, never>;
+        "SyncMutationResult.workspace.leave": Record<string, never>;
+        "SyncMutationArgs.workspace.delete": {
+            name: string;
+        };
+        "SyncMutationResult.workspace.delete": Record<string, never>;
+        "SyncMutationArgs.workspace.restore": Record<string, never>;
+        "SyncMutationResult.workspace.restore": Record<string, never>;
         "SyncMutationArgs.workspace_member.set_role": {
             user_id: string;
             /** @enum {string} */
@@ -2455,6 +5009,12 @@ export interface components {
             cycle_start_weekday?: number;
         };
         "SyncMutationResult.team.set_cycle_settings": Record<string, never>;
+        "SyncMutationArgs.team.set_lifecycle_settings": {
+            team_id: string;
+            auto_close_months?: (1 | 3 | 6 | 9 | 12) | null;
+            auto_archive_months?: (1 | 3 | 6 | 9 | 12) | null;
+        };
+        "SyncMutationResult.team.set_lifecycle_settings": Record<string, never>;
         "SyncMutationArgs.cycle.rename": {
             cycle_id: string;
             name: string | null;
@@ -3530,6 +6090,8 @@ export interface operations {
                             /** @enum {string} */
                             kind: "email" | "link";
                             email: string | null;
+                            /** @enum {string} */
+                            role: "owner" | "member";
                             /** Format: uuid */
                             teamId: string | null;
                             /** Format: uuid */
@@ -3613,6 +6175,8 @@ export interface operations {
             content: {
                 "application/json": {
                     emails: string[];
+                    /** @enum {string} */
+                    role?: "owner" | "member";
                     /** Format: uuid */
                     teamId?: string;
                     /** Format: uuid */
@@ -3637,6 +6201,8 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "email" | "link";
                                 email: string | null;
+                                /** @enum {string} */
+                                role: "owner" | "member";
                                 /** Format: uuid */
                                 teamId: string | null;
                                 /** Format: uuid */
@@ -3741,6 +6307,8 @@ export interface operations {
                             /** @enum {string} */
                             kind: "email" | "link";
                             email: string | null;
+                            /** @enum {string} */
+                            role: "owner" | "member";
                             /** Format: uuid */
                             teamId: string | null;
                             /** Format: uuid */
@@ -3837,6 +6405,8 @@ export interface operations {
                         /** @enum {string} */
                         kind: "email" | "link";
                         email: string | null;
+                        /** @enum {string} */
+                        role: "owner" | "member";
                         /** Format: uuid */
                         teamId: string | null;
                         /** Format: uuid */
@@ -4360,9 +6930,10 @@ export interface operations {
                 label_id?: string;
                 parent_id?: string | "none";
                 cycle?: string | "current" | "none";
-                /** @description The filters v2 model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"creator"|"project"|"cycle"|"due_date"|"created"|"updated","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. At most 20 conditions; is_empty and is_not_empty have no values; null in assignee values is unassigned. Values: due_date overdue | due_this_week; created and updated last_24h | last_7d | last_30d; cycle current | upcoming | a cycle id; creator a user id. Dates are counted in the time_zone parameter (UTC without it). Joined with the other filters by AND. */
+                /** @description The filter model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"creator"|"project"|"cycle"|"due_date"|"created"|"updated","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. Version 3 adds groups ("groups":[{"match","conditions","groups"?}], two levels), the fields team, milestone, parent (an issue id) and relation (blocked | blocking | related | duplicate | has_sub_issues), and date ranges such as "2026-01-01..2026-01-31" (either side may be left out) for due_date, created and updated. At most 20 conditions in all; is_empty and is_not_empty have no values; null in assignee values is unassigned. Values: due_date overdue | due_this_week; created and updated last_24h | last_7d | last_30d; cycle current | upcoming | a cycle id; creator a user id. Dates are counted in the time_zone parameter (UTC without it). Joined with the other filters by AND. */
                 filter?: string;
                 time_zone?: string;
+                include_archived?: "true" | "false";
                 q?: string;
                 sort?: "updated_at" | "created_at" | "priority" | "due_date";
                 order?: "asc" | "desc";
@@ -4434,6 +7005,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -4593,6 +7166,8 @@ export interface operations {
                         /** Format: date */
                         due_date: string | null;
                         /** Format: date-time */
+                        archived_at: string | null;
+                        /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
                         updated_at: string;
@@ -4654,6 +7229,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -4793,6 +7370,10 @@ export interface operations {
                             name: string;
                             /** @enum {string} */
                             color: "red" | "blue" | "purple" | "orange" | "green";
+                            description: string;
+                            /** Format: uuid */
+                            parent_id: string | null;
+                            is_group: boolean;
                         }[];
                     };
                 };
@@ -5040,6 +7621,8 @@ export interface operations {
                         /** Format: date */
                         due_date: string | null;
                         /** Format: date-time */
+                        archived_at: string | null;
+                        /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
                         updated_at: string;
@@ -5101,6 +7684,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -5180,7 +7765,7 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 /** @enum {string} */
-                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed";
+                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed" | "archived" | "unarchived" | "deleted" | "restored";
                                 actor: {
                                     /** Format: uuid */
                                     id: string;
@@ -5356,6 +7941,8 @@ export interface operations {
                         /** Format: date */
                         due_date: string | null;
                         /** Format: date-time */
+                        archived_at: string | null;
+                        /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
                         updated_at: string;
@@ -5417,6 +8004,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -5832,7 +8421,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed";
+                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "comment_resolved" | "comment_unresolved" | "relation_added" | "relation_removed" | "milestone_changed" | "archived" | "unarchived" | "deleted" | "restored";
                             actor: {
                                 /** Format: uuid */
                                 id: string;
@@ -5931,9 +8520,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    label_id: string;
-                };
+                "application/json": components["schemas"]["SyncMutationArgs.label.delete"];
             };
         };
         responses: {
@@ -5996,6 +8583,8 @@ export interface operations {
                         /** Format: date */
                         due_date: string | null;
                         /** Format: date-time */
+                        archived_at: string | null;
+                        /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
                         updated_at: string;
@@ -6057,6 +8646,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -6249,6 +8840,8 @@ export interface operations {
                         /** Format: date */
                         due_date: string | null;
                         /** Format: date-time */
+                        archived_at: string | null;
+                        /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
                         updated_at: string;
@@ -6310,6 +8903,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -6509,6 +9104,8 @@ export interface operations {
                         /** Format: date */
                         due_date: string | null;
                         /** Format: date-time */
+                        archived_at: string | null;
+                        /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
                         updated_at: string;
@@ -6570,6 +9167,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -6762,6 +9361,8 @@ export interface operations {
                         /** Format: date */
                         due_date: string | null;
                         /** Format: date-time */
+                        archived_at: string | null;
+                        /** Format: date-time */
                         created_at: string;
                         /** Format: date-time */
                         updated_at: string;
@@ -6823,6 +9424,8 @@ export interface operations {
                             } | null;
                             /** Format: date */
                             due_date: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
                             /** Format: date-time */
                             created_at: string;
                             /** Format: date-time */
@@ -7487,6 +10090,147 @@ export interface operations {
             };
         };
     };
+    TrashController_list: {
+        parameters: {
+            query?: {
+                project_id?: string;
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            number: number;
+                            /** Format: uuid */
+                            workspace_id: string;
+                            title: string;
+                            /** @enum {string} */
+                            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            /** @enum {string} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none";
+                            assignee: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            } | null;
+                            labels: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** @enum {string} */
+                                color: "red" | "blue" | "purple" | "orange" | "green";
+                            }[];
+                            project: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                prefix: string;
+                                /** Format: uuid */
+                                team_id: string;
+                                archived: boolean;
+                            };
+                            parent: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                            } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
+                            } | null;
+                            /** Format: date */
+                            due_date: string | null;
+                            /** Format: date-time */
+                            archived_at: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                            /** Format: date-time */
+                            deleted_at: string;
+                            deleted_by: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            } | null;
+                            /** Format: date-time */
+                            purge_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     WorkspaceCatalogController_teams: {
         parameters: {
             query?: never;
@@ -7964,6 +10708,8 @@ export interface operations {
                                 } | null;
                                 /** Format: date */
                                 due_date: string | null;
+                                /** Format: date-time */
+                                archived_at: string | null;
                                 /** Format: date-time */
                                 created_at: string;
                                 /** Format: date-time */
@@ -10409,6 +13155,358 @@ export interface operations {
             /** @description Signed, but whoever made the secret is no longer an owner of the workspace */
             403: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PictureController_setAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The picture itself as the body, with its `Content-Type`: PNG, JPEG or WebP, 512 KiB at most */
+        requestBody: {
+            content: {
+                "image/png": string;
+                "image/jpeg": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        pictureId: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PictureController_removeAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person has no picture now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        pictureId: string | null;
+                    };
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PictureController_setLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        /** @description The picture itself as the body, with its `Content-Type`: PNG, JPEG or WebP, 512 KiB at most */
+        requestBody: {
+            content: {
+                "image/png": string;
+                "image/jpeg": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        pictureId: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is a member but not an owner, or the `Origin` check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such workspace, or the person is not a current member of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PictureController_removeLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace has no logo now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        pictureId: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is a member but not an owner, or the `Origin` check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such workspace, or the person is not a current member of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PictureController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pictureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such picture, or the person may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

@@ -1,7 +1,7 @@
 'use client';
 
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { failureText, soleOwnerId, type WorkspaceRole } from '../lib/members';
+import { failureText, matchingPeople, soleOwnerId, type WorkspaceRole } from '../lib/members';
 import { safeReportError } from '../lib/report-error';
 import { personLabel, useStoreStatus, useWorkspaceMembers, useWorkspaceRole } from '../lib/store';
 import type { MutationHandle } from '../lib/sync';
@@ -9,6 +9,7 @@ import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } fro
 import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { MemberRow } from './member-row';
+import { MemberSearch } from './member-search';
 import { PendingInvitations } from './pending-invitations';
 import { RemoveMemberDialog } from './remove-member-dialog';
 import { ShellContent } from './shell-content';
@@ -44,7 +45,9 @@ export function MembersPage() {
   const offline = !online && sync.stopped === null;
   const unavailable = guard.unavailable ?? null;
   const soleOwner = soleOwnerId(people);
-  const rows = useFocusAfterRemoval(people.map((person) => person.user.id));
+  const [query, setQuery] = useState('');
+  const shown = matchingPeople(people, query);
+  const rows = useFocusAfterRemoval(shown.map((person) => person.user.id));
 
   // A change shows as made until the server's answer reaches the local copy.
   useEffect(() => {
@@ -133,31 +136,34 @@ export function MembersPage() {
         {storeStatus === 'loading' || !identity ? (
           <SkeletonList />
         ) : (
-          <ul
-            aria-label="Members"
-            onFocus={rows.onFocus}
-            onBlur={rows.onBlur}
-            className="flex max-w-760 flex-col gap-2 p-16 pb-0"
-          >
-            {people.map((person) => {
-              const userId = person.user.id;
-              const name = personLabel(person.user);
-              return (
-                <MemberRow
-                  key={userId}
-                  person={person}
-                  role={pending[userId] ?? person.membership.role}
-                  isYou={userId === identity.userId}
-                  canManage={owner}
-                  soleOwner={userId === soleOwner}
-                  unavailable={unavailable}
-                  busy={userId in pending}
-                  onSetRole={(role) => void setRole(userId, name, role)}
-                  onRemove={(returnFocus) => setRemoval({ userId, returnFocus })}
-                />
-              );
-            })}
-          </ul>
+          <>
+            <MemberSearch query={query} onQueryChange={setQuery} found={shown.length} />
+            <ul
+              aria-label="Members"
+              onFocus={rows.onFocus}
+              onBlur={rows.onBlur}
+              className="flex max-w-760 flex-col gap-2 p-16 pb-0"
+            >
+              {shown.map((person) => {
+                const userId = person.user.id;
+                const name = personLabel(person.user);
+                return (
+                  <MemberRow
+                    key={userId}
+                    person={person}
+                    role={pending[userId] ?? person.membership.role}
+                    isYou={userId === identity.userId}
+                    canManage={owner}
+                    soleOwner={userId === soleOwner}
+                    unavailable={unavailable}
+                    busy={userId in pending}
+                    onSetRole={(role) => void setRole(userId, name, role)}
+                    onRemove={(returnFocus) => setRemoval({ userId, returnFocus })}
+                  />
+                );
+              })}
+            </ul>
+          </>
         )}
         <PendingInvitations owner={owner} />
       </ShellContent>

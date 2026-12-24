@@ -69,6 +69,10 @@ export type ActivityLine = {
   readonly text: string;
   readonly createdAt: string;
   readonly kind: ActivityEventKind;
+  /** A job wrote it (a cycle rollover, auto-close, auto-archive): the sentence names nobody. */
+  readonly automatic: boolean;
+  /** Made by the GitHub integration (#693), not by the person the entry is recorded under. */
+  via?: 'github';
 };
 
 function namesOf(query: Query): ActivityNames {
@@ -117,8 +121,10 @@ export function selectActivityLine(query: Query, eventId: string): ActivityLine 
     actor: selectCommentAuthor(query, event.actor_id),
     actorId: event.actor_id,
     text: activityText(event, namesOf(query), ends),
+    automatic: event.kind === 'cycle_rollover' || event.data.reason === 'auto',
     createdAt: event.created_at,
     kind: event.kind,
+    ...(event.data.via === 'github' && { via: 'github' as const }),
   };
 }
 

@@ -244,6 +244,13 @@ function filterIssueIds(query: Query, ids: readonly string[], filters: IssueFilt
   });
 }
 
+/** Whether an issue passes the filters, for a caller that has the issue row: made once, run over many. */
+export function issueFilterTest(query: Query, filters: IssueFilters): (issue: SyncRow<'issue'>) => boolean {
+  if (!isFiltering(filters)) return () => true;
+  const passes = compileFilters(filters, filterContext(query));
+  return (issue) => passes(issue, () => issueLabelIds(query, issue.id));
+}
+
 /**
  * Issues of a project, a team (all its projects in the local copy) or an assignee, one group per status in `order`,
  * empty groups included, narrowed by `filters` when given (#198): a filtered board keeps every column, a filtered list
@@ -583,8 +590,10 @@ export function selectProjectMembers(query: Query, projectId: string): SyncRow<'
 export function countAssignedIssues(query: Query, projectId: string, userId: string): number {
   let count = 0;
   for (const status of WORKFLOW_STATUS_ORDER) {
-    for (const id of query.ids('issuesByProjectStatus', `${projectId}:${status}`)) {
-      if (query.peek('issue', id)?.assignee_id === userId) count += 1;
+    for (const index of ['issuesByProjectStatus', 'archivedByProjectStatus'] as const) {
+      for (const id of query.ids(index, `${projectId}:${status}`)) {
+        if (query.peek('issue', id)?.assignee_id === userId) count += 1;
+      }
     }
   }
   return count;
@@ -724,7 +733,9 @@ export function selectProjectList(query: Query, userId: string): ProjectListRow[
  * Canceled has `total` 0, and shows no progress. Sub-issues are issues of the project and count like the rest.
  */
 export function selectProjectProgress(query: Query, projectId: string): { done: number; total: number } {
-  const count = (status: IssueStatus) => query.ids('issuesByProjectStatus', `${projectId}:${status}`).length;
+  const count = (status: IssueStatus) =>
+    query.ids('issuesByProjectStatus', `${projectId}:${status}`).length +
+    query.ids('archivedByProjectStatus', `${projectId}:${status}`).length;
   let total = 0;
   for (const status of LIST_STATUS_ORDER) if (status !== 'canceled') total += count(status);
   return { done: count('done'), total };
@@ -766,9 +777,24 @@ export function selectTeamOfPerson(query: Query, teamId: string, userId: string)
   return selectSidebarTeams(query, userId).find((team) => team.id === teamId);
 }
 
+/** The archived issues of every project in the copy, the last archived first (#697). */
+export function selectArchivedIssueIds(query: Query): string[] {
+  const rows: SyncRow<'issue'>[] = [];
+  for (const { id: projectId } of query.rows('project')) {
+    for (const status of LIST_STATUS_ORDER) {
+      for (const id of query.ids('archivedByProjectStatus', `${projectId}:${status}`)) {
+        const issue = query.row('issue', id);
+        if (issue) rows.push(issue);
+      }
+    }
+  }
+  rows.sort((a, b) => (b.archived_at ?? '').localeCompare(a.archived_at ?? '') || b.id.localeCompare(a.id));
+  return rows.map((row) => row.id);
+}
+
 /** New assignments not seen yet: the count next to My issues. */
 export function selectNewAssignmentCount(query: Query, userId: string): number {
-  return query.ids('unseenMarkersByUser', userId).length;
+  return selectNewAssignmentIssueIds(query, userId).length;
 }
 
 /** The issues a person has a new assignment on (an unseen marker), for the dots of a list: one read for all its rows. */
@@ -776,7 +802,8 @@ export function selectNewAssignmentIssueIds(query: Query, userId: string): strin
   const issueIds: string[] = [];
   for (const id of query.ids('unseenMarkersByUser', userId)) {
     const marker = query.row('assignment_marker', id);
-    if (marker) issueIds.push(marker.issue_id);
+    // An archived issue is not in My issues, so it is not counted as new there.
+    if (marker && !query.row('issue', marker.issue_id)?.archived_at) issueIds.push(marker.issue_id);
   }
   return issueIds.sort();
 }
@@ -817,7 +844,9 @@ export function selectCycleByNumber(query: Query, teamId: string, number: number
  */
 export function selectCycleProgress(query: Query, cycleId: string, viewerId?: string): { done: number; total: number } {
   const visible = cycleVisibility(query, viewerId);
-  const count = (status: IssueStatus) => visible(query.ids('issuesByCycleStatus', `${cycleId}:${status}`)).length;
+  const count = (status: IssueStatus) =>
+    visible(query.ids('issuesByCycleStatus', `${cycleId}:${status}`)).length +
+    visible(query.ids('archivedByCycleStatus', `${cycleId}:${status}`)).length;
   const done = count('done');
   const total = LIST_STATUS_ORDER.reduce((sum, status) => (status === 'canceled' ? sum : sum + count(status)), 0);
   return { done, total };

@@ -81,6 +81,7 @@ On a phone, see [phone web](#phone-web).
    - **Workspace:** joins the workspace only, sees nothing until added to a team.
    - **Team:** joins the workspace and the team, sees the team's public projects.
    - **Project:** joins the workspace, the project's team and the project, sees that project (and the team's public projects).
+   An email invitation can make the person an **owner** of the workspace (#700); a link always invites a member. Someone already in the workspace keeps their role.
 4. Owner sends. The invitation appears as **Pending** in the member list of that scope, with Revoke, Resend and its expiry date.
 
 **Alternatives and errors**
@@ -283,6 +284,10 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 1. `[SEARCH]` opens with focus in the field. Results update as you type: title matches and ID matches first, then issues whose description or a comment has the words, with the matching snippet after the title ("Comment: …" for a comment). It runs on the local copy, so it works offline.
 2. Typing an ID (`WEB-42`) jumps to it as the top result. **Old IDs** (D4) work too and show "moved to API-7".
 3. `J`/`K` or arrows, `Enter` opens `[ISSUE]`.
+
+**Search page** (#706). Trigger: `⌘K` → "Go to Search", "See all N results" in `/`, or a recent search. It lists projects (name, prefix, description) and issues for the words, narrowed by the filters; filters alone list the issues that pass them. `↑`/`↓` move over the results. The last 8 searches are kept in this browser and forgotten on sign-out.
+
+**Find in view** (#706). Trigger: `⌘F` / `Ctrl+F` on a list or a board. A field narrows what is on screen by title and ID, says how many are left and `Esc` closes it. With no list or board on screen the key is the browser's find.
 
 **Filter.** Trigger: `⌘K` → "Filter", or the filter button in `[LIST]` / `[BOARD]`.
 1. `[FILTERS]` is a panel on the right, toggled by the filter button: one collapsible section per field (status, priority, label, assignee, creator, project, cycle, due date, created, updated). Picking a value applies it at once.
@@ -584,5 +589,5 @@ Settled in [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md).
 
 - Deleting issues: not in the Must list. Canceled covers it. Delete can come later.
 - Due dates, sub-issues and Activity on the issue: Should, with no flow of their own. They are fields and blocks of the issue view ([components](../design/components.md#issue-view-blocks-38-page-components-21604)).
-- Leaving a workspace: no screen yet, although D19 asks people to leave before joining another one.
+- Leaving and deleting a workspace: not prototyped. Built since (#700): "Leave workspace" in the workspace menu, which D19 needs, and "Delete workspace" in workspace settings, with 14 days to take it back ([deletion](../architecture/data-model.md#deletion)).
 - Allowlist management (who maintains it, where): an operator setting, not a product flow in the MVP.

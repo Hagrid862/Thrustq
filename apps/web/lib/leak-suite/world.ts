@@ -94,6 +94,13 @@ export const GROUP_COLLAPSE = {
   ben: nid(111),
 } as const;
 
+/** Favorites (#699): Ana's of an issue of the private project and of one of the open one, and Ben's. */
+export const FAVORITES = {
+  anaSecret: nid(112),
+  anaOpen: nid(113),
+  ben: nid(114),
+} as const;
+
 /** A row of the world, and where it is: the scope columns the server filters by. */
 interface Entry {
   readonly entity: SyncEntity;
@@ -381,7 +388,17 @@ export function createWorld(): LeakServer {
     project: OPEN,
     refProject: SECRET,
   });
-  server.add('label', { id: id('f1'), workspace_id: W, name: 'Bug', color: 'red', created_at: at, updated_at: at });
+  server.add('label', {
+    id: id('f1'),
+    workspace_id: W,
+    name: 'Bug',
+    color: 'red',
+    description: '',
+    parent_id: null,
+    is_group: false,
+    created_at: at,
+    updated_at: at,
+  });
 
   // Saved views: personal ones in the user scope (Ana's is a view of the private project, Ben's of the team), and ones
   // shared with a team in the team scope (#444).
@@ -443,6 +460,9 @@ export function createWorld(): LeakServer {
     { ...base.collapse(GROUP_COLLAPSE.ben), user_id: BEN, status: 'canceled', collapsed: false },
     { user: BEN },
   );
+  server.add('favorite', base.favorite(FAVORITES.anaSecret, ISSUES.secret), { user: ANA });
+  server.add('favorite', base.favorite(FAVORITES.anaOpen, ISSUES.open, { position: 2 }), { user: ANA });
+  server.add('favorite', { ...base.favorite(FAVORITES.ben, ISSUES.open), user_id: BEN }, { user: BEN });
 
   // Moves: an issue that left the private project for the open one, and one that went the other way. Its old ID is an
   // alias that names the other project (a reference scope), and its move entry has a reference per side.

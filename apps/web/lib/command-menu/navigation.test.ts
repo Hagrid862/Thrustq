@@ -11,7 +11,7 @@ import { resolveResults } from './results';
 const store = sidebarStore();
 const build = (userId: string, owner = false) => {
   const go = vi.fn();
-  const targets = selectNavigationTargets(new Query(store), userId);
+  const targets = selectNavigationTargets(new Query(store), userId, 'acme');
   const commands = navigationCommands({ workspace: 'acme', owner, targets, go });
   return { go, targets, commands };
 };
@@ -24,7 +24,11 @@ describe('navigation commands', () => {
     const source = [{ id: 'nav', commands }];
     expect(resolveResults({ sources: source, query: '' }).flat.map((entry) => entry.title)).toEqual([
       'Go to Inbox',
+      'Go to Search',
       'Go to My issues',
+      'Go to Archive',
+      'Go to Trash',
+      'Go to Labels',
       'Go to team…',
       'Go to project…',
       'Go to Projects',
@@ -58,7 +62,16 @@ describe('navigation commands', () => {
 
   it('has no steps for someone in no team, and never lists inviting', () => {
     const { commands } = build(CAL);
-    expect(titles(commands)).toEqual(['Go to Inbox', 'Go to My issues', 'Go to Projects', 'Go to Members']);
+    expect(titles(commands)).toEqual([
+      'Go to Inbox',
+      'Go to Search',
+      'Go to My issues',
+      'Go to Archive',
+      'Go to Trash',
+      'Go to Labels',
+      'Go to Projects',
+      'Go to Members',
+    ]);
     for (const entry of build(ANA, true).commands) {
       expect(`${entry.id} ${entry.title} ${entry.keywords?.join(' ') ?? ''}`).not.toMatch(/invit/i);
     }

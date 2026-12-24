@@ -108,6 +108,19 @@ describe.runIf(hasTestDatabase)('inbox action mutations', () => {
     expect(await noteOf(snoozed.id)).toBeDefined();
   });
 
+  it('keeps a queued "delete all" and "mark all as read" off one that was still snoozed when they were made', async () => {
+    await clear();
+    // The snooze is over by now, but not at the time in the mutation ids of this file.
+    const woken = await note();
+    await database.db
+      .update(notification)
+      .set({ snoozedUntil: new Date(Date.now() - 1000) })
+      .where(eq(notification.id, woken.id));
+    await run(ana(), 'notification.mark_all_read', {});
+    await run(ana(), 'notification.delete_all', { read_only: false, before: later });
+    expect(await noteOf(woken.id)).toMatchObject({ readAt: null });
+  });
+
   it('deletes one, with a delete change for its person, and once only', async () => {
     const row = await note();
     await run(ana(), 'notification.delete', { notification_id: row.id });

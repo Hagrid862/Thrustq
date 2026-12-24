@@ -680,6 +680,10 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
   const reminder = useReminder(myId, issue?.id);
   // The issue a reminder's time is being picked for.
   const [reminding, setReminding] = useState<string | null>(null);
+  // Read by that id, not the row on screen: a remote change can move the selection while the dialog is open.
+  const picked = useReminder(myId, reminding ?? undefined);
+  const pickedIssue = useIssue(reminding);
+  const pickedProject = useRow('project', pickedIssue?.project_id);
   const stopReminding = useCallback(() => setReminding(null), []);
   const requested = issue && myId && canEdit ? issue.id : undefined;
   const remind = useMemo(() => (requested === undefined ? undefined : () => setReminding(requested)), [requested]);
@@ -755,19 +759,19 @@ export function useIssueCommandSource(issueId: string | null, workspace: string)
         open={reminding !== null}
         onClose={stopReminding}
         onPick={(at) => {
-          if (!reminding || !issue || !project) return;
+          if (!reminding || !pickedIssue || !pickedProject) return;
           void mutate(
             'issue.set_reminder',
             { issue_id: reminding, remind_at: at.toISOString() },
-            `Reminder for ${issueKey(project.prefix, issue)} set: ${timeLabel(at)}`,
+            `Reminder for ${issueKey(pickedProject.prefix, pickedIssue)} set: ${timeLabel(at)}`,
           );
         }}
         current={
-          reminder
+          picked
             ? {
-                at: reminder.remind_at,
+                at: picked.remind_at,
                 removeLabel: 'Remove reminder',
-                remove: () => void mutate('issue.set_reminder', { issue_id: reminder.issue_id, remind_at: null }),
+                remove: () => void mutate('issue.set_reminder', { issue_id: picked.issue_id, remind_at: null }),
               }
             : undefined
         }

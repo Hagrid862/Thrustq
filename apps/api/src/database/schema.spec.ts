@@ -329,7 +329,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
-      const key = (name: string, onDelete: 'r' | 'c' | 'n', deferred = false) => ({ name, onDelete, deferred });
+      const key = (name: string, onDelete: 'a' | 'r' | 'c' | 'n', deferred = false) => ({ name, onDelete, deferred });
       expect(rows).toEqual([
         key('activity_event_actor_id_user_id_fk', 'r'),
         key('activity_event_issue_id_issue_id_fk', 'r'),

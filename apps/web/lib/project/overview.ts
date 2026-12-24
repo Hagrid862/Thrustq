@@ -34,6 +34,11 @@ export type OverviewMutation = Extract<
   | 'project_update.create'
   | 'project_update.edit'
   | 'project_update.delete'
+  | 'project_update_comment.create'
+  | 'project_update_comment.edit'
+  | 'project_update_comment.delete'
+  | 'project_update_reaction.add'
+  | 'project_update_reaction.remove'
 >;
 
 /** What each one was doing, for "Couldn't …". */
@@ -46,6 +51,11 @@ const actions: Record<OverviewMutation, string> = {
   'project_update.create': 'post the update',
   'project_update.edit': 'save the update',
   'project_update.delete': 'delete the update',
+  'project_update_comment.create': 'post the comment',
+  'project_update_comment.edit': 'save the comment',
+  'project_update_comment.delete': 'delete the comment',
+  'project_update_reaction.add': 'add the reaction',
+  'project_update_reaction.remove': 'take off the reaction',
 };
 
 /**

@@ -16,6 +16,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { HealthBadge } from './health-badge';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
+import { ProjectUpdateComments } from './project-update-comments';
 import { SegmentedControl } from './segmented-control';
 
 const healthOptions = PROJECT_HEALTHS.map((value) => ({ value, label: healthNames[value] }));
@@ -31,7 +32,7 @@ type Props = {
 /**
  * The updates of a project (#696), newest first: how it is going, in words and as On track, At risk or Off track. The
  * newest one's health is the project's. Anyone who sees the project posts one; its author edits it; its author or an
- * owner deletes it. All three need a connection.
+ * owner deletes it. All three need a connection. Under each are its reactions and comments (#775).
  */
 export function ProjectUpdates({ projectId, readOnly, owner }: Props) {
   const updates = useProjectUpdates(projectId);
@@ -215,6 +216,7 @@ function UpdateEntry({
       ) : (
         <LazyMarkdown>{update.body}</LazyMarkdown>
       )}
+      <ProjectUpdateComments updateId={update.id} authorName={name} readOnly={readOnly} owner={owner} />
     </li>
   );
 }

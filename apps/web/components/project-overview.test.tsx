@@ -50,8 +50,33 @@ const update = (updateId: string, author: string, body: string, createdAt: strin
   created_at: createdAt,
 });
 
+const BENS_COMMENT = id('f4');
+const comment = {
+  id: BENS_COMMENT,
+  workspace_id: WORKSPACE,
+  project_id: WEBSITE,
+  project_update_id: ALPHAS_UPDATE,
+  author_id: BEN,
+  body: 'Well done',
+  edited_at: null,
+  created_at: at,
+};
+
 const extra: TableRows = {
   milestone: [milestone],
+  project_update_comment: [comment],
+  project_update_reaction: [
+    {
+      id: id('f5'),
+      workspace_id: WORKSPACE,
+      project_id: WEBSITE,
+      project_update_id: ALPHAS_UPDATE,
+      comment_id: null,
+      user_id: BEN,
+      emoji: '🎉',
+      created_at: at,
+    },
+  ],
   project_update: [
     update(ALPHAS_UPDATE, ANA, 'Kick off done', '2026-12-09T09:00:00.000Z'),
     update(BENS_UPDATE, BEN, 'Waiting on design', '2026-12-10T09:00:00.000Z'),
@@ -102,7 +127,8 @@ describe('ProjectOverview', () => {
     expect(within(milestones).getByText('Alpha')).toBeDefined();
     // The canceled issue counts in neither number.
     expect(within(milestones).getByText('1 of 2 done (50%)')).toBeDefined();
-    const updates = within(screen.getByRole('list', { name: 'Project updates' })).getAllByRole('listitem');
+    // The updates themselves: each may hold a list of comments (#775).
+    const updates = [...screen.getByRole('list', { name: 'Project updates' }).children];
     expect(updates.map((entry) => entry.textContent)).toEqual([
       expect.stringContaining('Waiting on design'),
       expect.stringContaining('Kick off done'),
@@ -250,6 +276,40 @@ describe('ProjectOverview', () => {
       health: 'on_track',
       body: 'Kick off done and agreed',
     });
+  });
+
+  it('saves a milestone’s description from its edit form', async () => {
+    const { user, mutate } = setup();
+    await user.click(screen.getByRole('button', { name: 'Edit Alpha' }));
+    await user.type(screen.getByRole('textbox', { name: 'Milestone description' }), 'First users');
+    await user.click(screen.getByRole('button', { name: 'Save milestone' }));
+    expect(mutate).toHaveBeenLastCalledWith('milestone.update', { milestone_id: ALPHA, description: 'First users' });
+  });
+
+  it('comments on an update, reacts to it and deletes a comment (#775)', async () => {
+    const { user, mutate } = setup();
+    await user.click(screen.getByRole('button', { name: /^🎉 1:/ }));
+    expect(mutate).toHaveBeenLastCalledWith(
+      'project_update_reaction.add',
+      expect.objectContaining({ project_update_id: ALPHAS_UPDATE, emoji: '🎉' }),
+    );
+
+    const comments = screen.getByRole('list', { name: 'Comments on the update by Ana' });
+    expect(within(comments).getByText('Well done')).toBeDefined();
+    // Ben wrote it: Ana, an owner, deletes it but can't edit it.
+    expect(within(comments).queryByRole('button', { name: 'Edit the comment by Ben' })).toBeNull();
+    await user.click(within(comments).getByRole('button', { name: 'Delete the comment by Ben' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete comment' }));
+    expect(mutate).toHaveBeenLastCalledWith('project_update_comment.delete', { comment_id: BENS_COMMENT });
+
+    await user.click(await screen.findByRole('button', { name: 'Comment on the update by Ben' }));
+    await user.type(screen.getByRole('textbox', { name: 'Comment' }), 'On it');
+    await user.click(screen.getByRole('button', { name: 'Post comment' }));
+    expect(mutate).toHaveBeenLastCalledWith(
+      'project_update_comment.create',
+      expect.objectContaining({ project_update_id: BENS_UPDATE, body: 'On it' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Comment' })).toBeNull());
   });
 
   it('offers a member no way to change or delete another’s update', () => {

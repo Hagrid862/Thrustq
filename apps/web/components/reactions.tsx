@@ -7,7 +7,7 @@ import { cx } from '../lib/cx';
 import { useIssueArchived } from '../lib/issue/use-archived';
 import { useIssueMutate } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
-import { useReactionGroups } from '../lib/store';
+import { type ReactionGroup, useReactionGroups } from '../lib/store';
 import { useCanEdit, useSyncIdentity } from '../lib/sync/provider';
 import { OnFirstPress } from './on-first-press';
 import { Popover } from './popover';
@@ -27,12 +27,15 @@ function useReact({ issueId, commentId }: Target) {
   };
 }
 
-/** The button that opens the emoji to react with: a few common ones, and a field that takes any other. */
 export function ReactionPicker({ issueId, commentId }: Target) {
+  return <ReactionPickerButton onPick={useReact({ issueId, commentId }).add} />;
+}
+
+/** The button that opens the emoji to react with: a few common ones, and a field that takes any other. */
+export function ReactionPickerButton({ onPick }: { onPick: (emoji: string) => void }) {
   const [open, setOpen] = useState(false);
   const [other, setOther] = useState('');
   const [refused, setRefused] = useState(false);
-  const react = useReact({ issueId, commentId });
 
   const show = (next: boolean) => {
     setOpen(next);
@@ -40,7 +43,7 @@ export function ReactionPicker({ issueId, commentId }: Target) {
     setRefused(false);
   };
   const pick = (emoji: string) => {
-    react.add(emoji);
+    onPick(emoji);
     show(false);
   };
 
@@ -111,6 +114,34 @@ export function Reactions({ issueId, commentId, open, offer = false, className }
   const groups = useReactionGroups(commentId ?? issueId, myId);
   const writable = useCanEdit() && open;
   const react = useReact({ issueId, commentId });
+  return (
+    <ReactionList
+      groups={groups}
+      writable={writable}
+      onAdd={react.add}
+      onRemove={react.remove}
+      offer={offer}
+      className={className}
+    />
+  );
+}
+
+/** One button per emoji of `groups`, and the one that adds another. Whoever renders it says what a press sends. */
+export function ReactionList({
+  groups,
+  writable,
+  onAdd,
+  onRemove,
+  offer = false,
+  className,
+}: {
+  groups: readonly ReactionGroup[];
+  writable: boolean;
+  onAdd: (emoji: string) => void;
+  onRemove: (emoji: string) => void;
+  offer?: boolean;
+  className?: string;
+}) {
   if (groups.length === 0 && !(offer && writable)) return null;
 
   return (
@@ -126,8 +157,8 @@ export function Reactions({ issueId, commentId, open, offer = false, className }
               aria-label={`${emoji} ${count}: ${who}`}
               onClick={() => {
                 if (!writable) return;
-                if (mine) react.remove(emoji);
-                else react.add(emoji);
+                if (mine) onRemove(emoji);
+                else onAdd(emoji);
               }}
               className={cx(
                 'touch-target flex h-24 items-center gap-4 rounded-6 border px-6 text-small tabular-nums',
@@ -143,7 +174,7 @@ export function Reactions({ issueId, commentId, open, offer = false, className }
           </Tooltip>
         );
       })}
-      {writable && <ReactionPicker issueId={issueId} commentId={commentId} />}
+      {writable && <ReactionPickerButton onPick={onAdd} />}
     </div>
   );
 }

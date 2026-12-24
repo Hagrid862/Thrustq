@@ -247,7 +247,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
           type: 'assigned',
           to: { userId: assigneeId },
         });
-  const referenced = await relateReferences(context, id, '', args.description ?? '');
+  const written = args.references === false ? '' : (args.description ?? '');
+  const referenced = await relateReferences(context, id, '', written);
   const mentioned = await notifyMentions(context, {
     issueId: id,
     projectId,

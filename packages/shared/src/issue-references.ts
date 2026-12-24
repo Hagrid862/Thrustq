@@ -52,3 +52,11 @@ function withoutCodeSpans(text: string): string {
 export function referencedIssueKeys(markdown: string): string[] {
   return [...new Set([...prose(markdown).matchAll(ISSUE_KEY_PATTERN)].map((match) => match[0]))];
 }
+
+/** Whether the caret stands right after an ID that `saved` doesn't name: its number may not be finished. */
+export function isTypingIssueKey(text: string, caret: number, saved: string): boolean {
+  const key = text.slice(0, caret).match(ENDS_WITH_KEY)?.[0];
+  return key !== undefined && !/^[\w-]/.test(text.slice(caret)) && !referencedIssueKeys(saved).includes(key);
+}
+
+const ENDS_WITH_KEY = /(?<![\w-])[A-Z]{2,5}-[1-9]\d{0,8}$/;

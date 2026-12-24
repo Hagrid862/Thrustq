@@ -69,7 +69,7 @@ More columns are read without being offered:
 | Comments | The export's format: each comment is made by the person who imports, with `**Ana** commented on 2026-12-01:` above it, replies in their threads. A cell without a heading line is one comment, and a number alone none. At most 2,000 comments a file |
 | Blocks, Blocked by, Related to, Duplicate of | Relations between issues of the file, by the `ID` column. A relation to an issue that isn't in the file is left out. At most 1,000 |
 
-Attachments, checklists and start dates are not imported. Assignees and mentioned people are notified as for any new issue, and an issue ID written in a description or a comment relates the two issues ([data model](../architecture/data-model.md#issue_relation)): an ID of another system that matches one of yours does too.
+Attachments, checklists and start dates are not imported. Assignees and mentioned people are notified as for any new issue. An issue ID written in an imported description or comment relates nothing ([data model](../architecture/data-model.md#issue_relation)): the file's IDs need not be yours, and its relations come from the relation columns.
 
 **A file imported twice.** A row is taken to be an issue of the project already when the title is the same and so is the creation date or the description (with a creation date in the file, two empty descriptions don't count). Such rows are skipped, and the dialog says how many; **Import them again** makes them anyway. A skipped row can still be the parent of a new one, or the other end of its relation; nothing changes between two skipped rows, and their comments are not added.
 

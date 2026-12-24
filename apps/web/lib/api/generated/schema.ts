@@ -2496,6 +2496,7 @@ export interface components {
             estimate?: number | null;
             /** Format: date-time */
             created_at?: string;
+            references?: boolean;
         };
         "SyncMutationResult.issue.create": {
             number: number;
@@ -2611,6 +2612,7 @@ export interface components {
             issue_id: string;
             body: string;
             parent_id?: string | null;
+            references?: boolean;
         };
         "SyncMutationResult.comment.create": Record<string, never>;
         "SyncMutationArgs.comment.edit": {

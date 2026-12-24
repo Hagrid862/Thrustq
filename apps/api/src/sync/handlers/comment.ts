@@ -95,7 +95,7 @@ async function locate(
  * with a subscription, for each person the body mentions (P9; `mention.ts`).
  */
 export const commentCreate: MutationHandler<'comment.create'> = async (
-  { id, issue_id: issueId, body, parent_id: parentId = null },
+  { id, issue_id: issueId, body, parent_id: parentId = null, references },
   context,
 ) => {
   const { tx, actor, permissions } = context;
@@ -125,7 +125,7 @@ export const commentCreate: MutationHandler<'comment.create'> = async (
     commentId: id,
     ...(parentId !== null && { data: { parent_id: parentId } }),
   });
-  const referenced = await relateReferences(context, issueId, '', body);
+  const referenced = await relateReferences(context, issueId, '', references === false ? '' : body);
   const mentioned = await notifyMentions(context, {
     issueId,
     projectId: current.projectId,
@@ -163,9 +163,11 @@ export const commentEdit: MutationHandler<'comment.edit'> = async ({ comment_id:
     after: body,
     commentId,
   });
+  const referenced = await relateReferences(context, row.issueId, row.body, body);
   await changes.upsert(tx, 'comment', commentId);
   await changes.upsert(tx, 'activity_event', eventId);
   await recordMentions(tx, mentioned);
+  await recordReferences(tx, referenced);
   return {};
 };
 

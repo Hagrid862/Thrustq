@@ -187,6 +187,8 @@ function cut(value: string, max: number): string {
 
 /** Text the server stores: no U+0000 and no half of a character. */
 const storable = (value: string) => value.replaceAll('\u0000', '').toWellFormed();
+/** A title as one line, as a row's is read and as an issue's is compared with it. */
+const oneLine = (value: string) => storable(value).replace(/\s+/g, ' ').trim();
 
 function labelOfText(text: string, known: ReadonlyMap<string, unknown>): { name: string; color: LabelColor } | null {
   // Spaces first: the Trello pattern takes quadratic time on a long run of them.
@@ -263,6 +265,8 @@ export type ImportPlan = {
     created: number;
     comments: number;
     relations: number;
+    /** Relations over `IMPORT_MAX_RELATIONS`. */
+    relationsOver: number;
   };
 };
 
@@ -336,9 +340,10 @@ function findExisting(
 ): (row: Pick<PlannedIssue, 'title' | 'description' | 'createdAt'>) => ImportContext['existing'][number] | undefined {
   const byTitle = new Map<string, ImportContext['existing'][number][]>();
   for (const issue of existing) {
-    const found = byTitle.get(issue.title);
+    const title = cut(oneLine(issue.title), ISSUE_TITLE_MAX_LENGTH).trim();
+    const found = byTitle.get(title);
     if (found) found.push(issue);
-    else byTitle.set(issue.title, [issue]);
+    else byTitle.set(title, [issue]);
   }
   return ({ title, description, createdAt }) => {
     const candidates = byTitle.get(title) ?? [];
@@ -381,6 +386,7 @@ export function planImport(
     created: 0,
     comments: 0,
     relations: 0,
+    relationsOver: 0,
   };
   let duplicates = 0;
   let commentCount = 0;
@@ -394,7 +400,7 @@ export function planImport(
       left.archived++;
       return [];
     }
-    const whole = storable(at(mapping.title)).replace(/\s+/g, ' ').trim();
+    const whole = oneLine(at(mapping.title));
     if (!whole) {
       left.untitled++;
       return [];
@@ -550,7 +556,7 @@ export function planImport(
       const pair = type === 'related' ? [String(from), String(to)].sort() : [String(from), String(to)];
       const identity = `${type} ${pair.join(' ')}`;
       if (relations.has(identity)) continue;
-      if (relations.size >= IMPORT_MAX_RELATIONS) left.relations++;
+      if (relations.size >= IMPORT_MAX_RELATIONS) left.relationsOver++;
       else relations.set(identity, { from, to, type });
     }
   }
@@ -579,6 +585,7 @@ export function importRequests(
         id: ids[at] as string,
         issue_id: issueIds[index] as string,
         body: comment.body,
+        references: false,
         ...(comment.parent === null ? {} : { parent_id: ids[comment.parent] }),
       },
     }));
@@ -597,7 +604,8 @@ export function importRequests(
           id: issueIds[index] as string,
           project_id: projectId,
           title: issue.title,
-          ...(issue.description ? { description: issue.description } : {}),
+          // The IDs in an imported text are those of the file, not necessarily of this workspace.
+          ...(issue.description ? { description: issue.description, references: false } : {}),
           ...(issue.status === 'backlog' ? {} : { status: issue.status }),
           ...(issue.statusId ? { status_id: issue.statusId } : {}),
           ...(issue.priority === 'none' ? {} : { priority: issue.priority }),

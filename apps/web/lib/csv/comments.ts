@@ -19,7 +19,7 @@ export function writeComments(comments: readonly CellComment[]): string {
   return comments
     .map(({ author, at, body, reply }) => {
       const name = author.replace(/\s+/g, ' ').trim() || 'Someone';
-      const lines = body.split(/\r?\n/).map((line) => (LOOKS_LIKE_HEADING.test(line) ? `\\${line}` : line));
+      const lines = body.split(/\r\n?|\n/).map((line) => (LOOKS_LIKE_HEADING.test(line) ? `\\${line}` : line));
       return `--- ${reply ? 'Reply' : 'Comment'} by ${name} on ${at} ---\n${lines.join('\n')}`;
     })
     .join('\n\n');

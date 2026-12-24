@@ -60,6 +60,7 @@ function leftLines({ left }: ImportPlan): string[] {
       [left.created, 'created date', 'can’t be read: today is used', 'can’t be read: today is used'],
       [left.comments, 'comment', 'is over the limit and left out', 'are over the limit and left out'],
       [left.relations, 'relation', 'names an issue that isn’t in the file', 'name issues that aren’t in the file'],
+      [left.relationsOver, 'relation', 'is over the limit and left out', 'are over the limit and left out'],
     ] as const
   ).flatMap(([number, noun, one, other]) => {
     if (number === 0) return [];
@@ -94,7 +95,8 @@ export function ImportCsvDialog({ open, onOpenChange, project, returnFocus }: Im
           <Dialog.Title className="text-section text-text-primary">Import CSV</Dialog.Title>
           <Dialog.Description className="mt-8 mb-16 text-reading text-text-secondary">
             Makes issues in {project.name} from a CSV file, such as an export of Thrustq, Asana or Trello, with at most{' '}
-            {IMPORT_MAX_ROWS} rows. Assignees are notified. Rows that are issues of the project already are skipped.
+            {IMPORT_MAX_ROWS} rows. Assignees and mentioned people are notified. Rows that are issues of the project
+            already are skipped.
           </Dialog.Description>
           {/* Mounted only while open, so the next opening starts with no file. */}
           <ImportForm project={project} onClose={() => onOpenChange(false)} />

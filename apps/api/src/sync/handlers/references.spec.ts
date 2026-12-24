@@ -103,8 +103,17 @@ describe.runIf(hasTestDatabase)('issue references', () => {
     const commentId = uuid7();
     await run(teamMember(), 'comment.create', { id: commentId, issue_id: id, body: 'nothing yet' });
     await run(teamMember(), 'comment.edit', { comment_id: commentId, body: `and ${keyOf(second)}` });
+    expect(await relatedTo(id)).toEqual([`related:${second.id}`]);
     await run(teamMember(), 'comment.create', { id: uuid7(), issue_id: id, body: `${keyOf(second)} again` });
     expect(await relatedTo(id)).toEqual([`related:${second.id}`]);
+  });
+
+  it('relates nothing for a text that says it is imported', async () => {
+    const named = await publicIssue();
+    const id = await create(teamMember(), keyOf(named), { references: false });
+    const args = { id: uuid7(), issue_id: id, body: keyOf(named), references: false };
+    expect(await run(teamMember(), 'comment.create', args)).toMatchObject({ status: 'applied' });
+    expect(await relatedTo(id)).toEqual([]);
   });
 
   it('adds no second relation to a pair that has one', async () => {

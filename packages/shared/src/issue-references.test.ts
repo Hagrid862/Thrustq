@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { referencedIssueKeys } from './issue-references.js';
+import { isTypingIssueKey, referencedIssueKeys } from './issue-references.js';
 
 describe('referencedIssueKeys', () => {
   it('takes each ID written in prose once', () => {
@@ -36,5 +36,21 @@ describe('referencedIssueKeys', () => {
     const started = performance.now();
     referencedIssueKeys(`${'` '.repeat(50_000)}${'['.repeat(100_000)}${'](x'.repeat(30_000)}`);
     expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe('isTypingIssueKey', () => {
+  const at = (text: string, saved = '') => isTypingIssueKey(text.replace('|', ''), text.indexOf('|'), saved);
+
+  it('is true with the caret right after an ID the saved text does not name', () => {
+    expect(at('see WEB-1|')).toBe(true);
+    expect(at('see WEB-1| for more')).toBe(true);
+  });
+
+  it('is false once the ID is written, or was there already', () => {
+    expect(at('see WEB-1 |')).toBe(false);
+    expect(at('see WEB-1|2')).toBe(false);
+    expect(at('see WEB-1|', 'see WEB-1')).toBe(false);
+    expect(at('nothing named|')).toBe(false);
   });
 });

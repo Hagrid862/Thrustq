@@ -49,8 +49,15 @@ export const ISSUE_API_BODY_BYTES = 1024 * 1024;
 export const workspaceParamsSchema = z.object({ workspaceId: z.uuid() });
 export type WorkspaceParams = z.infer<typeof workspaceParamsSchema>;
 
-/** The id of an issue (`019…`) or its key (`WEB-42`, an old key of an issue that moved too). */
-export const issueRefSchema = z.string().min(1).max(64);
+/**
+ * The id of an issue (`019…`) or its key (`WEB-42`, an old key of an issue that moved too). Never `.` or `..`, which
+ * a URL reads as steps of its path, encoded or not.
+ */
+export const issueRefSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .refine((value) => value !== '.' && value !== '..', 'Must be an issue id or key');
 
 export const issueRefParamsSchema = z.object({ idOrKey: issueRefSchema });
 export type IssueRefParams = z.infer<typeof issueRefParamsSchema>;

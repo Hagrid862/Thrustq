@@ -1,11 +1,19 @@
 import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import {
+  type CreateDashboardBody,
   type CreateTemplateBody,
   type CreateViewBody,
+  createDashboardBodySchema,
   createTemplateBodySchema,
   createViewBodySchema,
+  type Dashboard,
+  type DashboardPage,
+  type DashboardParams,
   type Deleted,
+  dashboardPageSchema,
+  dashboardParamsSchema,
+  dashboardSchema,
   deletedSchema,
   type ResourcePageQuery,
   resourcePageQuerySchema,
@@ -17,8 +25,10 @@ import {
   templatePageSchema,
   templateParamsSchema,
   templateSchema,
+  type UpdateDashboardBody,
   type UpdateTemplateBody,
   type UpdateViewBody,
+  updateDashboardBodySchema,
   updateTemplateBodySchema,
   updateViewBodySchema,
   type View,
@@ -78,7 +88,7 @@ function fieldsOf(row: Template): Record<string, unknown> {
   };
 }
 
-/** Issue templates with their schedules (#703), and saved views with their filters (#713). */
+/** Issue templates with their schedules (#703), saved views with their filters, and dashboards of Insights (#713). */
 @Controller()
 @ResourceController()
 export class TemplateViewController {
@@ -220,13 +230,17 @@ export class TemplateViewController {
     const target = { saved_view_id: viewId };
     const { name, filters, layout, display, shared_with_team_id } = body;
     const steps: Step[] = [];
+    const share: Step | undefined =
+      shared_with_team_id === undefined
+        ? undefined
+        : { name: 'saved_view.set_sharing', args: { ...target, team_id: shared_with_team_id } };
+    // Making it personal comes first and sharing it last, so the team is never shown a change meant for after or before.
+    if (share && shared_with_team_id === null) steps.push(share);
     if (name !== undefined || filters !== undefined || layout !== undefined) {
       steps.push({ name: 'saved_view.update', args: { ...target, name, filters, layout } });
     }
     if (display !== undefined) steps.push({ name: 'saved_view.set_display', args: { ...target, display } });
-    if (shared_with_team_id !== undefined) {
-      steps.push({ name: 'saved_view.set_sharing', args: { ...target, team_id: shared_with_team_id } });
-    }
+    if (share && shared_with_team_id !== null) steps.push(share);
     const write = { user, workspaceId, key: keyOf(header), response };
     await this.writes.run(write, fingerprint(['saved_view.update', viewId], body), () => steps);
     return this.rows.one(user, workspaceId, 'saved_view', viewId);
@@ -243,5 +257,90 @@ export class TemplateViewController {
   ): Promise<Deleted> {
     const write = { user, key: keyOf(header), response };
     return this.writes.remove(write, 'saved_view', viewId, 'saved_view.delete', { saved_view_id: viewId });
+  }
+
+  /** The dashboards the caller sees: their own and those shared with their teams. */
+  @Get('workspaces/:workspaceId/dashboards')
+  @TokenRead()
+  @ApiOkResponse({ standardSchema: dashboardPageSchema })
+  dashboards(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: workspaceParamsSchema }) { workspaceId }: WorkspaceParams,
+    @Query({ schema: resourcePageQuerySchema }) query: ResourcePageQuery,
+  ): Promise<DashboardPage> {
+    return this.rows.page(user, workspaceId, 'dashboard', query);
+  }
+
+  @Post('workspaces/:workspaceId/dashboards')
+  @TokenWrite()
+  @ApiCreatedResponse({ standardSchema: dashboardSchema })
+  async createDashboard(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: workspaceParamsSchema }) { workspaceId }: WorkspaceParams,
+    @Body({ schema: createDashboardBodySchema }) body: CreateDashboardBody,
+    @Headers('idempotency-key') header: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<Dashboard> {
+    const write = { user, workspaceId, key: keyOf(header), response };
+    const made = await this.writes.create(write, 'dashboard.create', { charts: [], ...body });
+    return this.rows.one(user, workspaceId, 'dashboard', made);
+  }
+
+  @Get('dashboards/:dashboardId')
+  @TokenRead()
+  @ApiOkResponse({ standardSchema: dashboardSchema })
+  async dashboard(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: dashboardParamsSchema }) { dashboardId }: DashboardParams,
+  ): Promise<Dashboard> {
+    const workspaceId = await this.rows.locate(user, 'dashboard', dashboardId);
+    return this.rows.one(user, workspaceId, 'dashboard', dashboardId);
+  }
+
+  /** Changes the name, one chart more or less, or the sharing of a dashboard of the caller’s own. */
+  @Patch('dashboards/:dashboardId')
+  @TokenWrite()
+  @ApiOkResponse({ standardSchema: dashboardSchema })
+  async updateDashboard(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: dashboardParamsSchema }) { dashboardId }: DashboardParams,
+    @Body({ schema: updateDashboardBodySchema }) body: UpdateDashboardBody,
+    @Headers('idempotency-key') header: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<Dashboard> {
+    const workspaceId = await this.rows.locate(user, 'dashboard', dashboardId);
+    const target = { dashboard_id: dashboardId };
+    const { name, add_chart, remove_chart, shared_with_team_id } = body;
+    const steps: Step[] = [];
+    const share: Step | undefined =
+      shared_with_team_id === undefined
+        ? undefined
+        : { name: 'dashboard.set_sharing', args: { ...target, team_id: shared_with_team_id } };
+    // Making it personal comes first and sharing it last, so the team is never shown a change meant for after or before.
+    if (share && shared_with_team_id === null) steps.push(share);
+    if (name !== undefined) steps.push({ name: 'dashboard.rename', args: { ...target, name } });
+    // Removed first, so that a full dashboard can swap a chart in one request.
+    if (remove_chart !== undefined) {
+      steps.push({ name: 'dashboard.remove_chart', args: { ...target, chart: remove_chart } });
+    }
+    if (add_chart !== undefined) steps.push({ name: 'dashboard.add_chart', args: { ...target, chart: add_chart } });
+    if (share && shared_with_team_id !== null) steps.push(share);
+    const write = { user, workspaceId, key: keyOf(header), response };
+    await this.writes.run(write, fingerprint(['dashboard.update', dashboardId], body), () => steps);
+    return this.rows.one(user, workspaceId, 'dashboard', dashboardId);
+  }
+
+  @Delete('dashboards/:dashboardId')
+  @TokenWrite()
+  @ApiOkResponse({ standardSchema: deletedSchema })
+  deleteDashboard(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: dashboardParamsSchema }) { dashboardId }: DashboardParams,
+    @Headers('idempotency-key') header: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<Deleted> {
+    const write = { user, key: keyOf(header), response };
+    const args = { dashboard_id: dashboardId };
+    return this.writes.remove(write, 'dashboard', dashboardId, 'dashboard.delete', args);
   }
 }

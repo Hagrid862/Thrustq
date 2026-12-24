@@ -558,6 +558,23 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'GET /api/views/{viewId}': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
   'PATCH /api/views/{viewId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
   'DELETE /api/views/{viewId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'GET /api/workspaces/{workspaceId}/dashboards': {
+    reach: 'read',
+    kind: 'read',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'POST /api/workspaces/{workspaceId}/dashboards': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/dashboards/{dashboardId}': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'PATCH /api/dashboards/{dashboardId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'DELETE /api/dashboards/{dashboardId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
 };
 
 /**

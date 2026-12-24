@@ -7,6 +7,7 @@ import {
   attachmentSchema,
   bodySchema,
   commentSchema,
+  createDashboardBodySchema,
   createDocumentBodySchema,
   createDocumentCommentBodySchema,
   createInitiativeBodySchema,
@@ -16,6 +17,7 @@ import {
   createTemplateBodySchema,
   createViewBodySchema,
   cycleDetailSchema,
+  dashboardSchema,
   deletedSchema,
   documentCommentSchema,
   documentSchema,
@@ -44,6 +46,7 @@ import {
   templateSchema,
   timestampSchema,
   updateCycleBodySchema,
+  updateDashboardBodySchema,
   updateDocumentBodySchema,
   updateInitiativeBodySchema,
   updateLabelBodySchema,
@@ -94,6 +97,19 @@ function bodyOf(args: object, ...route: string[]): Record<string, unknown> {
 function required<T>(value: T | undefined, name: string): T {
   if (value === undefined) throw new ThrustqError(`Not sent: ${name} is needed to make a new one.`);
   return value;
+}
+
+/** The second request of a creation. When it fails, the row is there already, and the error has to say so. */
+async function afterwards<T>(what: string, id: string, change: () => Promise<T>): Promise<T> {
+  try {
+    return await change();
+  } catch (error) {
+    if (!(error instanceof ThrustqError)) throw error;
+    throw new ThrustqError(
+      `The ${what} was made, with id ${id}, but the rest was not applied. Change it with that id rather than making another. ${error.message}`,
+      error.status,
+    );
+  }
 }
 
 export function registerResourceWriteTools(server: McpServer, ctx: Context, setup: ToolSetup): void {
@@ -562,7 +578,47 @@ export function registerResourceWriteTools(server: McpServer, ctx: Context, setu
         body: made,
         schema: createViewBodySchema,
       });
-      return changes ? send('PATCH', `/api/views/${view.id}`, viewSchema, { body: changes }) : view;
+      if (!changes) return view;
+      return afterwards('view', view.id, () => send('PATCH', `/api/views/${view.id}`, viewSchema, { body: changes }));
+    },
+  );
+
+  tool(
+    'save_dashboard',
+    'Create or change a dashboard',
+    'A dashboard of Insights. Without dashboard_id a new one is made (name needed). A chart is the query string of the Insights page address; change them with add_chart and remove_chart.',
+    {
+      dashboard_id: existing('dashboard'),
+      ...optional(createDashboardBodySchema),
+      add_chart: updateDashboardBodySchema.shape.add_chart,
+      remove_chart: updateDashboardBodySchema.shape.remove_chart,
+      shared_with_team_id: updateDashboardBodySchema.shape.shared_with_team_id,
+      idempotency_key: key,
+    },
+    WRITE,
+    async (args) => {
+      const body = bodyOf(args, 'dashboard_id', 'idempotency_key');
+      const options = { body, idempotencyKey: args.idempotency_key };
+      if (args.dashboard_id) {
+        return send('PATCH', `/api/dashboards/${args.dashboard_id}`, dashboardSchema, {
+          ...options,
+          schema: updateDashboardBodySchema,
+        });
+      }
+      // Sharing is set on a dashboard that exists: a second request, when it is asked for.
+      const { shared_with_team_id, add_chart, remove_chart, ...made } = body;
+      if (add_chart !== undefined || remove_chart !== undefined) {
+        throw new ThrustqError('A new dashboard takes charts, not add_chart or remove_chart.');
+      }
+      const board = await send('POST', await workspace('/dashboards'), dashboardSchema, {
+        ...options,
+        body: made,
+        schema: createDashboardBodySchema,
+      });
+      if (shared_with_team_id === undefined) return board;
+      return afterwards('dashboard', board.id, () =>
+        send('PATCH', `/api/dashboards/${board.id}`, dashboardSchema, { body: { shared_with_team_id } }),
+      );
     },
   );
 
@@ -737,13 +793,14 @@ export function registerResourceWriteTools(server: McpServer, ctx: Context, setu
     document_comment: (id: string) => `/api/document-comments/${id}`,
     template: (id: string) => `/api/templates/${id}`,
     view: (id: string) => `/api/views/${id}`,
+    dashboard: (id: string) => `/api/dashboards/${id}`,
     notification: (id: string) => `/api/notifications/${id}`,
   } as const;
 
   tool(
     'delete_item',
     'Delete something',
-    'Delete a milestone, update, comment, initiative, document, template, saved view, attachment or notification. A document goes to the trash; the rest is gone for good. An issue_comment also needs issue. Issues have delete_issue.',
+    'Delete a milestone, update, comment, initiative, document, template, saved view, dashboard, attachment or notification. A document goes to the trash; the rest is gone for good. An issue_comment also needs issue. Issues have delete_issue.',
     {
       kind: z.enum([...(Object.keys(DELETABLE) as (keyof typeof DELETABLE)[]), 'attachment', 'issue_comment']),
       id: uuidSchema,

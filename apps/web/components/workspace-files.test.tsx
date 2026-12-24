@@ -18,6 +18,7 @@ const file = (n: number, more: Partial<WorkspaceFile> = {}): WorkspaceFile => ({
   contentType: 'application/octet-stream',
   created_at: '2026-12-01T10:00:00.000Z',
   issue: { id: '0190a000-0000-7000-8000-0000000000aa', key: `WEB-${n}`, title: `Issue ${n}` },
+  document: null,
   uploader: { id: '0190a000-0000-7000-8000-0000000000bb', name: 'Ana' },
   linked: true,
   ...more,
@@ -49,6 +50,22 @@ describe('WorkspaceFiles', () => {
     expect(rows()[0]?.textContent).not.toContain('Not linked in any text');
     expect(rows()[1]?.textContent).toContain('Not linked in any text');
     expect(screen.getByRole('link', { name: 'WEB-1' }).getAttribute('href')).toBe('/acme/issue/WEB-1');
+  });
+
+  it('names the document of a document’s file, and links to it', async () => {
+    const document = { id: '0190a000-0000-7000-8000-0000000000dd', title: 'Launch plan' };
+    answers.mockResolvedValueOnce(
+      page([file(1, { issue: null, document }), file(2, { issue: null, document: { ...document, title: '' } })]),
+    );
+    const user = userEvent.setup();
+    show();
+    const link = await screen.findByRole('link', { name: 'Launch plan' });
+    expect(link.getAttribute('href')).toBe(`/acme/documents/${document.id}`);
+    expect(screen.getByRole('link', { name: 'Untitled' })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Delete file-1.pdf' }));
+    expect(
+      screen.getByText('Links to it in Launch plan and elsewhere stop working. This can’t be undone.'),
+    ).toBeDefined();
   });
 
   it('reads the next page and keeps the first', async () => {

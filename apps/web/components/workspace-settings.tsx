@@ -135,7 +135,7 @@ function Files({ workspaceId }: { workspaceId: string }) {
           Files
         </h2>
         <p className="m-0 text-small text-text-secondary">
-          Everything attached to issues, with the ones no text links to any more.
+          Everything attached to issues and documents, with the ones no text links to any more.
         </p>
       </div>
       {shown ? (

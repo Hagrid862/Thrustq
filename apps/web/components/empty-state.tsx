@@ -11,7 +11,8 @@ type Props = { className?: string } & (
    * for owners, so whoever can't create a project never sees the button. Create issue comes with #105.
    */
   | { kind: 'first-run'; onCreateIssue?: () => void; onCreateProject?: () => void }
-  | { kind: 'no-results'; onClearFilters: () => void }
+  /** `sentence` for a page that lists something other than issues. */
+  | { kind: 'no-results'; onClearFilters: () => void; sentence?: string }
   /** A page whose data isn't on this device and can't be fetched now (#189): offline, or sync failed. Not in Figma. */
   | { kind: 'offline' }
   /**
@@ -22,7 +23,19 @@ type Props = { className?: string } & (
   /** A saved view with no issue in it: its project was lost, or nothing matches yet (F19). No action. */
   | { kind: 'view-empty' }
   /** The Inbox with nothing in it (#436): "You're all caught up.", no action. Not in Figma. */
-  | { kind: 'my-issues' | 'no-team' | 'inbox' | 'cycles' | 'archive' | 'trash' | 'labels' }
+  | {
+      kind:
+        | 'my-issues'
+        | 'my-created'
+        | 'my-subscribed'
+        | 'my-activity'
+        | 'no-team'
+        | 'inbox'
+        | 'cycles'
+        | 'archive'
+        | 'trash'
+        | 'labels';
+    }
 );
 
 const sentences: Record<Props['kind'], string> = {
@@ -32,6 +45,9 @@ const sentences: Record<Props['kind'], string> = {
   'first-run': 'No issues yet.',
   'view-empty': 'No issues in this view.',
   'my-issues': 'Nothing assigned to you.',
+  'my-created': 'You haven’t created an issue yet.',
+  'my-subscribed': 'You aren’t subscribed to any issue.',
+  'my-activity': 'Issues you change or comment on show here.',
   inbox: "You're all caught up.",
   archive: 'Nothing is archived.',
   trash: 'The trash is empty.',
@@ -50,9 +66,9 @@ const sentences: Record<Props['kind'], string> = {
 export function EmptyState(props: Props) {
   // A filter that matches nothing replaces the list: said once, as it appears (WCAG 4.1.3). A live region drawn along
   // with its text is not read, so it goes through the shell's.
-  const noResults = props.kind === 'no-results';
+  const noResults = props.kind === 'no-results' ? (props.sentence ?? sentences['no-results']) : null;
   useEffect(() => {
-    if (noResults) announce(sentences['no-results']);
+    if (noResults) announce(noResults);
   }, [noResults]);
   return (
     <div
@@ -65,7 +81,7 @@ export function EmptyState(props: Props) {
       )}
     >
       <p className="text-reading text-text-secondary">
-        {(props.kind === 'load-error' && props.sentence) || sentences[props.kind]}
+        {((props.kind === 'load-error' || props.kind === 'no-results') && props.sentence) || sentences[props.kind]}
       </p>
       {(props.kind === 'project' || props.kind === 'cycle') && (
         <Button shortcut="create-issue" onClick={props.onCreateIssue}>

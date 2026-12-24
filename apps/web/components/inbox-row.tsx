@@ -5,7 +5,9 @@ import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { memo } from 'react';
 import { cx } from '../lib/cx';
-import { inboxTime, isSystemNotification, notificationPhrase, notificationWhat } from '../lib/inbox/describe';
+import { inboxTime, notificationPhrase, notificationWhat } from '../lib/inbox/describe';
+import { isSystemNotification } from '../lib/inbox/filters';
+import { timeLabel } from '../lib/inbox/times';
 import { commentHash } from '../lib/issue/comment-anchor';
 import { issueKey } from '../lib/issue/issue-key';
 import { fullDate } from '../lib/list/format-date';
@@ -47,16 +49,16 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, item
   // A reminder and a due date have no one behind them: their `actor_id` is the person reading.
   const actor = system ? undefined : author;
   const who = actor ? personLabel(actor) : 'Someone';
-  // One that was snoozed and came back shows when it did (#704).
-  const shownAt =
-    notification.snoozed_until && notification.snoozed_until <= new Date().toISOString()
-      ? notification.snoozed_until
-      : notification.created_at;
+  // One still snoozed shows only when the Inbox is asked for them, and says until when. One that came back shows when
+  // it did (#704).
+  const snoozedUntil = notification.snoozed_until;
+  const snoozed = snoozedUntil !== null && snoozedUntil > new Date().toISOString();
+  const shownAt = snoozedUntil !== null && !snoozed ? snoozedUntil : notification.created_at;
   const unread = notification.read_at === null;
   const summary = [
     notificationPhrase(who, notification),
     `${key}: ${issue.title}`,
-    unread ? 'unread' : 'read',
+    snoozed ? `snoozed until ${timeLabel(new Date(snoozedUntil))}` : unread ? 'unread' : 'read',
     fullDate(shownAt),
   ].join(', ');
 
@@ -126,6 +128,11 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, item
       >
         {inboxTime(shownAt)}
       </time>
+      {snoozed && (
+        <span aria-hidden title={`Snoozed until ${timeLabel(new Date(snoozedUntil))}`} data-snoozed="">
+          <Icon as={IconAlarm} className="shrink-0 text-text-tertiary" />
+        </span>
+      )}
     </div>
   );
 });

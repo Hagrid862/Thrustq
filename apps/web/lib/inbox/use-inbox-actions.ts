@@ -15,8 +15,8 @@ export type InboxActions = {
   toggleRead: (notificationId: string) => Promise<void>;
   /** "Mark all as read": every unread notification the Inbox shows (a type whose in-app switch is off stays unread, #491). */
   markAllRead: () => Promise<void>;
-  /** Hides a notification until `until`; it comes back unread (#704). */
-  snooze: (notificationId: string, until: Date) => Promise<void>;
+  /** Hides a notification until `until`; it comes back unread (#704). `null` shows a snoozed one again now. */
+  snooze: (notificationId: string, until: Date | null) => Promise<void>;
   remove: (notificationId: string) => Promise<void>;
   /** Deletes what the Inbox shows, all of it or only the read ones; `listed` is what the person sees. */
   removeAll: (readOnly: boolean, listed: readonly string[]) => Promise<void>;
@@ -59,12 +59,12 @@ export function useInboxActions(): InboxActions {
   }, [canEdit, mutate]);
 
   const snooze = useCallback(
-    async (notificationId: string, until: Date) => {
+    async (notificationId: string, until: Date | null) => {
       if (!canEdit || !store.row('notification', notificationId)) return;
       await mutate(
         'notification.snooze',
-        { notification_id: notificationId, until: until.toISOString() },
-        `Snoozed until ${timeLabel(until)}`,
+        { notification_id: notificationId, until: until?.toISOString() ?? null },
+        until ? `Snoozed until ${timeLabel(until)}` : 'Unsnoozed',
       );
     },
     [canEdit, store, mutate],

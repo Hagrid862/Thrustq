@@ -2,7 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useQuery } from '../store';
-import { selectInboxIds, selectNextWake, selectUnreadInboxCount } from '../store/inbox';
+import {
+  type InboxFilterOptions,
+  selectInboxFilterOptions,
+  selectInboxIds,
+  selectNextWake,
+  selectUnreadInboxCount,
+} from '../store/inbox';
+import type { InboxFilters } from './filters';
 
 /** The longest delay a timer takes; a longer snooze is waited for in several steps. */
 const MAX_DELAY = 2 ** 31 - 1;
@@ -34,9 +41,19 @@ function useInboxClock(userId: string | null | undefined): string {
 }
 
 /** The notifications the Inbox shows for a person, newest first (the in-app switch and visibility rules, `store/inbox.ts`). */
-export function useInboxIds(userId: string | null | undefined): string[] {
+export function useInboxIds(userId: string | null | undefined, filters?: InboxFilters): string[] {
   const now = useInboxClock(userId);
-  return useQuery(`inbox:${userId}:${now}`, (query) => (userId ? selectInboxIds(query, userId, now) : []));
+  const key = `inbox:${userId}:${now}:${filters ? JSON.stringify(filters) : ''}`;
+  return useQuery(key, (query) => (userId ? selectInboxIds(query, userId, now, filters) : []));
+}
+
+const NO_OPTIONS: InboxFilterOptions = { from: [], team: [], project: [] };
+
+/** The people, teams and projects the Inbox can be narrowed to (#704). */
+export function useInboxFilterOptions(userId: string | null | undefined): InboxFilterOptions {
+  return useQuery(`inbox-options:${userId}`, (query) =>
+    userId ? selectInboxFilterOptions(query, userId) : NO_OPTIONS,
+  );
 }
 
 /** How many of them are unread: the count next to Inbox in the sidebar. */

@@ -77,7 +77,9 @@ import {
   TEMPLATE_DUE_IN_DAYS_MAX,
   TEMPLATE_REPEAT_EVERY_MAX,
   TEMPLATE_SUB_ISSUE_LIMIT,
+  type TeamAccess,
   type TemplateSubIssue,
+  teamAccessSchema,
   WEBHOOK_DISABLED_REASON_MAX_LENGTH,
   WEBHOOK_URL_MAX_LENGTH,
   type WebhookDeliveryEvent,
@@ -270,6 +272,10 @@ export const team = pgTable(
       .references(() => workspace.id, { onDelete: 'restrict' }),
     name: text().notNull(),
     defaultProjectId: uuid().notNull(),
+    /** Who sees it besides the owners: its members (`private`), or also every member who is not a guest (`public`). */
+    access: text().$type<TeamAccess>().notNull().default('private'),
+    /** The parent of a sub-team. One level, a service rule (docs/architecture/permissions.md). */
+    parentId: uuid(),
     /** Cycles (docs/product/cycles.md, P1). Off until an owner turns them on: `team.set_cycle_settings`. */
     cyclesEnabled: boolean().notNull().default(false),
     cycleLengthWeeks: smallint().notNull().default(CYCLE_DEFAULT_LENGTH_WEEKS),
@@ -315,6 +321,15 @@ export const team = pgTable(
     }).onDelete('restrict'),
     index('team_workspace_id_idx').on(t.workspaceId),
     check('team_name_check', isName(t.name)),
+    check('team_access_check', isOneOf(t.access, teamAccessSchema.options)),
+    // A parent is a team of the same workspace.
+    foreignKey({
+      name: 'team_parent_fk',
+      columns: [t.parentId, t.workspaceId],
+      foreignColumns: [t.id, t.workspaceId],
+    }).onDelete('restrict'),
+    check('team_parent_check', sql`${t.parentId} <> ${t.id}`),
+    index('team_parent_id_idx').on(t.parentId),
     check('team_estimate_scale_check', isOneOf(t.estimateScale, estimateScaleSchema.options)),
   ],
 );
@@ -548,8 +563,8 @@ export const projectMember = pgTable(
 
 /**
  * One row per project and person who can see it: owners see every project of their workspace; a public project is
- * seen by its team, a private one by its project members who are also in the team. Current members only.
- * Archived projects stay visible.
+ * seen by its team, and in a public team by everyone but guests; a private one by its project members who are also in
+ * the team. Current members only. Archived projects stay visible.
  */
 export const visibleProject = pgView('visible_project', {
   projectId: uuid().notNull(),
@@ -577,6 +592,18 @@ WHERE p.access = 'public'
 
 UNION
 
+-- Public project of a public team: everyone in the workspace but guests.
+SELECT p.id, wm.user_id
+FROM project p
+JOIN team t ON t.id = p.team_id AND t.access = 'public'
+JOIN workspace_member wm
+  ON wm.workspace_id = p.workspace_id
+ AND wm.removed_at IS NULL
+ AND wm.role IN ('owner', 'admin', 'member')
+WHERE p.access = 'public'
+
+UNION
+
 -- Private: its project members, who are also in the team.
 SELECT p.id, pm.user_id
 FROM project p
@@ -589,7 +616,10 @@ JOIN workspace_member wm
 WHERE p.access = 'private'
 `);
 
-/** One row per team and person who can see it: current owners of its workspace and its members. */
+/**
+ * One row per team and person who can see it: current owners of its workspace, its members, and for a public team
+ * every current member who is not a guest.
+ */
 export const visibleTeam = pgView('visible_team', {
   teamId: uuid().notNull(),
   userId: uuid().notNull(),
@@ -604,6 +634,12 @@ FROM team t
 JOIN team_member tm ON tm.team_id = t.id
 JOIN workspace_member wm
   ON wm.workspace_id = t.workspace_id AND wm.user_id = tm.user_id AND wm.removed_at IS NULL
+UNION
+SELECT t.id, wm.user_id
+FROM team t
+JOIN workspace_member wm
+  ON wm.workspace_id = t.workspace_id AND wm.removed_at IS NULL AND wm.role IN ('owner', 'admin', 'member')
+WHERE t.access = 'public'
 `);
 
 /** The database's own order of the priorities (highest first), so sorting by it doesn't depend on the words. */

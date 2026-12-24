@@ -127,7 +127,7 @@ export class AttachmentController {
   @Delete('attachments/:attachmentId')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: attachmentSchema, description: 'The file that is gone' })
-  @ApiForbiddenResponse({ description: 'The person neither added the file nor is an owner' })
+  @ApiForbiddenResponse({ description: 'The person neither added the file nor is an owner or admin' })
   @ApiNotFoundResponse({ description: 'No such file, or the person may not see it' })
   @ApiConflictResponse({ description: 'The project is archived' })
   remove(

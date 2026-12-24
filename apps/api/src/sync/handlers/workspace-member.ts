@@ -1,8 +1,11 @@
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { canManageRole, isWorkspaceAdmin } from '@thrustq/shared';
 import { and, count, eq, isNull, ne, type SQL, sql } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import {
+  invitation,
   issue,
+  issueTemplate,
   type ProjectMember,
   project,
   projectMember,
@@ -25,8 +28,9 @@ import { type MutationContext, type MutationHandler, MutationRejection } from '.
 import { clearLostLeads, unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
 
 // The workspace member mutations (data-model.md, "Named mutations", online): `workspace_member.set_role` and
-// `workspace_member.remove` for owners, and `workspace.leave` for anyone (#700). All keep at least one owner (D10) and apply D9: what the person can no longer see
-// is unassigned. The list of members needs no endpoint: `workspace_member` and `user` rows reach every current member
+// `workspace_member.remove` for owners and admins (an admin never touches an owner, docs/architecture/permissions.md),
+// and `workspace.leave` for anyone (#700). All keep at least one owner (D10) and apply D9: what the person can no longer
+// see is unassigned. The list of members needs no endpoint: `workspace_member` and `user` rows reach current members
 // through sync (data-model.md, "Sync scopes").
 
 /** The projects of the workspace the person leads: where losing access takes the lead away. */
@@ -102,23 +106,59 @@ export async function removeFromWorkspace(
 }
 
 /**
- * Locks the workspace row (`no key update`, as `workspace.rename` does), checks the actor an owner once more, and then
- * locks the person's membership and returns it. D10: two owners demoting or removing each other, or the last two
- * owners at once, run one at a time; the second then finds the first's commit: it is no longer an owner (forbidden),
- * or the count of owners that remain is read after it. Not found when the person has never been in this workspace
- * (the same as a person who doesn't exist).
+ * Locks the workspace row (`no key update`, as `workspace.rename` does), checks the actor an owner or admin once more,
+ * and then locks the person's membership and returns it, with the actor's role. D10: two owners demoting or removing
+ * each other, or the last two owners at once, run one at a time; the second then finds the first's commit: it may no
+ * longer do this (forbidden), or the count of owners that remain is read after it. Not found when the person has never
+ * been in this workspace (the same as a person who doesn't exist). `forbidden` for an admin on an owner.
  */
-async function lockMember({ tx, actor, permissions }: MutationContext, userId: string): Promise<WorkspaceMember> {
+async function lockMember(
+  { tx, actor, permissions }: MutationContext,
+  userId: string,
+): Promise<{ member: WorkspaceMember; actorRole: WorkspaceMember['role'] }> {
   const workspaceId = actor.workspaceId;
   await tx.select({ id: workspace.id }).from(workspace).where(eq(workspace.id, workspaceId)).for('no key update');
-  await permissions.assertOwner(tx, actor);
+  const { role: actorRole } = await permissions.assertAdmin(tx, actor);
   const [member] = await tx
     .select()
     .from(workspaceMember)
     .where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId)))
     .for('update');
   if (!member) throw new NotFoundException();
-  return member;
+  if (!canManageRole(actorRole, member.role)) throw new ForbiddenException('Only an owner can change an owner');
+  return { member, actorRole };
+}
+
+/**
+ * Writes the workspace-wide rows a guest doesn't get, again: the people and the workspace templates. For someone who
+ * stops being a guest, whose next pull then brings what they were never sent.
+ */
+export async function resendHiddenFromGuests(tx: Transaction, workspaceId: string): Promise<void> {
+  const members = await tx
+    .select({ id: workspaceMember.id, userId: workspaceMember.userId })
+    .from(workspaceMember)
+    .where(eq(workspaceMember.workspaceId, workspaceId))
+    .orderBy(workspaceMember.id);
+  const templates = await tx
+    .select({ id: issueTemplate.id })
+    .from(issueTemplate)
+    .where(
+      and(eq(issueTemplate.workspaceId, workspaceId), isNull(issueTemplate.teamId), isNull(issueTemplate.projectId)),
+    )
+    .orderBy(issueTemplate.id);
+  for (const { userId } of members) await changes.upsert(tx, 'user', userId);
+  await changes.upsert(
+    tx,
+    'workspace_member',
+    members.map((row) => row.id),
+  );
+  if (templates.length > 0) {
+    await changes.upsert(
+      tx,
+      'issue_template',
+      templates.map((row) => row.id),
+    );
+  }
 }
 
 /** D10: refuses when no other current owner would remain after `member` stops being one. */
@@ -141,49 +181,57 @@ async function assertAnotherOwner(tx: Transaction, workspaceId: string, member: 
 }
 
 /**
- * `workspace_member.set_role`. Checks: the actor an owner (step 4), then the person: not found for someone who was
- * never in the workspace, `membership_invalid` for a former member (a role belongs to a current membership), and
- * `last_owner` for demoting the only owner (D10), the actor themselves included. The same role is a no-op.
+ * `workspace_member.set_role`. Checks: the actor an owner or admin, and only an owner for the role `owner` (step 4), then
+ * the person: not found for someone who was never in the workspace, `forbidden` for an admin on an owner,
+ * `membership_invalid` for a former member (a role belongs to a current membership), and `last_owner` for demoting the
+ * only owner (D10), the actor themselves included. The same role is a no-op.
  *
- * Owner to member applies D9: the person sees only what their teams and private projects give them, so the issues
- * assigned to them in projects they no longer see are unassigned, each with an Activity entry. Member to owner
- * reduces nothing. A demotion also revokes the pending invitations the person sent.
+ * Losing access (an owner to any other role, anyone to guest) applies D9: the person sees only what their new role
+ * gives them, so the issues assigned to them in projects they no longer see are unassigned, each with an Activity entry.
+ * A new role that can't invite revokes the pending invitations the person sent; an admin's owner invitations too.
+ * Someone who stops being a guest is sent the rows a guest doesn't get.
  *
- * Lock order: the workspace's invitation lock (`invitation-access.ts`), the projects the person sees now (before the checks, as every access reduction does), the workspace
- * row, the person's membership, their issues in id order, then the change writer's counter. A demotion locks the
- * projects before it knows the role is a change; only a promotion, which reduces nothing, skips them.
+ * Lock order: the workspace's invitation lock (`invitation-access.ts`), the projects the person sees now (before the
+ * checks, as every access reduction does), the workspace row, the person's membership, their issues in id order, then
+ * the change writer's counter. Both locks come before we know the role is a change; only a new owner, which reduces
+ * nothing, skips them.
  */
 export const workspaceMemberSetRole: MutationHandler<'workspace_member.set_role'> = async (
   { user_id, role },
   context,
 ) => {
   const { tx, actor, permissions } = context;
-  await permissions.assertOwner(tx, actor);
-  if (role === 'member') {
+  const { role: actorRole } = await permissions.assertAdmin(tx, actor);
+  if (!canManageRole(actorRole, role)) throw new ForbiddenException('Only an owner can make an owner');
+  if (role !== 'owner') {
     await lockForInvitationRevocation(tx, actor.workspaceId);
     await lockVisibleProjects(tx, actor.workspaceId, user_id);
   }
-  const member = await lockMember(context, user_id);
+  const { member } = await lockMember(context, user_id);
   if (member.removedAt) throw new MutationRejection('membership_invalid', 'The person is no longer in the workspace');
   if (member.role === role) return {};
-  if (role === 'member') await assertAnotherOwner(tx, actor.workspaceId, member);
+  if (role !== 'owner') await assertAnotherOwner(tx, actor.workspaceId, member);
 
   await tx.update(workspaceMember).set({ role }).where(eq(workspaceMember.id, member.id));
-  if (role === 'member') await revokeInvitations(tx, actor.workspaceId, sentBy(user_id));
-  const leadless = role === 'member' ? await clearLostLeads(tx, projectsLedBy(actor.workspaceId, user_id)) : [];
-  const lost =
-    role === 'member'
-      ? await unassignLostAccess(tx, actor.userId, issuesAssignedInWorkspace(actor.workspaceId, user_id))
-      : { issueIds: [], markers: [], eventIds: [] };
+  if (!isWorkspaceAdmin(role)) await revokeInvitations(tx, actor.workspaceId, sentBy(user_id));
+  else if (role === 'admin') {
+    await revokeInvitations(tx, actor.workspaceId, and(sentBy(user_id), eq(invitation.role, 'owner')) as SQL);
+  }
+  const losesAccess = (member.role === 'owner' && role !== 'owner') || role === 'guest';
+  const leadless = losesAccess ? await clearLostLeads(tx, projectsLedBy(actor.workspaceId, user_id)) : [];
+  const lost = losesAccess
+    ? await unassignLostAccess(tx, actor.userId, issuesAssignedInWorkspace(actor.workspaceId, user_id))
+    : { issueIds: [], markers: [], eventIds: [] };
 
   await changes.upsert(tx, 'workspace_member', member.id);
   if (leadless.length > 0) await changes.upsert(tx, 'project', leadless);
   await writeLostAccessChanges(tx, lost);
+  if (member.role === 'guest') await resendHiddenFromGuests(tx, actor.workspaceId);
   return {};
 };
 
 /**
- * `workspace_member.remove`. Checks: the actor an owner (step 4), then the person as in `set_role`; removing a former
+ * `workspace_member.remove`. Checks: the actor an owner or admin (step 4), then the person as in `set_role`; removing a former
  * member is a no-op (two owners doing it at once). `last_owner` for removing the only owner, which is also how an
  * owner leaving alone is refused (D10, F15). An owner may remove themselves when another owner remains: their later
  * mutations in the same push are then `not_found`, as the protocol says.
@@ -197,10 +245,10 @@ export const workspaceMemberSetRole: MutationHandler<'workspace_member.set_role'
  */
 export const workspaceMemberRemove: MutationHandler<'workspace_member.remove'> = async ({ user_id }, context) => {
   const { tx, actor, permissions } = context;
-  await permissions.assertOwner(tx, actor);
+  await permissions.assertAdmin(tx, actor);
   await lockForInvitationRevocation(tx, actor.workspaceId);
   await lockVisibleProjects(tx, actor.workspaceId, user_id);
-  const member = await lockMember(context, user_id);
+  const { member } = await lockMember(context, user_id);
   if (member.removedAt) return {};
   await assertAnotherOwner(tx, actor.workspaceId, member);
 

@@ -75,7 +75,8 @@ async function logEverything(db: Db): Promise<void> {
 }
 
 /**
- * A workspace of 2 owners and 5 members, 2 or 3 teams of random members, each with its Triage project and one or two
+ * A workspace of 2 owners, an admin, 5 members and a guest, 2 or 3 teams (some public, now and then one a sub-team of
+ * the first) of random members, each with its Triage project and one or two
  * more (public or private, with random project members), a few issues, comments and labels, and the decoy workspace.
  * Made with the factories and then logged (`logEverything`). A first pull is a snapshot, so it reads none of the log.
  */
@@ -86,6 +87,9 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
   for (let i = 0; i < 2; i++) owners.push((await createWorkspaceMember(db, { workspaceId, role: 'owner' })).userId);
   const members = [];
   for (let i = 0; i < 5; i++) members.push((await createWorkspaceMember(db, { workspaceId, role: 'member' })).userId);
+  // An admin sees what a member sees; a guest only their teams (#715).
+  members.push((await createWorkspaceMember(db, { workspaceId, role: 'admin' })).userId);
+  const guest = (await createWorkspaceMember(db, { workspaceId, role: 'guest' })).userId;
 
   const labels: string[] = [];
   for (let i = 0; i < 3; i++) labels.push((await createLabel(db, { workspaceId })).id);
@@ -99,9 +103,15 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
   const issueIds: string[] = [];
 
   const teamCount = rng.between(2, 3);
+  let first: { id: string; open: boolean } | undefined;
   for (let t = 0; t < teamCount; t++) {
-    const team = await createTeam(db, { workspaceId });
-    const inTeam = [...rng.subset(members, 0.55), ...rng.subset(owners, 0.3)];
+    const open = rng.chance(0.35);
+    // The second team is now and then a sub-team of the first, private when the first is.
+    const parent: { id: string; open: boolean } | undefined = t === 1 && rng.chance(0.5) ? first : undefined;
+    const access = open && (parent?.open ?? true) ? 'public' : 'private';
+    const team = await createTeam(db, { workspaceId, access, parentId: parent?.id ?? null });
+    first ??= { id: team.id, open: access === 'public' };
+    const inTeam = [...rng.subset(members, 0.55), ...rng.subset(owners, 0.3), ...rng.subset([guest], 0.6)];
     for (const userId of inTeam) await createTeamMember(db, { teamId: team.id, userId });
     const projects = [team.defaultProjectId];
     // A template of each team (#703), so the runs have some to edit, delete and lose. Not drawn from `rng`.
@@ -156,7 +166,7 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
   }
 
   // Favorites (#699) to reorder and remove from the start, whether or not each person sees the target.
-  for (const userId of [...owners, ...members]) {
+  for (const userId of [...owners, ...members, guest]) {
     for (const [index, targetId] of issueIds.slice(0, 2).entries()) {
       await createFavorite(db, { userId, workspaceId, targetId, position: index + 1 });
     }
@@ -214,6 +224,7 @@ const LABEL_NAMES = ['bug', 'Bug', 'feature', 'chore', 'Docs', 'docs'] as const;
 class Planner {
   readonly members: string[];
   readonly owners: string[];
+  private readonly admins: string[];
   private readonly visible = new Map<string, Set<string>>();
 
   constructor(
@@ -227,6 +238,7 @@ class Planner {
     );
     this.members = current.map((row) => row.user_id);
     this.owners = current.filter((row) => row.role === 'owner').map((row) => row.user_id);
+    this.admins = current.filter((row) => row.role === 'owner' || row.role === 'admin').map((row) => row.user_id);
   }
 
   projects() {
@@ -307,9 +319,10 @@ class Planner {
     return this.rng.maybePick(this.rng.chance(0.7) && seeing.length > 0 ? seeing : this.members);
   }
 
-  /** An owner (nine times in ten), else any member, who is refused. */
+  /** An owner or admin (nine times in ten), else any member, who is refused. */
   admin(): string | undefined {
-    return this.rng.maybePick(this.rng.chance(0.9) && this.owners.length > 0 ? this.owners : this.members);
+    const pool = this.rng.chance(0.3) ? this.admins : this.owners;
+    return this.rng.maybePick(this.rng.chance(0.9) && pool.length > 0 ? pool : this.members);
   }
 
   title() {
@@ -338,6 +351,22 @@ const field =
   };
 
 const makers: readonly (readonly [weight: number, maker: Maker])[] = [
+  // Joining and leaving (#715): a team they see for the first, mostly one of theirs for the second.
+  [
+    2,
+    (p) => {
+      const team = p.rng.maybePick(p.teams());
+      return team ? { name: 'team.join', args: { team_id: team.id } } : null;
+    },
+  ],
+  [
+    2,
+    (p, userId) => {
+      const own = p.teams().filter((row) => p.teamMembers(row.id).includes(userId));
+      const team = p.rng.maybePick(p.rng.chance(0.85) && own.length > 0 ? own : p.teams());
+      return team ? { name: 'team.leave', args: { team_id: team.id } } : null;
+    },
+  ],
   [
     9,
     (p, userId) => {
@@ -1067,8 +1096,27 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
         name: `Team ${p.rng.hex(4)}`,
         default_project: { id: p.rng.uuid7(), prefix: p.rng.letters(p.rng.between(2, 5)) },
         member_ids: p.rng.subset(p.members, 0.4),
+        access: p.rng.chance(0.4) ? 'public' : 'private',
+        parent_id: p.rng.chance(0.2) ? (p.rng.maybePick(p.teams())?.id ?? null) : null,
       },
     }),
+  ],
+  [
+    4,
+    (p) => {
+      const team = p.rng.maybePick(p.teams());
+      return team
+        ? { name: 'team.set_access', args: { team_id: team.id, access: p.rng.pick(['public', 'private'] as const) } }
+        : null;
+    },
+  ],
+  [
+    3,
+    (p) => {
+      const team = p.rng.maybePick(p.teams());
+      const parent = p.rng.chance(0.7) ? p.rng.maybePick(p.teams()) : undefined;
+      return team ? { name: 'team.set_parent', args: { team_id: team.id, parent_id: parent?.id ?? null } } : null;
+    },
   ],
   [
     3,
@@ -1115,7 +1163,7 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
   ],
   [1, (p) => ({ name: 'team.rename', args: { team_id: p.rng.pick(p.teams()).id, name: `Team ${p.rng.hex(4)}` } })],
   [
-    1,
+    3,
     (p) => ({
       name: 'team.set_estimate_scale',
       args: { team_id: p.rng.pick(p.teams()).id, scale: p.rng.pick(estimateScaleSchema.options) },
@@ -1223,7 +1271,7 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
       return userId
         ? {
             name: 'workspace_member.set_role',
-            args: { user_id: userId, role: p.rng.pick(['owner', 'member'] as const) },
+            args: { user_id: userId, role: p.rng.pick(['owner', 'admin', 'member', 'member', 'guest'] as const) },
           }
         : null;
     },

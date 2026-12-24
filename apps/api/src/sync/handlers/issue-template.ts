@@ -7,7 +7,7 @@ import { type MutationContext, type MutationHandler, MutationRejection } from '.
 import { assertProjectNotArchived } from './checks.js';
 import { lockNewLabels, oneOfEachGroup } from './issue.js';
 
-// `issue_template.create`, `.update` and `.delete` (#703; online). A workspace template is the owners' to change, a
+// `issue_template.create`, `.update` and `.delete` (#703; online). A workspace template is the owners' and admins' to change, a
 // team template anyone's who sees its team, and one that names a project anyone's who sees that project too. A person
 // who can't see a template gets `not_found`, as for one that does not exist.
 //
@@ -45,7 +45,7 @@ async function lockTemplate(context: MutationContext, templateId: string, alsoLo
   const [current] = await tx.select().from(issueTemplate).where(ofThisWorkspace).for('update');
   if (!current) throw new NotFoundException();
   await assertSees(context, current);
-  if (current.teamId === null) await permissions.assertOwner(tx, actor);
+  if (current.teamId === null) await permissions.assertAdmin(tx, actor);
   return current;
 }
 
@@ -146,7 +146,7 @@ export const issueTemplateCreate: MutationHandler<'issue_template.create'> = asy
   const { tx, actor, permissions } = context;
   const { id, team_id: teamId, ...fields } = args;
   await lockProjects(context, [fields.project_id]);
-  if (teamId === null) await permissions.assertOwner(tx, actor);
+  if (teamId === null) await permissions.assertAdmin(tx, actor);
   else await permissions.assertCanSeeTeam(tx, actor, teamId);
   if (fields.project_id !== null) await assertTemplateProject(context, teamId, fields.project_id);
 

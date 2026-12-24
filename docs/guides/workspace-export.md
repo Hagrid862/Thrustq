@@ -70,7 +70,7 @@ Everyone who has been in the workspace, in the order they joined, former members
 | `userId` | uuid | What `assigneeId`, `creatorId`, `authorId` and `actorId` refer to |
 | `email` | string | |
 | `name` | string or null | |
-| `role` | `owner` or `member` | The role they have, or had when they left |
+| `role` | `owner`, `admin`, `member` or `guest` | The role they have, or had when they left |
 | `joinedAt` | timestamp | |
 | `removedAt` | timestamp or null | Set for a former member |
 
@@ -87,6 +87,8 @@ Everyone who has been in the workspace, in the order they joined, former members
 | `cycleCooldownWeeks` | integer | 0 to 4: weeks without a cycle after each one |
 | `cycleAutoAdd` | boolean | Issues that get an active status join the running cycle |
 | `estimateScale` | string | `none`, `exponential`, `fibonacci`, `linear` or `tshirt` ([estimates](../product/estimates.md)). A file without it was written before estimates: `none` |
+| `access` | string | `private` or `public`. A file without it was written before public teams: `private` |
+| `parentId` | uuid or null | The team this is a sub-team of. A file without it: `null` |
 
 ### `projects`
 

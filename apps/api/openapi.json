@@ -515,7 +515,9 @@
                           "type": "string",
                           "enum": [
                             "owner",
-                            "member"
+                            "admin",
+                            "member",
+                            "guest"
                           ]
                         }
                       },
@@ -1587,7 +1589,9 @@
                     "type": "string",
                     "enum": [
                       "owner",
-                      "member"
+                      "admin",
+                      "member",
+                      "guest"
                     ]
                   },
                   "teamId": {
@@ -1659,7 +1663,9 @@
                                 "type": "string",
                                 "enum": [
                                   "owner",
-                                  "member"
+                                  "admin",
+                                  "member",
+                                  "guest"
                                 ]
                               },
                               "teamId": {
@@ -1746,7 +1752,7 @@
             }
           },
           "403": {
-            "description": "The person is a member, not an owner (D3)",
+            "description": "The person is a member or guest, or an admin acting on an owner invitation or role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1860,7 +1866,9 @@
                             "type": "string",
                             "enum": [
                               "owner",
-                              "member"
+                              "admin",
+                              "member",
+                              "guest"
                             ]
                           },
                           "teamId": {
@@ -1935,7 +1943,7 @@
             }
           },
           "403": {
-            "description": "The person is a member, not an owner (D3)",
+            "description": "The person is a member or guest, or an admin acting on an owner invitation or role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2051,7 +2059,9 @@
                           "type": "string",
                           "enum": [
                             "owner",
-                            "member"
+                            "admin",
+                            "member",
+                            "guest"
                           ]
                         },
                         "teamId": {
@@ -2130,7 +2140,7 @@
             }
           },
           "403": {
-            "description": "The person is a member, not an owner (D3)",
+            "description": "The person is a member or guest, or an admin acting on an owner invitation or role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2231,7 +2241,9 @@
                       "type": "string",
                       "enum": [
                         "owner",
-                        "member"
+                        "admin",
+                        "member",
+                        "guest"
                       ]
                     },
                     "teamId": {
@@ -2299,7 +2311,7 @@
             }
           },
           "403": {
-            "description": "The person is a member, not an owner (D3)",
+            "description": "The person is a member or guest, or an admin acting on an owner invitation or role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2426,7 +2438,9 @@
                           "type": "string",
                           "enum": [
                             "owner",
-                            "member"
+                            "admin",
+                            "member",
+                            "guest"
                           ]
                         }
                       },
@@ -2754,7 +2768,7 @@
             }
           },
           "403": {
-            "description": "The person is a member of the workspace but not an owner (D3)",
+            "description": "The person is a member or guest, or an admin asking about an owner",
             "content": {
               "application/json": {
                 "schema": {
@@ -12966,6 +12980,19 @@
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
+                          "access": {
+                            "type": "string",
+                            "enum": [
+                              "public",
+                              "private"
+                            ]
+                          },
+                          "parent_id": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
                           "estimate_scale": {
                             "type": "string",
                             "enum": [
@@ -12986,6 +13013,8 @@
                           "id",
                           "name",
                           "default_project_id",
+                          "access",
+                          "parent_id",
                           "estimate_scale",
                           "created_at"
                         ],
@@ -13463,7 +13492,9 @@
                             "type": "string",
                             "enum": [
                               "owner",
-                              "member"
+                              "admin",
+                              "member",
+                              "guest"
                             ]
                           }
                         },
@@ -14674,7 +14705,9 @@
                               "type": "string",
                               "enum": [
                                 "owner",
-                                "member"
+                                "admin",
+                                "member",
+                                "guest"
                               ]
                             },
                             "team": {
@@ -14811,7 +14844,9 @@
                               "type": "string",
                               "enum": [
                                 "owner",
-                                "member"
+                                "admin",
+                                "member",
+                                "guest"
                               ]
                             },
                             "team": {
@@ -14948,7 +14983,9 @@
                               "type": "string",
                               "enum": [
                                 "owner",
-                                "member"
+                                "admin",
+                                "member",
+                                "guest"
                               ]
                             },
                             "team": {
@@ -15494,7 +15531,7 @@
             }
           },
           "403": {
-            "description": "The person sees the project but is not an owner (D3)",
+            "description": "The person sees the project but is not an owner or admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -15630,7 +15667,7 @@
             }
           },
           "403": {
-            "description": "The person sees the project but is not an owner (D3)",
+            "description": "The person sees the project but is not an owner or admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -16117,7 +16154,7 @@
             }
           },
           "403": {
-            "description": "The person sees the team but is not an owner (D3)",
+            "description": "The person sees the team but is not an owner or admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -20723,7 +20760,7 @@
             }
           },
           "403": {
-            "description": "The person is a member but not an owner, or the `Origin` check failed",
+            "description": "The person is a member or guest, or the `Origin` check failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -20836,7 +20873,7 @@
             }
           },
           "403": {
-            "description": "The person is a member but not an owner, or the `Origin` check failed",
+            "description": "The person is a member or guest, or the `Origin` check failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -21491,7 +21528,7 @@
             }
           },
           "403": {
-            "description": "The person neither added the file nor is an owner",
+            "description": "The person neither added the file nor is an owner or admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -22257,7 +22294,9 @@
                                   "type": "string",
                                   "enum": [
                                     "owner",
-                                    "member"
+                                    "admin",
+                                    "member",
+                                    "guest"
                                   ]
                                 },
                                 "removed_at": {
@@ -22424,6 +22463,20 @@
                                   "type": "string",
                                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                 },
+                                "access": {
+                                  "default": "private",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "private"
+                                  ]
+                                },
+                                "parent_id": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
                                 "cycles_enabled": {
                                   "type": "boolean"
                                 },
@@ -22557,6 +22610,8 @@
                                 "workspace_id",
                                 "name",
                                 "default_project_id",
+                                "access",
+                                "parent_id",
                                 "cycles_enabled",
                                 "cycle_length_weeks",
                                 "cycle_start_weekday",
@@ -28517,7 +28572,8 @@
                             "prefix_taken",
                             "last_owner",
                             "triage_project",
-                            "membership_invalid"
+                            "membership_invalid",
+                            "invalid_team"
                           ]
                         },
                         "message": {
@@ -43590,7 +43646,9 @@
             "type": "string",
             "enum": [
               "owner",
-              "member"
+              "admin",
+              "member",
+              "guest"
             ]
           }
         },
@@ -43660,6 +43718,18 @@
               "type": "string",
               "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             }
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ]
+          },
+          "parent_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
         },
         "required": [
@@ -43671,6 +43741,92 @@
         "additionalProperties": false
       },
       "SyncMutationResult.team.create": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.set_access": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ]
+          }
+        },
+        "required": [
+          "team_id",
+          "access"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.set_access": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.set_parent": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "parent_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "team_id",
+          "parent_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.set_parent": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.join": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.join": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.team.leave": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.team.leave": {
         "type": "object",
         "properties": {},
         "additionalProperties": false

@@ -1,3 +1,4 @@
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { and, eq } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import { project, type SavedView, savedView } from '../../database/schema.js';
@@ -62,11 +63,11 @@ async function lockOwnView(context: Context, savedViewId: string): Promise<Saved
   return row;
 }
 
-/** An owner of the workspace may delete a shared view whose creator has no access to it any more. */
+/** An owner or admin may delete a shared view they see whose creator has no access to it any more. */
 async function mayDeleteForCreator(context: Context, view: SavedView): Promise<boolean> {
   const { tx, actor, permissions } = context;
   const membership = await permissions.findMembership(tx, actor);
-  if (membership?.role !== 'owner') return false;
+  if (!isWorkspaceAdmin(membership?.role)) return false;
   return !(await hasAccessTo(context, { userId: view.userId, workspaceId: actor.workspaceId }, view));
 }
 

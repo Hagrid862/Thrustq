@@ -135,6 +135,20 @@ export const ownerCases: readonly OwnerCase[] = [
     namesRow: false,
   },
   {
+    name: 'team.set_access',
+    denied: (world) => ({ team_id: world.ids.teamT, access: 'public' }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, access: 'public' }),
+    namesRow: true,
+  },
+  {
+    name: 'team.set_parent',
+    denied: (world) => ({ team_id: world.ids.teamT, parent_id: null }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, parent_id: (await spareTeam(world)).id }),
+    namesRow: true,
+  },
+  {
     name: 'team.rename',
     denied: (world) => ({ team_id: world.ids.teamT, name: 'zq-hijacked team name' }),
     sees: () => inTeamT,

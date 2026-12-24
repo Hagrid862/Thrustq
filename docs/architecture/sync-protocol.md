@@ -56,7 +56,8 @@ Types used below:
 | `color` | string | `red`, `blue`, `purple`, `orange`, `green` |
 | `prefix` | string | `^[A-Z]{2,5}$` |
 | `access` | string | `public`, `private` |
-| `role` | string | `owner`, `member` |
+| `role` | string | `owner`, `admin`, `member`, `guest` |
+| `team_access` | string | `public`, `private` |
 
 A length counts Unicode code points, not bytes or UTF-16 units, so every language counts the same way. A `name`, `title`, `text` or `body` is well-formed Unicode without U+0000: a lone surrogate or U+0000, which the database can't store, is `validation_failed`.
 
@@ -336,7 +337,7 @@ A first sync is sent while its rows are read, without `Content-Length`, in eithe
 | --- | --- |
 | `cursor_invalid` | The cursor can't be parsed |
 | `cursor_ahead` | The cursor is greater than the workspace's `last_seq`, e.g. after the database was restored from a backup |
-| `cursor_expired` | The cursor is older than the oldest kept change: below the workspace's `expired_seq` (decision 28). Not possible in the MVP |
+| `cursor_expired` | The cursor is older than the oldest kept change: below the workspace's `expired_seq` (decision 28). Also for a guest whose copy has to be built again because the people they may know of could have changed (decision 76) |
 | `inconsistent` | The server found the log and the tables disagree (step 7). Logged as an error |
 
 `reason` is for logs only. The client acts the same on every reason: see [below](#what-the-client-does-with-a-pull). A reset never carries rows.
@@ -588,7 +589,11 @@ Workspace, teams, projects, members (online; owners only, except `workspace.leav
 | `workspace.leave` (#700) | none | `{}` |
 | `workspace_member.set_role` | `user_id: uuid`, `role: role` | `{}` |
 | `workspace_member.remove` | `user_id: uuid` | `{}` |
-| `team.create` | `id: uuid7`, `name: name`, `default_project: { "id": uuid7, "prefix": prefix }`, `member_ids: uuid[]` | `{}` |
+| `team.create` | `id: uuid7`, `name: name`, `default_project: { "id": uuid7, "prefix": prefix }`, `member_ids: uuid[]`, `access?: team_access`, `parent_id?: uuid \| null` | `{}` |
+| `team.set_access` (#715) | `team_id: uuid`, `access: team_access` | `{}` |
+| `team.set_parent` (#715) | `team_id: uuid`, `parent_id: uuid \| null` | `{}` |
+| `team.join` (#715) | `team_id: uuid` | `{}` |
+| `team.leave` (#715) | `team_id: uuid` | `{}` |
 | `team.rename` | `team_id: uuid`, `name: name` | `{}` |
 | `team_member.add` | `team_id: uuid`, `user_id: uuid` | `{}` |
 | `team_member.remove` | `team_id: uuid`, `user_id: uuid` | `{}` |
@@ -643,6 +648,7 @@ These are `applied` with `{}` (or their usual result) and write no `change` and 
 - `reaction.add` of a reaction the person already has on that target; `reaction.remove` of one that is not there, also when its comment was deleted.
 - `assignment.mark_seen` when the person has no unseen marker on the issue; `assignment.mark_all_seen` with none.
 - `team_member.add` / `project_member.add` of a current member; `team_member.remove` / `project_member.remove` of a non-member.
+- `team.join` of a team one is in, `team.leave` of one one isn't in, `team.set_access` and `team.set_parent` to what the team has (#715).
 - `workspace_member.set_role` to the role the person already has; `workspace_member.remove` of a former member.
 - `workspace.delete` of a workspace already scheduled for deletion (the date doesn't move); `workspace.restore` of one that isn't.
 - `user.set_name` with the name the person already has.
@@ -660,7 +666,7 @@ A rejected result is stored and final. Every rejection rolls the mutation back o
 | `unknown_mutation` | The server doesn't know the name: too new for this server, or retired | Notice "Couldn't save …". Report to the error tracker |
 | `validation_failed` | The arguments don't match the schema of the name; or the `name` of `workspace.delete` isn't the workspace's (at step 6, #700). `details.issues` as in the API error body | Report to the error tracker: the client's own validation should have caught it. For `workspace.delete`, say the name doesn't match |
 | `not_found` | A row the arguments name doesn't exist, isn't visible to the person, or is in another workspace. Covers lost access, an issue moved to a project the person can't see, an assignee or label check on a row that's gone, and a mutation whose creating mutation was rejected | Notice per issue ("You no longer have access to WEB-12" or "… was not found"). The next pull purges what is gone |
-| `forbidden` | Visible, but the role doesn't allow it: an owner-only mutation by a member, a comment edit or delete by someone other than its author, a project update edit by someone other than its author, or a delete by a member who is not its author | Notice "You can't change this" |
+| `forbidden` | Visible, but the role doesn't allow it: a mutation for owners and admins by a member or a guest, an owner-only one by anybody else ([permissions](permissions.md)), a comment edit or delete by someone other than its author, a project update edit by someone other than its author, or a delete by a member who is not its author | Notice "You can't change this" |
 | `archived` | An issue, comment, project overview, milestone or project update mutation in an archived project, or a move into or out of one | Notice "This project is archived" |
 | `description_conflict` | `issue.set_description` with `base_version` ≠ the issue's `description_version`. `details.current_version` | Keep the person's text as a local draft, show "… changed this description while you were editing" with Compare / Use mine / Discard. "Use mine" queues a new `issue.set_description` with the new `base_version` |
 | `comment_deleted` | `comment.edit` or `comment.set_resolved` of a comment that was deleted (its `comment_deleted` Activity exists on a visible issue); a reply or a reaction to one | Notice "This comment was deleted" |
@@ -675,7 +681,8 @@ A rejected result is stored and final. Every rejection rolls the mutation back o
 | `prefix_taken` | `team.create` or `project.create` with a prefix already used in the workspace | Show it inline in the dialog |
 | `last_owner` | `workspace_member.set_role`, `workspace_member.remove` or `workspace.leave` would leave no current owner (D10) | Show it inline in the dialog |
 | `triage_project` | `project.set_access` or `project.archive` on a team's Triage project (D21) | Show it inline in the dialog |
-| `membership_invalid` | A person can't take that membership: `team_member.add` of someone who isn't a current workspace member; `project_member.add` (or `member_ids`) with someone not in the project's team; any `project_member` mutation on a public project | Show it inline in the dialog |
+| `membership_invalid` | A person can't take that membership: `team_member.add` of someone who isn't a current workspace member; `project_member.add` (or `member_ids`) with someone not in the project's team; any `project_member` mutation on a public project; `team.set_access` to private by an admin who isn't in the team | Show it inline in the dialog |
+| `invalid_team` | `team.create` or `team.set_parent` that would make a second level of sub-teams or make a team its own parent; a public sub-team of a private team (`team.create`, `team.set_parent`, `team.set_access`) | Show it inline in the dialog |
 
 Examples, one per code, as the mutation sent and its result. Ana sends them after losing SEC (`…00d2`), except `assignee_no_access`, `invalid_cycle`, `last_owner` and `triage_project`, which Nora sends (`…00e9` is a cycle of another team). `…00e3` is Ben's comment, `…00d7` an issue in an archived project.
 
@@ -757,6 +764,11 @@ Examples, one per code, as the mutation sent and its result. Ana sends them afte
 ```json
 { "mutation": { "mutation_id": "0193a000-0000-7000-8000-00000000020f", "name": "project_member.add", "args": { "project_id": "01939000-0000-7000-8000-0000000000c1", "user_id": "01939000-0000-7000-8000-0000000000a2" } },
   "result": { "mutation_id": "0193a000-0000-7000-8000-00000000020f", "status": "rejected", "code": "membership_invalid", "message": "The project is public" } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-000000000211", "name": "team.set_parent", "args": { "team_id": "01939000-0000-7000-8000-0000000000b1", "parent_id": "01939000-0000-7000-8000-0000000000b1" } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-000000000211", "status": "rejected", "code": "invalid_team", "message": "A team can’t be its own parent" } }
 ```
 
 The transient per-mutation result is not a rejection: `{ "status": "error", "code": "internal_error" }`, shown [above](#push-responses).
@@ -963,7 +975,7 @@ Open points the earlier documents left, decided for protocol version 1.
 11. **The server doesn't track dependencies between mutations.** Missing rows give `not_found`; the client drops dependants by one [dangling rule](#dangling-mutations), the same rule that drops queued mutations after a purge.
 12. **An `applied` entry stays in the queue until the next pull**, so the view doesn't flicker between the result and the pull.
 13. **Five `error` results in a row drop a mutation**, so a server bug can't block a queue forever. Safe because `error` is never applied.
-14. **Sixteen rejection codes**, listed above, with a fixed order of checks. Shape validation runs before visibility.
+14. **A closed set of rejection codes**, listed above, with a fixed order of checks. Shape validation runs before visibility.
 15. **Setting a value to what it is, and repeated adds and removes, are no-ops** that write no change and no Activity.
 16. **An alias that names another project carries `ref_project_id`**, like `activity_event_ref`, and both are purged as references and re-sent on bootstrap. The data model sent such aliases to everyone who sees the issue, which would show a project ID and number from a project the person can't see; ADR 0002 forbids that for aliases. The [data model](data-model.md#sync-scopes) is updated to match.
 17. **A `401` keeps the local copy** behind the sign-in screen, so an expired session loses no queued work; a different person signing in deletes it. A `404` on the workspace deletes it (F15).
@@ -1027,6 +1039,7 @@ Open points the earlier documents left, decided for protocol version 1.
 73. **Issue templates and recurring issues: `issue_template.create`, `.update`, `.delete`** (#703). A template is a preset of an issue and its sub-issues, of the workspace (`team_id` null) or of a team. **Using one is no mutation of its own:** the client makes the issues with `issue.create` (the sub-issues with `parent_id`), so it works offline. **Changing one is online**, writes no Activity, and `update` replaces every field a person edits; values the template has are a no-op that writes no change. **The scope follows the row:** the project scope when `project_id` is set (only a team template names one), else the team scope when `team_id` is set, else the workspace scope, so a template's preset of a private project never reaches a team member outside it. Because the scope can change in place, `issue_template` joins `saved_view` in the rows a client may still hold (decision 55): a person who stops seeing a template gets a `delete`. A purged project takes the templates that name it, a purged team its templates. **Checks:** a template the person can't see is `not_found`; then a workspace template needs an owner (`forbidden`); a named project must be of the template's team (`not_found`) and not archived (`archived`); labels of another workspace are `not_found`; an assignee must be a current member who sees the named project (`assignee_no_access`); a project on a workspace template and more than 200 templates in a workspace are `validation_failed`. **A schedule** (`repeat`) needs a named project. The server writes `repeat_next`, the date of the next issue (today or later in UTC, never a day that already has one), keeps it while the schedule is unchanged, and `repeat_by`, the person who saved the template last, whom the job makes the issues as. The job creates them with the handler of `issue.create` and moves `repeat_next`, so they arrive by an ordinary pull. [`37-issue-templates.json`](../../packages/shared/sync-vectors/37-issue-templates.json) is the vector.
 74. **Snooze, delete and reminders** (#704). Four offline mutations: `notification.snooze`, `notification.delete`, `notification.delete_all` and `issue.set_reminder`; none writes Activity. A notification carries `snoozed_until`; `issue_reminder` is a new entity in the person's user scope under its issue, like `issue_subscription`, and is purged with a lost project. A snooze wakes by the client's clock: the server writes no change when the time comes. `delete_all` takes a `before`, so one queued offline never deletes what the person has not seen. `delete_all` and `mark_all_read` judge a snooze at the time in the `mutation_id` (never later than the server's now), as the client's optimistic change does, so one whose snooze ended while the change was queued is left alone. `notification.delete` of a row that is gone is `applied`, so two devices deleting it agree. The types `reminder` and `due_soon` are written by jobs. No new protocol version; the web client raises its local schema version. As with a new activity kind (decision 63), an open older web client rejects a pull that holds a new notification type until it reloads.
 75. **Statuses per team: `team_status.create`, `.update`, `.delete`, `.reorder`** (#714, [statuses](../product/statuses.md)). `issue.status` stays one of the six values and is now the *category*; `issue.status_id` names a `team_status` (team scope) inside it, and `issue` rows carry it. `issue.set_status` and `issue.create` take an optional `status_id`: one of the issue's team wins over `status`, and one the team does not have (deleted, or moved, while the change waited offline) falls back to `status`, so queued changes apply. A writer that names only a category gets the team's status of it (a database trigger), so older clients need nothing. The four team mutations are online and owners only, with the checks of decision 47; `not_found` for a status of a team the person can't see. `delete` moves the issues (upserts for them, `updated_at` unchanged, no Activity) and writes a `delete` for the status. Local schema version 22.
+76. **Roles, public teams and sub-teams** (#715, [permissions](permissions.md)). Four online mutations (`team.set_access`, `team.set_parent`, `team.join`, `team.leave`), `access` and `parent_id` on `team`, and the roles `admin` and `guest`. A public team and its public projects reach a member who is not in the team through the ordinary bootstrap and purge, because the views decide it. A guest's `user` and `workspace_member` rows are the exception: which of them a guest may hold follows memberships, not a scope column, so a change that could alter them (any `workspace_member` change, or a change of a team or its members among the teams the guest sees or holds) answers `reset` with `cursor_expired`, and the first sync that follows is filtered as the guest is now. A guest who is promoted is sent those rows and the workspace templates again as upserts. No protocol version change: `invalid_team` answers only the new mutations and arguments, which an older client never sends, and `access` and `parent_id` are keys it ignores. An older tab does read an `admin` or `guest` row as invalid and its pull fails until it is reloaded, as with decisions 48 and 52; the local schema version went up. Vector 40.
 
 ## Left open
 

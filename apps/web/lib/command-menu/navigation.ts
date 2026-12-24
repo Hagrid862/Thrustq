@@ -25,7 +25,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { type FavoriteEntry, selectFavorites } from '../favorite/select';
 import { dashboardHref } from '../insights/model';
 import { routes } from '../routes';
-import { type Query, selectSavedViews, selectSidebarProjects, selectSidebarTeams, selectTeamViews } from '../store';
+import { type Query, selectSavedViews, selectSidebarProjects, selectTeamViews, selectVisibleTeams } from '../store';
 import type { Command, CommandRunContext, CommandStep } from './commands';
 
 export type NavigationView = { id: string; name: string; teamName?: string };
@@ -40,7 +40,7 @@ export type NavigationTargets = {
 
 /** The teams, projects, views and favorites the sidebar lists for a person. */
 export function selectNavigationTargets(query: Query, userId: string, workspace: string): NavigationTargets {
-  const teams = selectSidebarTeams(query, userId);
+  const teams = selectVisibleTeams(query, userId);
   const views = [
     ...selectSavedViews(query, userId).map(({ id, name }) => ({ id, name })),
     ...selectTeamViews(query, userId).map(({ view, team }) => ({ id: view.id, name: view.name, teamName: team.name })),

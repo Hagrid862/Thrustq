@@ -1,4 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import { projectUpdate } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
@@ -22,7 +23,7 @@ async function lockUpdate(context: MutationContext, updateId: string, { ownerToo
   const [current] = await tx.select().from(projectUpdate).where(ofThisWorkspace).for('update');
   if (!current) throw new NotFoundException();
   if (current.authorId !== actor.userId) {
-    const owner = ownerToo && (await permissions.assertMember(tx, actor)).role === 'owner';
+    const owner = ownerToo && isWorkspaceAdmin((await permissions.assertMember(tx, actor)).role);
     if (!owner) throw new ForbiddenException();
   }
   await assertProjectNotArchived(tx, current.projectId);

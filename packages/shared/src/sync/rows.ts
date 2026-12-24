@@ -14,7 +14,7 @@ import { issueStatusSchema } from '../issue-status.js';
 import { repeatUnitSchema, templateSubIssueRowSchema } from '../issue-template.js';
 import { lifecycleMonthsSchema } from '../lifecycle.js';
 import { notificationTypeSchema } from '../notification.js';
-import { projectAccessSchema, workspaceRoleSchema } from '../organization.js';
+import { projectAccessSchema, teamAccessSchema, workspaceRoleSchema } from '../organization.js';
 import { projectHealthSchema, projectStatusSchema } from '../project.js';
 import { dateSchema, savedViewLayoutSchema, savedViewScopeSchema, timestampSchema, uuidSchema } from './types.js';
 
@@ -76,6 +76,10 @@ export const syncRowSchemas = {
     workspace_id: uuidSchema,
     name: z.string(),
     default_project_id: uuidSchema,
+    // Teams from before public teams and sub-teams (#715) are private and have no parent.
+    access: teamAccessSchema.default('private'),
+    /** The parent of a sub-team, `null` for a top-level team. */
+    parent_id: uuidSchema.nullable().default(null),
     /** Cycles (docs/product/cycles.md): off until an owner turns them on in team settings. */
     cycles_enabled: z.boolean(),
     cycle_length_weeks: cycleLengthWeeksSchema,

@@ -201,6 +201,8 @@ export class WorkspaceExportService {
             id: row.id,
             name: row.name,
             defaultProjectId: row.defaultProjectId,
+            access: row.access,
+            parentId: row.parentId,
             memberIds: teamMembers.get(row.id) ?? [],
             cyclesEnabled: row.cyclesEnabled,
             cycleLengthWeeks: row.cycleLengthWeeks,

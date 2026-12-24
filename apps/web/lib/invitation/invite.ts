@@ -192,7 +192,9 @@ export function inviteByEmail(
 
 /** What the dialog says about the role chosen. */
 export const ROLE_EXPLANATION: Record<WorkspaceRole, string> = {
-  member: 'Members see the teams and projects they are in.',
+  member: 'Members see public teams, and the teams and projects they are in.',
+  admin: 'Admins also manage members, teams and projects. Private ones they are not in stay hidden from them.',
+  guest: 'Guests see only the teams they are added to.',
   owner: 'Owners can see and change everything, members and settings included.',
 };
 

@@ -19,7 +19,7 @@ import { issueStatusSchema } from '../issue-status.js';
 import { createIssueTemplateSchema, updateIssueTemplateSchema } from '../issue-template.js';
 import { lifecycleMonthsSchema } from '../lifecycle.js';
 import { notificationTypeSchema } from '../notification.js';
-import { personNameSchema, projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
+import { personNameSchema, projectPrefixSchema, teamAccessSchema, workspaceRoleSchema } from '../organization.js';
 import { projectHealthSchema, projectIconSchema, projectStatusSchema } from '../project.js';
 import { emojiSchema } from '../reaction.js';
 import { teamStatusNameSchema } from '../team-status.js';
@@ -543,7 +543,7 @@ export const savedViewSetSharing = defineMutation({
   online: false,
 });
 
-// Workspace, teams, projects, members: owners only, all online.
+// Workspace, teams, projects, members: owners and admins (docs/architecture/permissions.md), all online.
 
 /** The workspace is the push's `workspace_id`. */
 export const workspaceRename = defineMutation({
@@ -605,7 +605,43 @@ export const teamCreate = defineMutation({
     name: syncNameSchema,
     default_project: z.strictObject({ id: uuid7Schema, prefix: projectPrefixSchema }),
     member_ids: memberIds,
+    /** Left out: `private`. */
+    access: teamAccessSchema.optional(),
+    /** Makes the new team a sub-team of this one. */
+    parent_id: uuidSchema.nullable().optional(),
   }),
+  result: empty,
+  online: true,
+});
+
+/** Opens a team to the whole workspace, or closes it to its members (#715). */
+export const teamSetAccess = defineMutation({
+  name: 'team.set_access',
+  args: z.strictObject({ team_id: uuidSchema, access: teamAccessSchema }),
+  result: empty,
+  online: true,
+});
+
+/** Makes a team a sub-team of `parent_id`, or a top-level team again with `null`. One level only. */
+export const teamSetParent = defineMutation({
+  name: 'team.set_parent',
+  args: z.strictObject({ team_id: uuidSchema, parent_id: uuidSchema.nullable() }),
+  result: empty,
+  online: true,
+});
+
+/** The person joins a team they can see. */
+export const teamJoin = defineMutation({
+  name: 'team.join',
+  args: z.strictObject({ team_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+/** The person leaves a team, and its sub-teams. */
+export const teamLeave = defineMutation({
+  name: 'team.leave',
+  args: z.strictObject({ team_id: uuidSchema }),
   result: empty,
   online: true,
 });
@@ -1026,6 +1062,10 @@ export const mutationRegistry = createMutationRegistry([
   workspaceMemberSetRole,
   workspaceMemberRemove,
   teamCreate,
+  teamSetAccess,
+  teamSetParent,
+  teamJoin,
+  teamLeave,
   teamRename,
   teamMemberAdd,
   teamMemberRemove,

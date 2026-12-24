@@ -40,6 +40,7 @@ export const activityEventKindSchema = z.enum([
   'relation_added',
   'relation_removed',
   'milestone_changed',
+  'estimate_changed',
   'archived',
   'unarchived',
   'deleted',

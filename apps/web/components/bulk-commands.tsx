@@ -13,6 +13,7 @@ import {
   IconSquareRounded,
   IconTag,
   IconTrash,
+  IconTriangle,
   IconUser,
   IconUserPlus,
 } from '@tabler/icons-react';
@@ -28,6 +29,7 @@ import {
   commonValue,
   cycleRequests,
   dueDateRequests,
+  estimateRequests,
   issuesText,
   labelOnAll,
   labelRequests,
@@ -39,11 +41,13 @@ import {
 import { moveRequests } from '../lib/issue/bulk-move';
 import { assigneeChangeText, priorityChangeText, statusChangeText } from '../lib/issue/change-announcement';
 import { dueDateChangeText } from '../lib/issue/due-date';
+import { estimateChangeText } from '../lib/issue/estimate';
 import { archiveRequests, deleteRequests, duplicableSubIssues } from '../lib/issue/lifecycle';
 import { ISSUE_JUMP_LIMIT, searchIssues } from '../lib/issue/search';
 import { parentRemovedText, parentSetText } from '../lib/issue/sub-issues';
 import { useEditableIssueIds } from '../lib/issue/use-archived';
 import { useBulkChange } from '../lib/issue/use-bulk-change';
+import { useSharedEstimateScale } from '../lib/issue/use-estimate-scale';
 import { selectSubscribed } from '../lib/notification/subscription';
 import { personLabel, Query, selectProjectViewers, useLabels, useMoveTargets, useQuery, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
@@ -56,6 +60,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { useCycleChoices } from './cycle-picker';
 import { DeleteIssueDialog } from './delete-issue-dialog';
 import { dueDateStep, useToday } from './due-date-picker';
+import { estimateStep } from './estimate-picker';
 import { Icon } from './icon';
 import { parentIcons } from './issue-parent-commands';
 import { labelItems } from './labels-picker';
@@ -72,7 +77,7 @@ type MoveTarget = { id: string; name: string; prefix: string };
 
 /**
  * The commands of the marked issues of a list or board (bulk edit, #453, P16), in the command menu while they are
- * mounted: Set status…, Set priority…, Assign to…, Assign to me, Add labels…, Set due date…, the cycle, parent and
+ * mounted: Set status…, Set priority…, Assign to…, Assign to me, Add labels…, Set estimate…, Set due date…, the cycle, parent and
  * subscription commands (#702) and Move to project…, the commands of one issue (`IssueCommands`) with the same steps,
  * rows and keys, each naming how many issues it acts on ("3 issues").
  * Picking sends the normal mutation of each issue as one push (`useBulkChange`), also offline; Move to project needs
@@ -123,6 +128,7 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
   const viewers = useCommonViewers(projectIds);
   const moveTargets = useMoveTargets(myId, commonValue(issues, (issue) => issue.project_id) ?? '');
   const today = useToday();
+  const scale = useSharedEstimateScale(projectIds);
   /** Cycles belong to a team: they are offered while every issue is in one team's projects. */
   const sameTeam = useQuery(`same-team:${projectIds.join(',')}`, (query) => {
     const [first, ...others] = projectIds.map((id) => query.row('project', id)?.team_id);
@@ -339,6 +345,25 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
               };
             }),
           ),
+      });
+    }
+
+    if (scale !== 'none') {
+      result.push({
+        id: 'bulk-actions:set-estimate',
+        title: 'Set estimate…',
+        group: 'issue',
+        icon: IconTriangle,
+        reference,
+        keywords: ['points', 'size'],
+        opensStep: true,
+        run: () =>
+          estimateStep({
+            id: 'bulk-actions:estimate',
+            scale,
+            current: commonValue(issues, (issue) => issue.estimate),
+            pick: (estimate) => sent(estimateRequests(issues, estimate), estimateChangeText(scale, estimate)),
+          }),
       });
     }
 
@@ -561,6 +586,7 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
     viewers,
     moveTargets,
     today,
+    scale,
     sameTeam,
     choices,
     withSubIssues,

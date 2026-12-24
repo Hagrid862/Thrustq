@@ -16,7 +16,7 @@ import { AnchoredPicker, cellPicker } from './issue-row-cells';
 import { LabelChip } from './label-chip';
 import { MoreChip } from './more-chip';
 import { PriorityIcon } from './priority-icon';
-import { CommentsDetail, CycleDetail, DateDetail, DueDateDetail, SubIssuesDetail } from './row-details';
+import { CommentsDetail, CycleDetail, DateDetail, DueDateDetail, EstimateDetail, SubIssuesDetail } from './row-details';
 import { StatusIcon } from './status-icon';
 
 type Props = {
@@ -69,6 +69,7 @@ function CardDetails({ issue, properties }: { issue: SyncRow<'issue'>; propertie
   return (
     // Gone when none of them has anything to say.
     <div className="flex h-16 items-center gap-12 overflow-hidden empty:hidden">
+      {properties.estimate && <EstimateDetail projectId={issue.project_id} estimate={issue.estimate} />}
       {properties.due_date && <DueDateDetail dueDate={issue.due_date} status={issue.status} />}
       {properties.sub_issues && <SubIssuesDetail issueId={issue.id} />}
       {properties.comments && <CommentsDetail issueId={issue.id} />}

@@ -33,6 +33,7 @@ const SECTIONS = [
       'assign',
       'assign-to-me',
       'labels',
+      'set-estimate',
       'set-due-date',
       'add-to-cycle',
       'remove-from-cycle',

@@ -1,7 +1,9 @@
 // The optimistic mutators (sync-protocol.md, Optimistic changes): what a client shows for a queued mutation before
 // the server confirms it. One per offline mutation, replayed on top of the confirmed copy after every pull (rebase).
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
+
 import { CYCLE_ACTIVE_STATUSES, utcDate } from '../cycle.js';
+import { isEstimateOnScale } from '../estimate.js';
 import { FAVORITE_LIMIT, reorderFavorites } from '../favorite.js';
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
 import { isClosedStatus } from '../issue-status.js';
@@ -130,6 +132,7 @@ type IssueField =
   | 'parent_id'
   | 'cycle_id'
   | 'milestone_id'
+  | 'estimate'
   | 'archived_at';
 
 /** Sets one field of an issue. Setting the value it has is a no-op, as on the server (spec, No-ops). */
@@ -170,6 +173,16 @@ function canBeInCycle(view: SyncView, projectId: string, cycleId: string): boole
   const project = view.get('project', projectId);
   const cycle = view.get('cycle', cycleId);
   return project !== undefined && cycle !== undefined && cycle.team_id === project.team_id;
+}
+
+/**
+ * Whether the server would accept `estimate` for an issue of `projectId`: the value is on the scale of the team that
+ * owns the project (`validation_failed`). A project or team the view doesn't have is skipped too.
+ */
+function canEstimate(view: SyncView, projectId: string, estimate: number): boolean {
+  const project = view.get('project', projectId);
+  const team = project === undefined ? undefined : view.get('team', project.team_id);
+  return team !== undefined && isEstimateOnScale(team.estimate_scale, estimate);
 }
 
 /**
@@ -342,6 +355,10 @@ export const optimisticMutators: OptimisticMutators = {
             ? autoCycleOf(view, args.project_id, at)
             : null,
       milestone_id: null,
+      estimate:
+        args.estimate != null && !result?.estimate_dropped && canEstimate(view, args.project_id, args.estimate)
+          ? args.estimate
+          : null,
       archived_at: null,
       created_at: at,
       updated_at: at,
@@ -397,6 +414,12 @@ export const optimisticMutators: OptimisticMutators = {
     if (!issue) return;
     if (args.milestone_id !== null && view.get('milestone', args.milestone_id)?.project_id !== issue.project_id) return;
     setIssueField(view, args.issue_id, 'milestone_id', args.milestone_id, at);
+  },
+  'issue.set_estimate': (view, args, { at }) => {
+    const issue = view.get('issue', args.issue_id);
+    if (!issue) return;
+    if (args.estimate !== null && !canEstimate(view, issue.project_id, args.estimate)) return;
+    setIssueField(view, args.issue_id, 'estimate', args.estimate, at);
   },
   // Only the issue leaves the view: the rows under it are never read without it. Its sub-issues lose their parent.
   'issue.delete': (view, args, { at }) => {

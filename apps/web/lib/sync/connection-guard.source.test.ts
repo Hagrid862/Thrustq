@@ -51,6 +51,7 @@ const ONLINE_ONLY = [
   'team.rename',
   'team.set_cycle_options',
   'team.set_cycle_settings',
+  'team.set_estimate_scale',
   'team.set_lifecycle_settings',
   'team_member.add',
   'team_member.remove',

@@ -86,6 +86,7 @@ Everyone who has been in the workspace, in the order they joined, former members
 | `cycleStartWeekday` | integer | 0 (Sunday) to 6 (Saturday) (version 2) |
 | `cycleCooldownWeeks` | integer | 0 to 4: weeks without a cycle after each one |
 | `cycleAutoAdd` | boolean | Issues that get an active status join the running cycle |
+| `estimateScale` | string | `none`, `exponential`, `fibonacci`, `linear` or `tshirt` ([estimates](../product/estimates.md)). A file without it was written before estimates: `none` |
 
 ### `projects`
 
@@ -149,6 +150,7 @@ Grouped by project in the order of `projects`, then by number.
 | `assigneeId`, `creatorId` | uuid or null, uuid | `userId`s |
 | `parentId` | uuid or null | The parent issue's `id`, in the same project |
 | `dueDate` | `YYYY-MM-DD` or null | No time zone |
+| `estimate` | integer or null | The size on the team's scale; for T-shirt sizes 1, 2, 3, 5, 8 are XS to XL. A file without it: no estimates |
 | `labelIds` | uuid[] | |
 | `cycleId` | uuid or null | The `id` of an entry of `cycles` (version 2). Null: in no cycle |
 | `milestoneId` | uuid or null | The `id` of an entry of `milestones` |
@@ -166,7 +168,7 @@ Grouped by project in the order of `projects`, then by number.
 | --- | --- | --- |
 | `id`, `createdAt` | | |
 | `actorId` | uuid | Who made the change. For an automatic unassignment, the person whose action caused it |
-| `kind` | string | `issue_created`, `title_changed`, `description_changed`, `status_changed`, `priority_changed`, `assignee_changed`, `label_added`, `label_removed`, `due_date_changed`, `parent_changed`, `cycle_changed`, `cycle_rollover`, `milestone_changed`, `moved`, `comment_created`, `comment_edited`, `comment_deleted`, `comment_resolved`, `comment_unresolved`, `relation_added`, `relation_removed`, `archived`, `unarchived`, `deleted`, `restored` |
+| `kind` | string | `issue_created`, `title_changed`, `description_changed`, `status_changed`, `priority_changed`, `assignee_changed`, `label_added`, `label_removed`, `due_date_changed`, `estimate_changed`, `parent_changed`, `cycle_changed`, `cycle_rollover`, `milestone_changed`, `moved`, `comment_created`, `comment_edited`, `comment_deleted`, `comment_resolved`, `comment_unresolved`, `relation_added`, `relation_removed`, `archived`, `unarchived`, `deleted`, `restored` |
 | `data` | object | Old and new values; the shape follows from `kind`, as in the [data model](../architecture/data-model.md#activity_event) (`{ "from": "todo", "to": "done" }`; `label_*` carry `label_id`) |
 | `commentId` | uuid or null | For the comment kinds. The comment may be deleted |
 | `relatedIssue` | object or null | For `relation_added` and `relation_removed`: `{ "projectId", "identifier" }`, the issue at the other end and its ID then. `data` says only how this issue read the relation, so this is what names the other issue, also after the relation was removed. `null` for the other kinds |

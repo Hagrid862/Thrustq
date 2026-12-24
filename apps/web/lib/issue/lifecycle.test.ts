@@ -69,6 +69,24 @@ describe('duplicate', () => {
     expect(first).not.toHaveProperty('parent_id');
   });
 
+  it('copies the estimate only where the team’s scale still has it', () => {
+    const copyOf = (scale: 'none' | 'fibonacci', estimate: number) => {
+      const store = new Store();
+      store.batch((tx) => {
+        tx.replaceConfirmed({
+          ...issueRows,
+          team: issueRows.team.map((team) => ({ ...team, estimate_scale: scale })),
+          issue: issueRows.issue.map((issue) => ({ ...issue, estimate })),
+        });
+        tx.setStatus('ready');
+      });
+      return duplicateArgs(new Query(store), ISSUE, { withSubIssues: false, newId: counter() })?.[0];
+    };
+    expect(copyOf('fibonacci', 8)?.estimate).toBe(8);
+    expect(copyOf('fibonacci', 4)).not.toHaveProperty('estimate');
+    expect(copyOf('none', 8)).not.toHaveProperty('estimate');
+  });
+
   it('takes the sub-issues that are not archived, under the copy', () => {
     const query = queryWithSubIssues();
     expect(duplicableSubIssues(query, ISSUE).map((issue) => issue.id)).toEqual([SUB]);

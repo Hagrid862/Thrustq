@@ -5,7 +5,7 @@
  */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useFreshIndexedDb, WEB } from '../lib/local-db/testing';
+import { rows, useFreshIndexedDb, WEB } from '../lib/local-db/testing';
 import { issueRows } from '../lib/store/issue-fixture';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearToasts } from '../lib/toast';
@@ -104,6 +104,23 @@ describe('the context menu of a list row', () => {
     expect(stored(store, 2)?.status).toBe('todo');
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(rowOf(1)));
+  });
+
+  it('sets the estimate from its submenu where the team estimates', async () => {
+    const { store, user } = await openBulk(two(), list);
+    act(() => {
+      store.batch((tx) => {
+        const [team] = store.rows('team');
+        tx.putConfirmed('team', { ...(team ?? rows.team()), estimate_scale: 'linear' });
+      });
+    });
+    fireEvent.contextMenu(rowOf(1));
+    const popup = await menu();
+    await user.click(await waitFor(() => item(popup, /^Set estimate/)));
+    const estimates = await screen.findByRole('menu', { name: /^Set estimate/ });
+    fireEvent.click(value(estimates, /3 points/));
+    await waitFor(() => expect(store.row('issue', issueId(1))?.estimate).toBe(3));
+    expect(store.row('issue', issueId(2))?.estimate).toBeNull();
   });
 
   it('opens from the keyboard on the focused row', async () => {

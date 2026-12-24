@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { estimateScaleSchema } from './estimate.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from './issue.js';
 import { issuePrioritySchema } from './issue-priority.js';
 import { issueRelationTypeSchema } from './issue-relation.js';
@@ -52,6 +53,8 @@ export const exportedTeamSchema = z.object({
   /** Weeks without a cycle after each one, and whether started issues join the running cycle (#705). */
   cycleCooldownWeeks: z.number().int().default(0),
   cycleAutoAdd: z.boolean().default(false),
+  /** The team's estimate scale; `none` is off. A file made before estimates reads as off. */
+  estimateScale: estimateScaleSchema.default('none'),
   createdAt: timestamp,
 });
 
@@ -189,6 +192,8 @@ export const exportedIssueSchema = z.object({
   cycleId: z.uuid().nullable().default(null),
   /** The `id` of an entry of `milestones`. */
   milestoneId: z.uuid().nullable().default(null),
+  /** The issue's size, on its team's `estimateScale`. */
+  estimate: z.number().int().nullable().default(null),
   /** When the issue was archived. A file made before archiving has none: null. Issues in the trash are not exported. */
   archivedAt: timestamp.nullable().default(null),
   createdAt: timestamp,

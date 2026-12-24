@@ -1,4 +1,11 @@
-import { addDays, DEFAULT_DISPLAY_OPTIONS, DISPLAY_GROUPINGS, DISPLAY_ORDERINGS, syncEntities } from '@thrustq/shared';
+import {
+  addDays,
+  DEFAULT_DISPLAY_OPTIONS,
+  DISPLAY_GROUPINGS,
+  DISPLAY_ORDERINGS,
+  estimateScaleSchema,
+  syncEntities,
+} from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import type { Db } from '../database/database.js';
 import { label } from '../database/schema.js';
@@ -189,6 +196,7 @@ type Maker = (p: Planner, userId: string) => (Omit<Planned, 'userId'> & { userId
 
 const STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'] as const;
 const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
+const ESTIMATES = [1, 2, 3, 4, 5, 8, 16] as const;
 const RELATION_TYPES = ['blocks', 'related', 'duplicate_of'] as const;
 const PROJECT_STATUSES = ['backlog', 'planned', 'in_progress', 'paused', 'completed', 'canceled'] as const;
 const PROJECT_ICONS = ['folder', 'rocket', 'target'] as const;
@@ -336,6 +344,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       if (rng.chance(0.4)) args.assignee_id = rng.chance(0.85) ? p.assigneeFor(target.id) : null;
       if (rng.chance(0.25)) args.label_ids = rng.sample(p.labels(), rng.between(1, 2)).map((row) => row.id);
       if (rng.chance(0.2)) args.due_date = '2027-03-14';
+      if (rng.chance(0.15)) args.estimate = rng.pick(ESTIMATES);
       if (rng.chance(0.2)) args.parent_id = rng.maybePick(inProject)?.id ?? null;
       return { name: 'issue.create', args };
     },
@@ -392,6 +401,8 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       return { label_id: p.rng.chance(0.8) && own.length > 0 ? p.rng.pick(own).label_id : p.rng.pick(p.labels()).id };
     }),
   ],
+  // On a team without estimates, or off its scale, `validation_failed`.
+  [5, field('issue.set_estimate', (p) => ({ estimate: p.rng.chance(0.2) ? null : p.rng.pick(ESTIMATES) }))],
   [
     2,
     field('issue.set_due_date', (p) => ({
@@ -621,7 +632,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       return issueId ? { name: 'assignment.mark_seen', args: { issue_id: issueId } } : null;
     },
   ],
-  [1, () => ({ name: 'assignment.mark_all_seen', args: {} })],
+  [2, () => ({ name: 'assignment.mark_all_seen', args: {} })],
   // Notifications (#431): mostly the person's own, sometimes another's (not_found) or one that does not exist.
   [
     7,
@@ -864,7 +875,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    2,
+    3,
     (p, userId) => {
       // Mostly the person's own: another's is for owners.
       const own = p.world.rows.project_update.filter((row) => row.author_id === userId);
@@ -964,6 +975,13 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
     }),
   ],
   [1, (p) => ({ name: 'team.rename', args: { team_id: p.rng.pick(p.teams()).id, name: `Team ${p.rng.hex(4)}` } })],
+  [
+    1,
+    (p) => ({
+      name: 'team.set_estimate_scale',
+      args: { team_id: p.rng.pick(p.teams()).id, scale: p.rng.pick(estimateScaleSchema.options) },
+    }),
+  ],
   [
     2,
     (p) => ({

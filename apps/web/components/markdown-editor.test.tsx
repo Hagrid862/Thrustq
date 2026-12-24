@@ -802,6 +802,29 @@ describe('MarkdownEditor attachments (#701)', () => {
     expect(onUploading).toHaveBeenLastCalledWith(false);
   });
 
+  it('leaves the caret with what was typed while the file was on its way', async () => {
+    let done: (markdown: string) => void = () => {};
+    const attach = vi.fn(() => new Promise<string>((resolve) => (done = resolve)));
+    const user = userEvent.setup();
+    render(<Host attach={attach} />);
+    field().focus();
+    paste([shot]);
+    await vi.waitFor(() => expect(attach).toHaveBeenCalled());
+    await user.keyboard('This crashes when');
+    await act(async () => done('![shot](x)'));
+    await user.keyboard(' I click');
+    expect(field().value).toBe('![shot](x)\n\nThis crashes when I click');
+  });
+
+  it('refuses a file let go beside the field, so the page stays', () => {
+    render(<Host attach={vi.fn()} />);
+    const dataTransfer = { files: [shot], types: ['Files'], dropEffect: 'copy' };
+    expect(fireEvent.dragOver(document.body, { dataTransfer })).toBe(false);
+    expect(dataTransfer.dropEffect).toBe('none');
+    expect(fireEvent.drop(document.body, { dataTransfer })).toBe(false);
+    expect(fireEvent.drop(document.body, { dataTransfer: { types: ['text/plain'] } })).toBe(true);
+  });
+
   it('adds dropped files one after another, in order, and leaves out one that failed', async () => {
     const attach = vi.fn(async (file: File) => (file.name === 'bad' ? null : `[${file.name}](x)`));
     render(<Host attach={attach} />);

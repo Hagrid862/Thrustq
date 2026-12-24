@@ -351,12 +351,19 @@ const baseComponents: Components = {
     const url = typeof src === 'string' ? src : undefined;
     if (url === undefined || !isAttachmentPath(url)) return <TextLink href={url}>{alt || (url ?? '')}</TextLink>;
     const image = (
+      // Not draggable: a drag of a picture of the page counts as a file, and dropping it would attach it again.
       // biome-ignore lint/performance/noImgElement: a file of this instance, which needs the session of the request.
-      <img src={url} alt={alt ?? ''} loading="lazy" className="inline-block h-auto max-h-480 max-w-full rounded-6" />
+      <img
+        src={url}
+        alt={alt ?? ''}
+        loading="lazy"
+        draggable={false}
+        className="inline-block h-auto max-h-480 max-w-full rounded-6"
+      />
     );
     if (node?.properties.dataLinked) return image;
     return (
-      <a href={url} target="_blank" rel="noopener" className="w-fit max-w-full self-start">
+      <a href={url} target="_blank" rel="noopener" draggable={false} className="w-fit max-w-full self-start">
         {image}
       </a>
     );

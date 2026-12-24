@@ -1,6 +1,6 @@
 // Sending one file to the API (#701). Loaded when a file is first added (`use-attach.ts`): no page needs it before.
 
-import { ATTACHMENT_MAX_BYTES, ATTACHMENT_NAME_HEADER, attachmentMarkdown } from '@thrustq/shared';
+import { ATTACHMENT_MAX_BYTES, ATTACHMENT_NAME_HEADER, type Attachment, attachmentMarkdown } from '@thrustq/shared';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
 import { safeReportError } from '../report-error';
@@ -36,6 +36,21 @@ function reason(error: unknown): string {
   }
 }
 
+/** Sends the file's bytes and name. Throws what the API client throws. */
+export function sendAttachment(target: AttachmentTarget, file: File): Promise<Attachment> {
+  const options = {
+    file,
+    headers: {
+      'content-type': 'application/octet-stream',
+      // A name that isn't well-formed Unicode can't be encoded: the file then gets a plain one.
+      [ATTACHMENT_NAME_HEADER]: encodeURIComponent(file.name.toWellFormed()),
+    },
+  };
+  return 'issueId' in target
+    ? api('post', '/api/issues/{issueId}/attachments', { ...options, path: target })
+    : api('post', '/api/workspaces/{workspaceId}/attachments', { ...options, path: target });
+}
+
 /** Sends the file and gives the Markdown that puts it into a text. Never throws. */
 export async function uploadAttachment(target: AttachmentTarget, file: File): Promise<UploadOutcome> {
   const failed = (why: string): UploadOutcome => ({
@@ -45,18 +60,7 @@ export async function uploadAttachment(target: AttachmentTarget, file: File): Pr
   if (file.size === 0) return failed('The file is empty.');
   if (file.size > ATTACHMENT_MAX_BYTES) return failed(`A file can be ${MEGABYTES} MB at most.`);
   try {
-    const options = {
-      file,
-      headers: {
-        'content-type': 'application/octet-stream',
-        // A name that isn't well-formed Unicode can't be encoded: the file then gets a plain one.
-        [ATTACHMENT_NAME_HEADER]: encodeURIComponent(file.name.toWellFormed()),
-      },
-    };
-    const added =
-      'issueId' in target
-        ? await api('post', '/api/issues/{issueId}/attachments', { ...options, path: target })
-        : await api('post', '/api/workspaces/{workspaceId}/attachments', { ...options, path: target });
+    const added = await sendAttachment(target, file);
     return { kind: 'done', markdown: attachmentMarkdown(added) };
   } catch (error) {
     return failed(reason(error));

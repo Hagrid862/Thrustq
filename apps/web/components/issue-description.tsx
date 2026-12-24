@@ -189,6 +189,8 @@ export function IssueDescription({ issue }: Props) {
     uploading.current = next;
     // The person left while the file was on its way: it is in the text now, so save and close as on leaving.
     if (next || !live.current.editing || document.activeElement === field.current) return;
+    // Gone on to another field since `Esc` or `⌘Enter`: closing this one must not pull them back.
+    if (document.activeElement !== document.body) refocus.current = false;
     persist(live.current.text);
     setEditing(false);
   };
@@ -268,7 +270,11 @@ export function IssueDescription({ issue }: Props) {
           }}
           onBlur={leave}
           // Sync can stop with the field open: it turns read-only, and the line says why.
-          onFocus={notReady.enter}
+          onFocus={() => {
+            // Back in the field, so the next way out decides where focus goes.
+            refocus.current = false;
+            notReady.enter();
+          }}
           readOnly={!canEdit}
           mentionPeople={mentionPeople}
           findIssues={findIssues}

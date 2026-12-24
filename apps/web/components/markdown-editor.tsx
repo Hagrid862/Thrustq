@@ -593,6 +593,24 @@ export function MarkdownEditor({
     return () => reportUploading.current?.(false);
   }, [uploading]);
 
+  // A file let go beside the field would replace the page with the file, and lose what wasn't sent with it.
+  const takesFiles = attach !== undefined && editable;
+  useEffect(() => {
+    if (!takesFiles) return;
+    const refuse = (event: DragEvent) => {
+      if (event.defaultPrevented || !carriesFiles(event.dataTransfer)) return;
+      if (event.target instanceof HTMLInputElement && event.target.type === 'file') return;
+      event.preventDefault();
+      if (event.type === 'dragover' && event.dataTransfer) event.dataTransfer.dropEffect = 'none';
+    };
+    window.addEventListener('dragover', refuse);
+    window.addEventListener('drop', refuse);
+    return () => {
+      window.removeEventListener('dragover', refuse);
+      window.removeEventListener('drop', refuse);
+    };
+  }, [takesFiles]);
+
   const place = (markdown: string, anchor: { text: string; at: number }) => {
     if (!present.current) {
       toast('A file wasn’t added to the text: the field was closed.', { kind: 'rollback' });
@@ -606,8 +624,12 @@ export function MarkdownEditor({
       toast('A file wasn’t added: the text is too long.', { kind: 'rollback' });
       return;
     }
-    if (element && document.activeElement === element) apply(element, edit);
-    else {
+    if (element && document.activeElement === element) {
+      // The person may be typing on: their caret stays with their text, and moves only when the file went in before it.
+      const moved = (offset: number) => (offset < edit.start ? offset : offset + edit.insert.length);
+      const selection = { start: moved(element.selectionStart), end: moved(element.selectionEnd) };
+      apply(element, { ...edit, selection });
+    } else {
       last.current = { text: next, ...edit.selection };
       changed(next);
     }
@@ -627,7 +649,8 @@ export function MarkdownEditor({
     for (const file of files.slice(0, FILES_AT_ONCE)) {
       setWaiting((count) => count + 1);
       queue.current = queue.current.then(async () => {
-        const markdown = await attach(file);
+        // Nothing more is sent for a field that was closed: it would only take room nobody sees.
+        const markdown = present.current ? await attach(file) : null;
         if (markdown !== null) placeNow.current(markdown, anchor);
         setWaiting((count) => count - 1);
       });

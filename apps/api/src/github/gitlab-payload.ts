@@ -5,8 +5,9 @@ import { type PullRequestEvent, type PushEvent, pullRequestEventSchema, pushEven
 // and status automation have one set of rules (`github-events.service.ts`). A merge request is a pull request.
 
 const project = z.object({
-  path_with_namespace: z.string().min(1),
-  web_url: z.url(),
+  // A GitLab project is always in a namespace, and an http URL has a host: so the stored name has two slashes or more.
+  path_with_namespace: z.string().regex(/^[^/]+(\/[^/]+)+$/),
+  web_url: z.url({ protocol: /^https?$/ }),
   default_branch: z.string().nullish(),
   /** 0 private, 10 internal (anyone signed in to the server), 20 public. */
   visibility_level: z.number().nullish(),
@@ -27,7 +28,8 @@ const mergeRequest = z.object({
     work_in_progress: z.boolean().nullish(),
     source_branch: z.string(),
     target_branch: z.string(),
-    source_project_id: z.number(),
+    /** `null` once the fork it came from is gone. */
+    source_project_id: z.number().nullish(),
     target_project_id: z.number(),
     author_id: z.number().nullish(),
     url: z.string(),

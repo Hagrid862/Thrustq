@@ -10,6 +10,7 @@ import { cleanUp } from '../jobs/cleanup.js';
 import { push, startApp, uuid7 } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createDocument,
   createIssue,
   createProject,
   createTeam,
@@ -464,6 +465,29 @@ describe.runIf(hasTestDatabase)('attachments', () => {
     expect(page.used_bytes).toBe('used'.length + 'unused'.length + 'hello'.length);
     expect(page.next_cursor).toBeNull();
     await list(owner, '?cursor=nonsense').expect(400);
+  });
+
+  it('lists the files of the documents an owner sees beside the issues’, without the trashed ones', async () => {
+    const { workspaceId, owner, team, projectId, issueId } = await setup();
+    const documentOf = async (name: string, place: { teamId?: string; projectId?: string } = {}) => {
+      const { id } = await createDocument(database.db, { workspaceId, creatorId: owner, title: name, ...place });
+      return { id, file: await added(`/api/documents/${id}/attachments`, owner, name, `${name}.txt`) };
+    };
+    const onIssueFile = await added(onIssue(issueId), owner, 'x', 'issue.txt');
+    const places = [
+      await documentOf('of the workspace'),
+      await documentOf('of a team', { teamId: team.id }),
+      await documentOf('of a project', { projectId }),
+    ];
+    const trashed = await documentOf('in the trash');
+    await database.db.update(document).set({ deletedAt: new Date() }).where(eq(document.id, trashed.id));
+
+    const response = await http().get(inWorkspace(workspaceId)).set(TEST_USER_HEADER, owner).expect(200);
+    const page = workspaceFilePageSchema.parse(response.body);
+    expect(page.items.map((file) => [file.id, file.issue?.id ?? null, file.document])).toEqual([
+      ...places.toReversed().map(({ id, file }) => [file.id, null, { id, title: file.name.slice(0, -4) }]),
+      [onIssueFile.id, issueId, null],
+    ]);
   });
 
   it('releases the bytes when the issue goes, and removes a file no issue took after a week', async () => {

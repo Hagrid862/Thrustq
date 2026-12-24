@@ -15,7 +15,7 @@ import {
   isWorkspaceAdmin,
   type WorkspaceFilePage,
 } from '@thrustq/shared';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { errorForLog } from '../common/error-for-log.js';
 import { CONFIG, type Config } from '../config/config.js';
@@ -32,7 +32,7 @@ import {
 } from '../database/schema.js';
 import { findVisibleDocument } from '../document/document-rows.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
-import { projectVisibleTo } from '../permission/visibility.js';
+import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { AttachmentStorage } from './attachment-storage.js';
 import { linkedAttachmentIds } from './links.js';
@@ -196,8 +196,8 @@ export class AttachmentService {
   }
 
   /**
-   * An owner's list of the workspace's files (#776), the newest first: the ones on issues the owner sees. Uploads for an
-   * issue not made yet are their uploader's alone, and go by themselves.
+   * An owner's list of the workspace's files (#776), the newest first: the ones on issues and documents the owner sees,
+   * and not those in the trash. Uploads for an issue not made yet are their uploader's alone, and go by themselves.
    */
   async list(userId: string, workspaceId: string, query: AttachmentListQuery): Promise<WorkspaceFilePage> {
     const after = query.cursor === undefined ? null : decodeCursor(query.cursor);
@@ -213,17 +213,30 @@ export class AttachmentService {
           prefix: project.prefix,
           number: issue.number,
           title: issue.title,
+          documentTitle: document.title,
           uploaderName: user.name,
         })
         .from(attachment)
-        .innerJoin(issue, eq(issue.id, attachment.issueId))
-        .innerJoin(project, eq(project.id, issue.projectId))
+        .leftJoin(issue, eq(issue.id, attachment.issueId))
+        .leftJoin(project, eq(project.id, issue.projectId))
+        .leftJoin(document, eq(document.id, attachment.documentId))
         .innerJoin(user, eq(user.id, attachment.uploaderId))
         .where(
           and(
             eq(attachment.workspaceId, workspaceId),
-            projectVisibleTo(userId, project.id),
-            isNull(issue.deletedAt),
+            or(
+              and(isNotNull(issue.id), isNull(issue.deletedAt), projectVisibleTo(userId, project.id)),
+              // As `findVisibleDocument` has it, for an owner, who is never a guest.
+              and(
+                isNotNull(document.id),
+                isNull(document.deletedAt),
+                or(
+                  projectVisibleTo(userId, document.projectId),
+                  and(isNull(document.projectId), teamVisibleTo(userId, document.teamId)),
+                  and(isNull(document.projectId), isNull(document.teamId)),
+                ),
+              ),
+            ),
             after === null
               ? undefined
               : sql`(${attachment.createdAt}, ${attachment.id}) < (${after.at}::timestamptz, ${after.id}::uuid)`,
@@ -238,14 +251,16 @@ export class AttachmentService {
       );
       const last = page.at(-1);
       return {
-        items: page.map(({ file, prefix, number, title, uploaderName }) => ({
+        items: page.map(({ file, prefix, number, title, documentTitle, uploaderName }) => ({
           id: file.id,
           name: file.name,
           contentType: file.contentType,
           size: file.size,
           created_at: file.createdAt.toISOString(),
           uploader: { id: file.uploaderId, name: uploaderName },
-          issue: { id: file.issueId as string, key: `${prefix}-${number}`, title },
+          issue:
+            file.issueId === null ? null : { id: file.issueId, key: `${prefix}-${number}`, title: title as string },
+          document: file.documentId === null ? null : { id: file.documentId, title: documentTitle as string },
           linked: linked.has(file.id),
         })),
         next_cursor: rows.length > page.length && last ? encodeCursor(last.at, last.file.id) : null,

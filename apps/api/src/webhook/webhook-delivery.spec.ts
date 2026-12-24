@@ -1973,6 +1973,28 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
     expect(after?.updatedAt).toEqual(before?.updatedAt);
   });
 
+  it('goes on to the other webhooks when the events of one can’t be read', async () => {
+    const w = await world();
+    const ids = [
+      (await hook(w, { url: receiver('/first'), events: ['issue.created'] })).id,
+      (await hook(w, { url: receiver('/second'), events: ['issue.created'] })).id,
+    ].sort();
+    await newIssue(w);
+    // The first one the run reads.
+    const step = vi
+      .spyOn(delivery as unknown as { fanOutStep(id: string): Promise<unknown> }, 'fanOutStep')
+      .mockRejectedValueOnce(new Error('unreadable'));
+    try {
+      expect(await delivery.run()).toMatchObject({ queued: 1, attempted: 1 });
+    } finally {
+      step.mockRestore();
+    }
+    expect(await rows(ids[1] as string)).toHaveLength(1);
+    // The next run reads what it missed.
+    expect(await delivery.run()).toMatchObject({ queued: 1, attempted: 1 });
+    expect(await rows(ids[0] as string)).toHaveLength(1);
+  });
+
   it('writes no change of its own: delivery adds nothing to the change log', async () => {
     const w = await world();
     await hook(w);

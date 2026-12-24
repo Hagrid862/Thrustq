@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '../api/error';
 import { discardedText, forgetOthers } from '../auth/forget-others';
 import { redirectToSignIn } from '../auth/redirect';
+import { legacyDashboard, legacyKey } from '../insights/dashboard';
 import { readCommentDraft, writeCommentDraft } from '../issue/comment-drafts';
 import { emptyDraft, keepCreateDraft, readKeptCreateDraft } from '../issue/create-issue';
 import { enqueueMutation, listLocalDatabases, openLocalDatabase, uuid7 } from '../local-db';
@@ -172,6 +173,8 @@ describe('once a person is confirmed', () => {
     keepCreateDraft(ana, { ...emptyDraft(id('d2')), title: 'Ana had a form open' });
     keepCreateDraft(ben, { ...emptyDraft(id('d2')), title: 'Ben had a form open' });
     localStorage.setItem('thrustq-quick-markdown', JSON.stringify({ owner: `${ANA}:${WORKSPACE}`, texts: ['1:2'] }));
+    localStorage.setItem(legacyKey(ana), '["slice=project"]');
+    localStorage.setItem(legacyKey(ben), '["slice=project"]');
 
     renderProvider(async () => ben);
     await waitFor(() => expect(probe()).toBe(`${BEN} syncing`));
@@ -183,6 +186,8 @@ describe('once a person is confirmed', () => {
     expect(readKeptCreateDraft(ana)).toBeNull();
     expect(readKeptCreateDraft(ben)?.title).toBe('Ben had a form open');
     expect(localStorage.getItem('thrustq-quick-markdown')).toBeNull();
+    expect(legacyDashboard(ana)).toBeNull();
+    expect(legacyDashboard(ben)).toEqual(['slice=project']);
   });
 
   it('deletes the copy of a workspace the person is no longer in', async () => {

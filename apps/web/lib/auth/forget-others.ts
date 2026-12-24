@@ -1,10 +1,11 @@
 /**
  * What this browser keeps of anyone but the person the session names (sync-protocol.md, decision 57): their local
  * databases with the queues and description drafts, their identity hints, comment drafts, kept forms, recently viewed
- * issues, the order of their last list and the hashes of quick texts. The same for a workspace
- * the person is no longer in; what belongs to their other workspaces stays (#716). Call it only with what
+ * issues, the order of their last list, the dashboard an older version kept and the hashes of quick texts. The same for
+ * a workspace the person is no longer in; what belongs to their other workspaces stays (#716). Call it only with what
  * `GET /api/auth/me` answered.
  */
+import { forgetLegacyDashboards } from '../insights/dashboard';
 import { clearCommentDrafts } from '../issue/comment-drafts';
 import { clearRecentIssues } from '../issue/recent';
 import { clearTrails } from '../issue/trail';
@@ -45,6 +46,7 @@ async function forget({ userId, workspaceIds }: Confirmed, stale: () => boolean)
   clearIdentityHints(kept);
   clearCommentDrafts(own);
   forgetRecentSearches(own);
+  forgetLegacyDashboards(own);
   clearKeptForms(own);
   clearRecentIssues(own);
   clearTrails(own);

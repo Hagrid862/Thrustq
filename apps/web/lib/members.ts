@@ -8,7 +8,12 @@ import type { MutationOutcome } from './sync';
 
 export type WorkspaceRole = Person['membership']['role'];
 
-export const roleLabel: Record<WorkspaceRole, string> = { owner: 'Owner', member: 'Member' };
+export const roleLabel: Record<WorkspaceRole, string> = {
+  owner: 'Owner',
+  admin: 'Admin',
+  member: 'Member',
+  guest: 'Guest',
+};
 
 /** Shown where a role change or a removal would leave the workspace without an owner (D10). */
 export const LAST_OWNER_TEXT = 'A workspace needs at least one owner';
@@ -64,7 +69,7 @@ export function failureText(outcome: MutationOutcome, name: string, action: Acti
       case 'not_found':
         return `${name} is no longer in the workspace.`;
       case 'forbidden':
-        return 'Only owners can change members.';
+        return 'Only owners and admins can change members.';
       default:
         break;
     }

@@ -65,7 +65,7 @@ export class DocumentReader {
    */
   trash(userId: string, workspaceId: string): Promise<DocumentTrash> {
     return this.database.snapshot(async (tx) => {
-      await this.permissions.assertMember(tx, { userId, workspaceId });
+      const { role } = await this.permissions.assertMember(tx, { userId, workspaceId });
       const rows = await tx
         .select({ document })
         .from(document)
@@ -77,7 +77,8 @@ export class DocumentReader {
             eq(document.deletedRootId, document.id),
             isNull(project.archivedAt),
             or(
-              and(isNull(document.teamId), isNull(document.projectId)),
+              // Documents of the workspace itself are kept from guests.
+              role === 'guest' ? undefined : and(isNull(document.teamId), isNull(document.projectId)),
               teamVisibleTo(userId, document.teamId),
               projectVisibleTo(userId, document.projectId),
             ),

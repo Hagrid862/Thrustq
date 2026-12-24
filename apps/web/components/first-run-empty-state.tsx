@@ -1,5 +1,6 @@
 'use client';
 
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { routes } from '../lib/routes';
@@ -26,7 +27,7 @@ export function FirstRunEmptyState({ workspace, prefix }: Props) {
   const router = useRouter();
   const createIssue = useCreateIssue();
   const identity = useSyncIdentity();
-  const owner = useWorkspaceRole(identity?.userId) === 'owner';
+  const manages = isWorkspaceAdmin(useWorkspaceRole(identity?.userId));
   const teamId = useQuery(`team-of-prefix:${prefix}`, (query) => {
     const projectId = query.lookup('projectByPrefix', prefix);
     return projectId ? query.row('project', projectId)?.team_id : undefined;
@@ -41,7 +42,7 @@ export function FirstRunEmptyState({ workspace, prefix }: Props) {
         kind="first-run"
         onCreateIssue={() => createIssue.open()}
         onCreateProject={
-          owner
+          manages
             ? () => {
                 returnFocus.current = document.activeElement as HTMLElement | null;
                 setOpen(true);
@@ -49,7 +50,7 @@ export function FirstRunEmptyState({ workspace, prefix }: Props) {
             : undefined
         }
       />
-      {owner && (
+      {manages && (
         <CreateProjectDialog
           open={open}
           onOpenChange={setOpen}

@@ -36,6 +36,11 @@ export function isCycleNumber(value: string): boolean {
   return /^[1-9][0-9]{0,8}$/.test(value);
 }
 
+/** An initiative's address names it by its UUID: initiatives have no slug. */
+export function isInitiativeId(value: string): boolean {
+  return uuidPattern.test(value);
+}
+
 /** A saved view's address names it by its UUID too (F19). */
 export function isSavedViewId(value: string): boolean {
   return uuidPattern.test(value);
@@ -72,8 +77,12 @@ export const routes = {
   /** The documents of the workspace, its teams and projects (#710). `?team=` narrows it to one team. */
   documents: (workspace: string) => `/${segment(workspace)}/documents`,
   document: (workspace: string, documentId: string) => `/${segment(workspace)}/documents/${segment(documentId)}`,
+  /** Every team the person can see, to join and leave (#715): every member has the page. */
+  teams: (workspace: string) => `/${segment(workspace)}/teams`,
   team: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}`,
   teamSettings: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/settings`,
+  /** A team's triage queue (#708). */
+  triage: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/triage`,
   /** A team's cycle by its number (P1, #427): its issues, list or board, with dates and progress. */
   cycle: (workspace: string, teamId: string, number: number) =>
     `/${segment(workspace)}/team/${segment(teamId)}/cycle/${segment(String(number))}`,
@@ -85,6 +94,12 @@ export const routes = {
   projectOverview: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}/overview`,
   /** Every project the person can see, with sorting and filtering (#696). */
   projects: (workspace: string) => `/${segment(workspace)}/projects`,
+  /** The workspace's initiatives (#709): every member has the page. */
+  initiatives: (workspace: string) => `/${segment(workspace)}/initiatives`,
+  /** An initiative: its properties, projects, timeline and updates (#709). */
+  initiative: (workspace: string, initiativeId: string) => `/${segment(workspace)}/initiative/${segment(initiativeId)}`,
+  /** The projects and milestones on a time axis, grouped by initiative (#709). */
+  timeline: (workspace: string) => `/${segment(workspace)}/timeline`,
   /** Search issues and projects, with filters and recent searches (#706). `?q=` carries the words. */
   search: (workspace: string) => `/${segment(workspace)}/search`,
   issue: (workspace: string, issue: string) => `/${segment(workspace)}/issue/${segment(issue)}`,
@@ -132,14 +147,19 @@ export const routePatterns: Record<RouteName, string> = {
   insights: '/[workspace]/insights',
   documents: '/[workspace]/documents',
   document: '/[workspace]/documents/[documentId]',
+  teams: '/[workspace]/teams',
   team: '/[workspace]/team/[teamId]',
   teamSettings: '/[workspace]/team/[teamId]/settings',
+  triage: '/[workspace]/team/[teamId]/triage',
   cycle: '/[workspace]/team/[teamId]/cycle/[number]',
   cycles: '/[workspace]/team/[teamId]/cycles',
   project: '/[workspace]/project/[prefix]',
   projectSettings: '/[workspace]/project/[prefix]/settings',
   projectOverview: '/[workspace]/project/[prefix]/overview',
   projects: '/[workspace]/projects',
+  initiatives: '/[workspace]/initiatives',
+  initiative: '/[workspace]/initiative/[initiativeId]',
+  timeline: '/[workspace]/timeline',
   search: '/[workspace]/search',
   issue: '/[workspace]/issue/[issue]',
   view: '/[workspace]/views/[viewId]',

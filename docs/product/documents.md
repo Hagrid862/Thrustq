@@ -4,7 +4,7 @@ Markdown pages for what isn't an issue: specs, notes, how-tos (#710, Linear pari
 
 ## Where a document lives
 
-Every document has one place: the **workspace**, a **team** or a **project**. Whoever sees the place reads and writes the document; there is no separate permission and no role restriction. A document of a private project is seen by the project's members and the owners.
+Every document has one place: the **workspace**, a **team** or a **project**. Whoever sees the place reads and writes the document; there is no separate permission. A document of a private project is seen by the project's members and the owners. A [guest](../architecture/permissions.md) sees the documents of their teams and projects, and none of the workspace itself.
 
 Documents nest under a document of the same place, 10 levels at most. Moving one takes everything under it along, the sub-documents in the trash included: whoever sees the new place finds them there. Nothing of an archived project's documents can be changed.
 

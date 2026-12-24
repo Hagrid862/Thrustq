@@ -58,10 +58,12 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
       );
     });
 
-    it('knows only the owner and member roles', async () => {
-      await createWorkspaceMember(database.db, { role: 'owner' });
+    it('knows only the owner, admin, member and guest roles', async () => {
+      for (const role of ['owner', 'admin', 'member', 'guest'] as const) {
+        await createWorkspaceMember(database.db, { role });
+      }
       await expectViolation(
-        createWorkspaceMember(database.db, { role: 'admin' as 'owner' }),
+        createWorkspaceMember(database.db, { role: 'superuser' as 'owner' }),
         CHECK,
         'workspace_member_role_check',
       );
@@ -371,6 +373,15 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('github_pull_request_workspace_id_workspace_id_fk', 'c'),
         key('group_collapse_user_id_user_id_fk', 'r'),
         key('group_collapse_workspace_id_workspace_id_fk', 'r'),
+        key('initiative_creator_id_user_id_fk', 'r'),
+        key('initiative_owner_id_user_id_fk', 'r'),
+        key('initiative_project_initiative_fk', 'r'),
+        key('initiative_project_project_id_project_id_fk', 'r'),
+        key('initiative_project_workspace_id_workspace_id_fk', 'r'),
+        key('initiative_update_author_id_user_id_fk', 'r'),
+        key('initiative_update_initiative_fk', 'r'),
+        key('initiative_update_workspace_id_workspace_id_fk', 'r'),
+        key('initiative_workspace_id_workspace_id_fk', 'r'),
         key('invitation_accepted_by_id_user_id_fk', 'r'),
         key('invitation_invited_by_id_user_id_fk', 'r'),
         key('invitation_project_fk', 'r'),
@@ -447,6 +458,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('team_lifecycle_settings_by_user_id_fk', 'r'),
         key('team_member_team_id_team_id_fk', 'c'),
         key('team_member_user_id_user_id_fk', 'r'),
+        key('team_parent_fk', 'r'),
         key('team_status_team_fk', 'c'),
         key('team_status_workspace_id_workspace_id_fk', 'r'),
         key('team_workspace_id_workspace_id_fk', 'r'),
@@ -496,6 +508,9 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'document_version USING btree (document_id, created_at, id)',
         'document USING btree (workspace_id)',
         'due_notice USING btree (created_at)',
+        'initiative_project USING btree (project_id)',
+        'initiative_update USING btree (initiative_id)',
+        'initiative USING btree (workspace_id)',
         'invitation USING btree (expires_at)',
         'invitation USING btree (workspace_id) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL))',
         'issue_alias USING btree (issue_id)',
@@ -517,6 +532,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'issue_reminder USING btree (remind_at)',
         'issue_search USING gin (thrustq_trigram_keys(workspace_id, description))',
         'issue_search USING gin (thrustq_trigram_keys(workspace_id, title))',
+        'issue USING btree (sla_breaches_at) WHERE ((sla_completed_at IS NULL) AND (sla_breach_noticed_for IS DISTINCT FROM sla_breaches_at))',
+        'issue USING btree (snoozed_until) WHERE (snoozed_by IS NOT NULL)',
         'issue USING btree (status_id) WHERE (status_id IS NOT NULL)',
         'issue_subscription USING btree (issue_id)',
         'issue_template USING btree (repeat_next) WHERE (repeat_next IS NOT NULL)',
@@ -543,6 +560,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'sign_in_request USING btree (email)',
         'sign_in_request USING btree (expires_at)',
         'team_member USING btree (user_id)',
+        'team USING btree (parent_id)',
         'team USING btree (workspace_id)',
         'webhook_delivery USING btree (created_at)',
         'webhook_delivery USING btree (next_attempt_at) WHERE ((next_attempt_at IS NOT NULL) AND (delivered_at IS NULL))',

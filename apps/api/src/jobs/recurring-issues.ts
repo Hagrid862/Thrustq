@@ -95,6 +95,8 @@ async function makeIssues(context: MutationContext, template: IssueTemplate, pro
       due_date: template.dueInDays === null ? null : addDays(on, template.dueInDays),
       // `issue.create` leaves out one the team's scale doesn't have (any more).
       estimate: template.estimate,
+      // Nobody writes this text now: an ID in it would be related again on every run.
+      references: false,
     },
     context,
   );
@@ -111,6 +113,7 @@ async function makeIssues(context: MutationContext, template: IssueTemplate, pro
         estimate: sub.estimate,
         assignee_id: assignee(sub.assignee_id),
         label_ids: sub.label_ids.filter((id) => labels.has(id)),
+        references: false,
       },
       context,
     );
@@ -155,7 +158,7 @@ async function runSchedule(
       home.archivedAt === null && member !== undefined && (await permissions.canSeeProject(tx, actor, home.id));
     if (allowed) {
       const on = lastOccurrenceOnOrBefore(repeat, today) ?? next;
-      await makeIssues({ tx, actor, permissions, now }, template, home.id, on);
+      await makeIssues({ tx, actor, permissions, now, origin: 'schedule' }, template, home.id, on);
     }
     await tx
       .update(issueTemplate)

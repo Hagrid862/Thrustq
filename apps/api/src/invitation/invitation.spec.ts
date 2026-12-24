@@ -341,7 +341,7 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
       ['no addresses', { emails: [] }],
       ['too many addresses', { emails: Array.from({ length: 51 }, (_, i) => `a${i}@example.test`) }],
       ['an unknown field', { emails: ['a@example.test'], colour: 'red' }],
-      ['a role that does not exist', { emails: ['a@example.test'], role: 'admin' }],
+      ['a role that does not exist', { emails: ['a@example.test'], role: 'superuser' }],
       ['a malformed team id', { emails: ['a@example.test'], teamId: 'nope' }],
     ])('refuses %s with the validation error', async (_, body) => {
       const { owner } = await setup();
@@ -488,7 +488,7 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
       expect((await invite('member')).invitation.role).toBe('member');
       expect((await row(first.invitation.id))?.role).toBe('member');
       await as(owner)
-        .invite({ emails: [address()], role: 'admin' })
+        .invite({ emails: [address()], role: 'superuser' })
         .expect(400);
     });
 

@@ -31,11 +31,13 @@ import {
   gitLinkKindSchema,
   gitLinkRelationSchema,
   gitLinkStateSchema,
+  type InitiativeStatus,
   type InvitationKind,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
   type IssueRelationType,
   type IssueStatus,
+  initiativeStatusSchema,
   invitationKindSchema,
   issuePrioritySchema,
   issueRelationTypeSchema,
@@ -55,6 +57,7 @@ import {
   PROJECT_PREFIX_PATTERN,
   type ProjectAccess,
   type ProjectHealth,
+  type ProjectIcon,
   type ProjectStatus,
   PUSH_ENDPOINT_MAX_LENGTH,
   projectAccessSchema,
@@ -68,6 +71,7 @@ import {
   type SavedViewFilters,
   type SavedViewLayout,
   type SavedViewScope,
+  SLA_HOURS_MAX,
   type SyncChangeOp,
   type SyncEntity,
   savedViewLayoutSchema,
@@ -78,7 +82,9 @@ import {
   TEMPLATE_DUE_IN_DAYS_MAX,
   TEMPLATE_REPEAT_EVERY_MAX,
   TEMPLATE_SUB_ISSUE_LIMIT,
+  type TeamAccess,
   type TemplateSubIssue,
+  teamAccessSchema,
   WEBHOOK_DISABLED_REASON_MAX_LENGTH,
   WEBHOOK_URL_MAX_LENGTH,
   type WebhookDeliveryEvent,
@@ -91,6 +97,7 @@ import {
   webhookDeliveryOriginSchema,
   webhookEventSchema,
   webhookFormatSchema,
+  workflowStatusSchema,
   workspaceRoleSchema,
 } from '@thrustq/shared';
 import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
@@ -271,6 +278,10 @@ export const team = pgTable(
       .references(() => workspace.id, { onDelete: 'restrict' }),
     name: text().notNull(),
     defaultProjectId: uuid().notNull(),
+    /** Who sees it besides the owners: its members (`private`), or also every member who is not a guest (`public`). */
+    access: text().$type<TeamAccess>().notNull().default('private'),
+    /** The parent of a sub-team. One level, a service rule (docs/architecture/permissions.md). */
+    parentId: uuid(),
     /** Cycles (docs/product/cycles.md, P1). Off until an owner turns them on: `team.set_cycle_settings`. */
     cyclesEnabled: boolean().notNull().default(false),
     cycleLengthWeeks: smallint().notNull().default(CYCLE_DEFAULT_LENGTH_WEEKS),
@@ -284,6 +295,13 @@ export const team = pgTable(
     cycleSettingsBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
     /** Which estimates the team's issues take; `none` is off: `team.set_estimate_scale`. */
     estimateScale: text().$type<EstimateScale>().notNull().default('none'),
+    /** Issues from people outside the team and from integrations wait in triage (`team.set_triage`). */
+    triageEnabled: boolean().notNull().default(false),
+    /** The SLA rules, hours by priority; null is none (`team.set_sla_rules`). */
+    slaUrgentHours: integer(),
+    slaHighHours: integer(),
+    slaMediumHours: integer(),
+    slaLowHours: integer(),
     /** Close open issues after this many months without activity; null is off (`team.set_lifecycle_settings`). */
     autoCloseMonths: smallint().$type<LifecycleMonths>(),
     /** Archive closed issues after this many months without activity; null is off. */
@@ -316,7 +334,20 @@ export const team = pgTable(
     }).onDelete('restrict'),
     index('team_workspace_id_idx').on(t.workspaceId),
     check('team_name_check', isName(t.name)),
+    check('team_access_check', isOneOf(t.access, teamAccessSchema.options)),
+    // A parent is a team of the same workspace.
+    foreignKey({
+      name: 'team_parent_fk',
+      columns: [t.parentId, t.workspaceId],
+      foreignColumns: [t.id, t.workspaceId],
+    }).onDelete('restrict'),
+    check('team_parent_check', sql`${t.parentId} <> ${t.id}`),
+    index('team_parent_id_idx').on(t.parentId),
     check('team_estimate_scale_check', isOneOf(t.estimateScale, estimateScaleSchema.options)),
+    check(
+      'team_sla_hours_check',
+      sql`least(${t.slaUrgentHours}, ${t.slaHighHours}, ${t.slaMediumHours}, ${t.slaLowHours}) >= 1 and greatest(${t.slaUrgentHours}, ${t.slaHighHours}, ${t.slaMediumHours}, ${t.slaLowHours}) <= ${number(SLA_HOURS_MAX)}`,
+    ),
   ],
 );
 
@@ -523,6 +554,99 @@ export const projectUpdate = pgTable(
   ],
 );
 
+/** A goal of the workspace that groups projects (#709). The whole workspace sees it. */
+export const initiative = pgTable(
+  'initiative',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    name: text().notNull(),
+    /** Markdown. */
+    description: text().notNull().default(''),
+    icon: text().$type<ProjectIcon>(),
+    color: text().$type<LabelColor>(),
+    status: text().$type<InitiativeStatus>().notNull().default('planned'),
+    ownerId: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    creatorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    targetDate: date({ mode: 'string' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // The target of the foreign keys of its projects and updates: both are of its workspace.
+    unique('initiative_id_workspace_id_unique').on(t.id, t.workspaceId),
+    index('initiative_workspace_id_idx').on(t.workspaceId),
+    check('initiative_name_check', isName(t.name)),
+    check('initiative_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
+    check('initiative_icon_check', isOneOf(t.icon, projectIconSchema.options)),
+    check('initiative_color_check', isOneOf(t.color, labelColorSchema.options)),
+    check('initiative_status_check', isOneOf(t.status, initiativeStatusSchema.options)),
+  ],
+);
+
+/**
+ * A project of an initiative. Its sync scope is the **project's**, so only the people who see the project learn that
+ * it belongs: a count, progress, health or date of an initiative is never more than what the person can see.
+ */
+export const initiativeProject = pgTable(
+  'initiative_project',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    initiativeId: uuid().notNull(),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // `restrict`, not `cascade`: every row that goes has to be in the change log, so the writer deletes them itself.
+    foreignKey({
+      name: 'initiative_project_initiative_fk',
+      columns: [t.initiativeId, t.workspaceId],
+      foreignColumns: [initiative.id, initiative.workspaceId],
+    }).onDelete('restrict'),
+    unique('initiative_project_initiative_id_project_id_unique').on(t.initiativeId, t.projectId),
+    index('initiative_project_project_id_idx').on(t.projectId),
+  ],
+);
+
+/** A status report on an initiative. The newest one gives the initiative's health. */
+export const initiativeUpdate = pgTable(
+  'initiative_update',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    initiativeId: uuid().notNull(),
+    authorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    health: text().$type<ProjectHealth>().notNull(),
+    /** Markdown. */
+    body: text().notNull(),
+    editedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'initiative_update_initiative_fk',
+      columns: [t.initiativeId, t.workspaceId],
+      foreignColumns: [initiative.id, initiative.workspaceId],
+    }).onDelete('restrict'),
+    index('initiative_update_initiative_id_idx').on(t.initiativeId),
+    check('initiative_update_health_check', isOneOf(t.health, projectHealthSchema.options)),
+    check('initiative_update_body_check', sql`char_length(${t.body}) between 1 and ${number(MARKDOWN_MAX_LENGTH)}`),
+  ],
+);
+
 /** Members of a private project. A public project has no rows (D20). */
 export const projectMember = pgTable(
   'project_member',
@@ -549,8 +673,8 @@ export const projectMember = pgTable(
 
 /**
  * One row per project and person who can see it: owners see every project of their workspace; a public project is
- * seen by its team, a private one by its project members who are also in the team. Current members only.
- * Archived projects stay visible.
+ * seen by its team, and in a public team by everyone but guests; a private one by its project members who are also in
+ * the team. Current members only. Archived projects stay visible.
  */
 export const visibleProject = pgView('visible_project', {
   projectId: uuid().notNull(),
@@ -578,6 +702,18 @@ WHERE p.access = 'public'
 
 UNION
 
+-- Public project of a public team: everyone in the workspace but guests.
+SELECT p.id, wm.user_id
+FROM project p
+JOIN team t ON t.id = p.team_id AND t.access = 'public'
+JOIN workspace_member wm
+  ON wm.workspace_id = p.workspace_id
+ AND wm.removed_at IS NULL
+ AND wm.role IN ('owner', 'admin', 'member')
+WHERE p.access = 'public'
+
+UNION
+
 -- Private: its project members, who are also in the team.
 SELECT p.id, pm.user_id
 FROM project p
@@ -590,7 +726,10 @@ JOIN workspace_member wm
 WHERE p.access = 'private'
 `);
 
-/** One row per team and person who can see it: current owners of its workspace and its members. */
+/**
+ * One row per team and person who can see it: current owners of its workspace, its members, and for a public team
+ * every current member who is not a guest.
+ */
 export const visibleTeam = pgView('visible_team', {
   teamId: uuid().notNull(),
   userId: uuid().notNull(),
@@ -605,6 +744,12 @@ FROM team t
 JOIN team_member tm ON tm.team_id = t.id
 JOIN workspace_member wm
   ON wm.workspace_id = t.workspace_id AND wm.user_id = tm.user_id AND wm.removed_at IS NULL
+UNION
+SELECT t.id, wm.user_id
+FROM team t
+JOIN workspace_member wm
+  ON wm.workspace_id = t.workspace_id AND wm.removed_at IS NULL AND wm.role IN ('owner', 'admin', 'member')
+WHERE t.access = 'public'
 `);
 
 /** The database's own order of the priorities (highest first), so sorting by it doesn't depend on the words. */
@@ -660,6 +805,22 @@ export const issue = pgTable(
     cycleId: uuid().references(() => cycle.id, { onDelete: 'restrict' }),
     /** One of the project's milestones: `issue_milestone_fk`. */
     milestoneId: uuid(),
+    /**
+     * The SLA of the issue (#708), all null without one, and when it leaves the snooze of the triage queue. The
+     * `issue_triage_sla` trigger keeps them, from the team's rules: a writer names none of the SLA ones.
+     */
+    slaStartedAt: timestamp({ withTimezone: true }),
+    slaBreachesAt: timestamp({ withTimezone: true }),
+    slaCompletedAt: timestamp({ withTimezone: true }),
+    snoozedUntil: timestamp({ withTimezone: true }),
+    /**
+     * For the notices of `notification.triage`, never sent to clients: who snoozed the issue, until they are told it is
+     * back, and the SLA deadline the at-risk and the breach notice were made for. No foreign key on `snoozed_by`: a
+     * notice goes only to someone who can see the issue.
+     */
+    snoozedBy: uuid(),
+    slaRiskNoticedFor: timestamp({ withTimezone: true }),
+    slaBreachNoticedFor: timestamp({ withTimezone: true }),
     /** Set while the issue is archived: it leaves the lists and boards, and stays readable. */
     archivedAt: timestamp({ withTimezone: true }),
     /**
@@ -697,6 +858,11 @@ export const issue = pgTable(
     }).onDelete('restrict'),
     index('issue_project_id_status_idx').on(t.projectId, t.status),
     index('issue_status_id_idx').on(t.statusId).where(sql`${t.statusId} is not null`),
+    // What the notices of the triage queue and the SLAs look for, every minute.
+    index('issue_snoozed_until_idx').on(t.snoozedUntil).where(sql`${t.snoozedBy} is not null`),
+    index('issue_sla_running_idx')
+      .on(t.slaBreachesAt)
+      .where(sql`${t.slaCompletedAt} is null and ${t.slaBreachNoticedFor} is distinct from ${t.slaBreachesAt}`),
     index('issue_assignee_id_idx').on(t.assigneeId).where(sql`${t.assigneeId} is not null`),
     index('issue_parent_id_idx').on(t.parentId).where(sql`${t.parentId} is not null`),
     // The page order of the API's issue list, one per sort key, read in either direction (#608). The due date has a
@@ -1318,7 +1484,7 @@ export const issueTemplate = pgTable(
     check('issue_template_name_check', isName(t.name)),
     check('issue_template_title_check', isAtMost(t.title, ISSUE_TITLE_MAX_LENGTH)),
     check('issue_template_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
-    check('issue_template_status_check', isOneOf(t.status, issueStatusSchema.options)),
+    check('issue_template_status_check', isOneOf(t.status, workflowStatusSchema.options)),
     check('issue_template_priority_check', isOneOf(t.priority, issuePrioritySchema.options)),
     check('issue_template_due_in_days_check', sql`${t.dueInDays} between 0 and ${number(TEMPLATE_DUE_IN_DAYS_MAX)}`),
     check('issue_template_estimate_check', sql`${t.estimate} between 1 and ${number(ESTIMATE_MAX)}`),
@@ -1826,6 +1992,9 @@ export type NewTeamMember = typeof teamMember.$inferInsert;
 export type Project = typeof project.$inferSelect;
 export type Milestone = typeof milestone.$inferSelect;
 export type ProjectUpdateRow = typeof projectUpdate.$inferSelect;
+export type Initiative = typeof initiative.$inferSelect;
+export type InitiativeProject = typeof initiativeProject.$inferSelect;
+export type InitiativeUpdateRow = typeof initiativeUpdate.$inferSelect;
 export type NewMilestone = typeof milestone.$inferInsert;
 export type NewProjectUpdate = typeof projectUpdate.$inferInsert;
 export type NewProject = typeof project.$inferInsert;

@@ -49,6 +49,11 @@ type Props = {
   notReady: ReturnType<typeof useNotReady>;
   /** Sends the text, written against `base`, on top of `over`. `null` when nothing was queued. */
   save: (text: string, base: number, over: string) => Promise<MutationHandle | null>;
+  /**
+   * True while the text is not ready to be saved by itself: a pause then saves nothing. Leaving the field saves it, as
+   * `⌘Enter` and the page going away do.
+   */
+  unfinished?: (text: string, caret: number, saved: string) => boolean;
   /** The notice of a kept draft. */
   conflict: (draft: DescriptionDraft) => ReactNode;
   attach: AttachFile | undefined;
@@ -82,6 +87,7 @@ export function SavedMarkdown({
   canEdit,
   notReady,
   save,
+  unfinished,
   conflict,
   attach,
   mentionPeople,
@@ -129,6 +135,11 @@ export function SavedMarkdown({
     },
     [engine, id, save],
   );
+
+  const persistIdle = (next: string) => {
+    const caret = field.current?.selectionStart ?? next.length;
+    if (!unfinished?.(next, caret, session.current.saved)) persist(next);
+  };
 
   const start = () => {
     if (!canEdit) return;
@@ -280,7 +291,7 @@ export function SavedMarkdown({
           placeholder={words.placeholder}
           value={text}
           onChange={setText}
-          onIdle={persist}
+          onIdle={persistIdle}
           idleDelay={1000}
           onSubmit={() => {
             persist(live.current.text);

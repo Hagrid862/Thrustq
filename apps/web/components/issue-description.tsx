@@ -1,6 +1,6 @@
 'use client';
 
-import type { SyncRow } from '@thrustq/shared';
+import { isTypingIssueKey, type SyncRow } from '@thrustq/shared';
 import { useCallback } from 'react';
 import { useAttach } from '../lib/attachment/use-attach';
 import { useIssueArchived, useIssueEditing } from '../lib/issue/use-archived';
@@ -34,6 +34,8 @@ export function IssueDescription({ issue }: Props) {
       canEdit={canEdit}
       notReady={notReady}
       save={save}
+      // An ID still being typed isn't one yet: saved now, `WEB-1` on the way to `WEB-12` would relate `WEB-1` too (#776).
+      unfinished={isTypingIssueKey}
       conflict={(draft) => (
         <IssueDescriptionConflict
           issueId={issue.id}

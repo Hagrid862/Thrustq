@@ -6,6 +6,7 @@ import { changes } from '../change-writer.js';
 import type { MutationContext, MutationHandler } from '../mutation.js';
 import { writeActivity } from './activity.js';
 import { assertProjectNotArchived } from './checks.js';
+import { issueSetStatus } from './issue.js';
 
 // Relations between issues (#424, P15): `issue_relation.add` and `issue_relation.remove`, offline, for any member who
 // can see both issues. A relation is stored once for both sides, and both issues get an Activity entry.
@@ -14,17 +15,19 @@ import { assertProjectNotArchived } from './checks.js';
 // between the same issues, or a relation and a move of either, run one after the other), then the relation's own
 // rows, and the change writer's counter last.
 
+type End = Pick<Issue, 'id' | 'projectId' | 'number'>;
+
 interface Ends {
   /** The issue the arguments name first (`issue_id`), and the one they name second (`related_issue_id`). */
-  readonly first: Issue;
-  readonly second: Issue;
+  readonly first: End;
+  readonly second: End;
 }
 
 /**
  * Steps 3 and 5 for both issues: each visible (`not_found` for one that doesn't exist, is in another workspace or in a
  * project the person can't see, so an id says nothing about issues they can't see), neither project archived.
  */
-async function lockVisibleEnds(
+export async function lockVisibleEnds(
   { tx, actor, permissions }: MutationContext,
   issueId: string,
   relatedIssueId: string,
@@ -48,7 +51,7 @@ async function lockVisibleEnds(
  * the ref reaches only people who see both projects (decision 30). Returns the ids of the entries and of their refs,
  * for the caller's changes.
  */
-async function writeRelationActivity(
+export async function writeRelationActivity(
   context: MutationContext,
   kind: 'relation_added' | 'relation_removed',
   key: IssueRelationKey,
@@ -137,5 +140,19 @@ export const issueRelationRemove: MutationHandler<'issue_relation.remove'> = asy
   await changes.delete(tx, 'issue_relation', removed);
   await changes.upsert(tx, 'activity_event', events);
   await changes.upsert(tx, 'activity_event_ref', refs);
+  return {};
+};
+
+/**
+ * `issue.mark_duplicate` (offline): the Duplicate status and the `duplicate_of` relation in one, as `issue.set_status`
+ * and `issue_relation.add` write them. Both issues are locked first, in the order a relation takes them.
+ */
+export const issueMarkDuplicate: MutationHandler<'issue.mark_duplicate'> = async (
+  { issue_id, duplicate_of_id },
+  context,
+) => {
+  await lockVisibleEnds(context, issue_id, duplicate_of_id);
+  await issueSetStatus({ issue_id, status: 'duplicate' }, context);
+  await issueRelationAdd({ issue_id, related_issue_id: duplicate_of_id, type: 'duplicate_of' }, context);
   return {};
 };

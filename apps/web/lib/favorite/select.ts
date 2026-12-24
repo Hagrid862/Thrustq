@@ -20,8 +20,8 @@ import {
   canSeeProject,
   type Query,
   selectSavedViews,
-  selectSidebarTeams,
   selectTeamViews,
+  selectVisibleTeams,
   selectWorkspaceRole,
 } from '../store/query';
 
@@ -51,7 +51,7 @@ export function selectFavorites(query: Query, userId: string, workspace: string)
   if (rows.length === 0) return [];
   const role = selectWorkspaceRole(query, userId);
   if (role === null) return [];
-  const teams = selectSidebarTeams(query, userId);
+  const teams = selectVisibleTeams(query, userId);
   const visibleProject = (projectId: string) => {
     const project = query.row('project', projectId);
     return project && canSeeProject(query, project, userId, role) ? project : undefined;

@@ -39,8 +39,8 @@ function Body() {
   return document ? <DocumentBody workspace="acme" document={document} /> : null;
 }
 
-function show(ui: React.ReactElement, userId = BEN) {
-  const store = sidebarStore(documents);
+function show(ui: React.ReactElement, userId = BEN, data: typeof documents = documents) {
+  const store = sidebarStore(data);
   const fake = fakeEngine();
   const user = userEvent.setup();
   render(
@@ -74,6 +74,24 @@ describe('the documents page (#710)', () => {
     expect(links('Workspace documents')).toEqual(['Handbook']);
     expect(screen.queryByText('Team notes')).toBeNull();
     expect(screen.queryByText('Guide')).toBeNull();
+  });
+
+  it('lists no workspace document for a guest, and offers no new one there', async () => {
+    const guest = documents.workspace_member.map((row) =>
+      row.user_id === BEN ? { ...row, role: 'guest' as const } : row,
+    );
+    const { user } = show(<DocumentsView workspace="acme" />, BEN, { ...documents, workspace_member: guest });
+    expect(links('Web documents')).toEqual(['Team notes']);
+    expect(screen.queryByText('Handbook')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'New document' }));
+    expect(await screen.findByRole('menuitem', { name: 'Web' })).toBeDefined();
+    expect(screen.queryByRole('menuitem', { name: 'Workspace' })).toBeNull();
+  });
+
+  it('lists a public team’s documents for a member who is not in it', () => {
+    const team = documents.team.map((row) => (row.id === TEAM ? { ...row, access: 'public' as const } : row));
+    show(<DocumentsView workspace="acme" />, CAL, { ...documents, team });
+    expect(links('Web documents')).toEqual(['Team notes']);
   });
 });
 

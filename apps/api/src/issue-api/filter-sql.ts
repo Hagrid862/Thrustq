@@ -90,7 +90,7 @@ function ageHolds(column: SQL, values: readonly string[], clock: IssueFilterCloc
 const OTHER = 'filter_other_issue';
 const otherIssue = alias(issue, OTHER);
 
-const isOpen = (status: SQL) => sql`${status} not in ('done', 'canceled')`;
+const isOpen = (status: SQL) => sql`${status} not in ('done', 'canceled', 'duplicate')`;
 
 /**
  * An issue on the other end of a relation, or a sub-issue: only one the caller sees counts, like in their own copy, and

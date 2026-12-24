@@ -29,7 +29,9 @@ describe('api client', () => {
     const { api, send } = client(json(example));
     const result = await api('get', '/api/examples/{id}', { path: { id } });
     expect(result).toEqual(example);
-    expectTypeOf(result.status).toEqualTypeOf<'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'canceled'>();
+    expectTypeOf(result.status).toEqualTypeOf<
+      'triage' | 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'canceled' | 'duplicate'
+    >();
     const [url, init] = send.mock.calls[0] ?? [];
     expect(url).toBe(`/api/examples/${id}`);
     expect(init).toMatchObject({ method: 'GET', credentials: 'same-origin', body: undefined });

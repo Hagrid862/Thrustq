@@ -50,6 +50,7 @@ const fieldsOfDraft = (draft: Draft): TemplateFields => ({
   title: draft.title,
   description: draft.description,
   status: draft.status,
+  statusPicked: draft.statusPicked,
   priority: draft.priority,
   estimate: draft.estimate,
   assigneeId: draft.assigneeId,
@@ -75,6 +76,7 @@ export function removeTemplate(query: Query, draft: Draft): Draft {
     title: kept('title'),
     description: kept('description'),
     status: kept('status'),
+    statusPicked: kept('statusPicked'),
     priority: kept('priority'),
     estimate: onScale(scaleOf(query, projectId), kept('estimate')),
     assigneeId: assigneeAfterMove(query, projectId, kept('assigneeId')),
@@ -101,6 +103,8 @@ export function applyTemplate(query: Query, userId: string, draft: Draft, templa
     title: template.title || base.title,
     description: template.description || base.description,
     status: template.status ?? base.status,
+    // Sent even when it is Backlog, so an outsider's issue gets the template's status, not triage (#708).
+    statusPicked: template.status ? true : base.statusPicked,
     priority: template.priority ?? base.priority,
     estimate: onScale(scale, template.estimate) ?? onScale(scale, base.estimate),
     // Only someone who can see the project can be given its issue (F6).

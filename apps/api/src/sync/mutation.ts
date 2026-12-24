@@ -18,6 +18,8 @@ export interface MutationContext {
   readonly direct?: boolean;
   /** The device that pushed it (`client_id` of the request). Saves of one device fold into one document version. */
   readonly clientId?: string;
+  /** Made by the server itself: for an integration's delivery, or on a schedule. Unset: a person asked for it. */
+  readonly origin?: 'integration' | 'schedule';
 }
 
 /** The handler of one mutation: its arguments are already validated by the registry's schema. */

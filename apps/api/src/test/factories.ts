@@ -21,6 +21,9 @@ import {
   type GroupCollapse,
   gitSettings,
   groupCollapse,
+  type Initiative,
+  type InitiativeProject,
+  type InitiativeUpdateRow,
   type Invitation,
   type Issue,
   type IssueAlias,
@@ -30,6 +33,9 @@ import {
   type IssueReminder,
   type IssueSubscription,
   type IssueTemplate,
+  initiative,
+  initiativeProject,
+  initiativeUpdate,
   invitation,
   issue,
   issueAlias,
@@ -94,6 +100,9 @@ import {
   workspaceMember,
 } from '../database/schema.js';
 import { createWorkspaceCounter } from '../sync/change-writer.js';
+
+type NewInitiative = typeof initiative.$inferInsert;
+type NewInitiativeUpdate = typeof initiativeUpdate.$inferInsert;
 
 // Small factories: valid rows with unique defaults, and overrides for what a test cares about.
 // One function per table, named `create<Row>`. Add them as tables arrive.
@@ -305,6 +314,43 @@ export async function createProjectUpdate(
     await db
       .insert(projectUpdate)
       .values({ health: 'on_track', body: `Update ${nextSequence()}`, ...overrides, projectId, workspaceId, authorId })
+      .returning(),
+  );
+}
+
+/** An initiative of `workspaceId`; without `creatorId`, made by a new owner of the workspace. */
+export async function createInitiative(
+  db: Client,
+  overrides: Partial<NewInitiative> & { workspaceId: string },
+): Promise<Initiative> {
+  const { workspaceId } = overrides;
+  const creatorId = overrides.creatorId ?? (await createWorkspaceMember(db, { workspaceId, role: 'owner' })).userId;
+  return one(
+    await db
+      .insert(initiative)
+      .values({ name: `Initiative ${nextSequence()}`, ...overrides, creatorId })
+      .returning(),
+  );
+}
+
+/** A project of an initiative, both of one workspace. */
+export async function createInitiativeProject(
+  db: Client,
+  { initiativeId, projectId }: { initiativeId: string; projectId: string },
+): Promise<InitiativeProject> {
+  const { workspaceId } = one(await db.select().from(initiative).where(eq(initiative.id, initiativeId)));
+  return one(await db.insert(initiativeProject).values({ workspaceId, initiativeId, projectId }).returning());
+}
+
+export async function createInitiativeUpdate(
+  db: Client,
+  overrides: Partial<NewInitiativeUpdate> & { initiativeId: string; authorId: string },
+): Promise<InitiativeUpdateRow> {
+  const { workspaceId } = one(await db.select().from(initiative).where(eq(initiative.id, overrides.initiativeId)));
+  return one(
+    await db
+      .insert(initiativeUpdate)
+      .values({ health: 'on_track', body: `Update ${nextSequence()}`, ...overrides, workspaceId })
       .returning(),
   );
 }

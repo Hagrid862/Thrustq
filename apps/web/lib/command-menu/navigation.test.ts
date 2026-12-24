@@ -12,7 +12,7 @@ const store = sidebarStore();
 const build = (userId: string, owner = false) => {
   const go = vi.fn();
   const targets = selectNavigationTargets(new Query(store), userId, 'acme');
-  const commands = navigationCommands({ workspace: 'acme', owner, targets, go });
+  const commands = navigationCommands({ workspace: 'acme', manages: owner, targets, go });
   return { go, targets, commands };
 };
 const titles = (commands: readonly Command[]) => commands.map((entry) => entry.title);
@@ -36,7 +36,10 @@ describe('navigation commands', () => {
       'Go to team…',
       'Go to project…',
       'Go to Projects',
+      'Go to Initiatives',
+      'Go to Timeline',
       'Go to Members',
+      'Go to Teams',
     ]);
     expect(resolveResults({ sources: source, query: 'secu' }).flat.map((entry) => entry.title)).toEqual([
       'Go to project Security',
@@ -78,7 +81,10 @@ describe('navigation commands', () => {
       'Go to Labels',
       'Go to Templates',
       'Go to Projects',
+      'Go to Initiatives',
+      'Go to Timeline',
       'Go to Members',
+      'Go to Teams',
     ]);
     for (const entry of build(ANA, true).commands) {
       expect(`${entry.id} ${entry.title} ${entry.keywords?.join(' ') ?? ''}`).not.toMatch(/invit/i);

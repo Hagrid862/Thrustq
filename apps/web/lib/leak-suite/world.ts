@@ -41,6 +41,8 @@ export const OPEN = id('c1');
 export const SECRET = id('c2');
 export const ARCHIVED = id('c3');
 export const OTHER = id('c4'); // a project of the other team
+/** An initiative holding all four projects. */
+export const INITIATIVE = id('d1');
 
 export type Person = typeof OLGA | typeof ANA | typeof BEN | typeof CAL | typeof DEE | typeof EVE;
 export const PEOPLE = { OLGA, ANA, BEN, CAL, DEE, EVE } as const;
@@ -389,6 +391,29 @@ export function createWorld(): LeakServer {
     project: OPEN,
     refProject: SECRET,
   });
+  // An initiative (#709) is the whole workspace's; its link to a project is in that project's scope, so nobody learns
+  // of a project through it.
+  server.add('initiative', {
+    id: INITIATIVE,
+    workspace_id: W,
+    name: 'Initiative of the workspace',
+    description: '',
+    icon: null,
+    color: null,
+    status: 'active',
+    owner_id: OLGA,
+    creator_id: OLGA,
+    target_date: null,
+    created_at: at,
+    updated_at: at,
+  });
+  for (const [index, projectId] of [OPEN, SECRET, ARCHIVED, OTHER].entries()) {
+    server.add(
+      'initiative_project',
+      { id: nid(80 + index), workspace_id: W, initiative_id: INITIATIVE, project_id: projectId, created_at: at },
+      { project: projectId },
+    );
+  }
   server.add('label', {
     id: id('f1'),
     workspace_id: W,

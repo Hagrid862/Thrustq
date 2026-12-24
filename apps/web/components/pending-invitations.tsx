@@ -12,6 +12,7 @@ import {
   scopeOfInvitation,
   troubleText,
 } from '../lib/invitation/invite';
+import { roleLabel } from '../lib/members';
 import { useRow } from '../lib/store';
 import { useConnectionGuard } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
@@ -24,8 +25,8 @@ import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItems } from './menu';
 
 type Props = {
-  /** Pending invitations are the owner's to see (the API refuses a member): a member's page renders nothing. */
-  owner: boolean;
+  /** An owner or admin. Invitations are theirs to see (the API refuses others): for anyone else nothing renders. */
+  manages: boolean;
 };
 
 type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; invitations: Invitation[] };
@@ -110,7 +111,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
           {label}
         </span>
         <span className="min-w-0 shrink-0 truncate text-small text-text-tertiary max-md:max-w-full">
-          {[invitation.role === 'owner' ? 'Owner' : null, where, expiryText(invitation.expiresAt)]
+          {[invitation.role === 'member' ? null : roleLabel[invitation.role], where, expiryText(invitation.expiresAt)]
             .filter(Boolean)
             .join(' · ')}
         </span>
@@ -145,7 +146,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
  * back and whenever one was made, resent or revoked in this tab. A revoke goes at once, with a toast: it can't hurt,
  * the owner just invites again. Offline the last list stays and both actions say "Needs a connection".
  */
-export function PendingInvitations({ owner }: Props) {
+export function PendingInvitations({ manages }: Props) {
   const needsConnection = useNeedsConnectionText();
   const unreachable = useNeedsConnectionText('Pending invitations need a connection.');
   const { online } = useConnectionGuard();
@@ -156,7 +157,7 @@ export function PendingInvitations({ owner }: Props) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` and `attempt` only re-run the request
   useEffect(() => {
-    if (!owner || !online) return;
+    if (!manages || !online) return;
     const controller = new AbortController();
     listPendingInvitations({}, controller.signal).then((answer) => {
       if (controller.signal.aborted) return;
@@ -169,13 +170,13 @@ export function PendingInvitations({ owner }: Props) {
       );
     });
     return () => controller.abort();
-  }, [owner, online, version, attempt]);
+  }, [manages, online, version, attempt]);
 
   const rows = useFocusAfterRemoval(
     state.status === 'ready' ? state.invitations.map((invitation) => invitation.id) : null,
   );
 
-  if (!owner) return null;
+  if (!manages) return null;
   if (state.status === 'ready' && state.invitations.length === 0) return null;
 
   const unavailable = online ? null : needsConnection;

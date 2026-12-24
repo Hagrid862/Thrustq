@@ -18,7 +18,7 @@ import {
   personLabel,
   type Query,
   selectProjectViewers,
-  selectSidebarTeams,
+  selectVisibleTeams,
   selectWorkspaceRole,
 } from '../store/query';
 
@@ -45,7 +45,10 @@ export const placeOf = (row: SyncRow<'document'>): DocumentPlace => ({
   projectId: row.project_id,
 });
 
-/** The places the person sees: the workspace, then each of their teams with its projects after it. */
+/**
+ * The places the person sees: the workspace, unless they are a guest, then each team they can see with its projects
+ * after it.
+ */
 export function selectDocumentPlaces(query: Query, userId: string): PlaceOption[] {
   const role = selectWorkspaceRole(query, userId);
   if (role === null) return [];
@@ -53,10 +56,9 @@ export function selectDocumentPlaces(query: Query, userId: string): PlaceOption[
     .rows('project')
     .filter((project) => canSeeProject(query, project, userId, role))
     .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
-  const places: PlaceOption[] = [
-    { key: 'workspace', teamId: null, projectId: null, name: 'Workspace', archived: false },
-  ];
-  for (const team of selectSidebarTeams(query, userId)) {
+  const places: PlaceOption[] =
+    role === 'guest' ? [] : [{ key: 'workspace', teamId: null, projectId: null, name: 'Workspace', archived: false }];
+  for (const team of selectVisibleTeams(query, userId)) {
     places.push({ key: `team:${team.id}`, teamId: team.id, projectId: null, name: team.name, archived: false });
     for (const project of projects) {
       if (project.team_id !== team.id) continue;

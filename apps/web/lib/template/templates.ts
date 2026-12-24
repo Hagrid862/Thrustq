@@ -62,7 +62,7 @@ export async function sendTemplateChange<N extends TemplateMutation>(
     const outcome = await (await engine.mutate(name, args)).settled;
     if (outcome.status === 'applied' || outcome.status === 'elsewhere') return null;
     if (outcome.status !== 'rejected') return failed;
-    if (outcome.code === 'forbidden') return 'Only owners can change a workspace template.';
+    if (outcome.code === 'forbidden') return 'Only owners and admins can change a workspace template.';
     if (outcome.code === 'assignee_no_access') return 'An assignee can’t see the project. Pick someone else.';
     if (outcome.code === 'archived') return 'That project is archived. Pick another one.';
     // The form checks what it sends, so what is left of a refused new template is the limit.

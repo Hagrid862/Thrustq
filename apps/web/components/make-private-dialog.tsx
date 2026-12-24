@@ -6,6 +6,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api/client';
 import { cx } from '../lib/cx';
 import { accessImpactText } from '../lib/project/project-settings';
+import { useSelfOnList } from '../lib/project/use-self-on-list';
 import { safeReportError } from '../lib/report-error';
 import { personLabel } from '../lib/store';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
@@ -60,9 +61,11 @@ export function MakePrivateDialog({
   const [pending, setPending] = useState(false);
   // The state updates after the render; the ref stops a second confirm in the same tick.
   const sending = useRef(false);
+  const self = useSelfOnList();
+  const staying = self === null ? picked : new Set([...picked, self]);
 
   // Only people still in the team: someone ticked who has left it since is dropped, not sent.
-  const memberIds = candidates.filter((user) => picked.has(user.id)).map((user) => user.id);
+  const memberIds = candidates.filter((user) => staying.has(user.id)).map((user) => user.id);
   const key = memberIds.join(',');
 
   const confirm = async () => {
@@ -109,7 +112,8 @@ export function MakePrivateDialog({
             <PickStep
               projectName={projectName}
               candidates={candidates}
-              picked={picked}
+              picked={staying}
+              self={self}
               onToggle={(userId, checked) =>
                 setPicked((current) => {
                   const next = new Set(current);
@@ -144,6 +148,7 @@ function PickStep({
   projectName,
   candidates,
   picked,
+  self,
   onToggle,
   onCancel,
   onContinue,
@@ -151,11 +156,14 @@ function PickStep({
   projectName: string;
   candidates: readonly SyncRow<'user'>[];
   picked: ReadonlySet<string>;
+  /** The admin making the change, who stays on the list; `null` for an owner. */
+  self: string | null;
   onToggle: (userId: string, checked: boolean) => void;
   onCancel: () => void;
   onContinue: () => void;
 }) {
   const count = candidates.filter((user) => picked.has(user.id)).length;
+  const outside = self !== null && !candidates.some((user) => user.id === self);
   return (
     <>
       <Dialog.Title className="text-section text-text-primary">Make {projectName} private</Dialog.Title>
@@ -171,6 +179,7 @@ function PickStep({
                 <Checkbox
                   label={personLabel(user)}
                   checked={picked.has(user.id)}
+                  disabled={user.id === self}
                   onChange={(event) => onToggle(user.id, event.target.checked)}
                 />
               </li>
@@ -178,11 +187,15 @@ function PickStep({
           </ul>
         )}
         <p className="text-small text-text-tertiary">
-          {candidates.length === 0
-            ? 'This team has no members. Only owners will see the project.'
-            : count === 0
-              ? 'Nobody picked: only owners will see the project.'
-              : `${count} picked. Owners always see the project, so you don't need to pick them.`}
+          {outside
+            ? 'Join the team first: as an admin you see a private project only as its member.'
+            : self !== null
+              ? `${count} picked, you included: as an admin you see a private project only as its member.`
+              : candidates.length === 0
+                ? 'This team has no members. Only owners will see the project.'
+                : count === 0
+                  ? 'Nobody picked: only owners will see the project.'
+                  : `${count} picked. Owners always see the project, so you don't need to pick them.`}
         </p>
       </fieldset>
       <div className="mt-24 flex items-center justify-end gap-8">

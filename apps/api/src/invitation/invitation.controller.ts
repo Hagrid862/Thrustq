@@ -34,7 +34,9 @@ import { InvitationService } from './invitation.service.js';
 /** F2: owners invite people to a workspace, a team or a project. Online only: invitations don't sync. */
 @Controller('invitations')
 @ApiUnauthorizedResponse({ description: 'Not signed in' })
-@ApiForbiddenResponse({ description: 'The person is a member, not an owner (D3)' })
+@ApiForbiddenResponse({
+  description: 'The person is a member or guest, or an admin acting on an owner invitation or role',
+})
 @ApiNotFoundResponse({ description: 'The person is in no workspace, or the team, project or invitation is not theirs' })
 export class InvitationController {
   constructor(private readonly invitations: InvitationService) {}

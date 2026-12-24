@@ -17,13 +17,13 @@ import { comment, issue, MAPPING, REPO } from './test-support.ts';
 const URL_OF = `https://github.com/${REPO}`;
 
 describe('status', () => {
-  it('maps open to todo, not planned and duplicate to canceled, every other closed issue to done', () => {
+  it('maps open to todo, not planned to canceled, duplicate to duplicate, every other closed issue to done', () => {
     expect(importStatus({ state: 'open', stateReason: null })).toBe('todo');
     expect(importStatus({ state: 'open', stateReason: 'reopened' })).toBe('todo');
     expect(importStatus({ state: 'closed', stateReason: 'completed' })).toBe('done');
     expect(importStatus({ state: 'closed', stateReason: null })).toBe('done');
     expect(importStatus({ state: 'closed', stateReason: 'not_planned' })).toBe('canceled');
-    expect(importStatus({ state: 'closed', stateReason: 'duplicate' })).toBe('canceled');
+    expect(importStatus({ state: 'closed', stateReason: 'duplicate' })).toBe('duplicate');
   });
 });
 

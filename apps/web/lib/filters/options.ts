@@ -11,7 +11,7 @@ import {
   selectMilestonesOf,
   selectProjectViewers,
   selectSidebarProjects,
-  selectSidebarTeams,
+  selectVisibleTeams,
   useQuery,
 } from '../store';
 
@@ -84,7 +84,7 @@ function scopeProjects(query: Query, scope: FilterScope, userId: string | undefi
     const teamId = query.row('cycle', scope.cycleId)?.team_id;
     return teamId ? selectSidebarProjects(query, teamId, userId) : [];
   }
-  return selectSidebarTeams(query, userId).flatMap((team) => selectSidebarProjects(query, team.id, userId));
+  return selectVisibleTeams(query, userId).flatMap((team) => selectSidebarProjects(query, team.id, userId));
 }
 
 /** The team a scope belongs to: a project's, a team's own, a cycle's. `undefined` for My issues, which spans teams. */

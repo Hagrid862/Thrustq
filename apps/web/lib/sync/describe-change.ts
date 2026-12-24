@@ -63,6 +63,11 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
     const status = own ?? statusNames[args.status as IssueStatus];
     return `Status of ${issueName(query, args.issue_id)}${status ? `, changed to ${status}` : ''}`;
   },
+  'issue.snooze': (query, args) =>
+    args.until === null
+      ? `Return of ${issueName(query, args.issue_id)} to the triage queue`
+      : `Snooze of ${issueName(query, args.issue_id)}`,
+  'issue.mark_duplicate': (query, args) => `Duplicate mark on ${issueName(query, args.issue_id)}`,
   'issue.set_priority': (query, args) => {
     const priority = priorityNames[args.priority as IssuePriority];
     return `Priority of ${issueName(query, args.issue_id)}${priority ? `, changed to ${priority}` : ''}`;
@@ -154,6 +159,10 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'workspace_member.remove': () => 'Removal of a member from the workspace',
   'team.create': (_, args) => `New team${named(text(args.name))}`,
   'team.rename': () => 'New name of a team',
+  'team.set_access': () => 'Who can see a team',
+  'team.set_parent': () => 'Parent of a team',
+  'team.join': () => 'Joining a team',
+  'team.leave': () => 'Leaving a team',
   'team_member.add': () => 'New member of a team',
   'team_member.remove': () => 'Removal of a team member',
   'team.set_cycle_settings': () => 'Cycle settings of a team',
@@ -163,6 +172,8 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'team_status.delete': () => 'Deletion of a status of a team',
   'team_status.reorder': () => 'New order of the statuses of a team',
   'team.set_lifecycle_settings': () => 'Auto-close and auto-archive of a team',
+  'team.set_triage': () => 'Triage queue of a team',
+  'team.set_sla_rules': () => 'SLA rules of a team',
   'cycle.rename': () => 'New name of a cycle',
   'team.set_cycle_options': () => 'Cycle settings of a team',
   'cycle.set_description': () => 'Description of a cycle',
@@ -180,6 +191,14 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'project_update.create': () => 'New project update',
   'project_update.edit': () => 'Edit of a project update',
   'project_update.delete': () => 'Deletion of a project update',
+  'initiative.create': (_, args) => `New initiative${named(text(args.name))}`,
+  'initiative.update': () => 'Change of an initiative',
+  'initiative.delete': () => 'Deletion of an initiative',
+  'initiative.add_project': () => 'New project of an initiative',
+  'initiative.remove_project': () => 'Removal of a project from an initiative',
+  'initiative_update.create': () => 'New initiative update',
+  'initiative_update.edit': () => 'Edit of an initiative update',
+  'initiative_update.delete': () => 'Deletion of an initiative update',
   'issue_template.create': (_, args) => `New template${named(text(args.name))}`,
   'issue_template.update': (_, args) => `Change of the template${named(text(args.name))}`,
   'issue_template.delete': () => 'Deletion of a template',

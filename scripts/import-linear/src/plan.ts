@@ -22,15 +22,17 @@ import type { LinearComment, LinearIssue, LinearLabel, LinearRelation, PlacedIss
 // limits, `clip`, the mapping file, the structure rule) is in `scripts/import-core`.
 
 /**
- * A state of Linear has a type, and the type decides: backlog is Backlog, unstarted is Todo, started is In Progress,
- * completed is Done, canceled and duplicate are Canceled. A started state whose name says "review" ("In Review", "Code review") is In
- * Review. Triage (the inbox of a team that has one) and a type this script does not know are Backlog, and counted.
+ * A state of Linear has a type, and the type decides: triage is Triage, backlog is Backlog, unstarted is Todo, started is
+ * In Progress, completed is Done, canceled is Canceled and duplicate is Duplicate. A started state whose name says
+ * "review" ("In Review", "Code review") is In Review. A type this script does not know is Backlog, and counted.
  */
 export function importStatus(state: { readonly name: string; readonly type: string }): {
   readonly status: IssueStatus;
   readonly guessed: boolean;
 } {
   switch (state.type) {
+    case 'triage':
+      return { status: 'triage', guessed: false };
     case 'backlog':
       return { status: 'backlog', guessed: false };
     case 'unstarted':
@@ -40,8 +42,9 @@ export function importStatus(state: { readonly name: string; readonly type: stri
     case 'completed':
       return { status: 'done', guessed: false };
     case 'canceled':
-    case 'duplicate':
       return { status: 'canceled', guessed: false };
+    case 'duplicate':
+      return { status: 'duplicate', guessed: false };
     default:
       return { status: 'backlog', guessed: true };
   }

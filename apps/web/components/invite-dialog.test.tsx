@@ -98,7 +98,11 @@ describe('InviteDialog', () => {
 
   describe('the scope explanation', () => {
     it.each([
-      [workspace, 'Invite people to Acme', 'They join Acme and see nothing until you add them to a team.'],
+      [
+        workspace,
+        'Invite people to Acme',
+        'They join Acme and see only its public teams until you add them to a team.',
+      ],
       [team, 'Invite people to Web', 'They join Acme and Web, and see the team’s public projects.'],
       [
         project,
@@ -231,7 +235,7 @@ describe('InviteDialog', () => {
         new ApiRequestError('slow down', { code: 'rate_limited', status: 429, retryAfterSeconds: 120 }),
         /Too many invitations .* in 2 minutes\./,
       ],
-      [new ApiRequestError('no', { code: 'forbidden', status: 403 }), /Only owners can invite people\./],
+      [new ApiRequestError('no', { code: 'forbidden', status: 403 }), /Only owners and admins can invite people\./],
       [
         new ApiRequestError('no', { code: 'internal_error', status: 500 }),
         /Couldn’t send the invitations\. Try again\./,
@@ -366,6 +370,41 @@ describe('InviteDialog', () => {
     await user.click(send());
     expect(api).toHaveBeenCalledWith('post', '/api/invitations', {
       body: { emails: ['a@example.test'], role: 'owner' },
+    });
+  });
+});
+
+describe('InviteDialog, roles (#715)', () => {
+  afterEach(() => {
+    cleanup();
+    api.mockReset();
+  });
+
+  const roles = () => screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent);
+
+  it('offers an owner every role', () => {
+    setup();
+    expect(roles()).toEqual(['Member', 'Admin', 'Guest', 'Owner']);
+  });
+
+  it('invites a guest only from a team or a project', async () => {
+    const { user } = setup();
+    await user.type(emails(), 'a@example.test');
+    await user.click(screen.getByRole('radio', { name: 'Guest' }));
+    expect(dialog().textContent).toContain('A guest is invited to a team');
+    expect(send().getAttribute('aria-disabled')).toBe('true');
+    await user.click(send());
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it('sends a guest invitation for the team of the page', async () => {
+    const { user } = setup({ scope: team });
+    api.mockResolvedValue({ results: [result('a@example.test', 'invited')] });
+    await user.click(screen.getByRole('radio', { name: 'Guest' }));
+    await user.type(emails(), 'a@example.test');
+    await user.click(send());
+    expect(api).toHaveBeenCalledWith('post', '/api/invitations', {
+      body: { emails: ['a@example.test'], teamId: TEAM, role: 'guest' },
     });
   });
 });

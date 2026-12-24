@@ -22,6 +22,7 @@ import { IssueList } from './issue-list';
 import { LazyIssueBoard } from './lazy-issue-board';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
+import { ListCsvMenu } from './project-csv-menu';
 import { ProjectViews } from './project-header';
 import { SaveViewButton } from './save-view-button';
 import { ShellContent } from './shell-content';
@@ -112,7 +113,12 @@ export function TeamView({ workspace, teamId }: Props) {
               onToggleFilters={panel.toggle}
               panelOpen={panel.open}
               display={<DisplayButton display={display} kind="team" layout={layout} onLayoutChange={setLayout} />}
-            />
+            >
+              <ListCsvMenu
+                name={team?.name ?? 'team'}
+                view={{ scope, options: display.options, filters: filterState.filters }}
+              />
+            </ListActions>
           </>
         }
       />

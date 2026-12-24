@@ -13,6 +13,9 @@ import {
   favorite,
   gitSettings,
   groupCollapse,
+  initiative,
+  initiativeProject,
+  initiativeUpdate,
   issue,
   issueAlias,
   issueGitLink,
@@ -108,6 +111,10 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   project_member: 'project',
   milestone: 'project',
   project_update: 'project',
+  initiative: 'workspace',
+  // The project's, not the initiative's: who can't see a project never learns that an initiative holds it (#709).
+  initiative_project: 'project',
+  initiative_update: 'workspace',
   issue: 'project',
   issue_alias: 'project',
   issue_label: 'project',
@@ -190,6 +197,9 @@ export interface ScopeRows {
   project_member: { id: string; projectId: string };
   milestone: { id: string; workspaceId: string; projectId: string };
   project_update: { id: string; workspaceId: string; projectId: string };
+  initiative: { id: string; workspaceId: string };
+  initiative_project: { id: string; workspaceId: string; projectId: string };
+  initiative_update: { id: string; workspaceId: string };
   /** `projectId` is the issue's project: the current one for an upsert, the old one for a move's delete. */
   issue: { id: string; projectId: string; deletedAt?: Date | null };
   /** `projectId` is the alias's project, not necessarily the issue's. */
@@ -493,6 +503,34 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         .from(projectUpdate)
         .where(isAnyUuid(projectUpdate.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.projectId })),
+  },
+  initiative_project: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: initiativeProject.id,
+          workspaceId: initiativeProject.workspaceId,
+          projectId: initiativeProject.projectId,
+        })
+        .from(initiativeProject)
+        .where(isAnyUuid(initiativeProject.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.projectId })),
+  },
+  initiative: {
+    load: (client, ids) =>
+      client
+        .select({ id: initiative.id, workspaceId: initiative.workspaceId })
+        .from(initiative)
+        .where(isAnyUuid(initiative.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId)),
+  },
+  initiative_update: {
+    load: (client, ids) =>
+      client
+        .select({ id: initiativeUpdate.id, workspaceId: initiativeUpdate.workspaceId })
+        .from(initiativeUpdate)
+        .where(isAnyUuid(initiativeUpdate.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId)),
   },
   issue: {
     load: (client, ids) =>
@@ -864,6 +902,11 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
     sql`${scopeColumns(milestone.id, milestone.workspaceId, { projectId: milestone.projectId })} from ${milestone}`,
   project_update: () =>
     sql`${scopeColumns(projectUpdate.id, projectUpdate.workspaceId, { projectId: projectUpdate.projectId })} from ${projectUpdate}`,
+  initiative: () => sql`${scopeColumns(initiative.id, initiative.workspaceId)} from ${initiative}`,
+  initiative_project: () =>
+    sql`${scopeColumns(initiativeProject.id, initiativeProject.workspaceId, { projectId: initiativeProject.projectId })} from ${initiativeProject}`,
+  initiative_update: () =>
+    sql`${scopeColumns(initiativeUpdate.id, initiativeUpdate.workspaceId)} from ${initiativeUpdate}`,
   issue: (also) =>
     sql`${scopeColumns(issue.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} from ${issue} join ${project} on ${project.id} = ${issue.projectId}`,
   issue_alias: (also) =>

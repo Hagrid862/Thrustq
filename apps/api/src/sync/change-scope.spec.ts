@@ -27,6 +27,9 @@ import {
   createFavorite,
   createGitSettings,
   createGroupCollapse,
+  createInitiative,
+  createInitiativeProject,
+  createInitiativeUpdate,
   createIssue,
   createIssueAlias,
   createIssueGitLink,
@@ -123,6 +126,9 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const projectMember = await createProjectMember(db, { projectId: project.id, userId: member.userId });
       const theMilestone = await createMilestone(db, { projectId: project.id });
       const projectUpdate = await createProjectUpdate(db, { projectId: project.id, authorId: owner.userId });
+      const goal = await createInitiative(db, { workspaceId, creatorId: owner.userId });
+      const goalProject = await createInitiativeProject(db, { initiativeId: goal.id, projectId: project.id });
+      const goalUpdate = await createInitiativeUpdate(db, { initiativeId: goal.id, authorId: owner.userId });
       const theIssue = await createIssue(db, {
         projectId: project.id,
         creatorId: owner.userId,
@@ -167,6 +173,9 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         projectMember,
         milestone: theMilestone,
         projectUpdate,
+        goal,
+        goalProject,
+        goalUpdate,
         issue: theIssue,
         currentAlias,
         oldAlias,
@@ -254,6 +263,17 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         expect(await upserted('project_update', f.projectUpdate.id, f.workspaceId)).toMatchObject(
           scope({ projectId: f.project.id }),
         );
+      },
+      initiative: async () => {
+        expect(await upserted('initiative', f.goal.id, f.workspaceId)).toMatchObject(scope());
+      },
+      initiative_project: async () => {
+        expect(await upserted('initiative_project', f.goalProject.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      initiative_update: async () => {
+        expect(await upserted('initiative_update', f.goalUpdate.id, f.workspaceId)).toMatchObject(scope());
       },
       project_member: async () => {
         expect(await upserted('project_member', f.projectMember.id, f.workspaceId)).toMatchObject(
@@ -487,7 +507,15 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
 
     it('registers the data model scopes', () => {
       const byScope = (wanted: string) => syncEntities.filter((entity) => syncScopeOf[entity] === wanted);
-      expect(byScope('workspace')).toEqual(['workspace', 'user', 'workspace_member', 'label', 'git_settings']);
+      expect(byScope('workspace')).toEqual([
+        'workspace',
+        'user',
+        'workspace_member',
+        'label',
+        'initiative',
+        'initiative_update',
+        'git_settings',
+      ]);
       expect(byScope('team')).toEqual(['team', 'team_member', 'team_status', 'cycle']);
       expect(byScope('shared')).toEqual(['saved_view']);
       expect(byScope('template')).toEqual(['issue_template', 'document', 'document_comment']);

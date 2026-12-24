@@ -71,6 +71,7 @@ export function demoStore(count: number): Store {
       milestone_id: null,
       status_id: null,
       estimate: null,
+      completed_at: null,
       archived_at: null,
       sla_started_at: null,
       sla_breaches_at: null,

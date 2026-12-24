@@ -130,6 +130,7 @@ type IssueField =
   | 'title'
   | 'status'
   | 'status_id'
+  | 'completed_at'
   | 'priority'
   | 'assignee_id'
   | 'due_date'
@@ -412,6 +413,8 @@ function setStatus(view: SyncView, issueId: string, args: { status: IssueStatus;
   const cycleId = started && issue.cycle_id === null ? autoCycleOf(view, issue.project_id, at) : null;
   setIssueField(view, issueId, 'status', status, at);
   setIssueField(view, issueId, 'status_id', status_id, at);
+  // As the database writes it: set on the way into Done, cleared on the way out.
+  if (status !== issue.status) setIssueField(view, issueId, 'completed_at', status === 'done' ? at : null, at);
   if (cycleId) setIssueField(view, issueId, 'cycle_id', cycleId, at);
   if (!isClosedStatus(status) && issue.archived_at) {
     setIssueField(view, issueId, 'archived_at', null, at);
@@ -577,7 +580,13 @@ export const optimisticMutators: OptimisticMutators = {
           : CYCLE_ACTIVE_STATUSES.includes(status)
             ? autoCycleOf(view, args.project_id, at)
             : null,
-      milestone_id: null,
+      milestone_id:
+        args.milestone_id != null &&
+        !result?.milestone_dropped &&
+        view.get('milestone', args.milestone_id)?.project_id === args.project_id
+          ? args.milestone_id
+          : null,
+      completed_at: status === 'done' ? at : null,
       estimate:
         args.estimate != null && !result?.estimate_dropped && canEstimate(view, args.project_id, args.estimate)
           ? args.estimate

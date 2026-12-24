@@ -514,6 +514,8 @@ export const milestone = pgTable(
       .notNull()
       .references(() => project.id, { onDelete: 'restrict' }),
     name: text().notNull(),
+    /** Markdown. */
+    description: text().notNull().default(''),
     targetDate: date({ mode: 'string' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -523,6 +525,7 @@ export const milestone = pgTable(
     unique('milestone_id_project_id_unique').on(t.id, t.projectId),
     index('milestone_project_id_idx').on(t.projectId),
     check('milestone_name_check', isName(t.name)),
+    check('milestone_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
   ],
 );
 
@@ -644,6 +647,79 @@ export const initiativeUpdate = pgTable(
     index('initiative_update_initiative_id_idx').on(t.initiativeId),
     check('initiative_update_health_check', isOneOf(t.health, projectHealthSchema.options)),
     check('initiative_update_body_check', sql`char_length(${t.body}) between 1 and ${number(MARKDOWN_MAX_LENGTH)}`),
+  ],
+);
+
+/** A comment on a project update (#775). Flat: no replies. */
+export const projectUpdateComment = pgTable(
+  'project_update_comment',
+  {
+    id: id(),
+    /** Copied from the update, for the change log, as `project_id` is. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'restrict' }),
+    /** The handler that deletes an update deletes its comments first, so that each gets its `change` row. */
+    projectUpdateId: uuid()
+      .notNull()
+      .references(() => projectUpdate.id, { onDelete: 'restrict' }),
+    authorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    /** Markdown. */
+    body: text().notNull(),
+    editedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('project_update_comment_project_update_id_idx').on(t.projectUpdateId),
+    index('project_update_comment_project_id_idx').on(t.projectId),
+    check(
+      'project_update_comment_body_check',
+      sql`char_length(${t.body}) between 1 and ${number(MARKDOWN_MAX_LENGTH)}`,
+    ),
+  ],
+);
+
+/** One person's one emoji on a project update, or, with `comment_id`, on a comment of it (#775). */
+export const projectUpdateReaction = pgTable(
+  'project_update_reaction',
+  {
+    id: id(),
+    /** Copied from the update, for the change log, as `project_id` is. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'restrict' }),
+    projectUpdateId: uuid()
+      .notNull()
+      .references(() => projectUpdate.id, { onDelete: 'restrict' }),
+    /** The handler that deletes a comment deletes its reactions first. */
+    commentId: uuid().references(() => projectUpdateComment.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    emoji: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('project_update_reaction_project_update_id_idx').on(t.projectUpdateId),
+    index('project_update_reaction_project_id_idx').on(t.projectId),
+    uniqueIndex('project_update_reaction_comment_id_user_id_emoji_unique')
+      .on(t.commentId, t.userId, t.emoji)
+      .where(sql`${t.commentId} is not null`),
+    uniqueIndex('project_update_reaction_update_user_id_emoji_unique')
+      .on(t.projectUpdateId, t.userId, t.emoji)
+      .where(sql`${t.commentId} is null`),
+    check(
+      'project_update_reaction_emoji_check',
+      sql`char_length(${t.emoji}) between 1 and ${number(REACTION_EMOJI_MAX_LENGTH)}`,
+    ),
   ],
 );
 
@@ -821,6 +897,11 @@ export const issue = pgTable(
     snoozedBy: uuid(),
     slaRiskNoticedFor: timestamp({ withTimezone: true }),
     slaBreachNoticedFor: timestamp({ withTimezone: true }),
+    /**
+     * When the issue was last set to Done, `null` in any other status. The `issue_completed_at` trigger writes it, so
+     * no writer of `status` can forget it.
+     */
+    completedAt: timestamp({ withTimezone: true }),
     /** Set while the issue is archived: it leaves the lists and boards, and stays readable. */
     archivedAt: timestamp({ withTimezone: true }),
     /**
@@ -1457,6 +1538,8 @@ export const issueTemplate = pgTable(
     title: text().notNull(),
     description: text().notNull(),
     status: text().$type<IssueStatus>(),
+    /** A status of the team inside `status` (#775). `team_status.delete` moves it with the team's issues. */
+    statusId: uuid().references(() => teamStatus.id, { onDelete: 'set null' }),
     priority: text().$type<IssuePriority>(),
     assigneeId: uuid().references(() => user.id, { onDelete: 'restrict' }),
     labelIds: uuid().array().notNull(),
@@ -1992,11 +2075,15 @@ export type NewTeamMember = typeof teamMember.$inferInsert;
 export type Project = typeof project.$inferSelect;
 export type Milestone = typeof milestone.$inferSelect;
 export type ProjectUpdateRow = typeof projectUpdate.$inferSelect;
+export type ProjectUpdateCommentRow = typeof projectUpdateComment.$inferSelect;
+export type ProjectUpdateReactionRow = typeof projectUpdateReaction.$inferSelect;
 export type Initiative = typeof initiative.$inferSelect;
 export type InitiativeProject = typeof initiativeProject.$inferSelect;
 export type InitiativeUpdateRow = typeof initiativeUpdate.$inferSelect;
 export type NewMilestone = typeof milestone.$inferInsert;
 export type NewProjectUpdate = typeof projectUpdate.$inferInsert;
+export type NewProjectUpdateComment = typeof projectUpdateComment.$inferInsert;
+export type NewProjectUpdateReaction = typeof projectUpdateReaction.$inferInsert;
 export type NewProject = typeof project.$inferInsert;
 export type ProjectMember = typeof projectMember.$inferSelect;
 export type NewProjectMember = typeof projectMember.$inferInsert;

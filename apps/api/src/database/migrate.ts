@@ -172,6 +172,18 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.favorite', 'access exclusive'],
     ['public.change', 'access exclusive'],
   ],
+  // The issue first, the change log last.
+  '0059_add-planning-gaps': [
+    ['public.issue', 'access exclusive'],
+    ['public.milestone', 'access exclusive'],
+    ['public.project', 'share row exclusive'],
+    ['public.project_update', 'share row exclusive'],
+    ['public.team_status', 'share row exclusive'],
+    ['public.issue_template', 'access exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+    ['public.change', 'access exclusive'],
+  ],
 };
 
 /**

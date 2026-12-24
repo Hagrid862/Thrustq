@@ -49,6 +49,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `41-roles-and-public-teams.json`     | A public team reaches a member who is not in it; join and leave; a sub-team stays hidden; a guest receives only their team, and starts over when who they know changes (#715)         |
 | `42-triage-sla.json`                 | Triage and SLA: who starts in triage, snooze and the comment that ends it, accept, mark as duplicate, and SLA times a client works out offline (#708)                                 |
 | `43-documents.json`                  | Documents: comments and reactions offline, a stale edit refused, a tree moved into a private project and back, deleted and restored (#710)                                            |
+| `44-planning-gaps.json`              | A milestone description, comments and reactions on a project update, an issue created with a milestone that is kept or dropped, the time it was done (#775)                           |
 
 ## Format
 

@@ -50,6 +50,11 @@ export class Query {
     if (!this.deps.has(topic)) this.deps.set(topic, this.store.version(topic));
   }
 
+  /** The person whose copy the store holds, or `null` before it is loaded. */
+  viewerId(): string | null {
+    return this.store.viewerId;
+  }
+
   status(): StoreStatus {
     this.track(STATUS_TOPIC);
     return this.store.status;

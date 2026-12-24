@@ -16,6 +16,7 @@ import {
 import { type FilterField, filtersKey, NO_ASSIGNEE } from '../lib/filters/model';
 import { useChipOverflow } from '../lib/filters/use-chip-overflow';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
+import { sharedEstimateName } from '../lib/issue/estimate';
 import { issueKey } from '../lib/issue/issue-key';
 import { personLabel, type Query, useQuery } from '../lib/store';
 import { contentId } from './app-shell';
@@ -56,7 +57,19 @@ export function filterValueName(query: Query, field: FilterField, value: string)
       return rangeName(value) ?? DUE_DATE_NAMES[value as keyof typeof DUE_DATE_NAMES];
     case 'created':
     case 'updated':
+    case 'completed':
       return rangeName(value) ?? AGE_NAMES[value as keyof typeof AGE_NAMES];
+    case 'team_status':
+      return query.row('team_status', value)?.name;
+    case 'estimate':
+      return sharedEstimateName(
+        query.rows('team').map((team) => team.estimate_scale ?? 'none'),
+        Number(value),
+      );
+    case 'subscriber':
+      return 'Me';
+    case 'content':
+      return value;
     case 'team':
       return query.row('team', value)?.name;
     case 'milestone':

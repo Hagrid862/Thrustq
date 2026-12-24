@@ -586,6 +586,23 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         args: (w) => ({ initiative_id: w.ids.initiativeId, project_id: w.ids.projectS }),
       },
       {
+        name: 'project_update_comment.create',
+        args: (w) => ({ id: uuid7(), project_update_id: w.ids.updateS, body: 'zq-planted comment' }),
+      },
+      {
+        name: 'project_update_comment.edit',
+        args: (w) => ({ comment_id: w.ids.updateCommentS, body: 'zq-planted edit' }),
+      },
+      { name: 'project_update_comment.delete', args: (w) => ({ comment_id: w.ids.updateCommentS }) },
+      {
+        name: 'project_update_reaction.add',
+        args: (w) => ({ id: uuid7(), project_update_id: w.ids.updateS, emoji: '👍' }),
+      },
+      {
+        name: 'project_update_reaction.remove',
+        args: (w) => ({ project_update_id: w.ids.updateS, comment_id: w.ids.updateCommentS, emoji: '👍' }),
+      },
+      {
         name: 'issue_template.create',
         args: (w) => ({ ...template(w), id: uuid7(), team_id: w.ids.teamT }),
       },

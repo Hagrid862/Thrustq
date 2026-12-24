@@ -43,6 +43,7 @@ const CREATES_ID = new Set([
   'initiative_update.create',
   'document.create',
   'document_comment.create',
+  'project_update_comment.create',
 ]);
 
 export type Anchor = { entity: SyncEntity; id: string };
@@ -86,7 +87,11 @@ export function anchorsOf(entry: Entry): Anchor[] {
   for (const [key, table] of ANCHORS) {
     // `parent_id` of a label names its group, and label IDs are not anchors (#697).
     if (key === 'parent_id' && (entry.name === 'label.create' || entry.name === 'label.update')) continue;
-    const entity = key === 'parent_id' ? parentEntity(entry.name) : table;
+    // A new issue outlives its milestone: the server makes it without one and says so (`milestone_dropped`).
+    if (key === 'milestone_id' && entry.name === 'issue.create') continue;
+    let entity: SyncEntity = key === 'parent_id' ? parentEntity(entry.name) : table;
+    // The `comment_id` of a project update's mutations names a comment of an update, which has a table of its own.
+    if (key === 'comment_id' && entry.name.startsWith('project_update_')) entity = 'project_update_comment';
     const value = entry.args[key];
     if (isId(value) && !own.has(value)) anchors.push({ entity, id: value });
   }

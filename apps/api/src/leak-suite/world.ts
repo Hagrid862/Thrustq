@@ -57,6 +57,8 @@ import {
   createProject,
   createProjectMember,
   createProjectUpdate,
+  createProjectUpdateComment,
+  createProjectUpdateReaction,
   createSavedView,
   createTeam,
   createTeamMember,
@@ -186,6 +188,7 @@ export interface World {
     /** The milestone and the update of S. */
     readonly milestoneS: string;
     readonly updateS: string;
+    readonly updateCommentS: string;
     readonly templateS: string;
     /** The initiative that holds P, S, A and B. */
     readonly initiativeId: string;
@@ -467,6 +470,7 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
   // Milestones and updates (#696) are in the project scope: their names and bodies are what a leak would show.
   const milestones: Record<string, string> = {};
   const updates: Record<string, string> = {};
+  const updateComments: Record<string, string> = {};
   for (const [project, label, to, tag] of [
     [projectP, 'P', inP, 'P'],
     [projectS, 'S', inS, 'S'],
@@ -482,6 +486,22 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     });
     track('project_update', report.id, `update of ${tag}`, to, { needles: [report.body], projects: [label] });
     updates[tag] = report.id;
+    const note = await createProjectUpdateComment(db, {
+      projectUpdateId: report.id,
+      authorId: owner.userId,
+      body: `Comment zq-update-comment-${tag}`,
+    });
+    track('project_update_comment', note.id, `comment on the update of ${tag}`, to, {
+      needles: [note.body],
+      projects: [label],
+    });
+    updateComments[tag] = note.id;
+    const cheer = await createProjectUpdateReaction(db, {
+      projectUpdateId: report.id,
+      commentId: note.id,
+      userId: owner.userId,
+    });
+    track('project_update_reaction', cheer.id, `reaction on the update of ${tag}`, to, { projects: [label] });
   }
 
   // Issue templates (#703): the workspace's, a team's, or those of a project. Their names and texts are what a leak
@@ -975,6 +995,7 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
       commentS: secret.comment.id,
       milestoneS: milestones.S as string,
       updateS: updates.S as string,
+      updateCommentS: updateComments.S as string,
       templateS: templates['in-secret'] as string,
       initiativeId: goal.id,
       documentS: documents['in-secret']?.id as string,

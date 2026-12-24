@@ -57,6 +57,11 @@ export function useFieldOptions(scope: FilterScope, selected: readonly Selected[
       case 'relation':
       case 'created':
       case 'updated':
+      case 'completed':
+      case 'team_status':
+      case 'estimate':
+      case 'subscriber':
+      case 'content':
         return true;
       case 'due_date':
         return true;
@@ -134,7 +139,13 @@ export function useFieldOptions(scope: FilterScope, selected: readonly Selected[
         return ISSUE_FILTER_DUE_VALUES.map((value) => ({ value, label: DUE_DATE_NAMES[value] }));
       case 'created':
       case 'updated':
+      case 'completed':
         return ISSUE_FILTER_AGE_VALUES.map((value) => ({ value, label: AGE_NAMES[value] }));
+      case 'team_status':
+      case 'estimate':
+      case 'subscriber':
+      case 'content':
+        return [];
     }
   };
 

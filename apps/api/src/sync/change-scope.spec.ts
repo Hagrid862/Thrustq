@@ -45,6 +45,8 @@ import {
   createProject,
   createProjectMember,
   createProjectUpdate,
+  createProjectUpdateComment,
+  createProjectUpdateReaction,
   createSavedView,
   createTeam,
   createTeamMember,
@@ -126,6 +128,14 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const projectMember = await createProjectMember(db, { projectId: project.id, userId: member.userId });
       const theMilestone = await createMilestone(db, { projectId: project.id });
       const projectUpdate = await createProjectUpdate(db, { projectId: project.id, authorId: owner.userId });
+      const updateComment = await createProjectUpdateComment(db, {
+        projectUpdateId: projectUpdate.id,
+        authorId: owner.userId,
+      });
+      const updateReaction = await createProjectUpdateReaction(db, {
+        projectUpdateId: projectUpdate.id,
+        userId: owner.userId,
+      });
       const goal = await createInitiative(db, { workspaceId, creatorId: owner.userId });
       const goalProject = await createInitiativeProject(db, { initiativeId: goal.id, projectId: project.id });
       const goalUpdate = await createInitiativeUpdate(db, { initiativeId: goal.id, authorId: owner.userId });
@@ -173,6 +183,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         projectMember,
         milestone: theMilestone,
         projectUpdate,
+        updateComment,
+        updateReaction,
         goal,
         goalProject,
         goalUpdate,
@@ -274,6 +286,16 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       },
       initiative_update: async () => {
         expect(await upserted('initiative_update', f.goalUpdate.id, f.workspaceId)).toMatchObject(scope());
+      },
+      project_update_comment: async () => {
+        expect(await upserted('project_update_comment', f.updateComment.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      project_update_reaction: async () => {
+        expect(await upserted('project_update_reaction', f.updateReaction.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
       },
       project_member: async () => {
         expect(await upserted('project_member', f.projectMember.id, f.workspaceId)).toMatchObject(

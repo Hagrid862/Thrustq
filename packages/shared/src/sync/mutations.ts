@@ -43,8 +43,14 @@ import {
 
 const empty = z.object({});
 const issueNumber = z.object({ number: z.int().positive() });
-/** `estimate_dropped`: the create's estimate was no longer on the team's scale, so the issue was made without it. */
-const createdIssue = issueNumber.extend({ estimate_dropped: z.literal(true).optional() });
+/**
+ * `estimate_dropped`: the create's estimate was no longer on the team's scale, so the issue was made without it.
+ * `milestone_dropped`: its milestone was deleted, or is not one of the project's, so the issue has none.
+ */
+const createdIssue = issueNumber.extend({
+  estimate_dropped: z.literal(true).optional(),
+  milestone_dropped: z.literal(true).optional(),
+});
 const memberIds = uniqueList(uuidSchema, 500);
 
 const issueField = <Shape extends z.ZodRawShape>(shape: Shape) => z.strictObject({ issue_id: uuidSchema, ...shape });
@@ -68,6 +74,8 @@ export const issueCreate = defineMutation({
     parent_id: uuidSchema.nullable().optional(),
     cycle_id: uuidSchema.nullable().optional(),
     estimate: estimateSchema.nullable().optional(),
+    /** A milestone of the project. One that is gone is left out, and the result says so. */
+    milestone_id: uuidSchema.nullable().optional(),
     /** When the issue was first written, for an import (#776). A time still to come is read as now. */
     created_at: z.iso.datetime().optional(),
     /** `false` for a text nobody is writing now (an import, a schedule): the IDs in it relate nothing (#776). */
@@ -970,6 +978,8 @@ export const milestoneCreate = defineMutation({
     id: uuid7Schema,
     project_id: uuidSchema,
     name: syncNameSchema,
+    /** Markdown. */
+    description: textSchema.optional(),
     target_date: dateSchema.nullable().optional(),
   }),
   result: empty,
@@ -982,11 +992,10 @@ export const milestoneUpdate = defineMutation({
     .strictObject({
       milestone_id: uuidSchema,
       name: syncNameSchema.optional(),
+      description: textSchema.optional(),
       target_date: dateSchema.nullable().optional(),
     })
-    .refine((args) => args.name !== undefined || args.target_date !== undefined, {
-      message: 'Needs at least one of name, target_date',
-    }),
+    .refine((args) => Object.keys(args).length > 1, { message: 'Needs at least one field to change' }),
   result: empty,
   online: true,
 });
@@ -1107,6 +1116,52 @@ export const initiativeUpdateEdit = defineMutation({
 export const initiativeUpdateDelete = defineMutation({
   name: 'initiative_update.delete',
   args: z.strictObject({ initiative_update_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+// Comments and reactions on project updates (#775): any member who can see the project.
+
+export const projectUpdateCommentCreate = defineMutation({
+  name: 'project_update_comment.create',
+  args: z.strictObject({ id: uuid7Schema, project_update_id: uuidSchema, body: bodySchema }),
+  result: empty,
+  online: true,
+});
+
+/** By its author. */
+export const projectUpdateCommentEdit = defineMutation({
+  name: 'project_update_comment.edit',
+  args: z.strictObject({ comment_id: uuidSchema, body: bodySchema }),
+  result: empty,
+  online: true,
+});
+
+/** By its author, an owner or an admin. Its reactions go with it. */
+export const projectUpdateCommentDelete = defineMutation({
+  name: 'project_update_comment.delete',
+  args: z.strictObject({ comment_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+/** One person's emoji on a project update, or, with `comment_id`, on a comment of it. */
+const updateReactionTarget = {
+  project_update_id: uuidSchema,
+  comment_id: uuidSchema.nullable().optional(),
+  emoji: emojiSchema,
+};
+
+export const projectUpdateReactionAdd = defineMutation({
+  name: 'project_update_reaction.add',
+  args: z.strictObject({ id: uuid7Schema, ...updateReactionTarget }),
+  result: empty,
+  online: true,
+});
+
+export const projectUpdateReactionRemove = defineMutation({
+  name: 'project_update_reaction.remove',
+  args: z.strictObject(updateReactionTarget),
   result: empty,
   online: true,
 });
@@ -1389,6 +1444,11 @@ export const mutationRegistry = createMutationRegistry([
   projectUpdateCreate,
   projectUpdateEdit,
   projectUpdateDelete,
+  projectUpdateCommentCreate,
+  projectUpdateCommentEdit,
+  projectUpdateCommentDelete,
+  projectUpdateReactionAdd,
+  projectUpdateReactionRemove,
   initiativeCreate,
   initiativeUpdate,
   initiativeDelete,

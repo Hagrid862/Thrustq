@@ -11,6 +11,7 @@ import {
   localDate,
 } from '@thrustq/shared';
 import { useSyncExternalStore } from 'react';
+import { selectSubscribed } from '../notification/subscription';
 import type { Query } from '../store';
 import type { IssueFilters } from './model';
 
@@ -67,6 +68,12 @@ function hasRelation(query: Query, issue: FilterableIssue, relation: IssueFilter
   }
 }
 
+/** Whether the person whose copy this is follows the issue (the rule of the subscribe button). */
+function isSubscribed(query: Query, issue: FilterableIssue): boolean {
+  const viewer = query.viewerId();
+  return viewer !== null && issue.id !== undefined && selectSubscribed(query, viewer, issue.id);
+}
+
 /**
  * The context of a selector run. A cycle's dates are read from the copy through `query.row`, so the result is computed
  * again when a cycle changes, and only for a cycle an issue of the list is in (the predicate reads each once).
@@ -84,6 +91,7 @@ export function filterContext(
     },
     teamOf: (projectId) => query.row('project', projectId)?.team_id,
     hasRelation: (issue, relation) => hasRelation(query, issue, relation),
+    isSubscribed: (issue) => isSubscribed(query, issue),
   };
 }
 
@@ -94,6 +102,7 @@ function readsTheClock(filters: IssueFilters): boolean {
       condition.field === 'due_date' ||
       condition.field === 'created' ||
       condition.field === 'updated' ||
+      condition.field === 'completed' ||
       (condition.field === 'cycle' &&
         'values' in condition &&
         condition.values.some((value) => value === 'current' || value === 'upcoming')),

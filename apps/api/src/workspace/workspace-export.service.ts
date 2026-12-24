@@ -28,6 +28,8 @@ import {
   milestone,
   project,
   projectUpdate,
+  projectUpdateComment,
+  projectUpdateReaction,
   reaction,
   team,
   teamStatus,
@@ -177,6 +179,31 @@ export class WorkspaceExportService {
       .from(initiativeUpdate)
       .where(eq(initiativeUpdate.workspaceId, workspaceId))
       .orderBy(asc(initiativeUpdate.createdAt), asc(initiativeUpdate.id));
+    // Of the same projects, through the same view. Oldest first, as the reactions of an issue.
+    const updateComments = await tx
+      .select()
+      .from(projectUpdateComment)
+      .where(
+        and(
+          eq(projectUpdateComment.workspaceId, workspaceId),
+          projectVisibleTo(userId, projectUpdateComment.projectId),
+        ),
+      )
+      .orderBy(asc(projectUpdateComment.createdAt), asc(projectUpdateComment.id));
+    const updateReactions = await tx
+      .select()
+      .from(projectUpdateReaction)
+      .where(
+        and(
+          eq(projectUpdateReaction.workspaceId, workspaceId),
+          projectVisibleTo(userId, projectUpdateReaction.projectId),
+        ),
+      )
+      .orderBy(asc(projectUpdateReaction.createdAt), asc(projectUpdateReaction.id));
+    const reactionsOf = (updateId: string, commentId: string | null) =>
+      updateReactions
+        .filter((row) => row.projectUpdateId === updateId && row.commentId === commentId)
+        .map((row) => ({ userId: row.userId, emoji: row.emoji, createdAt: iso(row.createdAt) }));
     const statuses = await tx
       .select()
       .from(teamStatus)
@@ -291,6 +318,7 @@ export class WorkspaceExportService {
             id: row.id,
             projectId: row.projectId,
             name: row.name,
+            description: row.description,
             targetDate: row.targetDate,
             createdAt: iso(row.createdAt),
           })),
@@ -330,6 +358,17 @@ export class WorkspaceExportService {
             body: row.body,
             createdAt: iso(row.createdAt),
             editedAt: row.editedAt ? iso(row.editedAt) : null,
+            comments: updateComments
+              .filter((comment) => comment.projectUpdateId === row.id)
+              .map((comment) => ({
+                id: comment.id,
+                authorId: comment.authorId,
+                body: comment.body,
+                createdAt: iso(comment.createdAt),
+                editedAt: comment.editedAt ? iso(comment.editedAt) : null,
+                reactions: reactionsOf(row.id, comment.id),
+              })),
+            reactions: reactionsOf(row.id, null),
           })),
         )}\n  ],`,
         '\n  "issues": [',
@@ -582,6 +621,7 @@ export class WorkspaceExportService {
         cycleId: row.cycleId && cycleIds.has(row.cycleId) ? row.cycleId : null,
         milestoneId: row.milestoneId,
         estimate: row.estimate,
+        completedAt: row.completedAt ? iso(row.completedAt) : null,
         slaStartedAt: row.slaStartedAt ? iso(row.slaStartedAt) : null,
         slaBreachesAt: row.slaBreachesAt ? iso(row.slaBreachesAt) : null,
         slaCompletedAt: row.slaCompletedAt ? iso(row.slaCompletedAt) : null,

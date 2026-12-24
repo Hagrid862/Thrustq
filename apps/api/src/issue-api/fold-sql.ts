@@ -57,10 +57,10 @@ export const issuesAmong = (issueIds: readonly string[], projectIds: readonly st
  * that row from the projects they can see. `offset 0` makes it a lookup of that row, never a read of every text that
  * has a word. With several conditions the description is decompressed once for all of them (`|| ''`), not once each.
  */
-export function ownTextWhere(conditions: readonly SQL[]): SQL {
+export function ownTextWhere(conditions: readonly SQL[], readsTwice = conditions.length > 1): SQL {
   const own = sql`${issueSearch.issueId} = ${issue.id}`;
   const all = sql.join([...conditions], sql` and `);
-  if (conditions.length === 1) return sql`exists (select 1 from ${issueSearch} where ${own} and ${all} offset 0)`;
+  if (!readsTwice) return sql`exists (select 1 from ${issueSearch} where ${own} and ${all} offset 0)`;
   return sql`exists (select 1 from (
       select ${issueSearch.title}, ${issueSearch.description} || '' as "description" from ${issueSearch}
       where ${own} offset 0

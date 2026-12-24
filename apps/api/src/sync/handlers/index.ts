@@ -76,6 +76,13 @@ import { projectArchive, projectCreate, projectRename, projectSetAccess, project
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
 import { projectSetOverview } from './project-overview.js';
 import { projectUpdateCreate, projectUpdateDelete, projectUpdateEdit } from './project-update.js';
+import {
+  projectUpdateCommentCreate,
+  projectUpdateCommentDelete,
+  projectUpdateCommentEdit,
+  projectUpdateReactionAdd,
+  projectUpdateReactionRemove,
+} from './project-update-comment.js';
 import { reactionAdd, reactionRemove } from './reaction.js';
 import {
   savedViewCreate,
@@ -231,6 +238,11 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'initiative_update.create': initiativeUpdateCreate,
   'initiative_update.edit': initiativeUpdateEdit,
   'initiative_update.delete': initiativeUpdateDelete,
+  'project_update_comment.create': projectUpdateCommentCreate,
+  'project_update_comment.edit': projectUpdateCommentEdit,
+  'project_update_comment.delete': projectUpdateCommentDelete,
+  'project_update_reaction.add': projectUpdateReactionAdd,
+  'project_update_reaction.remove': projectUpdateReactionRemove,
   'issue_template.create': issueTemplateCreate,
   'issue_template.update': issueTemplateUpdate,
   'issue_template.delete': issueTemplateDelete,

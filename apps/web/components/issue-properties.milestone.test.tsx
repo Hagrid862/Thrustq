@@ -28,6 +28,7 @@ function setup({ milestones, milestoneId = null }: { milestones: boolean; milest
     workspace_id: id('1'),
     project_id: issue.project_id,
     name: 'Alpha',
+    description: '',
     target_date: null,
     created_at: issue.created_at,
     updated_at: issue.created_at,

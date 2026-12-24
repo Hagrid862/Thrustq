@@ -14,7 +14,7 @@ import type { Dexie, EntityTable, Table } from 'dexie';
  * The `queue`, `meta` and `drafts` tables must keep their primary keys across versions, so an upgrade can keep them in
  * place: the queue and the drafts hold what the person wrote, which a schema change must not take.
  */
-export const LOCAL_SCHEMA_VERSION = 27;
+export const LOCAL_SCHEMA_VERSION = 28;
 
 /** Every Thrustq database name starts with it, so a full delete finds all of them. */
 export const LOCAL_DATABASE_PREFIX = 'thrustq';
@@ -39,6 +39,8 @@ export const ENTITY_INDEXES = {
   initiative: [],
   initiative_project: ['project_id'],
   initiative_update: [],
+  project_update_comment: ['project_id'],
+  project_update_reaction: ['project_id'],
   issue: ['project_id'],
   issue_alias: ['issue_id', 'project_id'],
   issue_label: ['issue_id'],

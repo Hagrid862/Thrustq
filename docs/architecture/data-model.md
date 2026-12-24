@@ -318,6 +318,7 @@ A step of a project, with a target date. Its progress is the share of its issues
 | `project_id` | `uuid` | FK `project`. Never changes |
 | `name` | `text` | 1 to 80 characters after trimming |
 | `target_date` | `date` | Null |
+| `description` | `text` | Default `''`. Markdown ([#775](https://github.com/Hagrid862/Thrustq/issues/775)) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 U `(id, project_id)`, the target of the foreign key from `issue`. Index `(project_id)`. Listed by target date (none last), then by `created_at`.
@@ -339,6 +340,37 @@ A note on how a project is going.
 
 Index `(project_id)`. A project's health is the health of its newest update.
 
+#### `project_update_comment`
+
+A comment on a project update ([#775](https://github.com/Hagrid862/Thrustq/issues/775)): one flat list per update, without Activity or notifications. Deleted for real.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. From the client |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `project_id` | `uuid` | FK `project`. The update's project |
+| `project_update_id` | `uuid` | FK `project_update` |
+| `author_id` | `uuid` | FK `user` |
+| `body` | `text` | Markdown, not empty |
+| `edited_at` | `timestamptz` | Null until the author changes it |
+| `created_at` | `timestamptz` | |
+
+#### `project_update_reaction`
+
+One person's one emoji on a project update or on one of its comments.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. From the client |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `project_id` | `uuid` | FK `project`. The update's project |
+| `project_update_id` | `uuid` | FK `project_update` |
+| `comment_id` | `uuid` | Null for a reaction on the update itself. FK `project_update_comment` |
+| `user_id` | `uuid` | FK `user` |
+| `emoji` | `text` | One emoji |
+| `created_at` | `timestamptz` | |
+
+One per person, emoji and target: unique on the update for reactions without a comment, and on the comment for those with one.
 #### `initiative`, `initiative_project`, `initiative_update`
 
 A goal of the workspace that groups projects ([initiatives](../product/initiatives.md), #709).
@@ -388,6 +420,7 @@ U `(id, workspace_id)`. Index `(workspace_id)`.
 | `sla_started_at`, `sla_breaches_at`, `sla_completed_at` | `timestamptz` | Null. The issue's [SLA](../product/triage.md#sla-rules), written by the `issue_triage_sla` trigger from the rules of the team that owns it (#708) |
 | `snoozed_until` | `timestamptz` | Null. Set while an issue in triage is snoozed; the same trigger clears it outside triage |
 | `snoozed_by`, `sla_risk_noticed_for`, `sla_breach_noticed_for` | `uuid`, `timestamptz`, `timestamptz` | Null. Server only, for the `notification.triage` job: who snoozed, until they are told it is back, and the SLA deadline each notice was made for |
+| `completed_at` | `timestamptz` | Null unless `status` is `done`: when it last became so. The `issue_completed_at` trigger writes it for every writer ([#775](https://github.com/Hagrid862/Thrustq/issues/775)); issues done before it got the time of their last change to Done in Activity, else `created_at` |
 | `deleted_at`, `deleted_by` | `timestamptz`, `uuid` | Null. Set while the issue is in the trash; FK `user`. Not sent to clients |
 | `detached_parent_id` | `uuid` | Null. The parent a sub-issue had before that parent was deleted, so a restore can link them again. No foreign key; the purge clears it. Not sent to clients |
 | `created_at`, `updated_at` | `timestamptz` | |
@@ -436,12 +469,13 @@ A preset of an issue and its sub-issues (#703), of the workspace or of one team.
 | `name` | `text` | 1–80 |
 | `title`, `description` | `text` | The preset title (may be empty) and description, with the issue's limits |
 | `status`, `priority` | `text` | Null presets nothing |
+| `status_id` | `uuid` | Null. FK `team_status`, `ON DELETE SET NULL`. A status of the template's team inside `status` ([#775](https://github.com/Hagrid862/Thrustq/issues/775)); deleting a status moves it with the issues |
 | `assignee_id` | `uuid` | Null. FK `user` |
 | `label_ids` | `uuid[]` | No foreign keys: the server stores labels as `issue.create` puts them on an issue (no group, one of each group), and `label.merge` and `label.delete` rewrite them, on sub-issues too |
 | `project_id` | `uuid` | Null. FK `project`. A project of the team; only a team template has one |
 | `due_in_days` | `integer` | Null. The issue is due this many days after it is made (0–365) |
 | `estimate` | `smallint` | Null. 1–100 (check). Used where the scale of the issue's team has it, else left out, so changing a scale never blocks a template |
-| `sub_issues` | `jsonb` | At most 20 of `{ title, description, status, priority, estimate, assignee_id, label_ids }` |
+| `sub_issues` | `jsonb` | At most 20 of `{ title, description, status, status_id?, priority, estimate, assignee_id, label_ids }` |
 | `repeat_unit`, `repeat_every`, `repeat_from` | `text`, `integer`, `date` | The schedule, or all null: every 1–99 days, weeks, months or years from a day, 1970 or later. Needs `project_id` |
 | `repeat_next` | `date` | The day of the next issue (UTC). Set with the schedule |
 | `repeat_last` | `date` | Null. The day the job last made one |
@@ -718,6 +752,12 @@ Added by [#706](https://github.com/Hagrid862/Thrustq/issues/706). No migration (
 - **Groups.** `groups: [{ match, conditions, groups? }]` beside the conditions of the outermost level: three levels in all, at most 10 groups and 20 conditions over all levels. A group counts as one condition of the level it is in; a group with nothing in it is left out.
 - **Custom ranges.** `due_date`, `created` and `updated` also take `from..to` (`2026-01-01..2026-01-31`, both days included, either side may be open). The days of `created` and `updated` are read in the viewer's time zone, which is not stored.
 - **Fields.** `team` (the team of the issue's project), `milestone` and `parent` (ids; `is_empty` is none) and `relation`: `blocked`, `blocking`, `related`, `duplicate`, `has_sub_issues`, several of which an issue can be at once; `is_empty` is none of them. "Blocked" and "blocking" count open issues only, like the blocked mark; only issues the viewer can see count at the other end.
+- **Fields added by [#775](https://github.com/Hagrid862/Thrustq/issues/775).**
+  - `team_status`: ids of team statuses; `is_empty` is an issue without one.
+  - `estimate`: the numbers as text (`"3"`), whatever the scale calls them; `is_empty` is no estimate.
+  - `subscriber`: only `me`, the person reading the filter: their own subscribe or unsubscribe, and without one whether they created the issue, are its assignee or commented on it. Other people's subscriptions are not in anyone's copy, so there is no value for them.
+  - `content`: texts looked for in the title and the first 50,000 characters of the description, ignoring case and accents; any of them matches, and `is_none_of` none of them. `is_empty` is an issue without a description.
+  - `completed`: the age windows and custom ranges of `created`, on `completed_at`; `is_empty` is an issue that is not done.
 - **Which version is written.** `normalizeIssueFilter` writes v2 whenever v2 can say the filter, so a view that uses nothing new reads the same in every client, and a client from before #706 is not affected. A v3 view reads as `filters: {}` in such a client (see above): it shows the view unfiltered until it is reloaded, and keeps the stored filters unless the person presses "Update view" there.
 
 The layout remembered per project, the last-used project of quick create and the collapsed filter sections are per browser in the MVP, not in the database. The saved group collapse state ([#41](group-collapse-state.md)) has its own table, [`group_collapse`](#group_collapse) (post-MVP, #449).
@@ -1245,7 +1285,7 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | --- | --- | --- | --- |
 | **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label`, `git_settings`, `initiative`, `initiative_update`, `issue_template` of the workspace, `document` of the workspace with its `document_comment` rows | Every current member. A guest gets no initiative, no initiative update, no workspace template and no document of the workspace, and only the `user` and `workspace_member` rows of the people they may know of ([permissions](permissions.md#guests-and-people)) |
 | **Team** | `team_id` | `team`, `team_member`, `team_status`, `cycle`, `issue_template` of the team that names no project, `document` of the team with its comments | People who can see the team (`visible_team`) |
-| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, `initiative_project` (so only who sees a project learns that an initiative holds it), and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link`, `issue_template` that names the project, `document` of the project with its comments | People who can see the project; a guest gets no `initiative_project`. For rows under an issue, the project is the issue's **current** project |
+| **Project** | `project_id` | `project`, `project_member`, `milestone`, `project_update`, `project_update_comment`, `project_update_reaction`, `initiative_project` (so only who sees a project learns that an initiative holds it), and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `reaction`, `activity_event`, `issue_git_link`, `issue_template` that names the project, `document` of the project with its comments | People who can see the project; a guest gets no `initiative_project`. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
 | **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `favorite`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 | **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |

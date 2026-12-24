@@ -1143,6 +1143,78 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
         : null;
     },
   ],
+  // Comments and reactions on project updates (#775).
+  [
+    3,
+    (p, userId) => {
+      const target = p.inProjectFor(userId, p.world.rows.project_update);
+      return target
+        ? {
+            name: 'project_update_comment.create',
+            args: { id: p.rng.uuid7(), project_update_id: target.id, body: `C ${p.rng.hex(6)}` },
+          }
+        : null;
+    },
+  ],
+  [
+    3,
+    (p, userId) => {
+      const target = p.inProjectFor(userId, p.world.rows.project_update_comment);
+      return target
+        ? {
+            // Only the author edits one.
+            userId: p.asOwner(target.author_id, userId),
+            name: 'project_update_comment.edit',
+            args: { comment_id: target.id, body: `Edited ${p.rng.hex(6)}` },
+          }
+        : null;
+    },
+  ],
+  [
+    2,
+    (p, userId) => {
+      const target = p.inProjectFor(userId, p.world.rows.project_update_comment);
+      return target
+        ? {
+            userId: p.asOwner(target.author_id, userId),
+            name: 'project_update_comment.delete',
+            args: { comment_id: target.id },
+          }
+        : null;
+    },
+  ],
+  [
+    5,
+    (p, userId) => {
+      const target = p.inProjectFor(userId, p.world.rows.project_update);
+      if (!target) return null;
+      const comment = p.rng.maybePick(
+        p.world.rows.project_update_comment.filter((row) => row.project_update_id === target.id),
+      );
+      return {
+        name: 'project_update_reaction.add',
+        args: {
+          id: p.rng.uuid7(),
+          project_update_id: target.id,
+          comment_id: comment && p.rng.chance(0.6) ? comment.id : null,
+          emoji: p.rng.pick(['👍', '🎉'] as const),
+        },
+      };
+    },
+  ],
+  [
+    4,
+    (p, userId) => {
+      const target = p.inProjectFor(userId, p.world.rows.project_update_reaction);
+      if (!target) return null;
+      const { project_update_id, comment_id, emoji } = target;
+      return {
+        userId: p.asOwner(target.user_id, userId),
+        name: 'project_update_reaction.remove',
+        args: { project_update_id, comment_id, emoji },
+      };
+    },
+  ],
   // Issue templates (#703): one's scope follows the project it names, so updates move rows between scopes.
   [
     4,

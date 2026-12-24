@@ -63,6 +63,8 @@ function purgeScopes(tx: StoreTransaction, purge: PullChanges['purge']): void {
     deleteWhere(tx, 'project_update', inProject);
     deleteWhere(tx, 'initiative_project', inProject);
     deleteDocuments(tx, inProject);
+    deleteWhere(tx, 'project_update_comment', inProject);
+    deleteWhere(tx, 'project_update_reaction', inProject);
     for (const id of projects) tx.deleteConfirmed('project', id);
     deleteWhere(tx, 'activity_event_ref', inProject);
     deleteWhere(tx, 'issue_alias', inProject);

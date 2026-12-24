@@ -33,6 +33,7 @@ const milestone: SyncRow<'milestone'> = {
   workspace_id: WORKSPACE,
   project_id: WEBSITE,
   name: 'Alpha',
+  description: '',
   target_date: '2026-12-31',
   created_at: at,
   updated_at: at,

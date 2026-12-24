@@ -58,6 +58,15 @@ describe('the dangling rule', () => {
     expect(anchorsOf(entry('m', 'label.update', { label_id: 'l', parent_id: 'group' }))).toEqual([]);
   });
 
+  it('keeps a new issue whose milestone is gone: the server makes it without one (#775)', () => {
+    const create = entry('1', 'issue.create', { id: NEW_ISSUE, project_id: PROJECT, milestone_id: 'gone' });
+    expect(findDangling([create], (anchor) => anchor.id === PROJECT)).toEqual([]);
+    expect(anchorsOf(entry('m', 'issue.set_milestone', { issue_id: ISSUE, milestone_id: 'ms' }))).toEqual([
+      { entity: 'issue', id: ISSUE },
+      { entity: 'milestone', id: 'ms' },
+    ]);
+  });
+
   it('collects what an entry creates, the default project of a team included', () => {
     expect(createdIds(entry('m', 'team.create', { id: 't', default_project: { id: 'dp', prefix: 'X' } }))).toEqual([
       't',

@@ -1,7 +1,7 @@
 import { DEFAULT_DISPLAY_OPTIONS } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import { BEN, WEB } from '../local-db/testing';
-import { ISSUE, issueStore } from '../store/issue-fixture';
+import { ISSUE, issueRows, issueStore } from '../store/issue-fixture';
 import { LOGIN, listStore, OPS_TASK } from '../store/list-fixture';
 import { Query } from '../store/query';
 import { parseCsv } from './csv';
@@ -21,6 +21,18 @@ describe('issuesCsv', () => {
       Assignee: 'Ben',
       Labels: 'Bug',
     });
+  });
+
+  it('gives an issue without a number yet no ID, and none as its sub-issue’s parent', () => {
+    const store = issueStore();
+    const row = store.row('issue', ISSUE);
+    if (!row) throw new Error('No issue');
+    const child = { ...row, id: 'child', number: 43, parent_id: ISSUE };
+    store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue: [{ ...row, number: 0 }, child] }));
+    const lines = parseCsv(issuesCsv(new Query(store), [ISSUE, 'child'])) ?? [];
+    const column = (name: string) => lines.slice(1).map((line) => line[EXPORT_COLUMNS.indexOf(name)]);
+    expect(column('ID')).toEqual(['', 'WEB-43']);
+    expect(column('Parent')).toEqual(['', '']);
   });
 
   it('has no line for an issue that is not in the copy', () => {

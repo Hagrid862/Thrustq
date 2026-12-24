@@ -23,6 +23,36 @@ describe('guardCell', () => {
     expect(unguardCell(guardCell('\t=1'))).toBe('\t=1');
   });
 
+  it.each(["'+' button", "'@here' does nothing", "  '@types/node': 22", "a;'=b", "''=1", "\t'=1"])(
+    'gives %j back as it was written, quote and all',
+    (value) => {
+      expect(unguardCell(guardCell(value))).toBe(value);
+    },
+  );
+
+  it('gives back any mix of quotes, separators and formula characters', () => {
+    const alphabet = ["'", '"', ' ', ';', '\t', '\n', '=', '+', '-', '@', '(', 'a'];
+    let seed = 1;
+    const next = (below: number) => {
+      seed = (seed * 48_271) % 2_147_483_647;
+      return seed % below;
+    };
+    for (let at = 0; at < 5000; at++) {
+      const value = Array.from({ length: next(12) }, () => alphabet[next(alphabet.length)]).join('');
+      const guarded = guardCell(value);
+      expect(unguardCell(guarded)).toBe(value);
+      // No cell that a `;` or tab spreadsheet would cut out of it starts with `=` or `@`.
+      expect(guarded).not.toMatch(/(?:^|[;\t\r\n][ "]*)[=@]/);
+    }
+  });
+
+  it('takes no quadratic time on a long run of separators', () => {
+    for (const run of ['\t', '\t-', ';+', ';  "']) {
+      const value = run.repeat(100_000);
+      expect(unguardCell(guardCell(value))).toBe(value);
+    }
+  });
+
   it('leaves ordinary text alone, a Markdown list too', () => {
     for (const value of ['Fix the login', 'Shopping:\n- milk\n- bread', "'quoted'", '2 = 2', '']) {
       expect(guardCell(value)).toBe(value);

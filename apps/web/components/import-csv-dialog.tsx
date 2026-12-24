@@ -2,7 +2,7 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { type IssueStatus, issueStatusSchema, type SyncRow } from '@thrustq/shared';
-import { type ChangeEvent, type RefObject, useMemo, useState } from 'react';
+import { type ChangeEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type CsvFile,
   guessMapping,
@@ -63,8 +63,8 @@ function leftLines({ left }: ImportPlan): string[] {
 
 /**
  * "Import CSV" (#712, docs/guides/csv.md): choose a file, check which column is what, and make its issues in the
- * project. The issues are ordinary `issue.create` mutations, so the server checks each like one made by hand, and the
- * import works offline.
+ * project. The issues are ordinary `issue.create` mutations, so the server checks each like one made by hand, and an
+ * import that makes no new label works offline.
  */
 export function ImportCsvDialog({ open, onOpenChange, project, returnFocus }: ImportCsvDialogProps) {
   return (
@@ -96,7 +96,15 @@ export function ImportCsvDialog({ open, onOpenChange, project, returnFocus }: Im
 function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['project']; onClose: () => void }) {
   const store = useStore();
   const engine = useSyncEngine();
-  const { canEdit } = useConnectionGuard();
+  const { canEdit, online } = useConnectionGuard();
+  // Closed while the new labels are on their way: the issues are not made.
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
   const [file, setFile] = useState<CsvFile | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [mapping, setMapping] = useState<Mapping | null>(null);
@@ -132,10 +140,12 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
     }
     let read: ReturnType<typeof readCsv>;
     try {
-      read = readCsv(await chosen.text());
+      // Not `text()`: it turns the letters of a file in another encoding into "\uFFFD" without a word.
+      read = readCsv(new TextDecoder('utf-8', { fatal: true }).decode(await chosen.arrayBuffer()));
     } catch (error) {
-      safeReportError(error);
-      read = { error: 'The file couldn’t be read.' };
+      // A `TypeError` is the decoder's: the file is not UTF-8.
+      if (!(error instanceof TypeError)) safeReportError(error);
+      read = { error: 'The file couldn’t be read. Save it as “CSV UTF-8” and choose it again.' };
     }
     if ('error' in read) {
       setProblem(read.error);
@@ -145,26 +155,53 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
     setMapping(guessMapping(read.headers));
   };
 
+  // `label.create` is online-only, and a refused one would take every issue that asks for the label with it.
+  const needsConnection = !online && plan !== null && plan.newLabels.length > 0;
+
   const run = async () => {
-    if (!engine || !canEdit || busy || !file || !mapping) return;
+    if (!engine || !canEdit || busy || needsConnection || !file || !mapping) return;
+    // The project may have been archived or lost since the dialog opened.
+    const now = new Query(store).row('project', project.id);
+    if (!now || now.archived_at) {
+      setProblem('This project takes no new issues now.');
+      return;
+    }
     setBusy(true);
+    setProblem(null);
     const context = contextNow();
     const planned = planImport(file, mapping, choices, context);
     const requests = importRequests(planned, project.id, context.labels, () => uuid7());
-    try {
-      const handles = await engine.mutateMany(requests);
-      // Claimed before the first push answer: one notice for the import, not one for each refused issue.
+    const labelCount = planned.newLabels.length;
+    // Claimed before the first push answer: one notice for the import, not one for each refused change.
+    const send = async (part: typeof requests) => {
+      const handles = await engine.mutateMany(part);
       const release = claimRollbackNotices(handles.map(({ mutationId }) => mutationId));
+      const refused = Promise.all(handles.map((handle) => handle.settled)).then((outcomes) => {
+        release();
+        return outcomes.filter(({ status }) => status === 'rejected' || status === 'dropped').length;
+      });
+      return { refused };
+    };
+    try {
+      // The new labels first: the issues are sent only once the server has them.
+      if (labelCount > 0) {
+        const refused = await (await send(requests.slice(0, labelCount))).refused;
+        if (closed.current) {
+          toast('Import canceled. No issues were made.');
+          return;
+        }
+        if (refused > 0) {
+          setBusy(false);
+          setProblem('A new label couldn’t be made, so no issues were. Press Import to try again.');
+          return;
+        }
+      }
+      const { refused } = await send(requests.slice(labelCount));
       toast(`Imported ${count(planned.issues.length, 'issue')}`);
       onClose();
-      void Promise.all(handles.map((handle) => handle.settled)).then((outcomes) => {
-        release();
-        const refused = outcomes.filter(
-          (outcome, index) =>
-            requests[index]?.name === 'issue.create' && (outcome.status === 'rejected' || outcome.status === 'dropped'),
-        ).length;
-        if (refused > 0) {
-          toast(`${refused} of ${count(planned.issues.length, 'imported issue')} couldn’t be saved.`, {
+      void refused.then((number) => {
+        if (number > 0) {
+          toast(`${number} of ${count(planned.issues.length, 'imported issue')} couldn’t be saved.`, {
             kind: 'rollback',
           });
         }
@@ -242,6 +279,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
             {count(plan.issues.length, 'issue')}
             {plan.newLabels.length > 0 && ` and ${count(plan.newLabels.length, 'new label')}`} will be made.
           </p>
+          {needsConnection && <p>New labels need a connection. Go online, or leave the Labels column out.</p>}
           {leftLines(plan).map((line) => (
             <p key={line}>{line}</p>
           ))}
@@ -253,7 +291,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
         </Button>
         <Button
           type="submit"
-          aria-disabled={ready && canEdit && !busy ? undefined : true}
+          aria-disabled={ready && canEdit && !busy && !needsConnection ? undefined : true}
           aria-busy={busy || undefined}
         >
           {ready ? `Import ${count(plan.issues.length, 'issue')}` : 'Import'}

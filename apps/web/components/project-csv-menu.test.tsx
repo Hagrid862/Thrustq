@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 const project = issueRows.project.find((row) => row.id === WEB) as (typeof issueRows.project)[number];
-const open = (archived = false) =>
+const open = (archived = false, online = true) =>
   openBulk(
     [issue(1)],
     <ProjectCsvMenu
@@ -27,6 +27,7 @@ const open = (archived = false) =>
         filters: { match: 'all', conditions: [] } as never,
       }}
     />,
+    { online },
   );
 
 type User = Awaited<ReturnType<typeof open>>['user'];
@@ -80,8 +81,8 @@ describe('the project’s CSV menu', () => {
     await user.click(dialog.getByRole('button', { name: 'Import 1 issue' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await waitFor(() => expect(server.requests).toHaveLength(1));
-    expect(server.requests[0]).toHaveLength(2);
+    // The new label first, then the issue.
+    await waitFor(() => expect(server.requests.map((request) => request.length)).toEqual([1, 1]));
     const made = [...store.rows('issue')].find((row) => row.title === 'From a file');
     expect(made).toMatchObject({ project_id: WEB, status: 'in_review' });
     expect([...store.rows('issue_label')].some((link) => link.issue_id === made?.id && link.label_id === BUG)).toBe(
@@ -97,6 +98,50 @@ describe('the project’s CSV menu', () => {
     await user.upload(dialog.getByLabelText('CSV file'), new File(['Title\n"open'], 'x.csv', { type: 'text/csv' }));
     expect(await dialog.findByText(/never closed/)).toBeDefined();
     expect(dialog.getByRole('button', { name: 'Import' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  const upload = async (user: User, content: BlobPart) => {
+    await choose(user, 'Import CSV');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Import CSV' }));
+    await user.upload(dialog.getByLabelText('CSV file'), new File([content], 'x.csv', { type: 'text/csv' }));
+    return dialog;
+  };
+
+  it('refuses a file that is not UTF-8 instead of mangling its letters', async () => {
+    const { user } = await open();
+    // "Title\nZ\xF3" as Excel writes it in Windows-1250.
+    const dialog = await upload(user, new Uint8Array([84, 105, 116, 108, 101, 10, 90, 0xf3]));
+    expect(await dialog.findByText(/CSV UTF-8/)).toBeDefined();
+    expect(dialog.getByRole('button', { name: 'Import' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('makes no issue when a new label is refused', async () => {
+    const { user, store, server } = await open();
+    const send = server.send;
+    server.send = async (request, signal) => {
+      for (const { mutation_id, name } of request.mutations) {
+        if (name === 'label.create') server.rejectWith.set(mutation_id, 'label_name_taken');
+      }
+      return send(request, signal);
+    };
+    const dialog = await upload(user, 'Title,Labels\nFrom a file,Fresh');
+    await user.click(await dialog.findByRole('button', { name: 'Import 1 issue' }));
+
+    expect(await dialog.findByText(/label couldn’t be made/)).toBeDefined();
+    // The label only.
+    expect(server.requests.flat()).toHaveLength(1);
+    expect([...store.rows('issue')].map((row) => row.title)).toEqual(['Task 1']);
+  });
+
+  it('needs a connection only when the import makes new labels', async () => {
+    const { user } = await open(false, false);
+    const dialog = await upload(user, 'Title,Labels\nFrom a file,Fresh');
+    expect(await dialog.findByText(/need a connection/)).toBeDefined();
+    const button = dialog.getByRole('button', { name: 'Import 1 issue' });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+
+    await user.selectOptions(dialog.getByLabelText('Labels'), '');
+    expect(button.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('offers no import in an archived project', async () => {

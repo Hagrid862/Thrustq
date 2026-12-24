@@ -182,11 +182,14 @@ function cut(value: string, max: number): string {
 /** Text the server stores: no U+0000 and no half of a character. */
 const storable = (value: string) => value.replaceAll('\u0000', '').toWellFormed();
 
-function labelOfText(text: string): { name: string; color: LabelColor } | null {
-  const trello = /^(.*?)\s*\(([a-z]+)(?:_(?:light|dark))?\)$/i.exec(text.trim());
+function labelOfText(text: string, known: ReadonlyMap<string, unknown>): { name: string; color: LabelColor } | null {
+  // Spaces first: the Trello pattern takes quadratic time on a long run of them.
+  const clean = text.replace(/\s+/g, ' ').trim();
+  // A label that is there under the whole text, such as `Priority (Blue)`, is that one and no Trello colour.
+  const trello = known.has(clean.toLowerCase()) ? null : /^(.*?)\s*\(([a-z]+)(?:_(?:light|dark))?\)$/i.exec(clean);
   const colorName = (trello?.[2] ?? '').toLowerCase();
   const color = Object.hasOwn(TRELLO_COLORS, colorName) ? TRELLO_COLORS[colorName] : undefined;
-  const name = cut((color ? (trello?.[1] ?? '') : text).replace(/\s+/g, ' ').trim(), LABEL_NAME_MAX).trim();
+  const name = cut(color ? (trello?.[1] ?? '') : clean, LABEL_NAME_MAX).trim();
   return name ? { name, color: color ?? 'blue' } : null;
 }
 
@@ -228,11 +231,20 @@ export type ImportPlan = {
   };
 };
 
+/**
+ * A cell as it is meant. Only a Thrustq export has its `'` guards taken off: in any other file a leading quote is part
+ * of the text.
+ */
+function cellsOf({ headers }: CsvFile): (value: string) => string {
+  return headers.includes('ID') && headers.includes('Title') ? unguardCell : (value) => value;
+}
+
 /** The values of the status column, each once, as they are written. Empty when there are too many to choose for. */
 export function statusValues(file: CsvFile, mapping: Mapping): string[] {
   if (mapping.status === null) return [];
   const column = mapping.status;
-  const values = [...new Set(file.rows.map((row) => unguardCell(row[column] ?? '').trim()).filter(Boolean))];
+  const cell = cellsOf(file);
+  const values = [...new Set(file.rows.map((row) => cell(row[column] ?? '').trim()).filter(Boolean))];
   return values.length > MAX_STATUS_VALUES ? [] : values;
 }
 
@@ -274,9 +286,10 @@ export function planImport(
   };
   const known = new Map(context.labels.map((label) => [label.name.toLowerCase(), label]));
   const newLabels = new Map<string, { name: string; color: LabelColor }>();
+  const cell = cellsOf(file);
 
   const read = file.rows.flatMap((row) => {
-    const at = (column: number | null) => (column === null ? '' : unguardCell(row[column] ?? '').trim());
+    const at = (column: number | null) => (column === null ? '' : cell(row[column] ?? '').trim());
     if (/^(true|yes|1)$/i.test(at(archived))) {
       left.archived++;
       return [];
@@ -287,12 +300,13 @@ export function planImport(
       return [];
     }
     const title = cut(whole, ISSUE_TITLE_MAX_LENGTH).trim();
-    const text = storable(mapping.description === null ? '' : unguardCell(row[mapping.description] ?? ''));
+    const text = storable(mapping.description === null ? '' : cell(row[mapping.description] ?? ''));
     const description = cut(text, MARKDOWN_MAX_LENGTH);
     if (title !== whole || description !== text) left.shortened++;
 
     const statusText = at(mapping.status);
-    const isComplete = at(completed) !== '' && !/^(false|no|0)$/i.test(at(completed));
+    // A yes or a date (Asana): "Not yet", "N" or "0%" in somebody's own column is neither.
+    const isComplete = /^(true|yes|1)$|^\d+[-/.]\d|\d{4}/i.test(at(completed));
     const status = isComplete ? 'done' : statusOf(statusText, choices);
 
     const assigneeText = at(mapping.assignee);
@@ -312,7 +326,7 @@ export function planImport(
 
     const labels: string[] = [];
     for (const part of at(mapping.labels).split(',')) {
-      const label = labelOfText(storable(part));
+      const label = labelOfText(storable(part), known);
       if (!label) continue;
       const key = label.name.toLowerCase();
       if (labels.includes(key)) continue;

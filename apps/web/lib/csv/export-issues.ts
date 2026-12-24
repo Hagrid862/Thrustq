@@ -3,7 +3,7 @@
  * only what the person may see, and the rows are the ones the page lists, so the file can't say more than the screen.
  * Loaded when the person asks for the file, never in a page's first load.
  */
-import { cycleLabel, estimateLabel, type SyncRow } from '@thrustq/shared';
+import { cycleLabel, estimateLabel, hasIssueNumber, type SyncRow } from '@thrustq/shared';
 import { priorityNames } from '../../components/priority-icon';
 import { statusNames } from '../../components/status-icon';
 import { type DisplayGroupsInput, selectDisplayGroups } from '../display/groups';
@@ -37,7 +37,8 @@ export function viewIssueIds(query: Query, input: DisplayGroupsInput): string[] 
 export function issuesCsv(query: Query, issueIds: readonly string[]): string {
   const keyOf = (issue: SyncRow<'issue'> | undefined) => {
     const project = issue && query.row('project', issue.project_id);
-    return issue && project ? issueKey(project.prefix, issue) : '';
+    // An issue made offline has no number yet: no ID is better than a `WEB-?` that several issues share.
+    return issue && project && hasIssueNumber(issue) ? issueKey(project.prefix, issue) : '';
   };
   const rows = issueIds.flatMap((id) => {
     const issue = query.row('issue', id);

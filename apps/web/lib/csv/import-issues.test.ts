@@ -94,6 +94,25 @@ describe('planImport', () => {
     expect(made.left.estimates).toBe(1);
   });
 
+  it('keeps the leading quotes of a file that is not Thrustq’s', () => {
+    const made = plan("Task ID,Name,Notes\n1,'@here' does nothing,'+1");
+    expect(made.issues).toMatchObject([{ title: "'@here' does nothing", description: "'+1" }]);
+  });
+
+  it('is Done by a completed column only when it holds a yes or a date', () => {
+    const values = ['yes', 'TRUE', '1', '2026-05-04', '5/4/2026', 'May 4, 2026', 'no', 'N', '0%', 'Not yet', ''];
+    const made = plan(`Title,Completed\n${values.map((value) => `a,"${value}"`).join('\n')}`);
+    expect(made.issues.map((issue) => issue.status === 'done')).toEqual(values.map((_, at) => at < 6));
+  });
+
+  it('takes a label that is there under the whole text before it reads a Trello colour', () => {
+    const labels = [{ ...(context.labels[0] as (typeof context.labels)[number]), name: 'Priority (Blue)' }];
+    const read = file('Title,Labels\na,priority   (blue)');
+    const made = planImport(read, guessMapping(read.headers), {}, { ...context, labels });
+    expect(made.newLabels).toEqual([]);
+    expect(made.issues[0]?.labels).toEqual(['priority (blue)']);
+  });
+
   it('keeps one level of sub-issues', () => {
     const made = plan('ID,Title,Parent\n1,A,\n2,B,1\n3,C,2\n4,D,4');
     expect(made.issues.map((issue) => issue.parent)).toEqual([null, 0, null, null]);

@@ -3,15 +3,19 @@
  * writer's cells can never be run as a formula by the spreadsheet that opens the file.
  */
 
-/** A spreadsheet reads a cell that starts with one of these as a formula. The full-width forms count too. */
-const STARTS_A_FORMULA = /^[=+\-@\t\r＝＋－＠]/;
+/**
+ * A spreadsheet reads a cell that starts with one of these as a formula. The full-width forms count too. A text that
+ * already has `'` before one gets one more, so taking one off gives back exactly what was written.
+ */
+const STARTS_A_FORMULA = /^'*[=+\-@\t\r＝＋－＠]/;
 /**
  * A spreadsheet set to `;` as its separator splits inside our quoted text, at a `;`, a tab or a line break, and reads
- * what follows as a cell of its own. `=` and `@` are guarded there; `+` and `-` only when the line could call something,
- * so the "- " of a Markdown list stays as it is.
+ * what follows as a cell of its own. `=` and `@` are guarded there; `+` and `-` only when that cell could call
+ * something, so the "- " of a Markdown list stays as it is. Both look no further than the next separator: a long run of
+ * them must not take quadratic time.
  */
-const FORMULA_INSIDE = /([;\t\r\n][ \t"]*)(?=[=@＝＠]|[+\-＋－][^\r\n]*[(|!])/g;
-const GUARD_INSIDE = /([;\t\r\n][ \t"]*)'(?=[=@＝＠+\-＋－])/g;
+const FORMULA_INSIDE = /([;\t\r\n][ "]*)(?='*(?:[=@＝＠]|[+\-＋－][^;\t\r\n(|!]*[(|!]))/g;
+const GUARD_INSIDE = /([;\t\r\n][ "]*)'(?='*(?:[=@＝＠]|[+\-＋－][^;\t\r\n(|!]*[(|!]))/g;
 
 /** The cell with a `'` wherever a spreadsheet would start a formula. */
 export function guardCell(value: string): string {

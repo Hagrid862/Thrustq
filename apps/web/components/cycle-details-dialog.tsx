@@ -2,7 +2,7 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { cycleLabel, isWorkspaceAdmin, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { cycleRange, cycleStage, shortDate, todayOf } from '../lib/cycle/cycles';
 import { capacityUsed, type Velocity } from '../lib/cycle/history';
@@ -29,9 +29,18 @@ type Props = {
  * description is written, by an owner or admin and while online.
  */
 export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
+  /** Whether the description holds text that isn't saved. */
+  const unsaved = useRef(false);
   return (
-    // A click beside it must not drop a description being written.
-    <Dialog.Root open={open} onOpenChange={onOpenChange} disablePointerDismissal>
+    // Neither a click beside it nor `Esc` may drop a description being written.
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next, details) => {
+        if (!next && details.reason === 'escape-key' && unsaved.current) details.cancel();
+        else onOpenChange(next);
+      }}
+      disablePointerDismissal
+    >
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
         <Dialog.Popup
@@ -43,7 +52,7 @@ export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
-          <Details cycle={cycle} />
+          <Details cycle={cycle} unsaved={unsaved} />
           <div className="mt-24 flex justify-end">
             <Button onClick={() => onOpenChange(false)}>Close</Button>
           </div>
@@ -72,7 +81,7 @@ function capacityNote(scope: number, velocity: Velocity): string {
   return used === null ? `from the ${over}` : `${used}% used, from the ${over}`;
 }
 
-function Details({ cycle }: { cycle: SyncRow<'cycle'> }) {
+function Details({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: RefObject<boolean> }) {
   const viewerId = useSyncIdentity()?.userId;
   const today = todayOf(useNow());
   const stage = cycleStage(cycle, today);
@@ -117,7 +126,7 @@ function Details({ cycle }: { cycle: SyncRow<'cycle'> }) {
           )}
         </>
       )}
-      <Description cycle={cycle} />
+      <Description cycle={cycle} unsaved={unsaved} />
     </div>
   );
 }
@@ -125,7 +134,7 @@ function Details({ cycle }: { cycle: SyncRow<'cycle'> }) {
 const focusOnMount = (field: HTMLTextAreaElement | null) => field?.focus();
 
 /** The cycle's description: read as Markdown, edited by an owner or admin behind "Edit" and saved with "Save". */
-function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
+function Description({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: RefObject<boolean> }) {
   const engine = useSyncEngine();
   const viewerId = useSyncIdentity()?.userId;
   const manages = isWorkspaceAdmin(useWorkspaceRole(viewerId));
@@ -138,6 +147,7 @@ function Description({ cycle }: { cycle: SyncRow<'cycle'> }) {
   const [error, setError] = useState<string>();
   /** The text just saved, until the pull brings it. */
   const [saved, setSaved] = useState<{ text: string; replaces: string } | null>(null);
+  unsaved.current = draft !== null && draft !== base;
   const editButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   // "Save" and "Cancel" go away with the editor: focus goes back to "Edit" once it is drawn again.

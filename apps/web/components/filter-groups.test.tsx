@@ -76,6 +76,28 @@ describe('the filter groups dialog', () => {
     expect(rowTitles().length).toBeGreaterThan(2);
   });
 
+  it('keeps the text typed for “Contains” when its popover is closed without Enter', async () => {
+    const user = open();
+    await user.click(toggle());
+    await user.click(within(panel()).getByRole('button', { name: 'Add filter group' }));
+    await screen.findByRole('dialog', { name: 'Filter groups' });
+    fireEvent.change(within(dialog()).getByRole('combobox', { name: 'Group 1, condition 1: field' }), {
+      target: { value: 'content' },
+    });
+    const type = async (text: string) => {
+      await user.click(within(dialog()).getByRole('button', { name: / values:/ }));
+      await user.type(await screen.findByRole('textbox', { name: 'Title or description contains' }), text);
+    };
+    await type('rotate');
+    await user.keyboard('{Escape}');
+    expect(within(dialog()).getByRole('button', { name: / values: rotate$/ })).toBeTruthy();
+    // Straight to “Apply”, with the popover still open.
+    await type('login');
+    // (The open popover hides the rest from the accessibility tree; a pointer still reaches it.)
+    await user.click(screen.getByRole('button', { name: 'Apply', hidden: true }));
+    expect(new URLSearchParams(window.location.search).get('g')).toContain('["rotate","login"]');
+  });
+
   it('opens with the groups of the address, and Cancel keeps them', async () => {
     const group = {
       match: 'all',

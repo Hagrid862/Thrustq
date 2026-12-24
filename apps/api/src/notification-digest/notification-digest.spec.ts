@@ -13,6 +13,8 @@ import { MailService } from '../mail/mail.service.js';
 import { MailDeliveryError } from '../mail/mail-transport.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createDocument,
+  createDocumentComment,
   createInitiative,
   createIssue,
   createNotification,
@@ -142,6 +144,32 @@ describe.runIf(hasTestDatabase)('the notification email digest', { timeout: 30_0
     expect(marked?.emailedAt?.toISOString()).toBe(noon.toISOString());
     await digest.run(new Date(noon.getTime() + 60 * MINUTE));
     expect(emailsTo(w.person)).toHaveLength(1);
+  });
+
+  it('links a comment on a document to that comment', async () => {
+    const w = await world();
+    const page = await createDocument(database.db, { workspaceId: w.workspace.id, creatorId: w.person.id });
+    const comment = await createDocumentComment(database.db, { documentId: page.id, authorId: ada });
+    await createPageNotification(database.db, {
+      userId: w.person.id,
+      workspaceId: w.workspace.id,
+      type: 'mentioned',
+      documentId: page.id,
+      commentId: comment.id,
+      actorId: ada,
+      createdAt: before(noon, 20),
+    });
+    await createNotificationPreference(database.db, {
+      userId: w.person.id,
+      workspaceId: w.workspace.id,
+      type: 'mentioned',
+      email: true,
+    });
+
+    expect(await digest.run(noon)).toEqual({ emailed: 1, notifications: 1, failed: 0 });
+    expect(emailsTo(w.person)[0]?.text).toContain(
+      `${appUrl}/${w.workspace.slug}/documents/${page.id}#comment-${comment.id}`,
+    );
   });
 
   it('emails a notification that is still unread after 15 minutes, once, and marks it', async () => {

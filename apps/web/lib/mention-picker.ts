@@ -3,6 +3,7 @@
  * DOM: where a mention is being typed, who matches, and the one edit that puts `[@Name](mention:<user id>)` in.
  */
 import { formatMention } from '@thrustq/shared';
+import { inCode } from './editor/triggers';
 import { fold } from './fold';
 import type { Edit, Selection } from './markdown-editing';
 
@@ -32,6 +33,7 @@ const endsQuery = /[\n\r@[\]()]/;
  * - the query is what lies between the `@` and the caret, on one line, up to {@link MENTION_QUERY_MAX} characters, with
  *   no `@` or bracket in it. It may hold spaces ("Ada Lo" finds Ada Lovelace) but not start with one, so "@ " is a
  *   plain `@`, and "meet @ noon" is not a mention;
+ * - an `@` in code (a code span or a fenced block) is not a mention;
  * - a selection (not a bare caret) is not a mention.
  */
 export function mentionQueryAt(text: string, { start: caret, end }: Selection): MentionQuery | null {
@@ -46,6 +48,7 @@ export function mentionQueryAt(text: string, { start: caret, end }: Selection): 
       if (query.length > MENTION_QUERY_MAX || /^\s/.test(query) || /\s{2}/.test(query)) return null;
       // The caret is inside the label of a mention that is already there: a new link would nest in the old one.
       if (/^(?:\\.|[^[\]\\\n])*\]\(mention:/.test(text.slice(caret, caret + 400))) return null;
+      if (inCode(text, index)) return null;
       return { start: index, query };
     }
     if (endsQuery.test(char)) return null;

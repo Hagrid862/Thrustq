@@ -52,9 +52,9 @@ const cards: Card[] = [
 
 /** The `board/card` states the preview shows (components.md, `board/card`). */
 const looks: Record<Card['state'], string> = {
-  default: 'border-transparent bg-surface-raised shadow-card',
+  default: 'border-transparent bg-surface-raised shadow-control',
   selected:
-    'border-transparent bg-surface-selected shadow-card outline-1 outline-accent-focus -outline-offset-1 outline-solid',
+    'border-transparent bg-surface-selected shadow-control outline-1 outline-accent-focus -outline-offset-1 outline-solid',
   dragging: 'translate-x-24 border-transparent bg-surface-overlay shadow-overlay',
 };
 

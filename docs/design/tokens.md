@@ -38,7 +38,7 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 
 | Token | Dark | Light | Usage |
 | --- | --- | --- | --- |
-| `overlay/scrim` | `#000000` at 50 % | `#101816` at 32 % | **The one non-opaque color.** The scrim behind the command menu and dialogs, over the whole window. It turns the dark panel into `#0A0A0A` and the light panel into `#B3B5B4`; the level-3 surface stands 1.25 / 2.06 above it (decorative, the shadow and its ring separate it). Clicking it closes the command menu; a dialog stays open (Cancel or `Esc`) |
+| `overlay/scrim` | `#000000` at 50 % | `#101816` at 32 % | **The one non-opaque color.** The scrim behind the command menu and dialogs, over the whole window. It turns the dark panel into `#0A0A0A` and the light panel into `#B3B5B4`; the level-3 surface stands 1.25 / 2.06 above it (decorative, the shadow separates it). Clicking it closes the command menu; a dialog stays open (Cancel or `Esc`) |
 
 ### Text
 
@@ -189,23 +189,23 @@ Sizes marked "—" have no Figma variable yet. Add one before a second component
 
 ## Elevation
 
-Four opaque levels, told apart by **shadows** more than by borders. Every shadow starts with a 1 px ring, which is the surface's edge in both modes.
+Four opaque levels, told apart by **shadows** more than by borders. In dark they are drop shadows only, with no light ring or inset highlight, so a surface stands out by its fill. In light `shadow/card` and `shadow/overlay` start with a faint 1 px ring; `shadow/control` and `shadow/raised` have none.
 
 | Level | Surface | Shadow | Used for |
 | --- | --- | --- | --- |
 | 0 | `surface/bg` | — | Canvas, bare sidebar |
 | 1 | `surface/panel` | `shadow/card` | Header card, content card, filters panel, `auth/brand-panel` |
-| 2 | `surface/raised` | `shadow/card`; `shadow/raised` while a clickable card is hovered | Board cards, boxed sections (inputs keep their `border/input` edge) |
+| 2 | `surface/raised` | `shadow/card` (board cards: `shadow/control`); `shadow/raised` while a clickable card is hovered | Board cards, boxed sections (inputs keep their `border/input` edge) |
 | 3 | `surface/overlay` | `shadow/overlay` | Menus, pickers, command menu, toasts, dialogs, floating bars, the overlay sidebar (768–1023 and peek) |
 
 `shadow/control` is for small controls that sit on any level: secondary buttons, filter chips, the selected segment, the selected sidebar item. The command menu and dialogs also dim the window with `overlay/scrim`. Below 768 px the header and content cards are full bleed, with no radius or shadow. It is a soft shadow with no 1 px ring: a ring laid over a grey track or fill mixed into a muddy edge.
 
 | Shadow | Dark | Light |
 | --- | --- | --- |
-| `shadow/card` | `inset 0 1px 0 rgb(255 255 255 / 3%), 0 0 0 1px rgb(255 255 255 / 4%), 0 2px 8px rgb(0 0 0 / 40%)` | `0 0 0 1px rgb(16 24 22 / 5%), 0 1px 2px rgb(16 24 22 / 6%), 0 4px 12px rgb(16 24 22 / 5%)` |
-| `shadow/raised` | `inset 0 1px 0 rgb(255 255 255 / 4%), 0 0 0 1px rgb(255 255 255 / 7%), 0 8px 20px rgb(0 0 0 / 50%)` | `0 0 0 1px rgb(16 24 22 / 7%), 0 2px 4px rgb(16 24 22 / 6%), 0 8px 20px rgb(16 24 22 / 9%)` |
-| `shadow/control` | `inset 0 1px 0 rgb(255 255 255 / 5%), 0 1px 3px rgb(0 0 0 / 55%)` | `0 0 2px rgb(16 24 22 / 14%), 0 1px 3px rgb(16 24 22 / 10%)` |
-| `shadow/overlay` | `inset 0 1px 0 rgb(255 255 255 / 4%), 0 0 0 1px rgb(255 255 255 / 9%), 0 16px 40px rgb(0 0 0 / 60%)` | `0 0 0 1px rgb(16 24 22 / 7%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%)` |
+| `shadow/card` | `0 1px 3px rgb(0 0 0 / 50%), 0 4px 12px rgb(0 0 0 / 35%)` | `0 0 0 1px rgb(16 24 22 / 5%), 0 1px 2px rgb(16 24 22 / 6%), 0 4px 12px rgb(16 24 22 / 5%)` |
+| `shadow/raised` | `0 2px 6px rgb(0 0 0 / 50%), 0 10px 24px rgb(0 0 0 / 55%)` | `0 0 3px rgb(16 24 22 / 14%), 0 2px 4px rgb(16 24 22 / 6%), 0 8px 20px rgb(16 24 22 / 9%)` |
+| `shadow/control` | `0 1px 3px rgb(0 0 0 / 55%)` | `0 0 2px rgb(16 24 22 / 14%), 0 1px 3px rgb(16 24 22 / 10%)` |
+| `shadow/overlay` | `0 4px 12px rgb(0 0 0 / 40%), 0 16px 40px rgb(0 0 0 / 60%)` | `0 0 0 1px rgb(16 24 22 / 7%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%)` |
 
 Figma has not been updated: it still has the effect styles `shadow/card-light`, `shadow/overlay` and `shadow/overlay-light` with the old values, and no `shadow/card`, `shadow/raised` or `shadow/control`.
 
@@ -282,3 +282,4 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | 2026-12-25 | New `shadow/card`, `shadow/raised`, `shadow/control`; `shadow/overlay` changed; `shadow/card-light` removed; the level edges (`border/default`, `border/strong`) are replaced by the ring in each shadow | Hierarchy from shadows instead of outlines, in both modes. Figma not updated |
 | 2026-12-25 | New `border/overlay`, used as `border/default` on level 3 | The faint dark divider could not be seen on `surface/overlay`. Figma not updated |
 | 2026-12-25 | `shadow/control` lost its 1 px ring and became a soft shadow; new `surface/control` | Owner: tabs and header buttons should be edged by a shadow, not a border that mixes with the fill. Figma not updated |
+| 2026-12-25 | Dark shadows (`card`, `raised`, `control`, `overlay`) are drop shadows only: no inset highlight and no light ring. Light `shadow/raised` lost its ring; board cards use `shadow/control` | Owner: the lighter edge on the top and sides of dark cards. Surfaces differ by their fill. Figma not updated |

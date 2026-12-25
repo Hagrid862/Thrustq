@@ -28,7 +28,7 @@ type Props = {
 };
 
 /**
- * The two Shell C cards share this look: `surface/panel`, radius 12 and `shadow/card`, whose 1 px ring is the edge.
+ * The two Shell C cards share this look: `surface/panel`, radius 12 and `shadow/card` (in light it starts with a 1 px ring).
  * Below 768 px they are full bleed: no radius or shadow (layout.md, "Breakpoints (web)").
  */
 export const shellCard =

@@ -313,19 +313,19 @@
   },
   "shadow": {
     "card": {
-      "$value": "inset 0 1px 0 rgb(255 255 255 / 3%), 0 0 0 1px rgb(255 255 255 / 4%), 0 2px 8px rgb(0 0 0 / 40%)",
+      "$value": "0 1px 3px rgb(0 0 0 / 50%), 0 4px 12px rgb(0 0 0 / 35%)",
       "$type": "shadow"
     },
     "raised": {
-      "$value": "inset 0 1px 0 rgb(255 255 255 / 4%), 0 0 0 1px rgb(255 255 255 / 7%), 0 8px 20px rgb(0 0 0 / 50%)",
+      "$value": "0 2px 6px rgb(0 0 0 / 50%), 0 10px 24px rgb(0 0 0 / 55%)",
       "$type": "shadow"
     },
     "control": {
-      "$value": "inset 0 1px 0 rgb(255 255 255 / 5%), 0 1px 3px rgb(0 0 0 / 55%)",
+      "$value": "0 1px 3px rgb(0 0 0 / 55%)",
       "$type": "shadow"
     },
     "overlay": {
-      "$value": "inset 0 1px 0 rgb(255 255 255 / 4%), 0 0 0 1px rgb(255 255 255 / 9%), 0 16px 40px rgb(0 0 0 / 60%)",
+      "$value": "0 4px 12px rgb(0 0 0 / 40%), 0 16px 40px rgb(0 0 0 / 60%)",
       "$type": "shadow"
     }
   }

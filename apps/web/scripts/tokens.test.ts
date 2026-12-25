@@ -38,7 +38,7 @@ describe('generated files', () => {
       '--type-body-line-height: 20px;',
       '--type-body-weight: 400;',
       '--type-body-tracking: -0.005em;',
-      '--shadow-card: inset 0 1px 0 rgb(255 255 255 / 3%), 0 0 0 1px rgb(255 255 255 / 4%), 0 2px 8px rgb(0 0 0 / 40%);',
+      '--shadow-card: 0 1px 3px rgb(0 0 0 / 50%), 0 4px 12px rgb(0 0 0 / 35%);',
       '--motion-menu-in: 140ms;',
     ]) {
       expect(css).toContain(line);

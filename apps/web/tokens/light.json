@@ -317,7 +317,7 @@
       "$type": "shadow"
     },
     "raised": {
-      "$value": "0 0 0 1px rgb(16 24 22 / 7%), 0 2px 4px rgb(16 24 22 / 6%), 0 8px 20px rgb(16 24 22 / 9%)",
+      "$value": "0 0 3px rgb(16 24 22 / 14%), 0 2px 4px rgb(16 24 22 / 6%), 0 8px 20px rgb(16 24 22 / 9%)",
       "$type": "shadow"
     },
     "control": {

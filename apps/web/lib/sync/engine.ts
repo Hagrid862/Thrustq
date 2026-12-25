@@ -39,6 +39,7 @@ import {
   applyPullChanges,
   type CommentHold,
   CopyTakenError,
+  copyIsFromBeforeStatuses,
   type DescriptionDraft,
   descriptionSaveOf,
   ENTITY_TABLES,
@@ -388,6 +389,8 @@ export class SyncEngine {
   /** A `refreshQueue` waiting for the lock. */
   private queueRefresh: Promise<void> | null = null;
   private pullAgain = false;
+  /** The copy came from an older API and was dropped for a full download (`copyIsFromBeforeStatuses`). */
+  private downloadedAgain = false;
   /**
    * Counts the moments the copy starts needing a pull (a connection change, a push that sent something, a failure).
    * A pull clears `catchingUp` only if none came since it started: an in-flight pull can't hold what a push sent
@@ -1331,6 +1334,13 @@ export class SyncEngine {
         if (resets >= MAX_RESETS) {
           return { status: 'failed', error: new Error(`The pull was reset ${resets} times in a row`), resets };
         }
+        continue;
+      }
+      // The web went live before the API: what the old API left out never comes by itself. Once, so that no answer can
+      // make this tab download the workspace over and over.
+      if (request.cursor !== null && !this.downloadedAgain && (await copyIsFromBeforeStatuses(this.db, response))) {
+        this.downloadedAgain = true;
+        await this.resetLocalCopy();
         continue;
       }
       return this.applyPull(response, request, resultMark, resets);

@@ -43,6 +43,9 @@ const allowed: Record<string, string> = {
     'plans mutations of the property-based sync tests: who is in which team and project, and who to add or remove',
   'sync/sync-properties.spec.ts': 'the property-based sync tests: lists the people of the workspace under test',
   'sync/sync-rows.ts': 'maps every synced entity to its table, the membership tables included, to send their rows',
+  'sync/earlier-build.ts':
+    'names the synced entity `workspace_member`, whose `role` an earlier web build reads (no access decision)',
+  'sync/earlier-build.spec.ts': 'checks the member rows of that answer',
   'sync/pull.spec.ts': "pulls as the leak fixture's team member (`fixture.viewers.teamMember`)",
   'sync/pull-organization.spec.ts':
     'adds team and project members, and names who gets which membership row, to test pull',

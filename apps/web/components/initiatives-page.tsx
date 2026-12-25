@@ -1,5 +1,6 @@
 'use client';
 
+import { IconPlus } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -52,7 +53,9 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
         views={<InitiativeTabs workspace={workspace} current="initiatives" />}
         actions={
           <Button size="small" aria-haspopup="dialog" onClick={() => setCreating(true)}>
-            New initiative
+            <IconPlus aria-hidden size={14} />
+            {/* A phone header has room for the icon only; the name stays. */}
+            <span className="max-md:sr-only">New initiative</span>
           </Button>
         }
       />

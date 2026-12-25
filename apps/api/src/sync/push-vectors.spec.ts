@@ -8,6 +8,7 @@ import {
   apiErrorSchema,
   checkSyncVector,
   pullResponseSchema,
+  SYNC_USER_HEADER,
   type SyncEntity,
   type SyncVector,
   type SyncVectorStep,
@@ -217,6 +218,7 @@ describe.runIf(hasTestDatabase)('the vectors against POST /api/sync/push and /ap
     const response = await request(app.getHttpServer())
       .post('/api/sync/pull')
       .set(TEST_USER_HEADER, actor.user_id)
+      .set(SYNC_USER_HEADER, actor.user_id)
       .send({ ...step.request, cursor });
     expect(response.status, at).toBe(expected.status);
     if (expected.status !== 200) {
@@ -250,6 +252,7 @@ describe.runIf(hasTestDatabase)('the vectors against POST /api/sync/push and /ap
     const response = await request(app.getHttpServer())
       .post('/api/sync/push')
       .set(TEST_USER_HEADER, actor.user_id)
+      .set(SYNC_USER_HEADER, actor.user_id)
       .send(step.request);
     expect(response.status, at).toBe(step.response.status);
     if (step.response.status !== 200) apiErrorSchema.parse(response.body);

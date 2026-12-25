@@ -209,7 +209,9 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
               label="Document actions"
               align="end"
               items={items}
-              trigger={<IconButton icon={IconDots} label="Document actions" aria-haspopup="menu" />}
+              trigger={
+                <IconButton icon={IconDots} label="Document actions" aria-haspopup="menu" className="max-md:size-44" />
+              }
             />
           </>
         }

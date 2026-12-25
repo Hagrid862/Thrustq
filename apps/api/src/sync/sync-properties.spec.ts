@@ -8,6 +8,7 @@ import {
   pullResponseSchema,
   pushResponseSchema,
   SYNC_PROTOCOL_VERSION,
+  SYNC_USER_HEADER,
 } from '@thrustq/shared';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
@@ -189,6 +190,7 @@ class Run {
     return request(this.app.getHttpServer())
       .post(path)
       .set(TEST_USER_HEADER, userId)
+      .set(SYNC_USER_HEADER, userId)
       .send(body as object);
   }
 

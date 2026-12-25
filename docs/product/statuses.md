@@ -41,5 +41,6 @@ Categories are what everything outside a team's own pages works with, so these b
 ## Filters, templates and imports
 
 - A filter can name a team's status (the `team_status` field), beside or in place of the category.
+- As with [a deleted label](labels.md), a saved view or a link that filters by a deleted status is not rewritten: the status reads "Unknown" and matches nothing until the filter is changed.
 - An issue template, and a recurring one, can preset a team's status.
 - The importers match a source's status names with the team's statuses and, run by an owner or admin, make the missing ones (#776; [Linear](../guides/import-linear.md), [Jira](../guides/import-jira.md)).

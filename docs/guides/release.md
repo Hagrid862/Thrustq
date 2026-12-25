@@ -75,7 +75,10 @@ git diff origin/main...origin/dev -- 'apps/api/migrations/*.sql'
 
 Stop and ask the owner when it drops or renames anything, adds a `NOT NULL` column without a default, changes a column's type or narrows a `CHECK` constraint. `create index` blocks writes to its table while it builds. A release with a contract step (a drop) cannot be rolled back past the last version that used what was dropped.
 
-The two services deploy on their own. See that `api` is live before people load the new `web`: a new web app that syncs with the API from before migration `0054` gets no team statuses, and a device keeps only the six categories until its local copy is next rebuilt ([statuses](../product/statuses.md)).
+The two services deploy on their own, and `api` runs its migrations first, so `web` is usually live before it. Both orders work:
+
+- **The new `web` on the old `api`:** people read and write as before. A change only the new API knows is refused with a notice and undone. A device that downloaded its copy in this window has no team statuses; it downloads the workspace again, by itself, with the first change after the new API is live.
+- **The old `web`, in tabs left open, on the new `api`:** goes on syncing. The API answers such a build in the values it knows (`apps/api/src/sync/earlier-build.ts`): an issue in Triage shows in Backlog, a duplicate as Canceled, and history of new features is left out. A reload brings the new app, which keeps the queued changes and downloads its copy again.
 
 ### Measured upgrade under writes
 
@@ -87,24 +90,47 @@ The upgrade from migration `0025` through `0033` in one step, with the API of `0
 | The whole step | 64 to 84 s (38 s with nobody writing), most of it the search backfill |
 | A request during it | 99 in 100 answered within 250 ms; the slowest of each run waited 3 to 9 s |
 
+The whole way from `0025` to `0064`, measured the same way on 2026-12-25: 1,000 issues took 0.8 s with nobody writing and 21 s with 8 writers; 50,000 issues took 86 s and 145 s. No write was lost, 99 in 100 requests were answered within 450 ms and the slowest waited 7 s. The database grew from 348 to 746 MB, so check the free space of the volume first.
+
 Measure again when a release has a migration that builds an index on a large table or locks several tables.
 
 ## Rollback
 
 Roll back the **code**, not the database. Nothing here rolls a migration back.
 
-**First check what the release wrote**, because it can rule a rollback out. `<previous>` is the commit written down before the release:
+**Roll back one service, not both.** Each half of the release works with the other half of the one before. Rehearsed for the release from migration `0025` to `0064`:
+
+| What is broken | Roll back | Also run |
+| --- | --- | --- |
+| `web` | `web` alone | nothing |
+| `api` | `api` alone, keep the new `web` | the reset below |
+| both | fix forward if you can; else both | [`scripts/rollback-0025/back.sql`](../../scripts/rollback-0025/back.sql), once the new `api` has stopped |
+
+**The reset.** The previous `api` answers `500` to a device whose cursor is from before a change of an entity it has no table for, such as a reaction or a document. This makes every device download the workspace again, which passes over those changes. Queued changes stay:
+
+```sql
+update workspace_counter set expired_seq = last_seq;
+```
+
+**Both back** needs more, because the previous `web` reads a new value in a closed list (an Activity `kind`, a status, a role) as invalid and its **whole pull fails**, and the previous `api` sends such rows as they are. The new API writes some without anybody using a new feature: a due date near is a `due_soon` notification, made hourly. `back.sql` puts these rows aside and does the reset.
+
+While the previous `api` runs, whichever `web` is live:
+
+- Deleted issues are back in the lists, and archived ones look active.
+- It does not know the roles `admin` and `guest`. With guests in a workspace, do not roll `api` back.
+- A change only the new API knows is refused with a notice and undone.
+
+When the new `api` is live again, run [`forward.sql`](../../scripts/rollback-0025/forward.sql), after either rollback of `api`. It puts back what was set aside, gives API tokens made meanwhile their workspace, and does the reset.
+
+For a later release, check what it wrote before relying on this. `<previous>` is the commit written down before the release. A new value in a closed list of a synced row needs a line in `earlier-build.ts`, and a new column of an entity that is out needs a default (`packages/shared/src/sync/rows.test.ts`):
 
 ```bash
 git diff <previous>..origin/main -- packages/shared/src
 ```
 
-- **A new value in a closed list of a synced row**, such as an Activity `kind` or ref `side` (decisions 48 and 52 of the [sync protocol](../architecture/sync-protocol.md#decisions-made-here)): the previous `web` reads such a row as invalid and its **whole pull fails**. Once such rows can exist, do not roll `web` back. Fix forward, or keep `web` on the new version and roll back only `api`.
-- **A new synced entity:** the previous `web` skips it, but the previous `api` has no table for it, so a pull fails when it has to send such a row as a change. Do not roll `api` back once such rows exist: fix forward.
-
 Then:
 
-1. In Railway, open the service, then Deployments, and use **Rollback** in the menu of the last good deployment. It restores that deployment's image and variables ([Railway docs](https://docs.railway.com/deployments/deployment-actions)). When both go back, roll back `web` first, then `api`: the new web app may need routes only the new API has.
+1. In Railway, open the service, then Deployments, and use **Rollback** in the menu of the last good deployment. It restores that deployment's image and variables ([Railway docs](https://docs.railway.com/deployments/deployment-actions)). When both go back, roll back `api` first, run `back.sql`, then roll back `web`.
 2. On the Hobby plan Railway keeps a replaced deployment's image for **72 hours** ([plans](https://docs.railway.com/pricing/plans)). After that there is no Rollback button, but **Redeploy** on the older deployment rebuilds it from its source, with its original variables.
 3. Run the [smoke test](#smoke-test).
 4. Fix or revert on `dev`, and release that. Do not revert the merge commit on `main`: a later release would not bring the reverted work back. Until then merge nothing into `main`, because any new commit there deploys again.
@@ -117,9 +143,7 @@ git restore --source=HEAD --staged --worktree -- apps/api/migrations apps/api/sr
 # then put back the new values in packages/shared, run pnpm check, and commit
 ```
 
-A rollback also leaves this, which no test covers: an open tab, or the app kept by the service worker, can still run the new web app. A change it sends that the old API does not know is rejected (`unknown_mutation`) and not saved.
-
-**Restoring a backup is the last resort**, only for damaged data, and the owner's decision: it loses everything written since the dump (up to 24 hours). The [restore drill](backups.md#restore-drill) restores into a local database. A restore into production has never been tried.
+**Restoring a backup is the last resort**, only for damaged data, and the owner's decision: it loses everything written since the dump (up to 24 hours). The steps are in [restore into production](backups.md#restore-into-production). They were rehearsed locally, never in production.
 
 ## Smoke test
 

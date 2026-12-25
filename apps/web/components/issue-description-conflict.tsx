@@ -130,7 +130,10 @@ function Comparison({ id, subject, current, mine }: { id: string; subject: strin
   const lines = diffLines(current, mine);
   const same = lines.every((line) => line.kind === 'same');
   return (
-    <div id={id} className="max-h-480 overflow-y-auto rounded-6 border border-transparent py-4 shadow-control">
+    <div
+      id={id}
+      className="max-h-480 overflow-y-auto rounded-6 border border-transparent bg-surface-control py-4 shadow-control"
+    >
       {same ? (
         <p className="px-12 py-4 text-body text-text-secondary">No differences.</p>
       ) : (

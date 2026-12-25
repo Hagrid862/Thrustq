@@ -147,7 +147,7 @@
   --overlay-scrim: rgb(0 0 0 / 50%);
   --priority-urgent: #F26D5B;
   --shadow-card: inset 0 1px 0 rgb(255 255 255 / 3%), 0 0 0 1px rgb(255 255 255 / 4%), 0 2px 8px rgb(0 0 0 / 40%);
-  --shadow-control: inset 0 1px 0 rgb(255 255 255 / 4%), 0 0 0 1px rgb(255 255 255 / 8%), 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-control: inset 0 1px 0 rgb(255 255 255 / 5%), 0 1px 3px rgb(0 0 0 / 55%);
   --shadow-overlay: inset 0 1px 0 rgb(255 255 255 / 4%), 0 0 0 1px rgb(255 255 255 / 9%), 0 16px 40px rgb(0 0 0 / 60%);
   --shadow-raised: inset 0 1px 0 rgb(255 255 255 / 4%), 0 0 0 1px rgb(255 255 255 / 7%), 0 8px 20px rgb(0 0 0 / 50%);
   --status-backlog: #78827F;
@@ -158,6 +158,7 @@
   --status-todo: #A2ACAA;
   --surface-bg: #0A0B0B;
   --surface-chip-hover: #252929;
+  --surface-control: rgb(255 255 255 / 4%);
   --surface-group-header: #171A1A;
   --surface-hover: #1C1F1F;
   --surface-overlay: #202323;
@@ -227,7 +228,7 @@
     --overlay-scrim: rgb(16 24 22 / 32%);
     --priority-urgent: #D03A28;
     --shadow-card: 0 0 0 1px rgb(16 24 22 / 5%), 0 1px 2px rgb(16 24 22 / 6%), 0 4px 12px rgb(16 24 22 / 5%);
-    --shadow-control: 0 0 0 1px rgb(16 24 22 / 9%), 0 1px 2px rgb(16 24 22 / 9%);
+    --shadow-control: 0 0 2px rgb(16 24 22 / 14%), 0 1px 3px rgb(16 24 22 / 10%);
     --shadow-overlay: 0 0 0 1px rgb(16 24 22 / 7%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%);
     --shadow-raised: 0 0 0 1px rgb(16 24 22 / 7%), 0 2px 4px rgb(16 24 22 / 6%), 0 8px 20px rgb(16 24 22 / 9%);
     --status-backlog: #7A8481;
@@ -238,6 +239,7 @@
     --status-todo: #55605D;
     --surface-bg: #F4F5F5;
     --surface-chip-hover: #EEEFEF;
+    --surface-control: rgb(255 255 255 / 0%);
     --surface-group-header: #F8F9F9;
     --surface-hover: #F2F3F3;
     --surface-overlay: #FFFFFF;
@@ -307,7 +309,7 @@
   --overlay-scrim: rgb(16 24 22 / 32%);
   --priority-urgent: #D03A28;
   --shadow-card: 0 0 0 1px rgb(16 24 22 / 5%), 0 1px 2px rgb(16 24 22 / 6%), 0 4px 12px rgb(16 24 22 / 5%);
-  --shadow-control: 0 0 0 1px rgb(16 24 22 / 9%), 0 1px 2px rgb(16 24 22 / 9%);
+  --shadow-control: 0 0 2px rgb(16 24 22 / 14%), 0 1px 3px rgb(16 24 22 / 10%);
   --shadow-overlay: 0 0 0 1px rgb(16 24 22 / 7%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%);
   --shadow-raised: 0 0 0 1px rgb(16 24 22 / 7%), 0 2px 4px rgb(16 24 22 / 6%), 0 8px 20px rgb(16 24 22 / 9%);
   --status-backlog: #7A8481;
@@ -318,6 +320,7 @@
   --status-todo: #55605D;
   --surface-bg: #F4F5F5;
   --surface-chip-hover: #EEEFEF;
+  --surface-control: rgb(255 255 255 / 0%);
   --surface-group-header: #F8F9F9;
   --surface-hover: #F2F3F3;
   --surface-overlay: #FFFFFF;

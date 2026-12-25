@@ -23,7 +23,7 @@ export const buttonTones = {
   },
   secondary: {
     enabled:
-      'border border-transparent text-text-primary shadow-control hover:bg-surface-hover active:bg-surface-overlay-pressed',
+      'border border-transparent bg-surface-control text-text-primary shadow-control hover:bg-surface-chip-hover active:bg-surface-overlay-pressed',
     disabled: 'border border-border-default text-text-disabled',
   },
   text: {

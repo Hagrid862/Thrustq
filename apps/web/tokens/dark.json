@@ -40,6 +40,10 @@
       "$value": "#2A2E2E",
       "$type": "color"
     },
+    "control": {
+      "$value": "rgb(255 255 255 / 4%)",
+      "$type": "color"
+    },
     "chip-hover": {
       "$value": "#252929",
       "$type": "color"
@@ -317,7 +321,7 @@
       "$type": "shadow"
     },
     "control": {
-      "$value": "inset 0 1px 0 rgb(255 255 255 / 4%), 0 0 0 1px rgb(255 255 255 / 8%), 0 1px 2px rgb(0 0 0 / 40%)",
+      "$value": "inset 0 1px 0 rgb(255 255 255 / 5%), 0 1px 3px rgb(0 0 0 / 55%)",
       "$type": "shadow"
     },
     "overlay": {

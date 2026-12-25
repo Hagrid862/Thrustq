@@ -26,6 +26,7 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 | `surface/segment-selected` | `#2E3232` (1.41) | `#FFFFFF` (1.00) | The raised selected segment on the `surface/hover` track (with `shadow/control`). `text/primary` on it 11.21 / 17.91; inset focus ring on it 6.46 / 3.80 |
 | `surface/overlay-hover` | `#262A2A` (1.09 vs overlay) | `#F0F1F1` (1.13) | Hover and keyboard-active item inside a level-3 surface (picker, menu, command menu). `surface/hover` and `surface/selected` are only 1.05:1 on the dark overlay. `text/tertiary` on it 4.65 / 4.66 |
 | `surface/overlay-pressed` | `#2A2E2E` (1.15 vs overlay) | `#E9EBEB` (1.20) | Pressed fill: items on a level-3 surface, secondary and text buttons. Text on it is `text/secondary` (5.90 / 5.45), not tertiary (4.40 / 4.40). `label/green` on it 3.00 in light |
+| `surface/control` | `rgb(255 255 255 / 4%)` | `rgb(255 255 255 / 0%)` | Resting fill of secondary buttons and other controls with `shadow/control` and no fill of their own. In dark the soft shadow alone does not show them; in light it does |
 | `surface/chip-hover` | `#252929` | `#EEEFEF` | Hover fill of filter chips, list group headers, editable cells and issue properties. 1.15 against `surface/raised` in both modes; `text/tertiary` on it 4.71 / 4.57 |
 | `surface/skeleton` | `#313636` (1.49) | `#D5D8D8` (1.43) | Skeleton bars on the panel (`skeleton/row`). Decorative placeholders, about 1.5:1 so they read as "loading" without a border token |
 | `border/default` | `#1F2222` (1.14 / 1.23 / 1.06) | `#E8EAEA` (1.21 / 1.11 / 1.21) | Dividers and chip-label edges. Very faint on purpose; card edges come from the shadows |
@@ -197,13 +198,13 @@ Four opaque levels, told apart by **shadows** more than by borders. Every shadow
 | 2 | `surface/raised` | `shadow/card`; `shadow/raised` while a clickable card is hovered | Board cards, boxed sections (inputs keep their `border/input` edge) |
 | 3 | `surface/overlay` | `shadow/overlay` | Menus, pickers, command menu, toasts, dialogs, floating bars, the overlay sidebar (768–1023 and peek) |
 
-`shadow/control` is for small controls that sit on any level: secondary buttons, filter chips, the selected segment, the selected sidebar item. The command menu and dialogs also dim the window with `overlay/scrim`. Below 768 px the header and content cards are full bleed, with no radius or shadow.
+`shadow/control` is for small controls that sit on any level: secondary buttons, filter chips, the selected segment, the selected sidebar item. The command menu and dialogs also dim the window with `overlay/scrim`. Below 768 px the header and content cards are full bleed, with no radius or shadow. It is a soft shadow with no 1 px ring: a ring laid over a grey track or fill mixed into a muddy edge.
 
 | Shadow | Dark | Light |
 | --- | --- | --- |
 | `shadow/card` | `inset 0 1px 0 rgb(255 255 255 / 3%), 0 0 0 1px rgb(255 255 255 / 4%), 0 2px 8px rgb(0 0 0 / 40%)` | `0 0 0 1px rgb(16 24 22 / 5%), 0 1px 2px rgb(16 24 22 / 6%), 0 4px 12px rgb(16 24 22 / 5%)` |
 | `shadow/raised` | `inset 0 1px 0 rgb(255 255 255 / 4%), 0 0 0 1px rgb(255 255 255 / 7%), 0 8px 20px rgb(0 0 0 / 50%)` | `0 0 0 1px rgb(16 24 22 / 7%), 0 2px 4px rgb(16 24 22 / 6%), 0 8px 20px rgb(16 24 22 / 9%)` |
-| `shadow/control` | `inset 0 1px 0 rgb(255 255 255 / 4%), 0 0 0 1px rgb(255 255 255 / 8%), 0 1px 2px rgb(0 0 0 / 40%)` | `0 0 0 1px rgb(16 24 22 / 9%), 0 1px 2px rgb(16 24 22 / 9%)` |
+| `shadow/control` | `inset 0 1px 0 rgb(255 255 255 / 5%), 0 1px 3px rgb(0 0 0 / 55%)` | `0 0 2px rgb(16 24 22 / 14%), 0 1px 3px rgb(16 24 22 / 10%)` |
 | `shadow/overlay` | `inset 0 1px 0 rgb(255 255 255 / 4%), 0 0 0 1px rgb(255 255 255 / 9%), 0 16px 40px rgb(0 0 0 / 60%)` | `0 0 0 1px rgb(16 24 22 / 7%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%)` |
 
 Figma has not been updated: it still has the effect styles `shadow/card-light`, `shadow/overlay` and `shadow/overlay-light` with the old values, and no `shadow/card`, `shadow/raised` or `shadow/control`.
@@ -280,3 +281,4 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | 2026-12-25 | Lighter redesign: `surface/*`, `border/*` and `border/input` values changed (tables above); `surface/selected` and all hover fills are neutral; light `surface/segment-selected` is white on a tinted track | Fewer borders, less green: teal only highlights actions and text. Owner decision. Figma not updated |
 | 2026-12-25 | New `shadow/card`, `shadow/raised`, `shadow/control`; `shadow/overlay` changed; `shadow/card-light` removed; the level edges (`border/default`, `border/strong`) are replaced by the ring in each shadow | Hierarchy from shadows instead of outlines, in both modes. Figma not updated |
 | 2026-12-25 | New `border/overlay`, used as `border/default` on level 3 | The faint dark divider could not be seen on `surface/overlay`. Figma not updated |
+| 2026-12-25 | `shadow/control` lost its 1 px ring and became a soft shadow; new `surface/control` | Owner: tabs and header buttons should be edged by a shadow, not a border that mixes with the fill. Figma not updated |

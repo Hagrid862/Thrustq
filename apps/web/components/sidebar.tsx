@@ -733,13 +733,16 @@ export function Sidebar({ workspace, className }: Props) {
         The scroll boxes and the bar are `relative`: an `sr-only` text is absolute, and would leave an unpositioned box
         and stretch the whole document.
       */}
-      <div className="relative flex max-h-[max(96px,30%)] shrink-0 flex-col gap-16 overflow-y-auto empty:hidden">
+      <div className="relative -mx-4 -mb-4 flex max-h-[max(96px,30%)] shrink-0 flex-col gap-16 overflow-y-auto px-4 pb-4 empty:hidden">
         {userId && <FavoritesSection workspace={workspace} />}
         {userId && <SavedViewsSection workspace={workspace} userId={userId} />}
         {userId && <TeamViewsSection workspace={workspace} userId={userId} />}
       </div>
 
-      <section aria-labelledby={teamsHeading} className="relative flex min-h-160 flex-1 flex-col gap-2 overflow-y-auto">
+      <section
+        aria-labelledby={teamsHeading}
+        className="relative -mx-4 -mb-4 flex min-h-160 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4"
+      >
         <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-4 max-md:h-44">
           <h2 id={teamsHeading} className="px-8 text-small-medium text-text-tertiary">
             Teams

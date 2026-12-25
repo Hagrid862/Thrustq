@@ -28,11 +28,11 @@ type Props = {
 };
 
 /**
- * The two Shell C cards share this look: `surface/panel`, 1 px `border/default`, radius 12, the light card shadow.
- * Below 768 px they are full bleed: no radius, border or shadow (layout.md, "Breakpoints (web)").
+ * The two Shell C cards share this look: `surface/panel`, radius 12 and `shadow/card`, whose 1 px ring is the edge.
+ * Below 768 px they are full bleed: no radius or shadow (layout.md, "Breakpoints (web)").
  */
 export const shellCard =
-  'rounded-12 border border-border-default bg-surface-panel shadow-card-light max-md:rounded-none max-md:border-0 max-md:shadow-none';
+  'rounded-12 border border-transparent bg-surface-panel shadow-card max-md:rounded-none max-md:border-0 max-md:border-border-default max-md:shadow-none';
 
 /**
  * The header card (layout.md): 44 high (`size/header`), the sidebar button and the page title on the left, its

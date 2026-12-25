@@ -264,7 +264,7 @@ function VersionText({
   const version = useLoaded<DocumentVersionContent>(() => fetchVersion(documentId, versionId), versionId);
   if (!version?.ok) return <Waiting result={version} />;
   return (
-    <div className="mb-8 flex flex-col gap-8 rounded-6 border border-border-default p-12">
+    <div className="mb-8 flex flex-col gap-8 rounded-6 border border-transparent p-12 shadow-card">
       <p className="m-0 text-body-medium text-text-primary">{version.data.title}</p>
       <div className="max-h-320 overflow-y-auto">
         <MentionMarkdown headingLevel={3} className="text-body text-text-primary">

@@ -147,7 +147,7 @@ export function IssueListSpecimen({ count }: { count: number }) {
       <button
         type="button"
         onClick={() => reorderIssues(store)}
-        className="mb-8 self-start rounded-6 border border-border-strong px-8 py-4 text-small text-text-secondary"
+        className="mb-8 self-start rounded-6 border border-transparent px-8 py-4 text-small text-text-secondary shadow-control"
       >
         Simulate a pull that reorders rows
       </button>

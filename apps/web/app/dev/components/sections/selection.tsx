@@ -73,7 +73,7 @@ function Demo({ view }: { view: (typeof views)[number]['value'] }) {
                     key={id}
                     aria-current={id === selectedId || undefined}
                     {...itemProps(id)}
-                    className={cx(itemClass, 'border border-border-default bg-surface-raised')}
+                    className={cx(itemClass, 'border border-transparent bg-surface-raised shadow-card')}
                   >
                     {id}
                   </li>

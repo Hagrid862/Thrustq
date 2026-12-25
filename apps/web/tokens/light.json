@@ -1,7 +1,7 @@
 {
   "surface": {
     "bg": {
-      "$value": "#F4F6F5",
+      "$value": "#F4F5F5",
       "$type": "color"
     },
     "panel": {
@@ -17,45 +17,45 @@
       "$type": "color"
     },
     "hover": {
-      "$value": "#EEF1F0",
+      "$value": "#F2F3F3",
       "$type": "color"
     },
     "selected": {
-      "$value": "#E3F3EF",
+      "$value": "#ECEEEE",
       "$type": "color"
     },
     "group-header": {
-      "$value": "#F7F9F8",
+      "$value": "#F8F9F9",
       "$type": "color"
     },
     "segment-selected": {
-      "$value": "#E4E9E7",
+      "$value": "#FFFFFF",
       "$type": "color"
     },
     "overlay-hover": {
-      "$value": "#EEF1F0",
+      "$value": "#F0F1F1",
       "$type": "color"
     },
     "overlay-pressed": {
-      "$value": "#E8ECEA",
+      "$value": "#E9EBEB",
       "$type": "color"
     },
     "chip-hover": {
-      "$value": "#ECEFEE",
+      "$value": "#EEEFEF",
       "$type": "color"
     },
     "skeleton": {
-      "$value": "#D0D5D3",
+      "$value": "#D5D8D8",
       "$type": "color"
     }
   },
   "border": {
     "default": {
-      "$value": "#D9DEDC",
+      "$value": "#E8EAEA",
       "$type": "color"
     },
     "strong": {
-      "$value": "#CDD3D1",
+      "$value": "#DCDFDF",
       "$type": "color"
     },
     "input": {
@@ -304,12 +304,20 @@
     }
   },
   "shadow": {
-    "card-light": {
-      "$value": "0 1px 2px rgb(16 24 22 / 6%)",
+    "card": {
+      "$value": "0 0 0 1px rgb(16 24 22 / 5%), 0 1px 2px rgb(16 24 22 / 6%), 0 4px 12px rgb(16 24 22 / 5%)",
+      "$type": "shadow"
+    },
+    "raised": {
+      "$value": "0 0 0 1px rgb(16 24 22 / 7%), 0 2px 4px rgb(16 24 22 / 6%), 0 8px 20px rgb(16 24 22 / 9%)",
+      "$type": "shadow"
+    },
+    "control": {
+      "$value": "0 0 0 1px rgb(16 24 22 / 9%), 0 1px 2px rgb(16 24 22 / 9%)",
       "$type": "shadow"
     },
     "overlay": {
-      "$value": "0 8px 24px rgb(16 24 22 / 12%)",
+      "$value": "0 0 0 1px rgb(16 24 22 / 7%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%)",
       "$type": "shadow"
     }
   }

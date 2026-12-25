@@ -150,7 +150,7 @@ function RowValues({
         <button
           type="button"
           aria-label={`${fieldName} values: ${chosen || 'none chosen'}`}
-          className="flex h-input min-w-0 flex-1 cursor-pointer items-center gap-8 rounded-6 border border-border-strong pr-8 pl-8 text-left text-body outline-offset-2 hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-44"
+          className="flex h-input min-w-0 flex-1 cursor-pointer items-center gap-8 rounded-6 border border-transparent pr-8 pl-8 text-left text-body shadow-control outline-offset-2 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-44"
         >
           <span className={cx('min-w-0 flex-1 truncate', chosen ? 'text-text-primary' : 'text-text-tertiary')}>
             {chosen || 'Choose…'}
@@ -221,7 +221,7 @@ function GroupEditor({ draft, name, nested, fields, options, canAddRow, canAddGr
   const setRow = (id: number, next: Partial<Row>) =>
     onChange({ ...draft, rows: draft.rows.map((row) => (row.id === id ? { ...row, ...next } : row)) });
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-8 rounded-8 border border-border-default p-8">
+    <fieldset className="m-0 flex min-w-0 flex-col gap-8 rounded-8 border border-transparent p-8 shadow-card">
       <legend className="sr-only">{name}</legend>
       <div className="flex items-center gap-8">
         <SegmentedControl
@@ -346,7 +346,7 @@ function Editor({ state, scope, onOpenChange }: Omit<Props, 'open'>) {
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-12 overflow-y-auto">
+      <div className="-m-4 flex min-h-0 flex-1 flex-col gap-12 overflow-y-auto p-4">
         {drafts.map((draft, index) => (
           <GroupEditor
             key={draft.id}

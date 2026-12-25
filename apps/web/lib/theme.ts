@@ -11,7 +11,7 @@ export type ThemeChoice = (typeof themeChoices)[number];
 export const themeNames: Record<ThemeChoice, string> = { system: 'System', light: 'Light', dark: 'Dark' };
 
 /** `surface/bg` of each theme: the colour of the browser's own bars (`theme-color`). A test compares it with the tokens. */
-export const themeColors = { light: '#F4F6F5', dark: '#0B0D0D' } as const;
+export const themeColors = { light: '#F4F5F5', dark: '#0A0B0B' } as const;
 
 /** How long the cookie of a choice lasts. A page load renews it (`proxy.ts`). */
 export const THEME_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;

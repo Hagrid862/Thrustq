@@ -43,15 +43,7 @@ const what = (scope: NotificationType | 'all') =>
 
 function HomeLink({ children }: { children: string }) {
   return (
-    <Link
-      href="/"
-      className={cx(
-        buttonBase,
-        'h-button w-full px-12 max-lg:h-44',
-        buttonTones.secondary.enabled,
-        'border border-border-strong',
-      )}
-    >
+    <Link href="/" className={cx(buttonBase, 'h-button w-full px-12 max-lg:h-44', buttonTones.secondary.enabled)}>
       {children}
     </Link>
   );

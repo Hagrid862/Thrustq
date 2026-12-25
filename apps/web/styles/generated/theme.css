@@ -152,12 +152,20 @@
   --text-small-medium--font-weight: var(--type-small-medium-weight);
 }
 
-@utility shadow-card-light {
-  box-shadow: var(--shadow-card-light);
+@utility shadow-card {
+  box-shadow: var(--shadow-card);
+}
+
+@utility shadow-control {
+  box-shadow: var(--shadow-control);
 }
 
 @utility shadow-overlay {
   box-shadow: var(--shadow-overlay);
+}
+
+@utility shadow-raised {
+  box-shadow: var(--shadow-raised);
 }
 
 @utility text-issue-title {

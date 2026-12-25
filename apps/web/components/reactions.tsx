@@ -196,7 +196,7 @@ export function ReactionRow({
                 'touch-target flex h-24 items-center gap-4 rounded-6 border px-6 text-small tabular-nums',
                 mine
                   ? 'border-accent-focus bg-surface-selected text-text-primary'
-                  : 'border-border-default text-text-secondary',
+                  : 'border-transparent text-text-secondary shadow-control',
                 writable && !mine && 'hover:bg-surface-hover',
               )}
             >

@@ -277,7 +277,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
         </div>
 
         <section aria-labelledby="project-access-heading" className="flex flex-col gap-8 px-24 pb-24">
-          <div className="flex h-44 items-center justify-between gap-12 border-border-default border-t pt-16">
+          <div className="flex h-44 items-center justify-between gap-12 pt-16">
             <h2 id="project-access-heading" className="text-section text-text-primary">
               Access
             </h2>
@@ -316,7 +316,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
 
         {isPrivate && !triage && (
           <section aria-labelledby="project-members-heading" className="flex flex-col gap-8 px-24 pb-24">
-            <div className="flex h-44 items-center justify-between gap-12 border-border-default border-t pt-16">
+            <div className="flex h-44 items-center justify-between gap-12 pt-16">
               <h2
                 ref={rows.headingRef}
                 tabIndex={-1}
@@ -367,7 +367,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
         )}
 
         <section aria-labelledby="project-archive-heading" className="flex flex-col gap-8 px-24 pb-24">
-          <div className="flex h-44 items-center justify-between gap-12 border-border-default border-t pt-16">
+          <div className="flex h-44 items-center justify-between gap-12 pt-16">
             <h2 id="project-archive-heading" className="text-section text-text-primary">
               Archive
             </h2>

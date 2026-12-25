@@ -49,7 +49,7 @@ export function CodeBlock({ code, language, children }: { code: string; language
     <pre
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard.
       tabIndex={0}
-      className="overflow-x-auto rounded-6 border border-border-default bg-surface-raised px-12 py-8 font-mono text-small [&>code]:border-0 [&>code]:bg-transparent [&>code]:p-0"
+      className="overflow-x-auto rounded-6 border border-transparent bg-surface-raised px-12 py-8 font-mono text-small shadow-card [&>code]:border-0 [&>code]:bg-transparent [&>code]:p-0"
     >
       {tokens ? (
         <code className={/^[\w+-]+$/.test(language ?? '') ? `font-mono text-small language-${language}` : undefined}>

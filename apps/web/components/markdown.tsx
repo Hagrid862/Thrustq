@@ -387,7 +387,7 @@ const baseComponents: Components = {
   code: ({ className, children }) => (
     <code
       className={cx(
-        'rounded-4 border border-border-default bg-surface-raised px-4 font-mono text-small',
+        'rounded-4 border border-transparent bg-surface-chip-hover px-4 font-mono text-small',
         // The `language-*` class from a fence, which the highlighter reads. Nothing else from the input.
         /^language-[\w+-]+$/.test(className ?? '') && className,
       )}

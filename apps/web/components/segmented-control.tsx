@@ -45,7 +45,10 @@ export function SegmentedControl<Value extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={cx('inline-flex h-button shrink-0 gap-2 rounded-6 border border-border-default p-2', className)}
+      className={cx(
+        'inline-flex h-button shrink-0 gap-2 rounded-6 border border-transparent bg-surface-hover p-2',
+        className,
+      )}
     >
       {options.map((option) => {
         const checked = option.value === value;
@@ -60,8 +63,8 @@ export function SegmentedControl<Value extends string>({
               option.disabled
                 ? 'text-text-disabled'
                 : checked
-                  ? 'bg-surface-segment-selected text-text-primary active:bg-surface-selected'
-                  : 'text-text-tertiary hover:bg-surface-hover',
+                  ? 'bg-surface-segment-selected text-text-primary shadow-control active:bg-surface-selected'
+                  : 'text-text-tertiary hover:bg-surface-chip-hover hover:text-text-primary',
             )}
           >
             <input

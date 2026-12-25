@@ -65,7 +65,7 @@ describe('ConfirmDialog', () => {
       const describedBy = dialog.getAttribute('aria-describedby');
       expect(describedBy && document.getElementById(describedBy)?.textContent).toBe(impact);
       expect(confirmButton().className).toContain('bg-danger-button');
-      expect(cancelButton().className).toContain('border-border-strong');
+      expect(cancelButton().className).toContain('shadow-control');
       // Cancel first, then the confirm button, right-aligned.
       expect(cancelButton().compareDocumentPosition(confirmButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });

@@ -14,7 +14,7 @@ export function SkipLink({ href, className }: Props) {
       className={cx(
         buttonBase,
         'sr-only h-button px-12 focus:not-sr-only focus:fixed focus:top-8 focus:left-8 focus:z-50',
-        'border border-border-strong bg-surface-overlay text-text-primary shadow-overlay',
+        'border border-transparent bg-surface-overlay text-text-primary shadow-overlay',
         className,
       )}
     >

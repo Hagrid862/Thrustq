@@ -7,7 +7,7 @@ import { Button } from './button';
 import { filtersToggleAttribute } from './filters-toggle-attribute';
 
 type Props = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-pressed'> & {
-  /** The filters panel is open, or filters are set: `surface/selected` and the `accent/focus` outline. */
+  /** The filters panel is open, or filters are set: `surface/selected` and an `accent/text` icon. */
   active?: boolean;
   /** The panel is open: `aria-pressed`. Defaults to `active`, which also covers filters being set. */
   pressed?: boolean;
@@ -28,7 +28,11 @@ export function FilterToggle({ active = false, pressed = active, count = 0, clas
       {...{ [filtersToggleAttribute]: '' }}
       className={cx(
         'pr-8! max-[400px]:min-w-44 max-[400px]:justify-center',
-        active && 'border-accent-focus! bg-surface-selected',
+        active && 'bg-surface-selected [&_svg]:text-accent-text',
+        // Without a count badge, a dot: the state doesn't depend on color or a faint fill (as on Display).
+        active &&
+          count === 0 &&
+          'relative after:absolute after:top-2 after:right-2 after:size-6 after:rounded-full after:bg-accent-focus',
         className,
       )}
       {...rest}

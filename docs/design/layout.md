@@ -33,7 +33,7 @@ y 0  ┌──────────┬─────────────
 | Header card | 44 high (`size/header`), y 8–52 |
 | Gap | 8 |
 | Content card | y 60–974 (914 high) |
-| Both cards | radius 12, 1 px `border/default`, `surface/panel`; in light mode also `shadow/card-light` ([tokens](tokens.md#elevation)) |
+| Both cards | radius 12, `surface/panel`, `shadow/card`, whose 1 px ring is the edge (no visible border; [tokens](tokens.md#elevation)). The Figma frames still show the earlier border and light-only shadow |
 | Content card padding | 4 on all sides |
 | Group headers and rows | 32 and 36 high, radius 6, clipped; inset 4 from the card edge (1254 wide here) |
 
@@ -95,8 +95,8 @@ The sidebar lists the person's favorite issues, projects, saved views and cycles
 | **≥ 1920** | Nothing scales up. Issue view text column max 760 + properties 280. Board columns fixed at 300 and scroll sideways. |
 | **≥ 1280** | Shell C as above. Sidebar 240, resizable 200–320. Header card 44, content card, 8 px margins and gap. |
 | **1024–1279** | Same layout, sidebar 220 by default. |
-| **768–1023** | Sidebar hidden by default; opens as an overlay at **level 3**: `surface/overlay`, `border/strong` and the level-3 shadow. Cards get 8 px margins on all sides. |
-| **< 768 (phone)** | Full-bleed: no card radius or border, no margins. Header 48 with a menu button; the sidebar is a drawer (85 % wide, max 320) floating 8 px from the edges with `radius/12`. Rows 44 for touch. **List only, no board** on a touch screen (`pointer: coarse`). A narrow window with a mouse or trackpad (`pointer: fine`), which is a laptop at 200 % or 400 % browser zoom (640 and 320 CSS px), is not a phone: it keeps the board and the List / Board switch, icons only (44 px hit area, like every control below 768). Below 480 the switch leaves the header for "Layout" in the [Display panel](components.md#display-options-694), and below 768 "Mark all as seen" is its icon (`icon/mark-all`), so the page title keeps its room. Light edits only: status and comments (D-N3). |
+| **768–1023** | Sidebar hidden by default; opens as an overlay at **level 3**: `surface/overlay` and `shadow/overlay`. Cards get 8 px margins on all sides. |
+| **< 768 (phone)** | Full-bleed: no card radius or shadow, no margins. Header 48 with a menu button; the sidebar is a drawer (85 % wide, max 320) floating 8 px from the edges with `radius/12`. Rows 44 for touch. **List only, no board** on a touch screen (`pointer: coarse`). A narrow window with a mouse or trackpad (`pointer: fine`), which is a laptop at 200 % or 400 % browser zoom (640 and 320 CSS px), is not a phone: it keeps the board and the List / Board switch, icons only (44 px hit area, like every control below 768). Below 480 the switch leaves the header for "Layout" in the [Display panel](components.md#display-options-694), and below 768 "Mark all as seen" is its icon (`icon/mark-all`), so the page title keeps its room. Light edits only: status and comments (D-N3). |
 | **Collapsed sidebar** (any width ≥ 768) | Width 0, peek on hover of the left 8 px, `⌘\` to toggle. |
 
 ## Navigation per platform
@@ -135,7 +135,7 @@ Groups are listed active work first (In Progress, In Review, Todo, Backlog, Done
 | Element | Width |
 | --- | --- |
 | Issue view text column (title, description, comments, Activity) | max 760 |
-| Issue view properties column | 280, split off by a 1 px divider (not another card), with 20 px on each side of the divider |
-| Board column | 300, fixed; columns are plain lanes, only issue cards are raised |
+| Issue view properties column | 280; from 1024 px a card (`surface/raised`, `shadow/card`, `radius/8`, 8 px padding), not split off by a divider |
+| Board column | 300, fixed; columns are plain lanes, only issue cards are raised (`shadow/card`) |
 | Command menu | 640, top at 18 % of the window |
 | Toast | 360, bottom right, 16 from the card edge |

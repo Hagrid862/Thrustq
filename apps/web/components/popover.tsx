@@ -27,7 +27,7 @@ type Props = {
 
 /**
  * A level-3 panel anchored to its trigger (components.md, the surface pickers and menus share):
- * `surface/overlay`, `border/strong`, `radius/8`, `shadow/overlay`, 4 px from the trigger.
+ * `surface/overlay`, `radius/8`, `shadow/overlay`, 4 px from the trigger.
  *
  * A non-modal dialog that keeps focus: `Tab` cycles inside it, `Esc` or a click outside closes it,
  * and focus returns to the trigger (accessibility.md, focus rules). The page doesn't scroll-lock and

@@ -22,11 +22,12 @@ export const buttonTones = {
     disabled: 'bg-surface-hover text-text-disabled',
   },
   secondary: {
-    enabled: 'border border-border-strong text-text-primary hover:bg-surface-hover active:bg-border-default',
+    enabled:
+      'border border-transparent text-text-primary shadow-control hover:bg-surface-hover active:bg-surface-overlay-pressed',
     disabled: 'border border-border-default text-text-disabled',
   },
   text: {
-    enabled: 'text-text-secondary hover:bg-surface-hover active:bg-border-default',
+    enabled: 'text-text-secondary hover:bg-surface-hover active:bg-surface-overlay-pressed',
     disabled: 'text-text-disabled',
   },
   danger: {

@@ -11,7 +11,7 @@ export function MoreChip({ count, className, ...rest }: Props) {
   return (
     <span
       className={cx(
-        'inline-flex h-20 shrink-0 items-center rounded-full border border-border-strong px-6 text-small text-text-tertiary',
+        'inline-flex h-20 shrink-0 items-center rounded-full border border-border-default px-6 text-small text-text-tertiary',
         className,
       )}
       {...rest}

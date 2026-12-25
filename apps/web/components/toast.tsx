@@ -4,6 +4,7 @@ import { cx } from '../lib/cx';
 import type { ToastAction, ToastKind } from '../lib/toast';
 import { Button } from './button';
 import { Icon } from './icon';
+import { levelThree } from './overlay';
 
 type Props = {
   /** What happened, in one sentence. A rollback names the issue and the reason. */
@@ -23,7 +24,8 @@ export function Toast({ text, kind = 'message', action, className }: Props) {
   return (
     <div
       className={cx(
-        'flex min-h-40 items-center gap-12 rounded-8 border border-border-strong bg-surface-overlay px-12 py-8 text-body text-text-primary shadow-overlay',
+        'flex min-h-40 items-center gap-12 rounded-8 px-12 py-8 text-body text-text-primary',
+        levelThree,
         className,
       )}
     >

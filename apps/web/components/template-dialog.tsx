@@ -267,7 +267,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                 Sub-issues
               </h3>
               {form.subIssues.map((sub, index) => (
-                <div key={sub.key} className="flex flex-col gap-8 rounded-6 border border-border-default p-8">
+                <div key={sub.key} className="flex flex-col gap-8 rounded-6 border border-transparent p-8 shadow-card">
                   <div className="flex items-center gap-8">
                     <TextInput
                       aria-label={`Sub-issue ${index + 1} title`}

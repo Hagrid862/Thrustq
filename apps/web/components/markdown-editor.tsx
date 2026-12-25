@@ -800,7 +800,7 @@ export function MarkdownEditor({
         <section
           id={previewId}
           aria-label="Preview"
-          className="max-h-480 min-h-120 overflow-y-auto rounded-6 border border-border-default px-12 py-8"
+          className="max-h-480 min-h-120 overflow-y-auto rounded-6 border border-transparent bg-surface-raised px-12 py-8 shadow-card"
         >
           {value.trim() ? (
             <Preview headingLevel={headingLevel} onToggleTask={editable ? toggleTask : undefined}>

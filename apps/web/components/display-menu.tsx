@@ -113,7 +113,7 @@ function Properties({ display, kind, layout }: Props) {
               'touch-target h-24 rounded-full border px-8 text-small outline-none',
               'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid',
               visible[property]
-                ? 'border-border-strong bg-surface-selected text-text-primary'
+                ? 'border-transparent bg-surface-selected text-text-primary shadow-control'
                 : 'border-border-default text-text-tertiary hover:bg-surface-hover',
             )}
           >
@@ -236,7 +236,9 @@ export function DisplayButton({ display, kind, layout, onLayoutChange }: Props) 
           shortcut="view.display"
           className={cx(
             'pr-8! max-md:min-w-44 max-md:justify-center',
-            display.changed && 'border-accent-focus! bg-surface-selected',
+            // Changed options: a fill, an accent icon and a dot, so the state doesn't depend on color or a faint fill.
+            display.changed &&
+              'relative bg-surface-selected [&_svg]:text-accent-text after:absolute after:top-2 after:right-2 after:size-6 after:rounded-full after:bg-accent-focus',
           )}
         >
           {/* Narrow headers have the icon only, as the Filter button does (#447). */}

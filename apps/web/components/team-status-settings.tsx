@@ -92,7 +92,7 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
+      <div className="flex h-44 items-center pt-16">
         <h2 ref={heading} tabIndex={-1} id={headingId} className="text-section text-text-primary">
           Statuses
         </h2>

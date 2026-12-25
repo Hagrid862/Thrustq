@@ -251,7 +251,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
                 // The name starts with the visible step title (axe `label-content-name-mismatch`, #477).
                 aria-label={`${step.title}, back`}
                 onClick={back}
-                className="flex h-24 shrink-0 items-center gap-4 rounded-4 bg-surface-overlay-hover pr-4 pl-8 text-small-medium text-text-secondary outline-none hover:bg-surface-overlay-pressed hover:text-text-primary active:bg-border-strong active:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
+                className="flex h-24 shrink-0 items-center gap-4 rounded-4 bg-surface-overlay-hover pr-4 pl-8 text-small-medium text-text-secondary outline-none hover:bg-surface-overlay-pressed hover:text-text-primary active:bg-surface-overlay-pressed active:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
               >
                 {step.title}
                 <Icon as={IconX} size={14} />

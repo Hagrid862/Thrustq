@@ -307,8 +307,8 @@ export function BoardColumn({
           />
         )}
       </header>
-      {/* The 4 px around the cards keep their focus ring from being clipped by the scroll area. */}
-      <div className="-m-4 min-h-0 flex-1 overflow-y-auto p-4">
+      {/* The 8 px around the cards keep their focus ring and shadow from being clipped by the scroll area. */}
+      <div className="-m-8 min-h-0 flex-1 overflow-y-auto p-8">
         {issueIds.length === 0 ? (
           <p className="m-0 px-4 py-8 text-small text-text-tertiary">No issues</p>
         ) : (

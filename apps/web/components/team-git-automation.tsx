@@ -106,7 +106,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
+      <div className="flex h-44 items-center pt-16">
         <h2 id={headingId} className="text-section text-text-primary">
           Pull request automations
         </h2>
@@ -140,8 +140,13 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
             ))}
           </div>
           {branches.map((rule, index) => (
-            <fieldset key={rule.key} className="m-0 flex flex-col gap-8 rounded-6 border border-border-default p-12">
-              <legend className="px-4 text-small-medium text-text-secondary">Branch rule {index + 1}</legend>
+            <fieldset
+              key={rule.key}
+              className="m-0 flex flex-col gap-8 rounded-6 border border-transparent bg-surface-raised p-12 shadow-card"
+            >
+              <legend className="float-left w-full text-small-medium text-text-secondary">
+                Branch rule {index + 1}
+              </legend>
               <div className="flex items-center gap-8">
                 <TextInput
                   aria-label={`Branch of rule ${index + 1}`}

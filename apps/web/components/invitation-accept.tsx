@@ -73,15 +73,7 @@ const replace = (path: string) => window.location.replace(path);
 /** Opens another page: it navigates, so it is a link that looks like a button, 44 px on phones. */
 function ButtonLink({ href, variant, children }: { href: string; variant: 'primary' | 'secondary'; children: string }) {
   return (
-    <Link
-      href={href}
-      className={cx(
-        buttonBase,
-        'h-button w-full px-12 max-lg:h-44',
-        buttonTones[variant].enabled,
-        variant === 'secondary' && 'border border-border-strong',
-      )}
-    >
+    <Link href={href} className={cx(buttonBase, 'h-button w-full px-12 max-lg:h-44', buttonTones[variant].enabled)}>
       {children}
     </Link>
   );

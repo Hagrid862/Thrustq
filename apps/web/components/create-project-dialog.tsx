@@ -468,7 +468,7 @@ function MembersField({
     <fieldset disabled={disabled} aria-describedby={describedBy} className="flex min-w-0 flex-col gap-6">
       <legend className="mb-6 text-small-medium text-text-secondary">Members</legend>
       {members.length > 0 && (
-        <ul className="flex max-h-160 flex-col gap-8 overflow-y-auto rounded-6 border border-border-default p-8">
+        <ul className="flex max-h-160 flex-col gap-8 overflow-y-auto rounded-6 border border-transparent p-8 shadow-card">
           {members.map((user) => (
             <li key={user.id}>
               <Checkbox

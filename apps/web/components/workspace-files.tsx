@@ -115,7 +115,7 @@ export function WorkspaceFiles({ workspaceId, workspace }: { workspaceId: string
           {state.items.map((file) => {
             const place = placeOf(workspace, file);
             return (
-              <li key={file.id} className="flex items-center gap-12 border-b border-border-default py-8">
+              <li key={file.id} className="flex items-center gap-12 py-8">
                 <div className="flex min-w-0 flex-1 flex-col">
                   <a
                     href={attachmentPath(file.id)}

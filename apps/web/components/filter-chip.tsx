@@ -6,9 +6,12 @@ import { Icon } from './icon';
 /** Figma `filter/chip` `Kind`. */
 export type FilterChipKind = 'filter' | 'add' | 'overflow';
 
-// 24 px (the filter bar's chips; `chip/label` is the 20 px one), `surface/raised` with a decorative edge; hover fills with `surface/chip-hover` and a stronger edge.
+// 24 px (the filter bar's chips; `chip/label` is the 20 px one), `surface/raised`; hover fills with `surface/chip-hover`. Each kind adds its edge:
+// `shadow/control`, or a dashed line on "+ Filter".
 const chip =
-  'inline-flex h-24 shrink-0 select-none items-center whitespace-nowrap rounded-6 border border-border-default bg-surface-raised text-small-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:border-border-strong hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)';
+  'inline-flex h-24 shrink-0 select-none items-center whitespace-nowrap rounded-6 border bg-surface-raised text-small-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)';
+
+const raised = 'border-transparent shadow-control';
 
 type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'value'>;
 
@@ -51,7 +54,7 @@ export function FilterChip(props: Props) {
         type={type}
         className={cx(
           chip,
-          'touch-target gap-4 border-dashed pr-8 pl-6 text-text-secondary active:bg-surface-selected',
+          'touch-target gap-4 border-dashed border-border-strong pr-8 pl-6 text-text-secondary active:bg-surface-selected',
           className,
         )}
         {...rest}
@@ -69,7 +72,7 @@ export function FilterChip(props: Props) {
         type={type}
         // The name starts with the visible text, "+2" (WCAG 2.5.3).
         aria-label={`+${count} more ${count === 1 ? 'filter' : 'filters'}`}
-        className={cx(chip, 'touch-target px-8 text-text-secondary active:bg-surface-selected', className)}
+        className={cx(chip, raised, 'touch-target px-8 text-text-secondary active:bg-surface-selected', className)}
         {...rest}
       >
         +{count}
@@ -83,6 +86,7 @@ export function FilterChip(props: Props) {
     <span
       className={cx(
         chip,
+        raised,
         'max-w-full',
         'has-[>[data-chip-body]:active]:bg-surface-selected',
         'has-[>[data-chip-body]:focus-visible]:outline-2 has-[>[data-chip-body]:focus-visible]:outline-accent-focus has-[>[data-chip-body]:focus-visible]:outline-offset-2 has-[>[data-chip-body]:focus-visible]:outline-solid',

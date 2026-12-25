@@ -159,7 +159,7 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
               x2={x(index)}
               y1={0}
               y2={HEIGHT}
-              className="text-border-strong"
+              className="text-border-input"
               stroke="currentColor"
               vectorEffect="non-scaling-stroke"
             />

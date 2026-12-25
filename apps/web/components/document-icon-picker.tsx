@@ -41,7 +41,7 @@ export function DocumentIconPicker({ document, canEdit }: { document: SyncRow<'d
             title={projectIcons[value].name}
             aria-pressed={document.icon === value}
             onClick={() => set({ icon: value })}
-            className={cx(choice, document.icon === value && 'bg-surface-selected')}
+            className={cx(choice, document.icon === value && 'bg-surface-selected shadow-control')}
           >
             <Icon as={projectIcons[value].icon} />
           </button>
@@ -57,7 +57,7 @@ export function DocumentIconPicker({ document, canEdit }: { document: SyncRow<'d
             title={colorName(value)}
             aria-pressed={document.color === value}
             onClick={() => set({ color: value })}
-            className={cx(choice, document.color === value && 'bg-surface-selected')}
+            className={cx(choice, document.color === value && 'bg-surface-selected shadow-control')}
           >
             <span aria-hidden className={cx('size-12 rounded-full bg-current', projectIconColors[value])} />
           </button>

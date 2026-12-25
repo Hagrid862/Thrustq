@@ -132,7 +132,7 @@ const BOARD_PROPERTIES = visibleProperties(DEFAULT_DISPLAY_OPTIONS, {
 
 /**
  * `board/card` (components.md, #111): priority, ID and assignee, the title and at most two rows under it, the due
- * date, sub-issue and comment counts, then up to two labels. 284 px wide, `surface/raised` with a `border/default` edge.
+ * date, sub-issue and comment counts, then up to two labels. 284 px wide, `surface/raised` with `shadow/card` and no visible border.
  * The title is the card's link, stretched over the whole card (to the issue's UUID until the server has numbered it, like
  * the list row), so drag (#192) and keyboard selection (#191) can take the card as one target. It reads its own issue,
  * so a change to one issue re-renders one card.
@@ -165,17 +165,17 @@ export const BoardCard = memo(function BoardCard({
       className={cx(
         'group/card relative flex w-full flex-col gap-8 rounded-8 border p-12',
         drag === 'ghost' && 'border-dashed border-border-strong',
-        drag === 'dragging' && 'border-border-strong bg-surface-overlay shadow-overlay',
+        drag === 'dragging' && 'border-transparent bg-surface-overlay shadow-overlay',
         drag === 'lifted' &&
-          'border-border-strong bg-surface-overlay shadow-overlay outline-1 -outline-offset-1 outline-accent-focus',
+          'border-transparent bg-surface-overlay shadow-overlay outline-1 -outline-offset-1 outline-accent-focus',
         !drag &&
-          'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
+          'transition-[color,background-color,box-shadow] duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
         !drag &&
           (selected
-            ? 'border-border-default bg-surface-selected outline-1 -outline-offset-1 outline-accent-focus'
+            ? 'border-transparent bg-surface-selected shadow-card outline-1 -outline-offset-1 outline-accent-focus'
             : marked
-              ? 'border-border-default bg-surface-selected'
-              : 'border-border-default bg-surface-raised hover:border-border-strong hover:bg-surface-chip-hover'),
+              ? 'border-transparent bg-surface-selected shadow-card'
+              : 'border-transparent bg-surface-raised shadow-card hover:bg-surface-chip-hover hover:shadow-raised'),
       )}
     >
       {marked && !drag && (

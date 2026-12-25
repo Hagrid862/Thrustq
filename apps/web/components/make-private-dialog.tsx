@@ -173,7 +173,7 @@ function PickStep({
       <fieldset className="mt-16 flex min-w-0 flex-col gap-6">
         <legend className="mb-6 text-small-medium text-text-secondary">Who stays</legend>
         {candidates.length > 0 && (
-          <ul className="flex max-h-240 flex-col gap-8 overflow-y-auto rounded-6 border border-border-default p-8">
+          <ul className="flex max-h-240 flex-col gap-8 overflow-y-auto rounded-6 border border-transparent p-8 shadow-card">
             {candidates.map((user) => (
               <li key={user.id}>
                 <Checkbox

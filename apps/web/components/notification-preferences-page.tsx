@@ -127,7 +127,7 @@ function TypeRow({ type, inApp, email, inert, noteId, onChange }: RowProps) {
   const { name, description } = TYPE_TEXT[type];
   const describedBy = inert ? noteId : undefined;
   return (
-    <li className="border-border-default border-t first:border-t-0">
+    <li>
       <fieldset
         aria-labelledby={nameId}
         aria-describedby={descriptionId}

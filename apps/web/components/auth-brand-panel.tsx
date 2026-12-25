@@ -18,25 +18,21 @@ const hints: ShortcutId[] = ['create-issue', 'search', 'command-menu'];
 
 /**
  * `auth/brand-panel` (components.md, auth components): the right side of every desktop auth screen. The Shell C
- * card look (`surface/panel`, `border/default`, `radius/12`, padding 48) on a 48 px grid of `border/default` lines with
- * one blurred `surface/selected` glow; both are decorative. A "New" strip on top, the preview in the middle, the
- * headline, body and three shortcut hints at the bottom.
+ * card look (`surface/panel`, `shadow/card`, `radius/12`, padding 48) on a faint, decorative 48 px grid of
+ * `border/default` lines. A "New" strip on top, the preview in the middle, the headline, body and three shortcut hints
+ * at the bottom.
  */
 export function AuthBrandPanel({ changelog, headline, body, preview, className }: Props) {
   return (
     <section
       aria-label="About Thrustq"
       className={cx(
-        'relative isolate flex flex-col gap-48 overflow-hidden rounded-12 border border-border-default bg-surface-panel p-48',
+        'relative isolate flex flex-col gap-48 overflow-hidden rounded-12 border border-transparent bg-surface-panel p-48 shadow-card',
         className,
       )}
     >
-      <div aria-hidden className="auth-grid absolute inset-0 -z-10" />
-      <div
-        aria-hidden
-        className="absolute -top-160 -right-160 -z-10 size-480 rounded-full bg-surface-selected blur-3xl"
-      />
-      <p className="flex items-center gap-8 self-start rounded-full bg-surface-raised py-4 pr-12 pl-4 text-small text-text-secondary">
+      <div aria-hidden className="auth-grid absolute inset-0 -z-10 opacity-60" />
+      <p className="flex items-center gap-8 self-start rounded-full bg-surface-raised py-4 pr-12 pl-4 text-small text-text-secondary shadow-card">
         <span className="rounded-full bg-surface-selected px-8 text-small-medium text-accent-text">New</span>
         {changelog}
       </p>

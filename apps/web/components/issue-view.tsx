@@ -124,7 +124,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
           <IssueProperties
             issue={issue}
             workspace={workspace}
-            className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-border-default lg:border-l lg:pl-20"
+            className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start lg:rounded-8 lg:border lg:border-transparent lg:bg-surface-raised lg:p-8 lg:shadow-card"
           />
           <div className="lg:col-start-1">
             <IssueDescription issue={issue} />
@@ -157,7 +157,10 @@ function IssueSkeleton() {
               <SkeletonRow title="long" />
               <SkeletonRow title="medium" />
             </div>
-            <div aria-hidden className="flex flex-col lg:col-start-2 lg:border-border-default lg:border-l lg:pl-24">
+            <div
+              aria-hidden
+              className="flex flex-col lg:col-start-2 lg:self-start lg:rounded-8 lg:border lg:border-transparent lg:bg-surface-raised lg:p-8 lg:shadow-card"
+            >
               <SkeletonRow title="short" />
               <SkeletonRow title="short" />
               <SkeletonRow title="short" />

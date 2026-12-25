@@ -134,7 +134,7 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
               <span
                 key={name}
                 data-rule={name}
-                className="absolute inset-x-0 border-border-strong border-t border-dashed"
+                className="absolute inset-x-0 border-border-input border-t border-dashed"
                 style={{ bottom: `${up(value as number)}%` }}
               />
             ))}

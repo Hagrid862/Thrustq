@@ -7,11 +7,11 @@ import { cx } from '../lib/cx';
  */
 
 /**
- * Level 3 without a radius (tokens.md "Elevation"): `surface/overlay`, 1 px `border/strong`,
- * `shadow/overlay` (the token switches to the light shadow in light mode). Tooltips add `radius/6`,
+ * Level 3 without a radius (tokens.md "Elevation"): `surface/overlay` and `shadow/overlay`, whose 1 px ring is
+ * the edge (the transparent border keeps one in forced colors). Tooltips add `radius/6`,
  * dialogs `radius/12`.
  */
-export const levelThree = 'border border-border-strong bg-surface-overlay shadow-overlay outline-none';
+export const levelThree = 'border border-transparent bg-surface-overlay shadow-overlay outline-none';
 
 /**
  * The level-3 surface every popover, menu and picker shares (components.md): level 3 with

@@ -46,7 +46,7 @@ const groups: Group[] = [
   ['icons, dots and focus ring', nonText, [...icons, 'accent/focus'], names('surface', 'panel selected bg')],
   ['input edge', nonText, ['border/input'], names('surface', 'panel raised overlay bg')],
   // Buttons, filter chips, segmented control.
-  ['pressed button text', text, ['text/secondary'], ['border/default']],
+  ['pressed button text', text, ['text/primary', 'text/secondary'], ['surface/overlay-pressed']],
   ['hovered chip and group header', text, bodyText, ['surface/chip-hover']],
   ['hovered chip, header and card icons', nonText, [...icons, 'accent/focus'], ['surface/chip-hover']],
   ['selected segment label', text, ['text/primary'], ['surface/segment-selected']],
@@ -92,16 +92,16 @@ describe.each(Object.keys(modes) as Mode[])('%s contrast', (mode) => {
 describe('documented ratios', () => {
   it.each<[Mode, string, string, number]>([
     ['dark', 'text/tertiary', 'surface/selected', 4.85],
-    ['light', 'text/tertiary', 'surface/selected', 4.6],
-    ['light', 'accent/text', 'surface/selected', 4.84],
-    ['light', 'label/green', 'surface/selected', 3.14],
-    ['light', 'status/in-progress', 'surface/selected', 3.25],
-    ['light', 'accent/focus', 'surface/selected', 3.31],
-    ['light', 'border/input', 'surface/bg', 3.05],
-    ['dark', 'danger/text', 'surface/overlay-pressed', 4.5],
-    ['light', 'danger/text', 'surface/overlay-pressed', 4.65],
-    ['dark', 'status/canceled', 'surface/overlay-pressed', 3.0],
-    ['light', 'label/green', 'surface/overlay-pressed', 3.01],
+    ['light', 'text/tertiary', 'surface/selected', 4.53],
+    ['light', 'accent/text', 'surface/selected', 4.76],
+    ['light', 'label/green', 'surface/selected', 3.08],
+    ['light', 'status/in-progress', 'surface/selected', 3.2],
+    ['light', 'accent/focus', 'surface/selected', 3.26],
+    ['light', 'border/input', 'surface/bg', 3.03],
+    ['dark', 'danger/text', 'surface/overlay-pressed', 4.65],
+    ['light', 'danger/text', 'surface/overlay-pressed', 4.63],
+    ['dark', 'status/canceled', 'surface/overlay-pressed', 3.1],
+    ['light', 'label/green', 'surface/overlay-pressed', 3.0],
   ])('%s %s on %s is %s', (mode, foreground, background, ratio) => {
     expect(contrast(mode, foreground, background)).toBeCloseTo(ratio, 1);
   });
